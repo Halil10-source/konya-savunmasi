@@ -22,23 +22,18 @@ const SURVIVOR_COOLDOWN := 1.05
 const SURVIVOR_ACCURACY := 0.7
 const SURVIVOR_DAMAGE := 14.0
 
-const CAMP_POS := Vector2(640, 392)
-const MOSQUE_POS := Vector2(640, 318)
-const HILL_RADIUS := 212.0
+# Birimler
+const HERO_SPEED := 74.0
+const HERO_HP := 140.0
+const HERO_RANGE := 300.0
+const SURVIVOR_SPEED := 62.0
+const RESCUE_SPEED := 84.0
+const SURVIVOR_HP := 60.0
+const MAX_PER_MEVZI := 4
 
-# Tepedeki üç savunma noktası
-const POINTS := [
-	{"name": "Kuzeybatı", "pos": Vector2(505, 256)},
-	{"name": "Doğu", "pos": Vector2(822, 384)},
-	{"name": "Güney", "pos": Vector2(628, 552)},
-]
-
-# Zombilerin şehirden tepeye geldiği yollar (her biri bir savunma noktasına çıkar)
-const LANES := [
-	{"path": [Vector2(-300, -80), Vector2(110, 50), Vector2(330, 165), Vector2(468, 228)]},
-	{"path": [Vector2(1580, 290), Vector2(1190, 330), Vector2(960, 372)]},
-	{"path": [Vector2(430, 980), Vector2(520, 770), Vector2(606, 640)]},
-]
+# Gece gelen sağ kalanlar
+const RESCUE_MIN := 1
+const RESCUE_MAX := 2
 
 const ZOMBIES := {
 	"walker": {"name": "Yürüyen", "hp": 40.0, "speed": 34.0, "dmg": 6.0, "radius": 11.0,

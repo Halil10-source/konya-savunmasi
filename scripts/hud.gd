@@ -32,6 +32,11 @@ var end_title: Label
 var end_text: Label
 var intro_panel: PanelContainer
 var log_lines: Array = []
+var hero_bar: ProgressBar
+var night_panel: PanelContainer
+var night_rows: Array = []
+var hero_buttons: Array = []
+var wait_label: Label
 
 
 func setup(g) -> void:
@@ -46,6 +51,7 @@ func setup(g) -> void:
 	_build_weapons()
 	_build_message()
 	_build_day_panel()
+	_build_night_panel()
 	_build_end_panel()
 	_build_intro()
 	day_panel.visible = false
@@ -53,6 +59,7 @@ func setup(g) -> void:
 	intro_panel.visible = false
 	top_panel.visible = false
 	weapon_panel.visible = false
+	night_panel.visible = false
 
 
 # ------------------------------------------------------------ görünüm
@@ -134,13 +141,17 @@ func _build_top_bar() -> void:
 	top_panel.add_child(h)
 	night_label = _label("", 20, Color(1, 0.85, 0.55))
 	h.add_child(night_label)
+	h.add_child(_label("Komutan", 16))
+	hero_bar = _bar(Color(0.35, 0.75, 0.35), 110)
+	hero_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(hero_bar)
 	h.add_child(_label("Kamp", 16))
-	camp_bar = _bar(Color(0.8, 0.3, 0.22), 150)
+	camp_bar = _bar(Color(0.8, 0.3, 0.22), 120)
 	camp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(camp_bar)
 	fuel_label = _label("", 16)
 	h.add_child(fuel_label)
-	fuel_bar = _bar(Color(0.95, 0.7, 0.2), 150)
+	fuel_bar = _bar(Color(0.95, 0.7, 0.2), 120)
 	fuel_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(fuel_bar)
 	res_label = _label("", 16)
@@ -219,11 +230,11 @@ func _build_day_panel() -> void:
 	right.add_theme_constant_override("separation", 6)
 	cols.add_child(right)
 	right.add_child(_label("Savunma ekibi", 19, Color(1, 0.8, 0.5)))
-	for i in Data.POINTS.size():
+	for i in game.mevzis.size():
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 6)
 		var l := _label("", 16)
-		l.custom_minimum_size = Vector2(250, 0)
+		l.custom_minimum_size = Vector2(270, 0)
 		h.add_child(l)
 		assign_labels.append(l)
 		var minus := _button("−", game.assign.bind(i, -1), 44)
@@ -270,7 +281,13 @@ func show_day(first: bool) -> void:
 	day_panel.visible = true
 	if first:
 		add_log("Tepeye barikat kurduk. Gece gelmeden hazırlan.")
-	refresh_day()
+	refresh()
+
+
+## Oyundaki değişikliklerden sonra panelleri günceller.
+func refresh() -> void:
+	if day_panel.visible:
+		refresh_day()
 
 
 func refresh_day() -> void:
@@ -290,8 +307,8 @@ func refresh_day() -> void:
 		b.disabled = not ok
 	for i in game.points.size():
 		var p = game.points[i]
-		assign_labels[i].text = "%s: %d kişi · barikat %%%d" % [p.point_name, p.survivors, int(100.0 * p.hp / p.max_hp)]
-	free_label.text = "Toplam ekip: %d  ·  Boşta: %d" % [game.survivors_total, game.survivors_total - game.assigned_count()]
+		assign_labels[i].text = "%s: %d/%d kişi · barikat %%%d" % [p.point_name, p.survivors(), Data.MAX_PER_MEVZI, int(100.0 * p.hp / p.max_hp)]
+	free_label.text = "Toplam ekip: %d  ·  Kampta bekleyen: %d" % [game.survivors_total(), game.waiting_units().size()]
 	for id in ["pompali", "tufek"]:
 		var w: Dictionary = Data.WEAPONS[id]
 		var b: Button = shop_buttons[id]
@@ -310,9 +327,66 @@ func refresh_day() -> void:
 
 # ------------------------------------------------------------ gece
 
+func _build_night_panel() -> void:
+	night_panel = PanelContainer.new()
+	night_panel.add_theme_stylebox_override("panel", _box(Color(0.05, 0.05, 0.06, 0.8), Color(0.42, 0.34, 0.22), 8, 10))
+	night_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	night_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	night_panel.offset_left = 12
+	night_panel.offset_bottom = -12
+	root.add_child(night_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	night_panel.add_child(v)
+	v.add_child(_label("Komutanı gönder", 15, Color(1, 0.8, 0.5)))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 5)
+	v.add_child(hb)
+	for i in game.mevzis.size():
+		var b := _button(game.mevzis[i]["name"], game.send_hero.bind(i), 96)
+		b.add_theme_font_size_override("font_size", 15)
+		hb.add_child(b)
+		hero_buttons.append(b)
+	var cb := _button("Kamp", game.send_hero.bind(-1), 70)
+	cb.add_theme_font_size_override("font_size", 15)
+	hb.add_child(cb)
+	hero_buttons.append(cb)
+	v.add_child(_label("Mevzilerdeki ekip", 15, Color(1, 0.8, 0.5)))
+	for i in game.mevzis.size():
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 5)
+		var l := _label("", 15)
+		l.custom_minimum_size = Vector2(196, 0)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(l)
+		night_rows.append(l)
+		var minus := _button("−", game.assign.bind(i, -1), 46)
+		var plus := _button("+", game.assign.bind(i, 1), 46)
+		minus.custom_minimum_size.y = 38
+		plus.custom_minimum_size.y = 38
+		h.add_child(minus)
+		h.add_child(plus)
+		v.add_child(h)
+	wait_label = _label("", 15, Color(0.75, 1, 0.75))
+	v.add_child(wait_label)
+
+
+func _update_night_panel() -> void:
+	for i in game.points.size():
+		var p = game.points[i]
+		var state := "YIKILDI" if p.hp <= 0.0 else "%%%d" % int(100.0 * p.hp / p.max_hp)
+		night_rows[i].text = "%s  %d/%d  · %s" % [p.point_name, p.survivors(), Data.MAX_PER_MEVZI, state]
+	var waiting: int = game.waiting_units().size()
+	wait_label.text = "Kampta bekleyen: %d%s" % [waiting, "  (+ ile yerleştir)" if waiting > 0 else ""]
+	for i in hero_buttons.size():
+		var target := i if i < game.mevzis.size() else -1
+		hero_buttons[i].modulate = Color(1, 0.9, 0.55) if game.hero.post == target else Color(1, 1, 1)
+
+
 func show_night() -> void:
 	day_panel.visible = false
 	weapon_panel.visible = true
+	night_panel.visible = true
 	top_panel.visible = true
 
 
@@ -327,12 +401,16 @@ func _process(delta: float) -> void:
 		night_label.text = "%s · Zombi: %d" % [title, game.zombies_left()]
 	elif game.phase == game.Phase.DAY:
 		night_label.text = "GÜN %d" % game.current_night()
+	hero_bar.max_value = game.hero.max_hp
+	hero_bar.value = maxf(game.hero.hp, 0.0)
+	if night_panel.visible:
+		_update_night_panel()
 	camp_bar.max_value = Data.CAMP_MAX_HP
 	camp_bar.value = game.camp_hp
 	fuel_bar.max_value = Data.FUEL_TARGET
 	fuel_bar.value = game.fuel
 	fuel_label.text = "Benzin %d/%d L" % [int(game.fuel), int(Data.FUEL_TARGET)]
-	res_label.text = "Cephane %d  ·  Malzeme %d  ·  Ekip %d" % [game.ammo, game.scrap, game.survivors_total]
+	res_label.text = "Cephane %d  ·  Malzeme %d  ·  Ekip %d" % [game.ammo, game.scrap, game.survivors_total()]
 	if weapon_panel.visible:
 		for id in Data.WEAPON_ORDER:
 			var w: Dictionary = Data.WEAPONS[id]
@@ -379,6 +457,7 @@ func _build_end_panel() -> void:
 func show_end(won: bool) -> void:
 	day_panel.visible = false
 	weapon_panel.visible = false
+	night_panel.visible = false
 	end_panel.visible = true
 	if won:
 		end_title.text = "KONYA'DAN ÇIKTINIZ!"
@@ -386,10 +465,12 @@ func show_end(won: bool) -> void:
 		end_text.text = "%d gece boyunca Alaaddin Tepesi'ni savundunuz ve %d zombi öldürdünüz.\nDepolar dolu, konvoy yola çıkıyor.\n\nSıradaki şehir: %s (yakında)" % [
 			game.nights_done, game.kills, Data.NEXT_CITY]
 	else:
-		end_title.text = "KAMP DÜŞTÜ"
+		end_title.text = "KOMUTAN DÜŞTÜ" if game.end_reason == "hero" else "KAMP DÜŞTÜ"
 		end_title.add_theme_color_override("font_color", Color(1, 0.4, 0.3))
-		end_text.text = "%d gece dayandınız, %d zombi öldürdünüz.\nBarikatları güçlendirmeyi ve ekibi dengeli dağıtmayı dene." % [
-			game.nights_done, game.kills]
+		var tip := "Komutanı zombilerin içine yürütme; yıkılan mevziden uzak dur." if game.end_reason == "hero" \
+			else "Barikatları güçlendirmeyi ve ekibi dengeli dağıtmayı dene."
+		end_text.text = "%d gece dayandınız, %d zombi öldürdünüz, %d sağ kalan kurtardınız.\n%s" % [
+			game.nights_done, game.kills, game.rescued_total, tip]
 
 
 func _build_intro() -> void:
@@ -407,11 +488,13 @@ func _build_intro() -> void:
 	v.add_child(s)
 	var body := _label("Salgın Konya'yı sardı. Küçük ekibin şehrin ortasındaki tepeye sığındı.\n" +
 		"Konvoyla şehirden çıkmak için %d L benzin lazım.\n\n" % int(Data.FUEL_TARGET) +
-		"GÜNDÜZ: Saatlerini benzin, cephane ve malzeme aramaya harca; ekibi üç barikata dağıt.\n" +
-		"GECE: Zombilere dokunarak ateş et. Ekip barikatlardan kendiliğinden ateş eder.\n" +
-		"Barikat yıkılırsa zombiler kampa yürür. Kamp düşerse oyun biter.\n\n" +
-		"Bilgisayarda: tıkla = ateş, 1/2/3 = silah, R = şarjör.", 17)
-	body.custom_minimum_size = Vector2(640, 0)
+		"GÜNDÜZ: Saatlerini benzin, cephane ve malzeme aramaya harca; ekibi üç mevziye dağıt.\n" +
+		"GECE: Komutanı mevziler arasında gezdir: tepedeki yollardan ve merdivenlerden yürür. " +
+		"Zombiye dokun = ateş, tepede boş bir yere dokun = komutan oraya yürür. Komutanın yanındaki ekip daha hızlı ateş eder.\n" +
+		"Gece sokaklardan tepeye koşan sağ kalanlar gelir; kampa varınca onları mevzilere yerleştir.\n" +
+		"Barikat yıkılırsa zombiler içeri girer. Kamp ya da komutan düşerse oyun biter.\n\n" +
+		"Bilgisayarda: 1/2/3 silah, R şarjör, Q/W/E komutanı mevziye, C kampa gönderir.", 16)
+	body.custom_minimum_size = Vector2(700, 0)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(body)
 	var b := _button("Başla", game.start_game, 220)
