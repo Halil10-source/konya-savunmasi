@@ -42,7 +42,8 @@ void fragment() {
 	vec4 d = texelFetch(map_depth, texel(map_depth, cpos), 0);
 	float scene = dec(d.r, d.g) * iso_params.w + iso_params.z;
 	float mine;
-	if (decal > 0.5) {
+	// ayak çizgisinin altındaki pikseller (yere düşen gölge) zemin gibi test edilir
+	if (decal > 0.5 || cpos.y > foot.y + 1.0) {
 		vec4 g = texelFetch(map_ground, texel(map_ground, cpos), 0);
 		mine = dec(g.r, g.g) * iso_params.w + iso_params.z;
 	} else {
@@ -60,12 +61,12 @@ void fragment() {
 		vec3 nc = texture(map_night, fuv).rgb;
 		float ld = dot(dc, vec3(0.3, 0.59, 0.11));
 		float ln = dot(nc, vec3(0.3, 0.59, 0.11));
-		float f = clamp(ln / max(ld, 0.04) * 1.3, 0.24, 1.3);
-		vec3 tint = mix(vec3(0.5, 0.6, 1.0), vec3(1.0, 0.82, 0.62), clamp(f * 1.4 - 0.15, 0.0, 1.0));
+		float f = clamp(ln / max(ld, 0.04) * 1.3, 0.4, 1.3);
+		vec3 tint = mix(vec3(0.62, 0.72, 1.0), vec3(1.0, 0.82, 0.62), clamp(f * 1.4 - 0.15, 0.0, 1.0));
 		col.rgb *= mix(vec3(1.0), tint * f, night_amount);
 	}
 	if (hidden) {
-		if (xray > 0.5 && decal < 0.5) {
+		if (xray > 0.5 && decal < 0.5 && col.a > 0.9) {
 			col = vec4(xray_color.rgb, xray_color.a * col.a);
 		} else {
 			discard;
