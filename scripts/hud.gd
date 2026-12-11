@@ -491,9 +491,10 @@ func _build_intro() -> void:
 		"GÜNDÜZ: Saatlerini benzin, cephane ve malzeme aramaya harca; ekibi üç mevziye dağıt.\n" +
 		"GECE: Komutanı mevziler arasında gezdir: tepedeki yollardan ve merdivenlerden yürür. " +
 		"Zombiye dokun = ateş, tepede boş bir yere dokun = komutan oraya yürür. Komutanın yanındaki ekip daha hızlı ateş eder.\n" +
+		"Haritayı parmakla sürükleyerek kaydır, iki parmakla yakınlaştır.\n" +
 		"Gece sokaklardan tepeye koşan sağ kalanlar gelir; kampa varınca onları mevzilere yerleştir.\n" +
 		"Barikat yıkılırsa zombiler içeri girer. Kamp ya da komutan düşerse oyun biter.\n\n" +
-		"Bilgisayarda: 1/2/3 silah, R şarjör, Q/W/E komutanı mevziye, C kampa gönderir.", 16)
+		"Bilgisayarda: 1/2/3 silah, R şarjör, Q/W/E komutanı mevziye, C kampa gönderir; fare tekerleği yakınlaştırır, H komutana odaklar.", 16)
 	body.custom_minimum_size = Vector2(700, 0)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(body)

@@ -2,6 +2,7 @@
 extends Node2D
 
 const Data = preload("res://scripts/data.gd")
+const ViewScript = preload("res://scripts/actor_view.gd")
 
 var game
 var is_hero := false
@@ -25,6 +26,11 @@ var hurt_flash := 0.0
 var dead := false
 var shirt := Color(0.3, 0.38, 0.5)
 var skin := Color(0.85, 0.7, 0.55)
+var view: Sprite2D
+var sheet := "survivor1"
+var walk_phase := 0.0
+var shoot_t := 0.0      # ateş animasyonu
+var z := 0.0            # ayağın bastığı zemin yüksekliği
 
 
 func setup(g, hero: bool) -> void:
@@ -44,6 +50,28 @@ func setup(g, hero: bool) -> void:
 		shirt = shirts[randi() % shirts.size()]
 		skin = Color(0.85, 0.7, 0.55).darkened(randf_range(0.0, 0.25))
 	hp = max_hp
+	if hero:
+		sheet = "hero"
+	else:
+		sheet = ["survivor1", "survivor2", "survivor3"][randi() % 3]
+	view = ViewScript.new()
+	add_child(view)
+	_apply_sheet()
+
+
+func _apply_sheet() -> void:
+	var s: Dictionary = game.sheet(sheet if joined else "civilian")
+	view.setup(s["tex"], s["meta"])
+	if is_hero:
+		view.set_xray_color(Color(1.0, 0.85, 0.35, 0.65))
+	else:
+		view.set_xray_color(Color(0.6, 0.85, 1.0, 0.5))
+
+
+## Gece kurtarılan sivil: kampa varana kadar silahsız görünür.
+func set_civilian() -> void:
+	joined = false
+	_apply_sheet()
 
 
 func go_to(target: Vector2) -> bool:
@@ -74,6 +102,7 @@ func _on_arrive() -> void:
 		aim = game.mevzis[post]["dir"]
 	if not joined:
 		joined = true
+		_apply_sheet()
 		game.on_rescue_arrived(self)
 
 
@@ -91,11 +120,12 @@ func _process(delta: float) -> void:
 	if dead or game.phase == game.Phase.GAME_OVER or game.phase == game.Phase.WIN:
 		return
 	hurt_flash = maxf(0.0, hurt_flash - delta * 4.0)
+	shoot_t = maxf(0.0, shoot_t - delta)
 	if moving:
 		var target := path[path_i]
 		var to := target - position
 		var step := speed * delta
-		anim += delta * speed * 0.25
+		walk_phase = fmod(walk_phase + step / 46.0, 1.0)
 		if to.length() <= step:
 			position = target
 			path_i += 1
@@ -108,7 +138,38 @@ func _process(delta: float) -> void:
 			position += facing * step
 	if not is_hero and game.phase == game.Phase.NIGHT and arrived and post >= 0:
 		_survivor_fire(delta)
-	queue_redraw()
+	update_view()
+
+
+func muzzle() -> Vector3:
+	var p := position + aim * 14.0
+	return Vector3(p.x, p.y, z + 34.0)
+
+
+func shot_fired() -> void:
+	shoot_t = 0.28
+
+
+func update_view() -> void:
+	z = game.level.height_at(position)
+	var m: Dictionary = view.meta
+	var f: int
+	var d: int
+	if moving:
+		f = int(walk_phase * m["walk"]) % int(m["walk"])
+		d = ViewScript.dir_index(facing)
+	elif shoot_t > 0.0:
+		f = int(m["walk"]) + mini(int((0.28 - shoot_t) / 0.07), int(m["act"]) - 1)
+		d = ViewScript.dir_index(aim)
+	elif game.phase == game.Phase.NIGHT and (post >= 0 or is_hero) and joined:
+		f = int(m["walk"])   # nişan alıyor
+		d = ViewScript.dir_index(aim)
+	else:
+		f = int(m["idle"])
+		d = ViewScript.dir_index(aim)
+	view.show_frame(f, d)
+	view.place(game.iso, position, z)
+	view.modulate = Color(1, 1, 1).lerp(Color(1.6, 0.6, 0.5), hurt_flash * 0.8)
 
 
 func _survivor_fire(delta: float) -> void:
@@ -122,40 +183,13 @@ func _survivor_fire(delta: float) -> void:
 	var rate: float = game.survivor_rate(self)
 	cooldown = Data.SURVIVOR_COOLDOWN * rate * randf_range(0.85, 1.15)
 	aim = (target.position - position).normalized()
-	var muzzle := position + aim * 10.0
-	game.fx_air.flash(muzzle, 4.0)
+	shot_fired()
+	var mz := muzzle()
+	game.fx_air.flash(mz, 4.0)
 	if randf() < Data.SURVIVOR_ACCURACY:
-		game.fx_air.tracer(muzzle, target.position)
+		game.fx_air.tracer(mz, target.hit_point())
 		target.take_hit(Data.SURVIVOR_DAMAGE)
 	else:
-		game.fx_air.tracer(muzzle, target.position + Vector2(randf_range(-22, 22), randf_range(-22, 22)))
-
-
-func _draw() -> void:
-	var bob := sin(anim) * 1.2 if moving else 0.0
-	var side := Vector2(-aim.y, aim.x)
-	if is_hero:
-		draw_arc(Vector2.ZERO, radius + 5.0, 0, TAU, 28, Color(1.0, 0.82, 0.35, 0.75), 2.0, true)
-	# gölge
-	draw_circle(Vector2(2.5, 3.5), radius, Color(0, 0, 0, 0.38))
-	# bacaklar (yürürken)
-	if moving:
-		for s in [-1.0, 1.0]:
-			var leg: Vector2 = side * 3.0 * s + facing * sin(anim + (0.0 if s < 0 else PI)) * 4.0
-			draw_circle(leg, 2.6, shirt.darkened(0.55))
-	# silah
-	draw_line(side * 2.5, side * 2.5 + aim * (13.0 if is_hero else 11.0), Color(0.1, 0.1, 0.1), 3.0, true)
-	# gövde, omuzlar, kafa
-	var body := shirt.lerp(Color(1, 0.3, 0.25), hurt_flash * 0.7)
-	draw_circle(Vector2(0, bob), radius, body.darkened(0.25))
-	draw_circle(Vector2(0, bob), radius * 0.8, body)
-	for s in [-1.0, 1.0]:
-		draw_circle(side * radius * 0.75 * s + Vector2(0, bob), radius * 0.38, body.darkened(0.1))
-	draw_circle(aim * 1.5 + Vector2(0, bob), radius * 0.48, skin)
-	if is_hero:
-		# bere
-		draw_circle(aim * 0.5 + Vector2(0, bob), radius * 0.42, Color(0.55, 0.12, 0.1))
-	if hp < max_hp:
-		var w := 20.0
-		draw_rect(Rect2(-w / 2, -radius - 9, w, 3), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(-w / 2, -radius - 9, w * clampf(hp / max_hp, 0, 1), 3), Color(0.35, 0.85, 0.35))
+		var miss: Vector2 = target.position + Vector2(randf_range(-22, 22), randf_range(-22, 22))
+		game.fx_air.tracer(mz, Vector3(miss.x, miss.y, game.level.height_at(miss)))
+		game.fx_ground.dust(miss)

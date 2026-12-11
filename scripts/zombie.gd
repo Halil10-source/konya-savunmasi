@@ -4,6 +4,7 @@
 extends Node2D
 
 const Data = preload("res://scripts/data.gd")
+const ViewScript = preload("res://scripts/actor_view.gd")
 
 enum State { WALK, ATTACK_BARRICADE, TO_CAMP, ATTACK_CAMP, ATTACK_UNIT }
 
@@ -29,6 +30,11 @@ var target_unit = null
 var repath_timer := 0.0
 var stuck_timer := 0.0
 var last_pos := Vector2.ZERO
+var view: Sprite2D
+var sheet := "walker"
+var walk_phase := 0.0
+var body_h := 42.0      # vurulacak gövde ortasının yerden yüksekliği (px)
+var z := 0.0
 
 
 func setup(t: String, l: int, g, night: int, spawn: Vector2) -> void:
@@ -46,6 +52,19 @@ func setup(t: String, l: int, g, night: int, spawn: Vector2) -> void:
 	position = spawn
 	last_pos = spawn
 	anim = randf() * 10.0
+	walk_phase = randf()
+	match t:
+		"walker":
+			sheet = "walker" if randf() < 0.5 else "walker2"
+		_:
+			sheet = t
+	body_h = {"walker": 26.0, "runner": 25.0, "brute": 32.0, "boss": 52.0}.get(t, 26.0)
+	var s: Dictionary = game.sheet(sheet)
+	view = ViewScript.new()
+	add_child(view)
+	view.setup(s["tex"], s["meta"])
+	view.set_xray_color(Color(1.0, 0.3, 0.25, 0.55))
+	update_view()
 	_go_barricade()
 
 
@@ -122,7 +141,30 @@ func _process(delta: float) -> void:
 			else:
 				facing = (target_unit.position - position).normalized()
 				target_unit.take_damage(dmg * delta)
-	queue_redraw()
+	update_view()
+
+
+## Mermi izinin bittiği nokta: gövdenin ortası (dünya x, y ve yükseklik).
+func hit_point() -> Vector3:
+	return Vector3(position.x, position.y, z + body_h)
+
+
+## Ekranda gövdenin ortası (dokunarak hedef seçmek için).
+func screen_center() -> Vector2:
+	return game.iso.screen(position, z + body_h)
+
+
+func update_view() -> void:
+	z = game.level.height_at(position)
+	var m: Dictionary = view.meta
+	var f: int
+	if is_attacking():
+		f = int(m["walk"]) + int(Time.get_ticks_msec() / 160.0 + walk_phase * 4.0) % int(m["act"])
+	else:
+		f = int(walk_phase * m["walk"]) % int(m["walk"])
+	view.show_frame(f, ViewScript.dir_index(facing))
+	view.place(game.iso, position, z)
+	view.modulate = Color(1, 1, 1).lerp(Color(1.8, 1.5, 1.4), hit_flash * 0.7)
 
 
 ## Yolu izler. Hedefe varınca true döner.
@@ -137,6 +179,7 @@ func _follow(delta: float) -> bool:
 	var target := path[path_i]
 	var to := target - position
 	var step := speed * delta
+	walk_phase = fmod(walk_phase + step / (40.0 if type_id != "boss" else 80.0), 1.0)
 	if to.length() <= maxf(step, 3.0):
 		path_i += 1
 		if path_i >= path.size():
@@ -189,40 +232,10 @@ func take_hit(amount: float) -> void:
 		return
 	hp -= amount
 	hit_flash = 1.0
-	game.fx_ground.blood(position + Vector2(randf_range(-6, 6), randf_range(-6, 6)), radius * 0.5)
+	game.fx_ground.blood(position + Vector2(randf_range(-8, 8), randf_range(-8, 8)), radius * 0.5)
+	game.fx_air.splash(hit_point())
 	if hp <= 0.0:
 		dead = true
 		game.on_zombie_killed(self)
-		game.fx_ground.corpse(position, radius, color, facing)
+		game.fx_ground.corpse(sheet, position, facing)
 		queue_free()
-
-
-func _draw() -> void:
-	var bob := sin(anim) * 1.4
-	if is_attacking():
-		bob = sin(anim * 3.0) * 1.8
-	var body := color.lerp(Color.WHITE, hit_flash * 0.8)
-	var side := Vector2(-facing.y, facing.x)
-	draw_circle(Vector2(3, 4), radius * 0.95, Color(0, 0, 0, 0.38))
-	# bacaklar
-	for s in [-1.0, 1.0]:
-		var leg: Vector2 = side * radius * 0.35 * s + facing * sin(anim + (0.0 if s < 0 else PI)) * radius * 0.35
-		draw_circle(leg, radius * 0.3, Color(0.2, 0.2, 0.22))
-	# öne uzanmış kollar
-	var reach := radius * 1.25 + (sin(anim * 3.0) * 3.0 if is_attacking() else 0.0)
-	for s in [-1.0, 1.0]:
-		var base: Vector2 = side * radius * 0.7 * s + Vector2(0, bob)
-		draw_line(base, base + facing * reach, body.darkened(0.25), maxf(2.0, radius * 0.3), true)
-	draw_circle(Vector2(0, bob), radius, body.darkened(0.3))
-	draw_circle(Vector2(0, bob), radius * 0.8, body.darkened(0.1))
-	# yırtık giysi lekeleri
-	draw_circle(side * radius * 0.3 + Vector2(0, bob), radius * 0.28, Color(0.35, 0.08, 0.06, 0.7))
-	draw_circle(facing * radius * 0.3 + Vector2(0, bob), radius * 0.48, body.lightened(0.1))
-	var eye_col := Color(1.0, 0.25, 0.15) if type_id == "boss" else Color(0.85, 0.9, 0.5)
-	for s in [-1.0, 1.0]:
-		draw_circle(facing * radius * 0.55 + side * radius * 0.18 * s + Vector2(0, bob), maxf(1.1, radius * 0.09), eye_col)
-	if hp < max_hp:
-		var w := radius * 2.2
-		var y := -radius - 9.0
-		draw_rect(Rect2(-w / 2, y, w, 3), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(-w / 2, y, w * clampf(hp / max_hp, 0, 1), 3), Color(0.9, 0.2, 0.15))

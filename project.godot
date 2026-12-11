@@ -27,3 +27,34 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.08, 0.08, 0.09, 1)
+
+[shader_globals]
+
+map_depth={
+"type": "sampler2D",
+"value": ""
+}
+map_ground={
+"type": "sampler2D",
+"value": ""
+}
+map_day={
+"type": "sampler2D",
+"value": ""
+}
+map_night={
+"type": "sampler2D",
+"value": ""
+}
+map_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+iso_params={
+"type": "vec4",
+"value": Vector4(0.819152, 0.573576, -2400, 4800)
+}
+night_amount={
+"type": "float",
+"value": 0.0
+}

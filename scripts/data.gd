@@ -17,17 +17,17 @@ const START_SCRAP := 20
 const START_SURVIVORS := 3
 
 # Hayatta kalanlar (savunma noktalarındaki ekip)
-const SURVIVOR_RANGE := 330.0
+const SURVIVOR_RANGE := 520.0
 const SURVIVOR_COOLDOWN := 1.05
 const SURVIVOR_ACCURACY := 0.7
 const SURVIVOR_DAMAGE := 14.0
 
 # Birimler
-const HERO_SPEED := 74.0
+const HERO_SPEED := 130.0
 const HERO_HP := 140.0
-const HERO_RANGE := 300.0
-const SURVIVOR_SPEED := 62.0
-const RESCUE_SPEED := 84.0
+const HERO_RANGE := 560.0
+const SURVIVOR_SPEED := 100.0
+const RESCUE_SPEED := 125.0
 const SURVIVOR_HP := 60.0
 const MAX_PER_MEVZI := 4
 
@@ -36,13 +36,13 @@ const RESCUE_MIN := 1
 const RESCUE_MAX := 2
 
 const ZOMBIES := {
-	"walker": {"name": "Yürüyen", "hp": 40.0, "speed": 34.0, "dmg": 6.0, "radius": 11.0,
+	"walker": {"name": "Yürüyen", "hp": 40.0, "speed": 40.0, "dmg": 6.0, "radius": 11.0,
 		"color": Color(0.5, 0.6, 0.42), "scrap": 0},
-	"runner": {"name": "Koşucu", "hp": 22.0, "speed": 72.0, "dmg": 4.0, "radius": 9.0,
+	"runner": {"name": "Koşucu", "hp": 22.0, "speed": 82.0, "dmg": 4.0, "radius": 9.0,
 		"color": Color(0.66, 0.55, 0.45), "scrap": 0},
-	"brute": {"name": "İri", "hp": 190.0, "speed": 22.0, "dmg": 18.0, "radius": 17.0,
+	"brute": {"name": "İri", "hp": 190.0, "speed": 27.0, "dmg": 18.0, "radius": 17.0,
 		"color": Color(0.36, 0.4, 0.32), "scrap": 2},
-	"boss": {"name": "Dev", "hp": 1300.0, "speed": 15.0, "dmg": 45.0, "radius": 28.0,
+	"boss": {"name": "Dev", "hp": 1300.0, "speed": 19.0, "dmg": 45.0, "radius": 28.0,
 		"color": Color(0.45, 0.28, 0.26), "scrap": 25},
 }
 

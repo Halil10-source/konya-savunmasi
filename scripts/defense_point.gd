@@ -3,6 +3,7 @@
 extends Node2D
 
 const Data = preload("res://scripts/data.gd")
+const ViewScript = preload("res://scripts/actor_view.gd")
 
 var idx := 0
 var point_name := ""
@@ -11,12 +12,12 @@ var m: Dictionary
 var hp := 300.0
 var max_hp := 300.0
 var center := Vector2.ZERO
-var light: PointLight2D
-var font: Font
-var bags: Array = []
+var bags: Array = []     # {node, layer}
+var gate: Sprite2D
+var label_pos := Vector2.ZERO   # ekranda isim/dayanıklılık çubuğunun yeri
 
 
-func setup(i: int, mevzi: Dictionary, g, light_tex: Texture2D) -> void:
+func setup(i: int, mevzi: Dictionary, g) -> void:
 	idx = i
 	m = mevzi
 	point_name = m["name"]
@@ -25,20 +26,61 @@ func setup(i: int, mevzi: Dictionary, g, light_tex: Texture2D) -> void:
 	position = Vector2.ZERO
 	max_hp = Data.BARRICADE_HP
 	hp = max_hp
-	font = ThemeDB.fallback_font
+	_build_visuals()
+
+
+func _prop(name: String, col: int, p: Vector2, z: float) -> Sprite2D:
+	var info: Dictionary = game.props_meta[name]
+	var v := ViewScript.new()
+	add_child(v)
+	v.setup(game.props_tex, info, false, false)
+	var f := int(info["frame"])
+	v.region_rect = Rect2(col * f, int(info["y"]), f, f)
+	v.place(game.iso, p, z)
+	return v
+
+
+## Kum torbası hattı (iki sıra, üç kat, şaşırtmalı) ve yanında ahşap kapı paneli.
+func _build_visuals() -> void:
 	var a: Vector2 = m["a"]
 	var gs: Vector2 = m["gate_start"]
-	var n := 7
-	for k in n:
-		var t := float(k) / (n - 1)
-		bags.append(a.lerp(gs, t) + m["dir"] * (sin(t * PI) * 5.0))
-	light = PointLight2D.new()
-	light.texture = light_tex
-	light.texture_scale = 0.9
-	light.color = Color(1.0, 0.8, 0.55)
-	light.energy = 0.9
-	light.position = center - m["dir"] * 20.0
-	add_child(light)
+	var dv: Vector2 = m["dir"]
+	var along := (gs - a).normalized()
+	var col := posmod(roundi(atan2(along.y, along.x) / (PI / 4.0)), 4)
+	var length := a.distance_to(gs)
+	var n := int(length / 14.5)
+	var lvl = game.level
+	for layer in 3:
+		for row in 2:
+			var off := 0.5 if (layer + row) % 2 == 1 else 0.0
+			for k in n:
+				var t := (float(k) + 0.5 + off * 0.5) / float(n)
+				if t > 1.0:
+					continue
+				var p := a.lerp(gs, t) + dv * (5.0 if row == 0 else -5.0) + Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8))
+				var z: float = lvl.height_at(p) + layer * 4.6
+				var v := _prop("sandbag", col, p, z)
+				v.modulate = Color(1, 1, 1).darkened(randf_range(0.0, 0.12))
+				bags.append({"node": v, "layer": layer, "p": p})
+	bags.sort_custom(func(x, y): return x["layer"] < y["layer"])
+	var gm: Vector2 = gs.lerp(m["b"], 0.5) + dv * 4.0
+	gate = _prop("gate", col, gm, lvl.height_at(gm))
+	label_pos = game.iso.screen(center, lvl.height_at(center) + 40.0)
+
+
+func _update_visuals() -> void:
+	var alive := int(ceil(bags.size() * hp / max_hp))
+	for k in bags.size():
+		var v: Sprite2D = bags[k]["node"]
+		if hp <= 0.0:
+			# yıkıldı: sadece en alt katın bir kısmı dağınık kalır
+			v.visible = bags[k]["layer"] == 0 and k % 3 != 0
+			v.modulate = Color(0.75, 0.72, 0.68)
+		else:
+			v.visible = k < alive
+			if v.visible and v.modulate.r < 0.8:
+				v.modulate = Color(1, 1, 1)
+	gate.visible = hp > 0.0
 
 
 ## Yol ızgarası için barikat engelleri: dostlar için kapı açık, zombiler için kapalı.
@@ -82,38 +124,4 @@ func survivors() -> int:
 
 
 func _process(_delta: float) -> void:
-	light.energy = 0.85 + sin(Time.get_ticks_msec() * 0.011 + idx) * 0.05
-	queue_redraw()
-
-
-func _draw() -> void:
-	var alive := int(ceil(bags.size() * hp / max_hp))
-	var dv: Vector2 = m["dir"]
-	for k in bags.size():
-		var p: Vector2 = bags[k]
-		if hp > 0.0 and k < alive:
-			for layer in [Vector2(2, 3), Vector2.ZERO]:
-				var col := Color(0, 0, 0, 0.38) if layer != Vector2.ZERO else Color(0.47, 0.4, 0.28)
-				draw_circle(p + layer, 7.0, col)
-			draw_circle(p - dv * 2.0, 4.8, Color(0.56, 0.48, 0.34))
-			draw_line(p - Vector2(-dv.y, dv.x) * 5.0, p + Vector2(-dv.y, dv.x) * 5.0, Color(0.38, 0.32, 0.22), 1.0)
-		else:
-			draw_circle(p + Vector2(randf_range(-0.3, 0.3), 0), 3.0, Color(0.42, 0.37, 0.27, 0.8))
-	# kapı (ahşap)
-	var gs: Vector2 = m["gate_start"]
-	var b: Vector2 = m["b"]
-	if hp > 0.0:
-		draw_line(gs + dv * 7.0, b + dv * 7.0, Color(0.36, 0.24, 0.13), 4.0)
-		for k in 4:
-			var t := (float(k) + 0.5) / 4.0
-			var q := gs.lerp(b, t)
-			draw_line(q + dv * 3.0, q + dv * 11.0, Color(0.45, 0.31, 0.17), 3.0)
-	# dayanıklılık ve isim
-	var bar_pos := center + dv * 26.0 + Vector2(-26, -4)
-	draw_rect(Rect2(bar_pos, Vector2(52, 5)), Color(0, 0, 0, 0.65))
-	var frac := clampf(hp / max_hp, 0.0, 1.0)
-	var col2 := Color(0.35, 0.8, 0.3).lerp(Color(0.9, 0.2, 0.15), 1.0 - frac)
-	draw_rect(Rect2(bar_pos, Vector2(52 * frac, 5)), col2)
-	var label := "%s · %d kişi" % [point_name, survivors()] if hp > 0.0 else point_name + " (YIKILDI)"
-	draw_string(font, bar_pos + Vector2(-34, -5), label, HORIZONTAL_ALIGNMENT_CENTER, 120, 12,
-		Color(1, 0.95, 0.85) if hp > 0.0 else Color(1, 0.45, 0.35))
+	_update_visuals()

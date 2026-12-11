@@ -3,10 +3,10 @@
 ## sonra görüş hattı kontrolüyle düzeltilir: karakterler zikzak değil, doğal çizgilerle yürür.
 extends RefCounted
 
-const CELL := 8.0
-const ORIGIN := Vector2(-280, -320)
-const COLS := 246
-const ROWS := 196
+const CELL := 10.0
+const ORIGIN := Vector2(-1300, -1300)
+const COLS := 260
+const ROWS := 260
 const CLEARANCE := {"friend": 6.0, "small": 8.0, "large": 14.0}
 
 var static_block := PackedByteArray()

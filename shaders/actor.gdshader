@@ -1,0 +1,75 @@
+// Haritadaki karakterler, barikatlar ve yer işaretleri için derinlik testi ve gece ışığı.
+// Harita Blender'da render edildiği için ağaç, duvar, bina gibi engeller ayrı obje değil; bunun yerine
+// render'ın derinlik görüntüsü (map_depth) ile her pikselin derinliği karşılaştırılır.
+shader_type canvas_item;
+
+global uniform sampler2D map_depth;   // RG = sahne derinliği (16 bit: R yüksek, G düşük bayt)
+global uniform sampler2D map_ground;  // RG = sadece zemin derinliği (ağaç, araç, bina yok)
+global uniform sampler2D map_day;
+global uniform sampler2D map_night;
+global uniform vec4 map_rect;         // görüntünün tuvaldeki sol üstü ve boyu
+global uniform vec4 iso_params;       // cos e, sin e, dmin, drange
+global uniform float night_amount;
+
+uniform float foot_z = 0.0;           // ayağın bastığı zemin yüksekliği (px)
+uniform float decal = 0.0;            // 1: yere çizilen işaret (kan, ceset)
+uniform vec4 xray_color : source_color = vec4(1.0, 0.86, 0.45, 0.5);
+uniform float xray = 1.0;             // engel arkasında silüet göster
+uniform float bias = 12.0;
+
+varying vec2 cpos;
+varying vec2 foot;
+
+void vertex() {
+	cpos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
+}
+
+ivec2 texel(sampler2D tex, vec2 p) {
+	ivec2 sz = textureSize(tex, 0);
+	vec2 uv = (p - map_rect.xy) / map_rect.zw;
+	return clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - ivec2(1));
+}
+
+float dec(float hi, float lo) {
+	return (floor(hi * 255.0 + 0.5) * 256.0 + floor(lo * 255.0 + 0.5)) / 65535.0;
+}
+
+void fragment() {
+	vec4 col = COLOR;   // Godot 4: COLOR zaten doku rengi × modulate
+	float ce = iso_params.x;
+	float se = iso_params.y;
+	vec4 d = texelFetch(map_depth, texel(map_depth, cpos), 0);
+	float scene = dec(d.r, d.g) * iso_params.w + iso_params.z;
+	float mine;
+	if (decal > 0.5) {
+		vec4 g = texelFetch(map_ground, texel(map_ground, cpos), 0);
+		mine = dec(g.r, g.g) * iso_params.w + iso_params.z;
+	} else {
+		float fd = -(ce * foot.y / se + foot_z / se);
+		float h = max(0.0, (foot.y - cpos.y) / ce);
+		mine = fd - h * se;
+	}
+	bool hidden = scene < mine - bias;
+	if (night_amount > 0.001) {
+		vec2 fuv = (foot - map_rect.xy) / map_rect.zw;
+		if (decal > 0.5) {
+			fuv = (cpos - map_rect.xy) / map_rect.zw;
+		}
+		vec3 dc = texture(map_day, fuv).rgb;
+		vec3 nc = texture(map_night, fuv).rgb;
+		float ld = dot(dc, vec3(0.3, 0.59, 0.11));
+		float ln = dot(nc, vec3(0.3, 0.59, 0.11));
+		float f = clamp(ln / max(ld, 0.04) * 1.3, 0.24, 1.3);
+		vec3 tint = mix(vec3(0.5, 0.6, 1.0), vec3(1.0, 0.82, 0.62), clamp(f * 1.4 - 0.15, 0.0, 1.0));
+		col.rgb *= mix(vec3(1.0), tint * f, night_amount);
+	}
+	if (hidden) {
+		if (xray > 0.5 && decal < 0.5) {
+			col = vec4(xray_color.rgb, xray_color.a * col.a);
+		} else {
+			discard;
+		}
+	}
+	COLOR = col;
+}

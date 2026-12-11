@@ -13,7 +13,7 @@ s = s.replace('<html lang="en">', '<html lang="tr">', 1)
 meta = ('<meta name="claude:search" content="Konya Alaaddin Tepesi\'nde geçen bir zombi savunma oyunu. '
         'Gündüz benzin, cephane ve malzeme arayıp ekibi üç mevziye dağıtırsın; gece komutanı tepedeki yollardan '
         'mevziler arasında gezdirip zombilere ateş eder, sokaklardan gelen sağ kalanları kurtarırsın. '
-        'Zombiler araçların, ağaçların ve duvarların etrafından dolaşır. Yukarıdan bakışlı, last stand türünde bir Godot oyunu.">')
+        'Zombiler araçların, ağaçların ve duvarların etrafından dolaşır. Blender'da render edilmiş gerçekçi izometrik haritalı, last stand türünde bir Godot oyunu.">')
 if 'claude:search' not in s:
     s = s.replace('</title>', '</title>\n\t\t' + meta, 1)
 # .pck dosyasını .js içine göm: bazı barındırma servisleri .pck uzantısını sunmuyor.

@@ -9,7 +9,8 @@ const NavScript = preload("res://scripts/nav.gd")
 const UnitScript = preload("res://scripts/unit.gd")
 const ZombieScript = preload("res://scripts/zombie.gd")
 const PointScript = preload("res://scripts/defense_point.gd")
-const MapScript = preload("res://scripts/map.gd")
+const MapScript = preload("res://scripts/map_iso.gd")
+const IsoScript = preload("res://scripts/iso.gd")
 const FxScript = preload("res://scripts/fx.gd")
 const HudScript = preload("res://scripts/hud.gd")
 const OverlayScript = preload("res://scripts/overlay.gd")
@@ -58,7 +59,13 @@ var mevzis: Array = []
 var points: Array = []
 var hero
 var units: Array = []
-var map_node: Node2D
+var map_node: Sprite2D
+var iso
+var sheets := {}           # karakter sprite sayfaları: ad -> {tex, meta}
+var char_meta := {}
+var props_tex: Texture2D
+var props_meta := {}
+var night_amount := 0.0
 var units_root: Node2D
 var zombies_root: Node2D
 var fx_ground: Node2D
@@ -66,9 +73,6 @@ var fx_air: Node2D
 var overlay: Node2D
 var hud: CanvasLayer
 var camera: Camera2D
-var modulate_node: CanvasModulate
-var camp_light: PointLight2D
-var light_tex: Texture2D
 var rng := RandomNumberGenerator.new()
 var shake := 0.0
 
@@ -78,6 +82,16 @@ var auto_timer := 0.0
 var off_grid := 0          # test: engel üstünde yakalanan birim sayısı
 var rebuild_ms := 0
 
+# dokunma: kısa dokunuş = komut/ateş, sürükleme = kamerayı kaydır, iki parmak = yakınlaştır
+const ZOOM_MIN := 0.45
+const ZOOM_MAX := 1.8
+var pressing := false
+var dragging := false
+var fired_on_press := false
+var press_pos := Vector2.ZERO
+var touches := {}
+var pinch_d := 0.0
+
 
 func _ready() -> void:
 	rng.randomize()
@@ -85,13 +99,16 @@ func _ready() -> void:
 	auto_mode = "--auto" in args
 	if auto_mode:
 		Engine.time_scale = 4.0
-	light_tex = _make_light_texture()
+	iso = IsoScript.new()
+	iso.load_info("res://assets/map/iso.json")
+	_load_sprites()
+	level = LevelScript.new()
 	camera = Camera2D.new()
-	camera.position = Vector2(640, 384)
+	camera.position = iso.screen(level.C, level.H1) + Vector2(0, 40)
+	camera.zoom = Vector2.ONE * (0.62 if auto_mode else 1.0)
 	add_child(camera)
 	camera.make_current()
 
-	level = LevelScript.new()
 	mevzis = level.mevzis
 	nav = NavScript.new()
 	var t0 := Time.get_ticks_msec()
@@ -100,15 +117,20 @@ func _ready() -> void:
 
 	map_node = MapScript.new()
 	add_child(map_node)
-	map_node.setup(level)
+	map_node.setup(iso)
 	fx_ground = FxScript.new()
 	add_child(fx_ground)
+	fx_ground.setup(self, "ground")
 	for i in mevzis.size():
 		var p = PointScript.new()
-		p.setup(i, mevzis[i], self, light_tex)
+		p.setup(i, mevzis[i], self)
 		add_child(p)
 		points.append(p)
 	_rebuild_nav()
+	# kamp noktaları çadır, sandık ve ateşin üstüne denk gelmesin
+	level.hero_spot = _walkable(level.hero_spot)
+	for i in level.camp_spots.size():
+		level.camp_spots[i] = _walkable(level.camp_spots[i])
 	print("Yol ızgarası hazır: %d ms (yeniden kurma %d ms)" % [Time.get_ticks_msec() - t0, rebuild_ms])
 
 	units_root = Node2D.new()
@@ -117,6 +139,7 @@ func _ready() -> void:
 	add_child(zombies_root)
 	fx_air = FxScript.new()
 	add_child(fx_air)
+	fx_air.setup(self, "air")
 	overlay = OverlayScript.new()
 	add_child(overlay)
 	overlay.setup(self)
@@ -129,15 +152,6 @@ func _ready() -> void:
 		var u = _new_survivor(level.camp_spots[i % level.camp_spots.size()])
 		_place_at_post(u, i % mevzis.size(), true)
 
-	camp_light = PointLight2D.new()
-	camp_light.texture = light_tex
-	camp_light.texture_scale = 1.0
-	camp_light.color = Color(1.0, 0.7, 0.4)
-	camp_light.position = level.C + Vector2(0, 2)
-	add_child(camp_light)
-	modulate_node = CanvasModulate.new()
-	modulate_node.color = Data.DAY_COLOR
-	add_child(modulate_node)
 	for w in Data.WEAPONS:
 		mag[w] = Data.WEAPONS[w]["mag"]
 	hud = HudScript.new()
@@ -155,18 +169,28 @@ func _ready() -> void:
 		hud.show_intro()
 
 
-static func _make_light_texture() -> Texture2D:
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	var t := GradientTexture2D.new()
-	t.gradient = g
-	t.fill = GradientTexture2D.FILL_RADIAL
-	t.fill_from = Vector2(0.5, 0.5)
-	t.fill_to = Vector2(1.0, 0.5)
-	t.width = 256
-	t.height = 256
-	return t
+func _load_sprites() -> void:
+	var cm = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/characters.json"))
+	char_meta = cm if cm is Dictionary else {}
+	var pm = JSON.parse_string(FileAccess.get_file_as_string("res://assets/props/props.json"))
+	props_meta = pm if pm is Dictionary else {}
+	props_tex = load("res://assets/props/props.png")
+
+
+## Karakter sprite sayfası (Blender'da 3D modelden 8 yönde render, tools/blender/build_characters.py).
+func sheet(name: String) -> Dictionary:
+	if not sheets.has(name):
+		if not char_meta.has(name):
+			name = "walker" if not name in ["hero", "survivor1", "survivor2", "survivor3", "civilian"] else "hero"
+		if not sheets.has(name):
+			sheets[name] = {"tex": load("res://assets/characters/%s.png" % name), "meta": char_meta[name]}
+	return sheets[name]
+
+
+func _walkable(p: Vector2) -> Vector2:
+	if nav.walkable_at("friend", p):
+		return p
+	return nav.center_of(nav.nearest_walkable("friend", nav.cell_of(p)))
 
 
 func _rebuild_nav() -> void:
@@ -332,7 +356,7 @@ func move_hero(p: Vector2) -> void:
 ## Komutan yanındaysa mevzideki ekip daha hızlı ve isabetli ateş eder.
 func survivor_rate(u) -> float:
 	var r := 0.75 if meal_buff else 1.0
-	if not hero.dead and u.position.distance_to(hero.position) < 80.0:
+	if not hero.dead and u.position.distance_to(hero.position) < 120.0:
 		r *= 0.8
 	return r
 
@@ -361,12 +385,12 @@ func on_rescue_arrived(u) -> void:
 func on_unit_died(u) -> void:
 	if u == hero:
 		end_reason = "hero"
-		fx_ground.corpse(u.position, u.radius, Color(0.32, 0.36, 0.22), u.facing)
+		fx_ground.corpse(u.sheet, u.position, u.facing)
 		u.visible = false
 		_game_over()
 		return
 	lost_total += 1
-	fx_ground.corpse(u.position, u.radius, u.shirt, u.facing)
+	fx_ground.corpse(u.sheet if u.joined else "civilian", u.position, u.facing)
 	units.erase(u)
 	u.queue_free()
 	hud.flash("Bir arkadaşımızı kaybettik!", 2.5, Color(1, 0.5, 0.4))
@@ -390,9 +414,8 @@ func start_day(first := false) -> void:
 			# gece yolda kalan sağ kalan sabah kampa varır
 			u.position = level.camp_spots[_free_camp_spot()]
 			u.moving = false
-			u.joined = true
-			on_rescue_arrived(u)
-	_tween_light(Data.DAY_COLOR)
+			u._on_arrive()
+	_tween_light(0.0)
 	hud.show_day(first)
 
 
@@ -504,7 +527,7 @@ func start_night(is_final := false) -> void:
 	fire_cd = 0.0
 	rescue_marks = [int(spawn_total * rng.randf_range(0.35, 0.65))]
 	rescue_pending.clear()
-	_tween_light(Data.NIGHT_COLOR)
+	_tween_light(1.0)
 	hud.show_night()
 	if final_night:
 		hud.flash("SON GECE! Sabaha kadar dayan, sonra Konya'dan çıkıyoruz.", 4.0)
@@ -516,7 +539,7 @@ func _process(delta: float) -> void:
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta * 18.0)
 		camera.offset = Vector2(rng.randf_range(-shake, shake), rng.randf_range(-shake, shake))
-	camp_light.energy = 0.85 + sin(Time.get_ticks_msec() * 0.013) * 0.08 + rng.randf() * 0.05
+	_keyboard_pan(delta)
 	range_warn_cd = maxf(0.0, range_warn_cd - delta)
 	_rebuild_buckets()
 	match phase:
@@ -570,7 +593,7 @@ func _process_night(delta: float) -> void:
 		if reloading <= 0.0:
 			_finish_reload()
 	if trigger_held and Data.WEAPONS[current_weapon]["auto"]:
-		try_fire(get_global_mouse_position())
+		try_fire_screen(get_global_mouse_position())
 	if auto_mode:
 		_auto_night(delta)
 	if phase == Phase.NIGHT and spawn_queue.is_empty() and zombies.is_empty() and rescue_pending.is_empty():
@@ -615,7 +638,7 @@ func _spawn_rescue(lane: int) -> void:
 	var start: Vector2 = m["spawn"].lerp(level.C, 0.18) + side * rng.randf_range(-20.0, 20.0)
 	start = nav.center_of(nav.nearest_walkable("friend", nav.cell_of(start)))
 	var u = _new_survivor(start)
-	u.joined = false
+	u.set_civilian()
 	u.speed = Data.RESCUE_SPEED * rng.randf_range(0.95, 1.05)
 	u.post = -1
 	u.slot = _free_camp_spot()
@@ -643,6 +666,21 @@ func zombie_at(p: Vector2, assist: float) -> Node2D:
 	for z in zombies:
 		var d: float = p.distance_to(z.position)
 		if d <= z.radius + assist and d < best_d:
+			best_d = d
+			best = z
+	return best
+
+
+## Ekranda dokunulan noktadaki zombi: ayaktan başa uzanan gövdeye en yakın olan.
+func zombie_at_screen(s: Vector2, assist: float) -> Node2D:
+	var best: Node2D = null
+	var best_d := INF
+	for z in zombies:
+		var foot: Vector2 = iso.screen(z.position, z.z)
+		var head: Vector2 = iso.screen(z.position, z.z + z.body_h * 2.0)
+		var q := Geometry2D.get_closest_point_to_segment(s, foot, head)
+		var d := s.distance_to(q)
+		if d <= z.radius * 0.9 + assist and d < best_d:
 			best_d = d
 			best = z
 	return best
@@ -684,7 +722,7 @@ func damage_camp(amount: float) -> void:
 
 func _end_night() -> void:
 	nights_done += 1
-	_tween_light(Data.DAY_COLOR)
+	_tween_light(0.0)
 	if final_night:
 		phase = Phase.WIN
 		hud.show_end(true)
@@ -710,9 +748,14 @@ func restart() -> void:
 	get_tree().reload_current_scene()
 
 
-func _tween_light(c: Color) -> void:
+func _tween_light(target: float) -> void:
 	var tw := create_tween()
-	tw.tween_property(modulate_node, "color", c, 1.6)
+	tw.tween_method(_set_night, night_amount, target, 2.0)
+
+
+func _set_night(v: float) -> void:
+	night_amount = v
+	map_node.set_night(v)
 
 
 # ---------------------------------------------------------------- dokunma ve silah
@@ -738,21 +781,133 @@ func _unhandled_input(event: InputEvent) -> void:
 				send_hero(2)
 			KEY_C:
 				send_hero(-1)
+			KEY_H:
+				focus_hero()
 		return
-	if phase != Phase.NIGHT:
-		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if not event.pressed:
+	# iki parmakla yakınlaştırma
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			touches[event.index] = event.position
+		else:
+			touches.erase(event.index)
+		if touches.size() >= 2:
+			dragging = true
 			trigger_held = false
+			pinch_d = _pinch_distance()
+		return
+	if event is InputEventScreenDrag:
+		touches[event.index] = event.position
+		if touches.size() >= 2:
+			var d := _pinch_distance()
+			if pinch_d > 0.0 and d > 0.0:
+				zoom_at(d / pinch_d, _pinch_center())
+			pinch_d = d
+		return
+	if event is InputEventMagnifyGesture:
+		zoom_at(event.factor, event.position)
+		return
+	if event is InputEventPanGesture:
+		camera.position += event.delta * 12.0 / camera.zoom.x
+		_clamp_camera()
+		return
+	if event is InputEventMouseButton:
+		if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_at(1.1, event.position)
 			return
-		var p := get_global_mouse_position()
-		var w: Dictionary = Data.WEAPONS[current_weapon]
-		# zombiye dokun = ateş; tepenin içinde boş bir yere dokun = komutan oraya yürür
-		if zombie_at(p, w["assist"] + 6.0) == null and p.distance_to(level.C) < level.R - 8.0:
-			move_hero(p)
+		if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_at(1.0 / 1.1, event.position)
 			return
-		trigger_held = true
-		try_fire(p)
+		if event.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if event.pressed:
+			pressing = true
+			dragging = false
+			fired_on_press = false
+			press_pos = event.position
+			# gece zombiye dokunmak hemen ateş eder (otomatik silahta basılı tutunca devam eder)
+			if phase == Phase.NIGHT:
+				var s := get_global_mouse_position()
+				if zombie_at_screen(s, Data.WEAPONS[current_weapon]["assist"] + 6.0) != null:
+					fired_on_press = true
+					trigger_held = true
+					try_fire_screen(s)
+		else:
+			pressing = false
+			trigger_held = false
+			if not dragging and not fired_on_press:
+				_tap(get_global_mouse_position())
+		return
+	if event is InputEventMouseMotion and pressing:
+		if not dragging and not fired_on_press and event.position.distance_to(press_pos) > 14.0:
+			dragging = true
+		if dragging and touches.size() < 2:
+			camera.position -= event.relative / camera.zoom.x
+			_clamp_camera()
+
+
+## Kısa dokunuş: gece boş yere = ateş (menzil içindeyse), tepenin içi = komutan oraya yürür.
+func _tap(s: Vector2) -> void:
+	if phase == Phase.GAME_OVER or phase == Phase.WIN or phase == Phase.INTRO:
+		return
+	var p: Vector2 = iso.pick_ground(s, level.height_at)
+	if p.distance_to(level.C) < level.R - 8.0:
+		move_hero(p)
+	elif phase == Phase.NIGHT:
+		try_fire_screen(s)
+
+
+func _pinch_distance() -> float:
+	var k := touches.keys()
+	return (touches[k[0]] - touches[k[1]]).length() if k.size() >= 2 else 0.0
+
+
+func _pinch_center() -> Vector2:
+	var k := touches.keys()
+	return (touches[k[0]] + touches[k[1]]) * 0.5 if k.size() >= 2 else get_viewport().get_visible_rect().size * 0.5
+
+
+## Ekrandaki bir noktayı sabit tutarak yakınlaştır.
+func zoom_at(factor: float, screen_pos: Vector2) -> void:
+	var before := _screen_to_canvas(screen_pos)
+	var z := clampf(camera.zoom.x * factor, ZOOM_MIN, ZOOM_MAX)
+	camera.zoom = Vector2(z, z)
+	var after := _screen_to_canvas(screen_pos)
+	camera.position += before - after
+	_clamp_camera()
+
+
+func _screen_to_canvas(sp: Vector2) -> Vector2:
+	return camera.position + (sp - get_viewport().get_visible_rect().size * 0.5) / camera.zoom.x
+
+
+func _clamp_camera() -> void:
+	var r: Rect2 = map_node.rect()
+	var half := get_viewport().get_visible_rect().size * 0.5 / camera.zoom.x
+	var lo := r.position + half
+	var hi := r.end - half
+	camera.position.x = clampf(camera.position.x, lo.x, maxf(lo.x, hi.x)) if hi.x > lo.x else r.get_center().x
+	camera.position.y = clampf(camera.position.y, lo.y, maxf(lo.y, hi.y)) if hi.y > lo.y else r.get_center().y
+
+
+func focus_hero() -> void:
+	var tw := create_tween()
+	tw.tween_property(camera, "position", iso.screen(hero.position, hero.z), 0.4).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(_clamp_camera)
+
+
+func _keyboard_pan(delta: float) -> void:
+	var v := Vector2.ZERO
+	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
+		v.x -= 1
+	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
+		v.x += 1
+	if Input.is_key_pressed(KEY_UP):
+		v.y -= 1
+	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
+		v.y += 1
+	if v != Vector2.ZERO:
+		camera.position += v.normalized() * 700.0 * delta / camera.zoom.x
+		_clamp_camera()
 
 
 func switch_weapon(id: String) -> void:
@@ -763,7 +918,19 @@ func switch_weapon(id: String) -> void:
 	fire_cd = 0.15
 
 
-func try_fire(target: Vector2) -> void:
+## Ekrandaki bir noktaya ateş: üstünde zombi varsa ona, yoksa o noktadaki zemine.
+func try_fire_screen(s: Vector2) -> void:
+	if phase != Phase.NIGHT:
+		return
+	var w: Dictionary = Data.WEAPONS[current_weapon]
+	var z = zombie_at_screen(s, w["assist"])
+	if z:
+		try_fire(z.position, z)
+	else:
+		try_fire(iso.pick_ground(s, level.height_at), null)
+
+
+func try_fire(target: Vector2, target_z = null) -> void:
 	if phase != Phase.NIGHT or hero.dead or reloading > 0.0 or fire_cd > 0.0:
 		return
 	var w: Dictionary = Data.WEAPONS[current_weapon]
@@ -778,25 +945,27 @@ func try_fire(target: Vector2) -> void:
 	mag[current_weapon] -= 1
 	fire_cd = w["cooldown"]
 	hero.aim = (target - hero.position).normalized()
-	var origin: Vector2 = hero.position + hero.aim * 13.0
+	hero.shot_fired()
+	var origin: Vector3 = hero.muzzle()
 	fx_air.flash(origin, 8.0)
 	if int(w["pellets"]) > 1:
 		for i in int(w["pellets"]):
-			var s: float = w["spread"]
-			var p := target + Vector2(rng.randf_range(-s, s), rng.randf_range(-s, s))
+			var sp: float = w["spread"]
+			var p := target + Vector2(rng.randf_range(-sp, sp), rng.randf_range(-sp, sp))
 			var z = zombie_at(p, 3.0)
-			fx_air.tracer(origin, p)
 			if z:
+				fx_air.tracer(origin, z.hit_point())
 				z.take_hit(w["damage"])
 			else:
+				fx_air.tracer(origin, Vector3(p.x, p.y, level.height_at(p)))
 				fx_ground.dust(p)
 	else:
-		var z = zombie_at(target, w["assist"])
-		var hit_p: Vector2 = z.position if z else target
-		fx_air.tracer(origin, hit_p)
+		var z = target_z if target_z != null and is_instance_valid(target_z) and not target_z.dead else zombie_at(target, w["assist"])
 		if z:
+			fx_air.tracer(origin, z.hit_point())
 			z.take_hit(w["damage"])
 		else:
+			fx_air.tracer(origin, Vector3(target.x, target.y, level.height_at(target)))
 			fx_ground.dust(target)
 	if mag[current_weapon] <= 0:
 		start_reload()
@@ -980,7 +1149,7 @@ func _auto_night(delta: float) -> void:
 	if z:
 		if current_weapon != "tabanca" and ammo <= 0 and mag[current_weapon] <= 0:
 			switch_weapon("tabanca")
-		try_fire(z.position + Vector2(rng.randf_range(-8, 8), rng.randf_range(-8, 8)))
+		try_fire(z.position + Vector2(rng.randf_range(-8, 8), rng.randf_range(-8, 8)), z if rng.randf() < 0.85 else null)
 
 
 func _auto_report() -> void:

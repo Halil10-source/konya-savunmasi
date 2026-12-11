@@ -1,3 +1,5 @@
 .godot/
 build/
 *.tmp
+assets/characters/_tmp/
+tools/blender/__pycache__/
