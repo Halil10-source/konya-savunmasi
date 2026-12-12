@@ -76,6 +76,22 @@ b.set("Base Color", b.mix(b.math("MULTIPLY", stones, 0.6), bands, (0.36, 0.34, 0
 b.set("Roughness", 0.95)
 b.bump(b.math("ADD", stones, b.noise(p, 12, 5)), 1.0, 0.06)
 MAT["section"] = b.mat
+# Taranmış PBR dokular (fetch_textures.py); yoksa üretilmiş malzemeler kalır
+if os.environ.get("PBR", "1") == "1":
+    for k, (asset, size, tint, grime, metal) in {
+        "ballast": ("gravel_stones", 1.2, (0.85, 0.82, 0.78), 0.3, 0.0),
+        "sleeper": ("rough_wood", 1.2, (0.45, 0.36, 0.28), 0.3, 0.0),
+        "platform": ("concrete_floor_worn_001", 3.0, (1.7, 1.65, 1.55), 0.35, 0.0),
+        "rust": ("rusty_metal_02", 1.5, (0.55, 0.45, 0.38), 0.2, 0.25),
+        "wood": ("brown_planks_03", 1.6, (1.0, 0.95, 0.9), 0.3, 0.0),
+        "crate": ("rough_wood", 1.0, (1.0, 0.92, 0.75), 0.2, 0.0),
+        "stone": ("grey_plaster_02", 3.0, (1.25, 1.18, 1.05), 0.4, 0.0),
+        "concrete": ("concrete_floor_damaged_01", 2.5, (0.9, 0.88, 0.84), 0.35, 0.0),
+        "soil": ("dirt", 2.5, (0.75, 0.7, 0.65), 0.35, 0.0),
+        "roof": ("rusty_corrugated_iron", 1.2, (0.42, 0.4, 0.4), 0.25, 0.3),
+    }.items():
+        if has_tex(asset):
+            MAT[k] = mat_pbr("pbr_" + k, asset, size, tint, grime, metal=metal)
 OBST, LIGHTS, FXP = [], [], []
 parts.bind(MAT, LIGHTS, OBST, FXP)
 

@@ -236,6 +236,30 @@ MAT = {
     "olive": mat_simple("olive", (0.17, 0.19, 0.12), 0.6, 0.3, noise_amt=0.3),
     "crate": mat_simple("crate", (0.33, 0.27, 0.16), 0.85, noise_amt=0.5, nscale=12, bump=0.5),
 }
+# Taranmış PBR dokular (tools/blender/fetch_textures.py indirir; yoksa yukarıdaki üretilmiş malzemeler kalır)
+if os.environ.get("PBR", "1") == "1":
+    PBR = {
+        "stone": ("white_sandstone_blocks_02", 4.0, (0.95, 0.9, 0.82), 0.35),
+        "rustic": ("large_sandstone_blocks", 3.2, (0.75, 0.7, 0.64), 0.45),
+        "trim": ("grey_plaster_02", 2.0, (1.0, 0.95, 0.85), 0.25),
+        "slate": ("roof_slates_02", 2.0, (0.8, 0.82, 0.88), 0.2),
+        "cobble": ("cobblestone_floor_04", 2.2, (0.8, 0.78, 0.76), 0.4),
+        "plaza": ("granite_tile", 2.4, (1.6, 1.52, 1.4), 0.35),
+        "steps": ("brushed_concrete", 1.6, (0.95, 0.92, 0.86), 0.3),
+        "road": ("asphalt_02", 4.0, (0.3, 0.3, 0.31), 0.35),
+        "curb": ("brushed_concrete", 1.5, (0.9, 0.88, 0.85), 0.3),
+        "quay": ("concrete_floor_worn_001", 3.0, (0.8, 0.8, 0.78), 0.45),
+        "concrete": ("concrete_floor_damaged_01", 2.5, (0.85, 0.84, 0.8), 0.35),
+        "rust": ("rusty_metal_02", 1.5, (0.55, 0.45, 0.38), 0.2),
+        "wood": ("brown_planks_03", 1.6, (1.0, 0.95, 0.9), 0.3),
+        "crate": ("rough_wood", 1.0, (0.95, 0.9, 0.78), 0.2),
+        "soil": ("dirt", 2.5, (0.75, 0.7, 0.65), 0.35),
+    }
+    for k, (asset, size, tint, grime) in PBR.items():
+        if has_tex(asset):
+            MAT[k] = mat_pbr("pbr_" + k, asset, size, tint, grime, metal=0.25 if k == "rust" else 0.0)
+    if has_tex("gravel_stones"):
+        MAT["ballast"] = mat_pbr("pbr_ballast", "gravel_stones", 1.5, (0.8, 0.78, 0.75), 0.3)
 parts.bind(MAT, LIGHTS, OBST, FXP)
 
 
@@ -271,18 +295,18 @@ def slab(name, x0, x1, y0, y1, ztop, zbot, top_mat, side_mat, coll=None):
 
 
 # kara kısmı: üst yüzey katmanları ayrı ince plakalar, gövde kesit malzemeli
-slab("block_land", X0, XW, Y0, Y1, -2, -DEP, MAT["section"], MAT["section"])
+slab("block_land", X0, XW, Y0, Y1, -m(0.19), -DEP, MAT["section"], MAT["section"])
 slab("block_water", XW, X1, Y0, Y1, ZW - 4, -DEP, MAT["watersection"], MAT["watersection"])
 mesh_from("sea", [tuple(g2b(XW, Y0, ZW)), tuple(g2b(X1, Y0, ZW)), tuple(g2b(X1, Y1, ZW)), tuple(g2b(XW, Y1, ZW))], [(0, 1, 2, 3)], MAT["water"], ground_coll)
 box("quay_wall", XW - m(0.15), 0, -DEP, m(0.3), Y1 - Y0, DEP, 0.0, MAT["rustic"], ground_coll)
 # yüzeyler: gar önü taş döşeme, meydan granit, yol asfaltı, rıhtım beton
-slab("surf_station", X0, XS, Y0, Y1, 0, -2, MAT["cobble"], MAT["section"])
-slab("surf_plaza", XS, ROAD[0] - m(0.3), Y0, Y1, 0, -2, MAT["plaza"], MAT["section"])
-slab("curb_a", ROAD[0] - m(0.3), ROAD[0], Y0, Y1, m(0.0), -2, MAT["curb"], MAT["section"])
-slab("surf_road", ROAD[0], ROAD[1], Y0, Y1, -m(0.15), -m(0.17), MAT["road"], MAT["section"])
-slab("curb_b", ROAD[1], ROAD[1] + m(0.3), Y0, Y1, 0, -2, MAT["curb"], MAT["section"])
-slab("surf_prom", ROAD[1] + m(0.3), XW - m(1.2), Y0, Y1, 0, -2, MAT["plaza"], MAT["section"])
-slab("surf_quay", XW - m(1.2), XW, Y0, Y1, 0, -2, MAT["quay"], MAT["section"])
+slab("surf_station", X0, XS, Y0, Y1, 0, -m(0.2), MAT["cobble"], MAT["section"])
+slab("surf_plaza", XS, ROAD[0] - m(0.3), Y0, Y1, 0, -m(0.2), MAT["plaza"], MAT["section"])
+slab("curb_a", ROAD[0] - m(0.3), ROAD[0], Y0, Y1, m(0.0), -m(0.2), MAT["curb"], MAT["section"])
+slab("surf_road", ROAD[0], ROAD[1], Y0, Y1, -m(0.15), -m(0.2), MAT["road"], MAT["section"])
+slab("curb_b", ROAD[1], ROAD[1] + m(0.3), Y0, Y1, 0, -m(0.2), MAT["curb"], MAT["section"])
+slab("surf_prom", ROAD[1] + m(0.3), XW - m(1.2), Y0, Y1, 0, -m(0.2), MAT["plaza"], MAT["section"])
+slab("surf_quay", XW - m(1.2), XW, Y0, Y1, 0, -m(0.2), MAT["quay"], MAT["section"])
 # yol şeritleri (kesik orta çizgi, kenar çizgileri)
 mid = (ROAD[0] + ROAD[1]) / 2
 y = Y0
@@ -450,7 +474,7 @@ make_barrel(m(17.2), m(-1.5), fire=True)
 # liman demiryolu: iki hat, balast, traversler (meydanı ikiye bölen tek engelsiz şerit)
 RAIL = (m(14.0), m(16.2))
 for rx in RAIL:
-    box("ballast", rx, 0, 0, m(2.0), Y1 - Y0, m(0.12), 0.0, MAT["soil"], ground_coll)
+    box("ballast", rx, 0, 0, m(2.0), Y1 - Y0, m(0.12), 0.0, MAT.get("ballast", MAT["soil"]), ground_coll)
     yy = Y0 + m(0.3)
     while yy < Y1:
         box("sleeper", rx, yy, m(0.12), m(1.6), m(0.22), m(0.07), 0.0, MAT["wood"])
@@ -603,6 +627,18 @@ def set_night():
         world.node_tree.links.remove(l)
     bg.inputs["Color"].default_value = (0.008, 0.012, 0.026, 1)
     bg.inputs["Strength"].default_value = 1.0
+    hdr = os.path.join(TEX_DIR, "hdri", "moonlit_golf.hdr")
+    if os.environ.get("PBR", "1") == "1" and os.path.exists(hdr):
+        # gerçek ay ışıklı gökyüzü: yönlü, mavimsi ortam ışığı; ortalaması eski düz renge denk
+        im = bpy.data.images.load(hdr, check_existing=True)
+        px = np.array(im.pixels[:], dtype=np.float32).reshape(-1, 4)
+        lum = float((px[:, 0] * 0.2126 + px[:, 1] * 0.7152 + px[:, 2] * 0.0722).mean())
+        env = wn.new("ShaderNodeTexEnvironment"); env.image = im
+        tint = wn.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.blend_type = "MULTIPLY"
+        tint.inputs[0].default_value = 1.0; tint.inputs[7].default_value = (0.75, 0.85, 1.25, 1)
+        world.node_tree.links.new(env.outputs[0], tint.inputs[6])
+        world.node_tree.links.new(tint.outputs[2], bg.inputs["Color"])
+        bg.inputs["Strength"].default_value = float(os.environ.get("NIGHT_SKY", "0.013")) / max(lum, 1e-5)
     for inp, dv, nv in NIGHT_EMIT:
         inp.default_value = nv
     k = float(os.environ.get("NIGHT_LAMP", "0.55"))

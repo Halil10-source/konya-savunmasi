@@ -637,3 +637,54 @@ def setup_day_light(energy=4.4, elev_deg=42.0, du=0.85, dv=0.5, exposure=-1.5):
     wn["Background"].inputs["Strength"].default_value = 0.16
     sc.view_settings.exposure = exposure
     return sun
+
+
+# ------------------------------------------------------------------ taranmış (Poly Haven CC0) dokular
+TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tex")
+
+
+def has_tex(asset):
+    return os.path.exists(os.path.join(TEX_DIR, asset, "diff.jpg"))
+
+
+def mat_pbr(name, asset, size_m=2.0, tint=(1.0, 1.0, 1.0), grime=0.25, rough_mul=1.0, normal=1.0, metal=0.0, rot=0.0):
+    """Taranmış doku: renk, normal ve pürüzlülük; nesne koordinatında kutu izdüşümü (duvar da zemin de olur).
+    Döşeme tekrarı belli olmasın diye büyük ölçekli kir/ton değişimi eklenir."""
+    if not has_tex(asset):
+        return mat_simple(name, tuple(c * 0.5 for c in tint), 0.7)
+    b = MB(name)
+    tc = b.node("ShaderNodeTexCoord")
+    mp = b.node("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.0 / size_m, 1.0 / size_m, 1.0 / size_m)
+    mp.inputs["Rotation"].default_value = (0.0, 0.0, rot)
+    b.link(b.pos(), mp.inputs["Vector"])
+    vec = mp.outputs["Vector"]
+
+    def img(short, color):
+        fn = os.path.join(TEX_DIR, asset, short + ".jpg")
+        if not os.path.exists(fn):
+            fn = fn[:-4] + ".png"
+        im = bpy.data.images.load(fn, check_existing=True)
+        if not color:
+            im.colorspace_settings.name = "Non-Color"
+        nd = b.node("ShaderNodeTexImage", projection="BOX", projection_blend=0.25)
+        nd.image = im
+        b.link(vec, nd.inputs["Vector"])
+        return nd.outputs["Color"]
+
+    col = b.mix(1.0, img("diff", True), (1.0, 1.0, 1.0))
+    col.node.blend_type = "MULTIPLY"
+    col.node.inputs[7].default_value = (tint[0], tint[1], tint[2], 1.0)
+    if grime > 0:
+        g = b.noise(b.pos(), 0.35, 4.0, 0.55)
+        gm = b.ramp(g, [(0.3, (1, 1, 1)), (0.75, (0.55, 0.5, 0.45))])
+        col = b.mix(grime, col, gm)
+        col.node.blend_type = "MULTIPLY"
+    b.set("Base Color", col)
+    b.set("Roughness", b.math("MINIMUM", b.math("MULTIPLY", img("rough", False), rough_mul), 1.0))
+    b.set("Metallic", metal)
+    # UV'siz kutu izdüşümünde teğet uzayı normal haritası bozulur: yükseklik haritasıyla bump
+    dname = next((f for f in ("disp.jpg", "disp.png") if os.path.exists(os.path.join(TEX_DIR, asset, f))), None)
+    h = img(dname[:-4], False) if dname else img("diff", True)
+    b.bump(h, 0.6 * normal, 0.012)
+    return b.mat
