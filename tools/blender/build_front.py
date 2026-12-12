@@ -260,6 +260,54 @@ if os.environ.get("PBR", "1") == "1":
             MAT[k] = mat_pbr("pbr_" + k, asset, size, tint, grime, metal=0.25 if k == "rust" else 0.0)
     if has_tex("gravel_stones"):
         MAT["ballast"] = mat_pbr("pbr_ballast", "gravel_stones", 1.5, (0.8, 0.78, 0.75), 0.3)
+    if os.environ.get("RUIN", "1") == "1":
+        # ---- kıyamet sonrası zemin: yanık izleri, patlama kraterleri, moloz, kuru yaprak, çamur, su birikintisi
+        BURN = [(m(4.6), m(7.5), 3.4, 1.0), (m(-1.4), m(-1.9), 1.1, 0.8), (m(-1.4), m(1.9), 1.1, 0.8),
+                (m(26.8), m(4.6), 1.3, 0.8), (m(17.2), m(-1.5), 1.3, 0.8),
+                (m(9.5), m(-3.2), 1.7, 0.95), (m(20.5), m(2.6), 2.0, 0.95), (m(12.2), m(6.3), 1.5, 0.9),
+                (m(23.5), m(-6.0), 1.6, 0.9), (m(5.0), m(-2.5), 1.3, 0.85), (m(0.8), m(5.6), 1.2, 0.8)]
+        RUBBLE = [(m(-8.6), m(-6.5), 2.6, 1.0), (m(-8.6), m(6.8), 2.4, 1.0), (m(-3.0), m(-7.9), 2.0, 0.9),
+                  (m(-9.5), m(1.0), 2.4, 0.8), (m(-2.5), m(7.6), 1.8, 0.85)]
+        burnt = {"asset": "burned_ground_01", "size": 2.2, "tint": (0.55, 0.5, 0.48), "spots": BURN, "bump": 0.8}
+        leaves = {"asset": "dry_decay_leaves", "size": 1.6, "tint": (0.62, 0.5, 0.4), "scale": 0.55, "lo": 0.5, "hi": 0.6, "cavity": 0.6}
+        dust = {"asset": "dirt", "size": 2.5, "tint": (0.85, 0.78, 0.68), "scale": 0.3, "lo": 0.4, "hi": 0.6, "cavity": 1.0, "amount": 0.85}
+        debris = {"asset": "concrete_debris", "size": 1.8, "tint": (0.8, 0.78, 0.75), "scale": 0.45, "lo": 0.55, "hi": 0.66, "cavity": 0.5}
+        rubble = {"asset": "rubble", "size": 2.0, "tint": (0.72, 0.7, 0.66), "spots": RUBBLE, "bump": 1.6}
+        mud = {"asset": "brown_mud_leaves_01", "size": 2.4, "tint": (0.62, 0.6, 0.52), "scale": 0.3, "lo": 0.55, "hi": 0.66, "cavity": 0.8}
+        wet = (0.42, 0.6, 0.63)
+        MAT["road"] = mat_layered("ruin_road", ("asphalt_02", 4.0, (0.3, 0.3, 0.31)), [
+            {"asset": "road_damaged", "size": 3.0, "tint": (0.5, 0.48, 0.46), "scale": 0.4, "lo": 0.58, "hi": 0.66, "bump": 1.4},
+            {"asset": "worn_asphalt", "size": 2.0, "tint": (0.6, 0.6, 0.6), "scale": 0.8, "lo": 0.6, "hi": 0.7},
+            dust, leaves, burnt], grime=0.4, puddles=wet)
+        MAT["plaza"] = mat_layered("ruin_plaza", ("granite_tile", 2.4, (1.6, 1.52, 1.4)), [
+            dust, debris, leaves, mud, rubble, burnt], grime=0.45, puddles=(0.5, 0.62, 0.65))
+        MAT["cobble"] = mat_layered("ruin_cobble", ("cobblestone_floor_04", 2.2, (0.8, 0.78, 0.76)), [
+            dust, mud, leaves, rubble, burnt], grime=0.5, puddles=(0.45, 0.62, 0.65))
+        MAT["quay"] = mat_layered("ruin_quay", ("concrete_floor_worn_001", 3.0, (0.8, 0.8, 0.78)), [
+            dust, mud, {"asset": "rusty_metal_03", "size": 1.5, "tint": (0.45, 0.32, 0.25), "scale": 0.9, "lo": 0.66, "hi": 0.74}, burnt],
+            grime=0.5, puddles=(0.6, 0.62, 0.66))
+        MAT["steps"] = mat_layered("ruin_steps", ("brushed_concrete", 1.6, (0.95, 0.92, 0.86)), [
+            dust, debris, leaves, rubble], grime=0.45)
+        MAT["curb"] = mat_layered("ruin_curb", ("brushed_concrete", 1.5, (0.9, 0.88, 0.85)), [dust, leaves, burnt], grime=0.45)
+        # cephe: dökülmüş sıva altından görünen moloz taş, yer yer kurum
+        MAT["stone"] = mat_layered("ruin_stone", ("white_sandstone_blocks_02", 4.0, (0.95, 0.9, 0.82)), [
+            {"asset": "broken_wall", "size": 2.0, "tint": (0.62, 0.58, 0.52), "scale": 0.35, "lo": 0.66, "hi": 0.7, "bump": 2.0},
+            {"asset": "worn_cracked_plaster", "size": 2.0, "tint": (0.8, 0.76, 0.68), "scale": 0.5, "lo": 0.62, "hi": 0.7, "amount": 0.7},
+        ], grime=0.55)
+        MAT["rustic"] = mat_layered("ruin_rustic", ("large_sandstone_blocks", 3.2, (0.75, 0.7, 0.64)), [
+            {"asset": "broken_wall", "size": 2.0, "tint": (0.55, 0.52, 0.48), "scale": 0.4, "lo": 0.64, "hi": 0.7, "bump": 2.0}, mud,
+        ], grime=0.6)
+        MAT["trim"] = mat_layered("ruin_trim", ("grey_plaster_02", 2.0, (1.0, 0.95, 0.85)), [
+            {"asset": "damaged_plaster", "size": 1.6, "tint": (0.85, 0.8, 0.72), "scale": 0.6, "lo": 0.6, "hi": 0.68},
+        ], grime=0.45)
+        # yol boyası: solmuş, kirlenmiş, yer yer altından asfalt görünür
+        MAT["paint"] = mat_layered("ruin_paint", ("brushed_concrete", 1.0, (1.55, 1.52, 1.45)), [
+            {"asset": "worn_asphalt", "size": 1.2, "tint": (0.45, 0.45, 0.45), "scale": 2.2, "lo": 0.5, "hi": 0.58},
+            dust, burnt], grime=0.7)
+        MAT["paint_yellow"] = mat_layered("ruin_paint_y", ("brushed_concrete", 1.0, (1.3, 1.0, 0.3)), [
+            {"asset": "rusty_metal_03", "size": 1.0, "tint": (0.4, 0.3, 0.25), "scale": 2.0, "lo": 0.55, "hi": 0.62}, dust], grime=0.6)
+        MAT["rust"] = mat_pbr("pbr_rust", "rusty_metal_03", 1.2, (0.5, 0.36, 0.28), 0.3, metal=0.2)
+        MAT["wood"] = mat_pbr("pbr_wood", "weathered_planks", 1.6, (0.85, 0.8, 0.75), 0.35)
 parts.bind(MAT, LIGHTS, OBST, FXP)
 
 
@@ -483,6 +531,9 @@ for rx in RAIL:
         box("rail", rx + s_ * m(0.55), 0, m(0.19), m(0.07), Y1 - Y0, m(0.1), 0.0, MAT["iron"])
 litter(XS + m(0.5), XW - m(0.8), Y0 + m(0.5), Y1 - m(0.5), 55, 9,
        avoid=lambda x, y: abs(x - BARR_X) < m(1.0))
+if os.environ.get("RUIN", "1") == "1":
+    import ruins
+    ruins.dress(globals())
 
 # ------------------------------------------------------------------ mevziler: her adamın, kahramanın ve silahların kendi siperi
 def bag(x, y, z, rot, rs):

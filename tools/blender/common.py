@@ -647,18 +647,12 @@ def has_tex(asset):
     return os.path.exists(os.path.join(TEX_DIR, asset, "diff.jpg"))
 
 
-def mat_pbr(name, asset, size_m=2.0, tint=(1.0, 1.0, 1.0), grime=0.25, rough_mul=1.0, normal=1.0, metal=0.0, rot=0.0):
-    """Taranmış doku: renk, normal ve pürüzlülük; nesne koordinatında kutu izdüşümü (duvar da zemin de olur).
-    Döşeme tekrarı belli olmasın diye büyük ölçekli kir/ton değişimi eklenir."""
-    if not has_tex(asset):
-        return mat_simple(name, tuple(c * 0.5 for c in tint), 0.7)
-    b = MB(name)
-    tc = b.node("ShaderNodeTexCoord")
+def _tex_layer(b, vec_src, asset, size_m, tint=(1.0, 1.0, 1.0), rot=0.0):
+    """Bir taranmış dokunun renk, pürüzlülük ve yükseklik çıkışları (kutu izdüşümü, metre ölçekli)."""
     mp = b.node("ShaderNodeMapping")
     mp.inputs["Scale"].default_value = (1.0 / size_m, 1.0 / size_m, 1.0 / size_m)
     mp.inputs["Rotation"].default_value = (0.0, 0.0, rot)
-    b.link(b.pos(), mp.inputs["Vector"])
-    vec = mp.outputs["Vector"]
+    b.link(vec_src, mp.inputs["Vector"])
 
     def img(short, color):
         fn = os.path.join(TEX_DIR, asset, short + ".jpg")
@@ -669,22 +663,221 @@ def mat_pbr(name, asset, size_m=2.0, tint=(1.0, 1.0, 1.0), grime=0.25, rough_mul
             im.colorspace_settings.name = "Non-Color"
         nd = b.node("ShaderNodeTexImage", projection="BOX", projection_blend=0.25)
         nd.image = im
-        b.link(vec, nd.inputs["Vector"])
+        b.link(mp.outputs["Vector"], nd.inputs["Vector"])
         return nd.outputs["Color"]
 
-    col = b.mix(1.0, img("diff", True), (1.0, 1.0, 1.0))
+    col = b.mix(1.0, img("diff", True), tint)
     col.node.blend_type = "MULTIPLY"
-    col.node.inputs[7].default_value = (tint[0], tint[1], tint[2], 1.0)
-    if grime > 0:
-        g = b.noise(b.pos(), 0.35, 4.0, 0.55)
-        gm = b.ramp(g, [(0.3, (1, 1, 1)), (0.75, (0.55, 0.5, 0.45))])
-        col = b.mix(grime, col, gm)
-        col.node.blend_type = "MULTIPLY"
+    rough = img("rough", False)
+    dname = next((f[:-4] for f in ("disp.jpg", "disp.png") if os.path.exists(os.path.join(TEX_DIR, asset, f))), None)
+    h = img(dname, False) if dname else img("diff", True)
+    return {"col": col, "rough": rough, "h": h}
+
+
+def _obj_vec(b):
+    """Yerleşim (döndürme öncesi) koordinatı: sahne nesneleri orijinde, köşeleri dünya konumunda kurulu."""
+    return b.node("ShaderNodeTexCoord").outputs["Object"]
+
+
+def _grime(b, vec, col, grime):
+    if grime <= 0:
+        return col
+    g = b.noise(vec, 0.35, 4.0, 0.55)
+    gm = b.ramp(g, [(0.3, (1, 1, 1)), (0.75, (0.55, 0.5, 0.45))])
+    out = b.mix(grime, col, gm)
+    out.node.blend_type = "MULTIPLY"
+    return out
+
+
+def mat_pbr(name, asset, size_m=2.0, tint=(1.0, 1.0, 1.0), grime=0.25, rough_mul=1.0, normal=1.0, metal=0.0, rot=0.0):
+    """Taranmış doku: renk, pürüzlülük ve yükseklik (bump); kutu izdüşümü (duvar da zemin de olur).
+    Döşeme tekrarı belli olmasın diye büyük ölçekli kir/ton değişimi eklenir."""
+    return mat_layered(name, (asset, size_m, tint), [], grime=grime, rough_mul=rough_mul, normal=normal, metal=metal, rot=rot) \
+        if has_tex(asset) else mat_simple(name, tuple(c * 0.5 for c in tint), 0.7)
+
+
+def _spot_mask(b, vec, spots):
+    """spots: [(x_px, y_px, r_m, strength)] yerleşim pikseli; kenarı gürültüyle bozulmuş yumuşak lekeler."""
+    acc = None
+    warp = b.math("MULTIPLY", b.math("SUBTRACT", b.noise(vec, 0.9, 5.0, 0.6), 0.5), 0.9)
+    flat = b.node("ShaderNodeVectorMath", operation="MULTIPLY")
+    b.link(vec, flat.inputs[0]); flat.inputs[1].default_value = (1.0, 1.0, 0.0)
+    for (x, y, r, k) in spots:
+        c = g2b(x, y, 0)
+        vm = b.node("ShaderNodeVectorMath", operation="DISTANCE")
+        b.link(flat.outputs[0], vm.inputs[0]); vm.inputs[1].default_value = (c.x, c.y, 0.0)
+        d = b.math("ADD", b.math("DIVIDE", vm.outputs["Value"], r), warp)
+        mr = b.node("ShaderNodeMapRange", i_From_Min=1.0, i_From_Max=0.35)
+        b.link(d, mr.inputs[0])
+        m_ = b.math("MULTIPLY", mr.outputs[0], k)
+        acc = m_ if acc is None else b.math("MAXIMUM", acc, m_)
+    return acc
+
+
+def mat_layered(name, base, layers, grime=0.25, rough_mul=1.0, normal=1.0, metal=0.0, rot=0.0, puddles=None):
+    """Taban doku + maskeli katmanlar (yanık, moloz, yaprak, çamur...).
+    base: (asset, size_m, tint)
+    layers: dict listesi: asset, size, tint, ve maske: scale (gürültü ölçeği 1/m), lo/hi (eşik), cavity (çukurlara toplanma),
+            spots [(x_px, y_px, r_m, k)] (yerel lekeler, ör. yanık), amount (genel çarpan), bump (katman kabartma çarpanı)
+    puddles: (scale, lo, hi) su birikintisi maskesi: düz, koyu, parlak."""
+    b = MB(name)
+    vec = _obj_vec(b)
+    asset, size_m, tint = base
+    L = _tex_layer(b, vec, asset, size_m, tint, rot)
+    col, rough, h = L["col"], L["rough"], L["h"]
+    col = _grime(b, vec, col, grime)
+    rough = b.math("MULTIPLY", rough, rough_mul)
+    for ly in layers:
+        if not has_tex(ly["asset"]):
+            continue
+        T = _tex_layer(b, vec, ly["asset"], ly.get("size", 2.0), ly.get("tint", (1, 1, 1)), ly.get("rot", 0.3))
+        mask = None
+        if ly.get("scale"):
+            n = b.noise(vec, ly["scale"], 5.0, 0.62)
+            if ly.get("cavity"):
+                n = b.math("ADD", n, b.math("MULTIPLY", b.math("SUBTRACT", 0.5, h), ly["cavity"]))
+            mr = b.node("ShaderNodeMapRange", i_From_Min=ly.get("lo", 0.55), i_From_Max=ly.get("hi", 0.7))
+            b.link(n, mr.inputs[0])
+            mask = mr.outputs[0]
+        if ly.get("spots"):
+            sm = _spot_mask(b, vec, ly["spots"])
+            mask = sm if mask is None else b.math("MAXIMUM", mask, sm)
+        if mask is None:
+            continue
+        # katmanın kendi yüksekliği kenarı kırsın: taneli, doğal geçiş
+        mask = b.math("MINIMUM", b.math("MULTIPLY", mask, b.math("ADD", 0.55, b.math("MULTIPLY", T["h"], 0.9))), 1.0)
+        mask = b.math("MULTIPLY", mask, ly.get("amount", 1.0))
+        col = b.mix(mask, col, T["col"])
+        rn = b.node("ShaderNodeMix", data_type="FLOAT")
+        b.link(mask, rn.inputs[0]); b.link(rough, rn.inputs[2]); b.link(T["rough"], rn.inputs[3])
+        rough = rn.outputs[0]
+        hn = b.node("ShaderNodeMix", data_type="FLOAT")
+        b.link(mask, hn.inputs[0]); b.link(h, hn.inputs[2])
+        b.link(b.math("ADD", b.math("MULTIPLY", T["h"], ly.get("bump", 1.0)), 0.15), hn.inputs[3])
+        h = hn.outputs[0]
+    if puddles:
+        ps, plo, phi = puddles
+        pn = b.math("ADD", b.noise(vec, ps, 3.0, 0.5), b.math("MULTIPLY", b.math("SUBTRACT", 0.5, h), 0.35))
+        pm = b.node("ShaderNodeMapRange", i_From_Min=plo, i_From_Max=phi)
+        b.link(pn, pm.inputs[0])
+        wet = b.node("ShaderNodeMapRange", i_From_Min=plo - 0.08, i_From_Max=plo)
+        b.link(pn, wet.inputs[0])
+        col = b.mix(b.math("MULTIPLY", wet.outputs[0], 0.45), col, (0.0, 0.0, 0.0))     # ıslak kenar koyulaşır
+        col = b.mix(pm.outputs[0], col, (0.012, 0.013, 0.014))
+        rough = b.math("MULTIPLY", rough, b.math("SUBTRACT", 1.0, b.math("MULTIPLY", wet.outputs[0], 0.97)))
+        h = b.math("MULTIPLY", h, b.math("SUBTRACT", 1.0, pm.outputs[0]))     # su yüzeyi düz
     b.set("Base Color", col)
-    b.set("Roughness", b.math("MINIMUM", b.math("MULTIPLY", img("rough", False), rough_mul), 1.0))
+    b.set("Roughness", b.math("MINIMUM", rough, 1.0))
     b.set("Metallic", metal)
-    # UV'siz kutu izdüşümünde teğet uzayı normal haritası bozulur: yükseklik haritasıyla bump
-    dname = next((f for f in ("disp.jpg", "disp.png") if os.path.exists(os.path.join(TEX_DIR, asset, f))), None)
-    h = img(dname[:-4], False) if dname else img("diff", True)
     b.bump(h, 0.6 * normal, 0.012)
     return b.mat
+
+
+# ------------------------------------------------------------------ taranmış 3B modeller (Poly Haven glTF)
+MODEL_DIR = os.path.join(TEX_DIR, "models")
+_LIB = {}
+_IMPORTED = {}
+_LIB_ROOT = None
+
+
+def has_model(name):
+    return os.path.exists(os.path.join(MODEL_DIR, name, name + ".gltf"))
+
+
+def _import_model(name):
+    global _LIB_ROOT
+    if name in _IMPORTED:
+        return _IMPORTED[name]
+    if _LIB_ROOT is None:
+        _LIB_ROOT = bpy.data.collections.new("model_library")
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(MODEL_DIR, name, name + ".gltf"))
+    new = [o for o in bpy.data.objects if o not in before]
+    for o in new:
+        for c in list(o.users_collection):
+            c.objects.unlink(o)
+    _fix_alpha(name, new)
+    bpy.context.view_layer.update()
+    _IMPORTED[name] = new
+    return new
+
+
+def _fix_alpha(name, objs):
+    """glTF jpg dokusunda alfa yok: Poly Haven'ın ayrı alfa haritasını (ör. *_wire_alpha_1k.jpg) Alpha girişine bağla."""
+    tdir = os.path.join(MODEL_DIR, name, "textures")
+    if not os.path.isdir(tdir):
+        return
+    alphas = [f for f in os.listdir(tdir) if "_alpha_" in f.lower()]
+    dry = next((f for f in os.listdir(tdir) if "_dry_diff_" in f), None)
+    done = set()
+    for o in objs:
+        for ms in o.material_slots:
+            mt = ms.material
+            if mt is None or mt.name in done or not mt.use_nodes:
+                continue
+            done.add(mt.name)
+            bsdf = next((n for n in mt.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+            if bsdf is None:
+                continue
+            if dry and bsdf.inputs["Base Color"].is_linked:       # bakımsız şehir: kurumuş ot rengi
+                bn = bsdf.inputs["Base Color"].links[0].from_node
+                if bn.bl_idname == "ShaderNodeTexImage":
+                    bn.image = bpy.data.images.load(os.path.join(tdir, dry), check_existing=True)
+            if not bsdf.inputs["Alpha"].is_linked:
+                continue
+            src = bsdf.inputs["Alpha"].links[0].from_node
+            suffix = mt.name[len(name):].strip("_")          # ör. "wire"
+            pick = next((f for f in alphas if suffix and ("_%s_alpha_" % suffix) in f), None) or \
+                next((f for f in alphas if f.lower().startswith(name.lower() + "_alpha_")), None)
+            if pick is None:
+                continue
+            im = bpy.data.images.load(os.path.join(tdir, pick), check_existing=True)
+            im.colorspace_settings.name = "Non-Color"
+            tn = mt.node_tree.nodes.new("ShaderNodeTexImage"); tn.image = im
+            if src.bl_idname == "ShaderNodeTexImage" and src.inputs["Vector"].is_linked:
+                mt.node_tree.links.new(src.inputs["Vector"].links[0].from_socket, tn.inputs["Vector"])
+            mt.node_tree.links.new(tn.outputs["Color"], bsdf.inputs["Alpha"])
+
+
+def model_lib(name, part=None):
+    """Modeli bir kez içe aktarır; part (düzenli ifade) verilirse yalnız adı eşleşen parçalar.
+    Sahne dışı bir koleksiyon döner; tabanı orta-altta olacak şekilde ofsetlenir."""
+    import re
+    key = (name, part)
+    if key in _LIB:
+        return _LIB[key]
+    objs = _import_model(name)
+    sel = [o for o in objs if part is None or re.search(part, o.name)]
+    lib = bpy.data.collections.new("lib_%s_%s" % (name, part or "all"))
+    _LIB_ROOT.children.link(lib)
+    for o in sel:
+        lib.objects.link(o)
+    pts = [o.matrix_world @ Vector(c) for o in sel if o.type == "MESH" for c in o.bound_box]
+    if not pts:
+        raise ValueError("model parçası yok: %s / %s" % (name, part))
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    lib.instance_offset = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+    _LIB[key] = (lib, hi - lo)
+    return _LIB[key]
+
+
+def model_size(name, part=None):
+    """Modelin metre cinsinden (x, y, z) boyutu (Blender ekseni)."""
+    return model_lib(name, part)[1]
+
+
+def place_model(name, x, y, z=0.0, rot=0.0, scale=1.0, coll=None, tilt=(0.0, 0.0), sink=0.0, part=None):
+    """Godot px konumuna model yerleştirir. rot: Godot açısı (radyan); tilt: devrik/eğik durması için (x, y) radyan;
+    sink: zemine gömülme (metre); part: modelin yalnız adı eşleşen parçaları (düzenli ifade)."""
+    if not has_model(name):
+        return None
+    lib, _ = model_lib(name, part)
+    inst = bpy.data.objects.new(name, None)
+    inst.instance_type = "COLLECTION"
+    inst.instance_collection = lib
+    link(inst, coll or props_coll)
+    inst.location = g2b(x, y, z) - Vector((0, 0, sink))
+    inst.rotation_euler = (tilt[0], tilt[1], -rot)
+    inst.scale = (scale, scale, scale)
+    return inst
