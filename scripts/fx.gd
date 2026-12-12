@@ -17,10 +17,15 @@ var decal_mat: ShaderMaterial
 var shake_amt := 0.0
 var night := 0.0
 var decals: Array = []
-const MAX_DECALS := 260
+var MAX_DECALS := 260
+## Mobilde daha az parçacık ve iz (akıcılık için)
+var q := 1.0
 
 
 func _init() -> void:
+	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		q = 0.55
+		MAX_DECALS = 110
 	glow_tex = _radial(64, [Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)], [0.0, 0.25, 1.0])
 	soft_tex = _soft_blob(64)
 	chip_tex = _radial(8, [Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.0, 0.6, 1.0])
@@ -136,7 +141,7 @@ func _particles(pos: Vector2, z: int, amount: int, life: float, tex: Texture2D, 
 	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 0.95
-	p.amount = maxi(1, amount)
+	p.amount = maxi(1, int(amount * q))
 	p.lifetime = life
 	p.texture = tex
 	p.direction = dir
@@ -321,7 +326,7 @@ func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null)
 	var fl := CPUParticles2D.new()
 	fl.z_index = z + 2
 	fl.z_as_relative = false
-	fl.amount = int(18 * size) + 6
+	fl.amount = int((18 * size + 6) * q) + 2
 	fl.lifetime = 0.55
 	fl.texture = soft_tex
 	fl.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
@@ -359,7 +364,7 @@ func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null)
 		var sm := CPUParticles2D.new()
 		sm.z_index = z + 1
 		sm.z_as_relative = false
-		sm.amount = int(8 * size) + 4
+		sm.amount = int((8 * size + 4) * q) + 1
 		sm.lifetime = 3.0
 		sm.texture = soft_tex
 		sm.position = Vector2(0, -14 * size)
