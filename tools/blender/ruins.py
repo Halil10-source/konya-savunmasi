@@ -267,17 +267,27 @@ def _cable(a, b, sag, coll=None):
     return ob
 
 
+def soot_quad(vs, mat):
+    """Kurum lekesi: köşe sırası alt-sol, alt-sağ, üst-sağ, üst-sol; UV ile yönlenir."""
+    o = mesh_from("soot", [tuple(v) for v in vs], [(0, 1, 2, 3)], mat)
+    uv = o.data.uv_layers.new(name="UVMap")
+    for li, c in zip(o.data.polygons[0].loop_indices, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        uv.data[li].uv = c
+    return o
+
+
 def _mat_soot():
     """Yangın isi: dikine uzamış, aşağıda yoğun; saydam kenarlı."""
     b = MB("soot")
     tc = b.node("ShaderNodeTexCoord")
-    sep = b.node("ShaderNodeSeparateXYZ"); b.link(tc.outputs["Generated"], sep.inputs[0])
+    sep = b.node("ShaderNodeSeparateXYZ"); b.link(tc.outputs["UV"], sep.inputs[0])
     mp = b.node("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.0, 4.0, 0.35)
     b.link(tc.outputs["Object"], mp.inputs["Vector"])
     n = b.noise(mp.outputs[0], 2.5, 5.0, 0.6)
     # dikeyde: aşağıda tam, yukarı doğru söner; yanlarda söner
-    vz = b.math("SUBTRACT", 1.0, sep.outputs[2])
-    side = b.math("SUBTRACT", 1.0, b.math("ABSOLUTE", b.math("MULTIPLY", b.math("SUBTRACT", sep.outputs[1], 0.5), 2.0)))
+    vz = b.math("SUBTRACT", 1.0, sep.outputs[1])
+    side = b.math("SUBTRACT", 1.0, b.math("ABSOLUTE", b.math("MULTIPLY", b.math("SUBTRACT", sep.outputs[0], 0.5), 2.0)))
+    side = b.math("POWER", side, 0.6)
     a = b.math("MULTIPLY", b.math("MULTIPLY", vz, side), b.math("ADD", n, 0.2))
     a = b.math("MINIMUM", b.math("MULTIPLY", a, 1.6), 0.92)
     b.set("Base Color", (0.012, 0.01, 0.009))
@@ -316,7 +326,7 @@ def _facade_damage(G, R):
                     w = m(R.uniform(1.4, 2.0))
                     z0 = bz + zc + m(0.9)
                     vs = [g2b(XF + 2.0, yc - w / 2, z0), g2b(XF + 2.0, yc + w / 2, z0), g2b(XF + 2.0, yc + w / 2, z0 + h), g2b(XF + 2.0, yc - w / 2, z0 + h)]
-                    o = mesh_from("soot", [tuple(v) for v in vs], [(0, 1, 2, 3)], MAT["soot"])
+                    soot_quad(vs, MAT["soot"])
 
 
 def ruin_back_materials(MAT):
@@ -444,4 +454,4 @@ def _rear_damage(G, K):
                 zb = z0 + m(1.9)
                 yv = Y0 + m(0.46)
                 vs = [g2b(x - w / 2, yv, zb), g2b(x + w / 2, yv, zb), g2b(x + w / 2, yv, zb + h), g2b(x - w / 2, yv, zb + h)]
-                mesh_from("soot", [tuple(v) for v in vs], [(0, 1, 2, 3)], MAT["soot"])
+                soot_quad(vs, MAT["soot"])
