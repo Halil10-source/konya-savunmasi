@@ -92,6 +92,9 @@ if os.environ.get("PBR", "1") == "1":
     }.items():
         if has_tex(asset):
             MAT[k] = mat_pbr("pbr_" + k, asset, size, tint, grime, metal=metal)
+    if os.environ.get("RUIN", "1") == "1":
+        import ruins
+        ruins.ruin_back_materials(MAT)
 OBST, LIGHTS, FXP = [], [], []
 parts.bind(MAT, LIGHTS, OBST, FXP)
 
@@ -261,8 +264,9 @@ for i in range(12):
 VY = m(8.3)    # öndeki toprak şerit: kamp yeri
 for i in range(4):
     box("bedroll", m(-12.0) + i * m(1.1), VY + m(0.1), m(0.05), m(0.75), m(1.7), m(0.15), rr.uniform(-0.1, 0.1), MAT["canvas"], bevel=0.1)
-cylinder("campring", m(-6.8), VY, m(0.05), m(0.45), m(0.15), MAT["concrete"], 12)
-for k in range(6):
+if os.environ.get("RUIN", "1") != "1":
+    cylinder("campring", m(-6.8), VY, m(0.05), m(0.45), m(0.15), MAT["concrete"], 12)
+for k in range(6 if os.environ.get("RUIN", "1") != "1" else 0):
     a = k * 1.05
     box("log", m(-6.8) + math.cos(a) * m(0.25), VY + math.sin(a) * m(0.25), m(0.12), m(0.6), m(0.1), m(0.1), a, MAT["wood"])
 FXP.append({"kind": "fire", "p": [m(-6.8), VY, m(0.2)], "s": 0.8})
@@ -307,6 +311,13 @@ for i in range(6):
     box("railpiece", m(-1.0) + rr.uniform(-m(0.3), m(0.3)), m(8.3) + i * m(0.1), 0, m(6.0), m(0.1), m(0.12), 0.02, MAT["rust"])
 for (x, y) in ((m(-12.0), m(8.2)), (m(12.0), m(8.0)), (m(-12.5), m(-3.2)), (m(12.5), m(3.0))):
     make_lamp(x, y, lit=False, arms=1)
+
+if os.environ.get("RUIN", "1") == "1":
+    import ruins
+    SPOTS_HINT = [[[m(-8.0), m(8.0)], [m(-5.6), m(8.6)], [m(-7.4), m(8.9)], [m(-6.0), m(7.8)], [m(-10.5), m(8.6)], [m(-9.0), m(8.9)]],
+                  [[m(6.6), m(8.4)], [m(10.6), m(8.5)]], [[m(-8.6), P2 + m(0.8)], [m(-6.8), P2 + m(0.9)]],
+                  [[m(5.0), P2 + m(1.0)], [m(8.4), P2 + m(1.0)]], [[m(-1.0), TRACKS[2] + m(2.1)], [m(1.5), m(8.0)]]]
+    ruins.dress_back(globals())
 
 # ------------------------------------------------------------------ ışık ve render
 apply_rotation()

@@ -9,38 +9,44 @@ WEEDS = ["a", "b", "c", "d", "e"]
 NETTLE = ["medium_a", "medium_b", "small_a", "tall_a", "tall_b"]
 
 
-def dress(G):
-    m = G["m"]; MAT = G["MAT"]; OBST = G["OBST"]
-    XF, XT, XS, XW, ZT = G["XF"], G["XT"], G["XS"], G["XW"], G["ZT"]
-    ROAD, Y0, Y1, BARR_X, STAIR_HALF = G["ROAD"], G["Y0"], G["Y1"], G["BARR_X"], G["STAIR_HALF"]
-    R = random.Random(1907)
-    M = lambda v: v / m(1.0)            # px -> metre
-    bx = M(BARR_X)
+class Kit:
+    """Sahne döşeme araçları: model yerleştirme, moloz parçası, moloz yığını, ot tutamı."""
 
-    # ---- malzemeler
-    MAT["brick"] = mat_pbr("ruin_brick", "castle_brick_broken_06", 1.2, (0.8, 0.7, 0.62), 0.3)
-    MAT["mound"] = mat_layered("ruin_mound", ("rubble", 1.6, (0.75, 0.72, 0.68)), [
-        {"asset": "concrete_debris", "size": 1.2, "tint": (0.8, 0.78, 0.74), "scale": 1.2, "lo": 0.5, "hi": 0.6},
-        {"asset": "dirt", "size": 2.0, "tint": (0.7, 0.62, 0.54), "scale": 0.8, "lo": 0.55, "hi": 0.65, "cavity": 0.8}], grime=0.4)
-    MAT["chunk"] = mat_pbr("ruin_chunk", "concrete_debris", 0.8, (0.85, 0.83, 0.8), 0.3)
-    MAT["chunk2"] = mat_pbr("ruin_chunk2", "hacked_concrete", 0.8, (0.8, 0.78, 0.74), 0.3)
-    MAT["plank"] = mat_pbr("ruin_plank", "old_planks_02", 1.2, (0.8, 0.75, 0.7), 0.3)
-    MAT["soot"] = _mat_soot()
-    MAT["cable"] = mat_simple("cable", (0.012, 0.012, 0.012), 0.45, noise_amt=0.0)
-    chunk_mats = [MAT["chunk"], MAT["chunk2"], MAT["stone"], MAT["brick"], MAT["brick"], MAT["trim"]]
+    def __init__(self, G, seed):
+        self.G = G
+        self.m = G["m"]; self.MAT = G["MAT"]; self.OBST = G["OBST"]
+        self.R = random.Random(seed)
+        MAT = self.MAT
+        if "mound" not in MAT:
+            MAT["brick"] = mat_pbr("ruin_brick", "castle_brick_broken_06", 1.2, (0.8, 0.7, 0.62), 0.3)
+            MAT["mound"] = mat_layered("ruin_mound", ("rubble", 1.6, (0.75, 0.72, 0.68)), [
+                {"asset": "concrete_debris", "size": 1.2, "tint": (0.8, 0.78, 0.74), "scale": 1.2, "lo": 0.5, "hi": 0.6},
+                {"asset": "dirt", "size": 2.0, "tint": (0.7, 0.62, 0.54), "scale": 0.8, "lo": 0.55, "hi": 0.65, "cavity": 0.8}], grime=0.4)
+            MAT["chunk"] = mat_pbr("ruin_chunk", "concrete_debris", 0.8, (0.85, 0.83, 0.8), 0.3)
+            MAT["chunk2"] = mat_pbr("ruin_chunk2", "hacked_concrete", 0.8, (0.8, 0.78, 0.74), 0.3)
+            MAT["plank"] = mat_pbr("ruin_plank", "old_planks_02", 1.2, (0.8, 0.75, 0.7), 0.3)
+            MAT["soot"] = _mat_soot()
+            MAT["cable"] = mat_simple("cable", (0.012, 0.012, 0.012), 0.45, noise_amt=0.0)
+        self.chunk_mats = [MAT["chunk"], MAT["chunk2"], MAT["stone"], MAT["brick"], MAT["brick"], MAT.get("trim", MAT["stone"])]
 
-    def gm(name, x, y, z=0.0, rot=None, scale=1.0, ground=True, tilt=(0.0, 0.0), part=None, obst=0.0, sink=0.0):
+    def M(self, v):
+        return v / self.m(1.0)
+
+    def gm(self, name, x, y, z=0.0, rot=None, scale=1.0, ground=True, tilt=(0.0, 0.0), part=None, obst=0.0, sink=0.0):
         """x, y, z metre (yerel sahne). obst: yaya engeli yarıçapı (m)."""
-        rot = R.uniform(0, 2 * math.pi) if rot is None else rot
+        m = self.m
+        rot = self.R.uniform(0, 2 * math.pi) if rot is None else rot
         o = place_model(name, m(x), m(y), m(z), rot, scale, ground_coll if ground else props_coll, tilt, sink, part)
         if o is not None and obst:
-            OBST.append({"kind": "circle", "c": [m(x), m(y)], "r": m(obst)})
+            self.OBST.append({"kind": "circle", "c": [m(x), m(y)], "r": m(obst)})
         return o
 
-    def chunk(x, y, z, sx, sy, sz, mat, rs, coll=None):
+    def chunk(self, x, y, z, sx, sy, sz, mat, rs=None, coll=None):
         """Rastgele yönlü, köşeleri kırık moloz parçası (metre)."""
-        me = bpy.data.meshes.new("chunk")
         import bmesh
+        rs = rs or self.R
+        m = self.m
+        me = bpy.data.meshes.new("chunk")
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1.0)
         for v in bm.verts:
@@ -53,11 +59,9 @@ def dress(G):
         bv = o.modifiers.new("bv", "BEVEL"); bv.width = min(sx, sy, sz) * 0.12; bv.segments = 1
         return o
 
-    def mound_h(t):
-        return max(0.0, 1.0 - t * t) ** 1.4
-
-    def rubble_pile(x, y, r, h, seed, n=60, z=0.0, squash=(1.0, 1.0), planks=4, rebar=3, ground=True):
+    def rubble_pile(self, x, y, r, h, seed, n=60, z=0.0, squash=(1.0, 1.0), planks=4, rebar=3):
         """Yığın: düzensiz tümsek + üstüne serpili kırık beton, tuğla, taş, tahta ve inşaat demiri."""
+        m, MAT = self.m, self.MAT
         rs = random.Random(seed)
         NR, NA = 9, 28
         verts, faces = [], []
@@ -68,7 +72,7 @@ def dress(G):
                 a = 2 * math.pi * j / NA
                 wob = 1 + 0.22 * math.sin(3 * a + ph[0]) + 0.12 * math.sin(5 * a + ph[1])
                 rr = r * t * wob
-                zz = h * mound_h(t) * (0.85 + 0.3 * rs.random()) if i < NR else -0.03
+                zz = h * _mound_h(t) * (0.85 + 0.3 * rs.random()) if i < NR else -0.03
                 verts.append(tuple(g2b(m(x + rr * math.cos(a) * squash[0]), m(y + rr * math.sin(a) * squash[1]), m(z + zz))))
         for i in range(NR):
             for j in range(NA):
@@ -81,22 +85,47 @@ def dress(G):
             a = rs.uniform(0, 2 * math.pi)
             cx, cy = x + r * t * math.cos(a) * squash[0], y + r * t * math.sin(a) * squash[1]
             s = rs.choice((0.08, 0.12, 0.16, 0.22, 0.3, 0.42)) * (1.15 - t * 0.5)
-            mat = rs.choice(chunk_mats)
+            mat = rs.choice(self.chunk_mats)
             if mat is MAT["brick"]:
-                chunk(cx, cy, z + h * mound_h(t) * 0.92, 0.23, 0.11, 0.065, mat, rs)
+                self.chunk(cx, cy, z + h * _mound_h(t) * 0.92, 0.23, 0.11, 0.065, mat, rs)
             else:
-                chunk(cx, cy, z + h * mound_h(t) * 0.9, s, s * rs.uniform(0.5, 1.0), s * rs.uniform(0.25, 0.6), mat, rs)
+                self.chunk(cx, cy, z + h * _mound_h(t) * 0.9, s, s * rs.uniform(0.5, 1.0), s * rs.uniform(0.25, 0.6), mat, rs)
         for k in range(planks):
             t = rs.uniform(0.1, 0.7); a = rs.uniform(0, 6.3)
-            chunk(x + r * t * math.cos(a), y + r * t * math.sin(a), z + h * mound_h(t), rs.uniform(0.9, 1.8), 0.16, 0.035, MAT["plank"], rs)
+            self.chunk(x + r * t * math.cos(a), y + r * t * math.sin(a), z + h * _mound_h(t), rs.uniform(0.9, 1.8), 0.16, 0.035, MAT["plank"], rs)
         for k in range(rebar):
             t = rs.uniform(0.0, 0.5); a = rs.uniform(0, 6.3)
-            o = chunk(x + r * t * math.cos(a), y + r * t * math.sin(a), z + h * mound_h(t) + 0.2, 0.016, 0.016, rs.uniform(0.7, 1.4), MAT["rust"], rs)
+            o = self.chunk(x + r * t * math.cos(a), y + r * t * math.sin(a), z + h * _mound_h(t) + 0.2, 0.016, 0.016, rs.uniform(0.7, 1.4), MAT["rust"], rs)
             o.rotation_euler = (rs.uniform(-0.9, 0.9), rs.uniform(-0.9, 0.9), 0)
-        if has_model("rock_07"):
-            for k in range(n // 6):
-                t = math.sqrt(rs.random()); a = rs.uniform(0, 6.3)
-                gm("rock_07", x + r * t * math.cos(a), y + r * t * math.sin(a), z + h * mound_h(t) * 0.85, scale=rs.uniform(0.8, 1.8))
+        for k in range(n // 6):
+            t = math.sqrt(rs.random()); a = rs.uniform(0, 6.3)
+            self.gm("rock_07", x + r * t * math.cos(a), y + r * t * math.sin(a), z + h * _mound_h(t) * 0.85, scale=rs.uniform(0.8, 1.8))
+
+    def tuft(self, x, y, z=0.0, big=1.0):
+        R = self.R
+        k = R.random()
+        if k < 0.55:
+            self.gm("grass_medium_01", x, y, z, part="^grass_medium_01_%s_LOD0$" % R.choice(GRASS), scale=R.uniform(1.0, 1.8) * big)
+        elif k < 0.8:
+            self.gm("weed_plant_02", x, y, z, part="^weed_plant_02_%s_LOD0$" % R.choice(WEEDS), scale=R.uniform(1.0, 1.8) * big)
+        else:
+            self.gm("nettle_plant", x, y, z, part="^nettle_plant_%s_LOD0$" % R.choice(NETTLE), scale=R.uniform(1.2, 2.2) * big)
+
+
+def _mound_h(t):
+    return max(0.0, 1.0 - t * t) ** 1.4
+
+
+def dress(G):
+    K = Kit(G, 1907)
+    m = G["m"]; MAT = G["MAT"]; OBST = G["OBST"]
+    XF, XT, XS, XW, ZT = G["XF"], G["XT"], G["XS"], G["XW"], G["ZT"]
+    ROAD, Y0, Y1, BARR_X, STAIR_HALF = G["ROAD"], G["Y0"], G["Y1"], G["BARR_X"], G["STAIR_HALF"]
+    R = K.R
+    M = K.M
+    bx = M(BARR_X)
+    gm, chunk, rubble_pile, tuft = K.gm, K.chunk, K.rubble_pile, K.tuft
+    chunk_mats = K.chunk_mats
 
     # ---- 1) moloz yığınları: cepheden kopan taşlar, köşelerde çökmüş duvarlar (yollara taşmaz)
     rubble_pile(-4.6, -7.0, 1.5, 0.75, 11, n=70)                 # teras önü, sol köşe
@@ -189,15 +218,6 @@ def dress(G):
         _cable(Vector(g2b(m(8.9), m(8.15 + dy), m(z_top))), Vector(g2b(m(4.2), m(8.0 + dy * 2), m(0.02))), 0.3)
 
     # ---- 6) çatlaklarda biten ot ve yabani bitkiler: bordür, ray, duvar dipleri, döşeme derzleri
-    def tuft(x, y, z=0.0):
-        k = R.random()
-        if k < 0.55:
-            gm("grass_medium_01", x, y, z, part="^grass_medium_01_%s_LOD0$" % R.choice(GRASS), scale=R.uniform(1.0, 1.8))
-        elif k < 0.8:
-            gm("weed_plant_02", x, y, z, part="^weed_plant_02_%s_LOD0$" % R.choice(WEEDS), scale=R.uniform(1.0, 1.8))
-        else:
-            gm("nettle_plant", x, y, z, part="^nettle_plant_%s_LOD0$" % R.choice(NETTLE), scale=R.uniform(1.2, 2.2))
-
     def near_barricade(x):
         return abs(x - bx) < 1.0
 
@@ -297,3 +317,131 @@ def _facade_damage(G, R):
                     z0 = bz + zc + m(0.9)
                     vs = [g2b(XF + 2.0, yc - w / 2, z0), g2b(XF + 2.0, yc + w / 2, z0), g2b(XF + 2.0, yc + w / 2, z0 + h), g2b(XF + 2.0, yc - w / 2, z0 + h)]
                     o = mesh_from("soot", [tuple(v) for v in vs], [(0, 1, 2, 3)], MAT["soot"])
+
+
+def ruin_back_materials(MAT):
+    """Arka üs zeminleri: bakımsız peron, otlanmış balast, çamurlu toprak şerit, hasarlı arka cephe."""
+    dust = {"asset": "dirt", "size": 2.5, "tint": (0.85, 0.78, 0.68), "scale": 0.3, "lo": 0.42, "hi": 0.6, "cavity": 1.0, "amount": 0.8}
+    leaves = {"asset": "dry_decay_leaves", "size": 1.6, "tint": (0.62, 0.5, 0.4), "scale": 0.55, "lo": 0.52, "hi": 0.62, "cavity": 0.6}
+    debris = {"asset": "concrete_debris", "size": 1.8, "tint": (0.8, 0.78, 0.75), "scale": 0.45, "lo": 0.56, "hi": 0.66, "cavity": 0.5}
+    MAT["platform"] = mat_layered("ruin_platform", ("concrete_floor_worn_001", 3.0, (1.7, 1.65, 1.55)), [
+        dust, debris, leaves, {"asset": "worn_cracked_plaster", "size": 2.5, "tint": (0.9, 0.86, 0.8), "scale": 0.35, "lo": 0.62, "hi": 0.7, "amount": 0.6}],
+        grime=0.45, puddles=(0.5, 0.63, 0.66))
+    MAT["ballast"] = mat_layered("ruin_ballast", ("gravel_stones", 1.2, (0.85, 0.82, 0.78)), [
+        {"asset": "leaf_scattered_gravel", "size": 1.6, "tint": (0.9, 0.85, 0.8), "scale": 0.4, "lo": 0.45, "hi": 0.6},
+        {"asset": "brown_mud_leaves_01", "size": 2.0, "tint": (0.7, 0.66, 0.56), "scale": 0.35, "lo": 0.55, "hi": 0.65, "cavity": 0.6},
+        {"asset": "rusty_metal_03", "size": 1.0, "tint": (0.42, 0.3, 0.22), "scale": 0.8, "lo": 0.66, "hi": 0.74}], grime=0.4)
+    MAT["grass"] = mat_layered("ruin_verge", ("brown_mud_leaves_01", 2.4, (0.72, 0.7, 0.6)), [
+        {"asset": "dry_decay_leaves", "size": 1.6, "tint": (0.7, 0.58, 0.46), "scale": 0.5, "lo": 0.45, "hi": 0.58},
+        {"asset": "muddy_tracks", "size": 2.5, "tint": (0.7, 0.62, 0.55), "scale": 0.35, "lo": 0.58, "hi": 0.68}], grime=0.35,
+        puddles=(0.6, 0.64, 0.67))
+    MAT["stone"] = mat_layered("ruin_rear", ("grey_plaster_02", 3.0, (1.25, 1.18, 1.05)), [
+        {"asset": "damaged_plaster", "size": 2.0, "tint": (0.95, 0.9, 0.82), "scale": 0.4, "lo": 0.58, "hi": 0.66},
+        {"asset": "castle_brick_broken_06", "size": 1.6, "tint": (0.8, 0.7, 0.62), "scale": 0.35, "lo": 0.68, "hi": 0.72, "bump": 1.5}], grime=0.55)
+
+
+def dress_back(G):
+    K = Kit(G, 2024)
+    m = G["m"]; MAT = G["MAT"]
+    X0, X1, Y0, Y1, PZ = G["X0"], G["X1"], G["Y0"], G["Y1"], G["PZ"]
+    TRACKS, PLATS = G["TRACKS"], G["PLATS"]
+    M, R, gm = K.M, K.R, K.gm
+    pz = M(PZ)
+    P1 = M((PLATS[1][0] + PLATS[1][1]) / 2)
+    P2 = M((PLATS[2][0] + PLATS[2][1]) / 2)
+    spots = [(M(p[0]), M(p[1])) for lst in G["SPOTS_HINT"] for p in lst]
+
+    def free(x, y, r=0.55):
+        return all((x - sx) ** 2 + (y - sy) ** 2 > r * r for (sx, sy) in spots)
+
+    # ---- otlanmış hatlar: rayların dışı ve arası, peron dipleri, toprak şerit
+    for ty in TRACKS:
+        tyl = M(ty)
+        for side in (-1.25, -0.95, 0.0, 0.95, 1.25):
+            x = M(X0) + R.uniform(0, 0.5)
+            while x < M(X1):
+                if R.random() < (0.35 if side == 0.0 else 0.6):
+                    K.tuft(x, tyl + side + R.uniform(-0.12, 0.12), big=1.15)
+                x += R.uniform(0.3, 1.0)
+    for (a, b_) in PLATS:
+        for yy in (M(a) - 0.1, M(b_) + 0.1):
+            x = M(X0) + R.uniform(0, 0.5)
+            while x < M(X1):
+                if R.random() < 0.55:
+                    K.tuft(x, yy + R.uniform(-0.08, 0.08), big=1.2)
+                x += R.uniform(0.3, 1.1)
+        for k in range(14):                         # peron çatlaklarından çıkan otlar
+            x, y = R.uniform(M(X0) + 0.3, M(X1) - 0.3), R.uniform(M(a) + 0.4, M(b_) - 0.4)
+            if free(x, y):
+                K.tuft(x, y, pz)
+    for k in range(120):
+        x, y = R.uniform(M(X0) + 0.2, M(X1) - 0.2), R.uniform(7.7, M(Y1) - 0.15)
+        if free(x, y, 0.45):
+            K.tuft(x, y, 0.05, big=1.3)
+
+    # ---- köşelerde moloz, çökmüş duvar parçaları
+    K.rubble_pile(13.0, 8.4, 1.0, 0.45, 31, n=35, squash=(0.8, 0.6))
+    K.rubble_pile(-13.3, -4.6, 0.9, 0.4, 32, n=30, squash=(0.6, 1.0))
+    K.rubble_pile(13.2, 1.3, 0.8, 0.35, 33, n=25, squash=(0.6, 1.0))
+    K.rubble_pile(-13.2, -8.3, 0.7, 0.3, 34, n=20, z=pz, planks=1, rebar=1)
+
+    # ---- kamp (koğuş önü, toprak şerit): taş ocak, soba, oturak kasalar, bidonlar
+    gm("stone_fire_pit", -6.8, M(G["VY"]), 0.03, scale=0.62, rot=0.3)
+    gm("barrel_stove", -3.9, 8.5, 0.03, rot=2.0, ground=False, obst=0.35)
+    gm("plastic_crate_01", -11.4, 7.85, 0.05, rot=0.2)
+    gm("plastic_crate_01", -11.4, 7.85, 0.31, rot=0.5)
+    gm("metal_jerrycan", -12.9, 8.0, 0.05, rot=1.2)
+    gm("metal_jerrycan_green", -12.7, 8.4, 0.05, rot=0.4)
+    gm("cardboard_box_01", -13.3, 8.7, 0.05, rot=0.3)
+    gm("wooden_crate_01", -4.3, 7.75, 0.05, rot=0.05)
+    gm("trashbag", -13.4, 7.9, 0.03)
+    # ---- revir önü: tekerlekli sandalye, karton, su bidonu
+    gm("wheelchair_01", 6.0, 8.2, 0.05, rot=-0.6, ground=False)
+    gm("cardboard_box_01", 10.6, 8.7, 0.05, rot=0.1)
+    gm("cardboard_box_01", 10.6, 8.7, 0.39, rot=0.5, scale=0.85)
+    gm("plastic_bottle_gallon" if has_model("plastic_bottle_gallon") else "propane_tank", 11.1, 8.3, 0.05)
+    # ---- atölye önü (ön peron): alet kutusu, kompresör, lastik yığını, el arabası
+    gm("metal_toolbox", -9.0, P2 - 0.05, pz + 0.88, rot=0.1)
+    gm("old_military_compressor", -5.3, P2 - 0.55, pz, rot=math.pi / 2, ground=False)
+    for k in range(3):
+        gm("old_tyre", -12.7, P2 + 0.3, pz + k * 0.16, tilt=(math.pi / 2, 0.0), rot=R.uniform(0, 6))
+    gm("hand_truck", -2.4, P2 + 0.6, pz, rot=0.6, ground=False)
+    # ---- depo önü: kum torbası ve çimento yığını, yeni variller
+    gm("compost_bags", 2.7, P2 + 0.55, pz, rot=0.0, part="^compost_bags_floor$")
+    gm("compost_bags", 2.7, P2 + 0.55, pz + 0.17, rot=0.1, part="^compost_bags_floorstacked$")
+    gm("cement_bag", 10.9, P2 + 0.7, pz, rot=0.1)
+    gm("cement_bag", 10.9, P2 + 0.7, pz + 0.18, rot=-0.2)
+    gm("Barrel_01", 11.6, P2 - 0.6, pz, ground=False)
+    gm("Barrel_02", 12.2, P2 - 0.2, pz, ground=False)
+    # ---- lokomotif çevresi: projektör, jeneratör
+    gm("flood_lights", -5.6, 7.9, 0.05, rot=math.pi / 2 + 0.3, ground=False, part="^flood_lights_standing_double_b")
+    gm("portable_generator", -3.0, 8.75, 0.05, rot=0.1, ground=False)
+    gm("dead_tree_trunk", 12.4, 8.65, 0.03, rot=0.05)
+    for (x, y) in ((13.4, 7.8), (13.5, 7.85)):
+        gm("old_tyre", x, y, 0.05, tilt=(math.pi / 2, 0.0))
+
+    # ---- arka cephe: kapatılmış pencereler, kurum
+    _rear_damage(G, K)
+
+
+def _rear_damage(G, K):
+    m, MAT, R = G["m"], G["MAT"], K.R
+    Y0 = G["Y0"]
+    for k in range(-6, 7):
+        x = m(k * 2.0)
+        for z0 in (m(1.4), m(5.0)):
+            r = R.random()
+            if z0 < m(2) and r < 0.6:
+                for j in range(R.randint(3, 5)):
+                    zc = z0 + m(0.25 + j * 0.45 + R.uniform(-0.05, 0.05))
+                    o = box("board", x, Y0 + m(0.47), zc, m(1.3), m(0.04), m(0.17), 0.0, MAT["plank"])
+                    ang = R.uniform(-0.3, 0.3)
+                    c = Vector(g2b(x, Y0 + m(0.47), zc + m(0.085)))
+                    for v in o.data.vertices:
+                        v.co = c + Matrix.Rotation(ang, 3, "Y") @ (v.co - c)
+            elif r > 0.6:
+                w = m(R.uniform(1.4, 1.9)); h = m(R.uniform(1.8, 2.6))
+                zb = z0 + m(1.9)
+                yv = Y0 + m(0.46)
+                vs = [g2b(x - w / 2, yv, zb), g2b(x + w / 2, yv, zb), g2b(x + w / 2, yv, zb + h), g2b(x - w / 2, yv, zb + h)]
+                mesh_from("soot", [tuple(v) for v in vs], [(0, 1, 2, 3)], MAT["soot"])
