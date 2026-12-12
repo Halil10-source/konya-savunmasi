@@ -1,93 +1,99 @@
-## Oyunun bütün sayısal ayarları burada. Denge ayarı için sadece bu dosyayı değiştirmen yeterli.
+## Oyun verisi: düşman tipleri, gece dalgaları, yükseltmeler ve fiyatlar.
 extends RefCounted
 
-const CITY_NAME := "Konya"
-const AREA_NAME := "Alaaddin Tepesi"
-const NEXT_CITY := "Ankara"
-
-const FUEL_TARGET := 60.0
-const DAY_HOURS := 8
-const CAMP_MAX_HP := 220.0
-const CAMP_DAILY_HEAL := 25.0
-const BARRICADE_HP := 320.0
-
-const START_FUEL := 0.0
-const START_AMMO := 60
-const START_SCRAP := 20
-const START_SURVIVORS := 3
-
-# Hayatta kalanlar (savunma noktalarındaki ekip)
-const SURVIVOR_RANGE := 520.0
-const SURVIVOR_COOLDOWN := 1.05
-const SURVIVOR_ACCURACY := 0.7
-const SURVIVOR_DAMAGE := 14.0
-
-# Birimler
-const HERO_SPEED := 130.0
-const HERO_HP := 140.0
-const HERO_RANGE := 560.0
-const SURVIVOR_SPEED := 100.0
-const RESCUE_SPEED := 125.0
-const SURVIVOR_HP := 60.0
-const MAX_PER_MEVZI := 4
-
-# Gece gelen sağ kalanlar
-const RESCUE_MIN := 1
-const RESCUE_MAX := 2
+const M := 40.0   # metre başına piksel (sahne json'u ile aynı)
 
 const ZOMBIES := {
-	"walker": {"name": "Yürüyen", "hp": 40.0, "speed": 40.0, "dmg": 6.0, "radius": 11.0,
-		"color": Color(0.5, 0.6, 0.42), "scrap": 0},
-	"runner": {"name": "Koşucu", "hp": 22.0, "speed": 82.0, "dmg": 4.0, "radius": 9.0,
-		"color": Color(0.66, 0.55, 0.45), "scrap": 0},
-	"brute": {"name": "İri", "hp": 190.0, "speed": 27.0, "dmg": 18.0, "radius": 17.0,
-		"color": Color(0.36, 0.4, 0.32), "scrap": 2},
-	"boss": {"name": "Dev", "hp": 1300.0, "speed": 19.0, "dmg": 45.0, "radius": 28.0,
-		"color": Color(0.45, 0.28, 0.26), "scrap": 25},
+	"walker": {"sheets": ["walker", "walker2"], "hp": 70.0, "speed": 0.8, "dmg": 9.0, "rate": 1.25, "reward": 3, "r": 0.32, "mass": 1.0},
+	"runner": {"sheets": ["runner"], "hp": 45.0, "speed": 2.3, "dmg": 6.0, "rate": 0.8, "reward": 4, "r": 0.3, "mass": 0.8},
+	"brute": {"sheets": ["brute"], "hp": 420.0, "speed": 0.6, "dmg": 34.0, "rate": 1.7, "reward": 16, "r": 0.5, "mass": 3.0},
+	"boss": {"sheets": ["boss"], "hp": 3000.0, "speed": 0.55, "dmg": 80.0, "rate": 2.0, "reward": 140, "r": 0.85, "mass": 12.0},
 }
 
-const WEAPON_ORDER := ["tabanca", "pompali", "tufek"]
-const WEAPONS := {
-	"tabanca": {"name": "Tabanca", "damage": 20.0, "cooldown": 0.32, "mag": 12, "reload": 1.1,
-		"pellets": 1, "spread": 0.0, "assist": 26.0, "auto": false, "infinite": true, "cost": 0},
-	"pompali": {"name": "Pompalı", "damage": 15.0, "cooldown": 0.85, "mag": 6, "reload": 2.0,
-		"pellets": 7, "spread": 38.0, "assist": 0.0, "auto": false, "infinite": false, "cost": 40},
-	"tufek": {"name": "Otomatik tüfek", "damage": 16.0, "cooldown": 0.1, "mag": 30, "reload": 1.8,
-		"pellets": 1, "spread": 0.0, "assist": 22.0, "auto": true, "infinite": false, "cost": 90},
-}
-
-const ACTIONS := [
-	{"id": "fuel", "name": "Benzin ara", "hours": 3,
-		"desc": "Terk edilmiş araçlar. +5–10 L. %10 risk: biri kaybolur."},
-	{"id": "ammo", "name": "Cephane ara", "hours": 2, "desc": "Karakol ve dükkânlar. +30–60 mermi."},
-	{"id": "scrap", "name": "Malzeme topla", "hours": 2, "desc": "Tahta, hurda, kum torbası. +15–25 malzeme."},
-	{"id": "people", "name": "Hayatta kalan ara", "hours": 3, "desc": "%55 ihtimalle ekibe biri katılır."},
-	{"id": "repair", "name": "Barikatları onar", "hours": 1, "desc": "Bütün barikatlar %40 onarılır. 10 malzeme."},
-	{"id": "meal", "name": "Etli ekmek ziyafeti", "hours": 1, "desc": "Kamp +40 can, bu gece ekip %25 hızlı ateş eder."},
+# siper kademeleri: ad, segment canı, açıklama
+const TIERS := [
+	{"id": "hurda", "name": "Hurda siper", "hp": 160.0, "desc": "Lastik, kalas, kapı, sac: eldeki ne varsa."},
+	{"id": "tahta", "name": "Tahta perde", "hp": 320.0, "desc": "Kazıklara çakılmış kalaslar, dipte lastik ve torba."},
+	{"id": "kum", "name": "Kum torbası", "hp": 560.0, "desc": "Beş sıra kum torbası; kurşunu ve dişi durdurur."},
+	{"id": "beton", "name": "Beton bariyer", "hp": 900.0, "desc": "New Jersey bariyerleri, üstünde torbalar."},
+	{"id": "celik", "name": "Çelik levha", "hp": 1400.0, "desc": "Perçinli çelik levhalar, önünde kirpi engeli."},
 ]
-const REPAIR_COST := 10
-const FORTIFY_COST := 35
-const FORTIFY_AMOUNT := 60.0
 
-const DAY_COLOR := Color(1.0, 0.97, 0.92)
-const NIGHT_COLOR := Color(0.27, 0.31, 0.48)
+const HERO := {"dmg": 24.0, "rate": 5.0, "mag": 30, "reload": 2.2, "hp": 220.0, "range": 26.0}
+const SURVIVOR := {"dmg": 14.0, "rate": 1.4, "acc": 0.55, "hp": 100.0, "range": 20.0}
+const MG := {"dmg": 15.0, "rate": 9.0, "acc": 0.5, "range": 22.0}
+
+## Yükseltmeler: bina, ad, açıklama, en fazla seviye, fiyatlar (her seviye)
+const UPGRADES := {
+	# atölye: silah
+	"silah_hasar": {"b": "atolye", "g": "Silah", "name": "Namlu ve mermi", "desc": "Kahramanın tüfeği +%18 hasar.", "max": 6, "cost": [40, 70, 115, 180, 270, 400]},
+	"silah_hiz": {"b": "atolye", "g": "Silah", "name": "Tetik mekanizması", "desc": "Atış hızı +%14.", "max": 5, "cost": [50, 90, 150, 240, 360]},
+	"sarjor": {"b": "atolye", "g": "Silah", "name": "Geniş şarjör", "desc": "Şarjör +10 mermi, değiştirme %10 daha hızlı.", "max": 4, "cost": [45, 85, 150, 250]},
+	# atölye: vuruş etkileri
+	"kritik": {"b": "atolye", "g": "Vuruş", "name": "Kritik vuruş", "desc": "%7 şansla 2.5 kat hasar (kafa vuruşu).", "max": 4, "cost": [60, 110, 180, 280]},
+	"delici": {"b": "atolye", "g": "Vuruş", "name": "Delici mermi", "desc": "Mermi bir zombiyi daha deler geçer.", "max": 3, "cost": [90, 180, 320]},
+	"seri": {"b": "atolye", "g": "Vuruş", "name": "Seri vuruş", "desc": "Arka arkaya her isabet +%5 hasar (8 yığına kadar, seviye başı).", "max": 3, "cost": [80, 160, 300]},
+	"yanici": {"b": "atolye", "g": "Vuruş", "name": "Yanıcı mermi", "desc": "%12 şansla tutuşturur: saniyede 12 yanık hasarı.", "max": 3, "cost": [100, 190, 330]},
+	"patlayici": {"b": "atolye", "g": "Vuruş", "name": "Patlayıcı mermi", "desc": "Her 10. mermi küçük bir patlama yapar.", "max": 3, "cost": [140, 260, 420]},
+	# atölye: savunma
+	"siper": {"b": "atolye", "g": "Savunma", "name": "Siper kademesi", "desc": "Hurda → tahta → kum torbası → beton → çelik.", "max": 4, "cost": [80, 190, 360, 620]},
+	"tel": {"b": "atolye", "g": "Savunma", "name": "Dikenli tel", "desc": "Siperin önüne concertina tel: yavaşlatır, keser.", "max": 2, "cost": [110, 240]},
+	"mayin": {"b": "atolye", "g": "Tuzak", "name": "Mayın", "desc": "Her gece meydana 2 mayın daha gömülür.", "max": 3, "cost": [90, 170, 280]},
+	"varil": {"b": "atolye", "g": "Tuzak", "name": "Patlayıcı varil", "desc": "Vurulunca patlayan yakıt varilleri (gece başı 2).", "max": 2, "cost": [70, 150]},
+	"mg": {"b": "atolye", "g": "Savunma", "name": "Makineli tüfek yuvası", "desc": "Siper hattındaki mevzilere makineli tüfek.", "max": 2, "cost": [220, 380]},
+	"el_bombasi": {"b": "atolye", "g": "Beceri", "name": "El bombası", "desc": "Gece başına +1 el bombası.", "max": 3, "cost": [60, 120, 200]},
+	"molotof": {"b": "atolye", "g": "Beceri", "name": "Molotof", "desc": "Gece başına +1 molotof: alev halısı.", "max": 3, "cost": [60, 120, 200]},
+	# koğuş
+	"kapasite": {"b": "kogus", "g": "Koğuş", "name": "Yatak ve erzak", "desc": "+1 kişi kapasitesi (mevziye bir adam daha).", "max": 6, "cost": [50, 90, 140, 210, 300, 420]},
+	"egitim": {"b": "kogus", "g": "Koğuş", "name": "Atış eğitimi", "desc": "Adamların isabeti ve hasarı +%15.", "max": 4, "cost": [70, 130, 220, 340]},
+	"zirh": {"b": "kogus", "g": "Koğuş", "name": "Yelek ve kask", "desc": "Adamların canı +%25.", "max": 3, "cost": [80, 160, 280]},
+	# revir
+	"can": {"b": "revir", "g": "Revir", "name": "Sahra cerrahisi", "desc": "Kahramanın canı +%20, gece başında tam can.", "max": 4, "cost": [60, 120, 200, 320]},
+	"tedavi": {"b": "revir", "g": "Revir", "name": "Yaralı bakımı", "desc": "Düşen adamların %30'u ertesi gün iyileşir.", "max": 3, "cost": [90, 170, 280]},
+	# depo
+	"malzeme": {"b": "depo", "g": "Depo", "name": "Ayıklama tezgâhı", "desc": "Toplanan malzeme +%15.", "max": 4, "cost": [70, 140, 240, 380]},
+	"cephane": {"b": "depo", "g": "Depo", "name": "Cephane sandıkları", "desc": "Adamların atış hızı +%12.", "max": 3, "cost": [80, 160, 280]},
+	# lokomotif
+	"lokomotif": {"b": "lokomotif", "g": "Lokomotif", "name": "Lokomotif onarımı", "desc": "Kazan, ocak, biyel, fren, kömür. Beşi bitince son tren kalkar.", "max": 5, "cost": [250, 450, 750, 1100, 1600]},
+}
+
+const BUILDINGS := {
+	"atolye": {"name": "Atölye", "desc": "Silah, mermi, siper ve tuzak işleri burada yapılır."},
+	"kogus": {"name": "Koğuş", "desc": "Hayatta kalanların yattığı yolcu vagonu."},
+	"revir": {"name": "Revir", "desc": "Yaralılar ve sahra cerrahisi."},
+	"depo": {"name": "Depo", "desc": "Toplanan hurda, cephane ve erzak."},
+	"lokomotif": {"name": "Lokomotif", "desc": "Tamir edilirse Anadolu'ya son tren kalkacak."},
+}
+
+const STAGE_NAMES := ["Kazan", "Ocak", "Biyel kolları", "Frenler", "Kömür ve su"]
 
 
-## n. gecenin zombi listesi
-static func night_wave(n: int, final_night: bool, rng: RandomNumberGenerator) -> Array:
-	var level := n + (1 if final_night else 0)
-	var count := 10 + level * 5
-	var wave: Array = []
-	for i in count:
-		var r := rng.randf()
-		var t := "walker"
-		if level >= 2 and r < minf(0.35, 0.1 * level):
-			t = "runner"
-		elif level >= 3 and r > 1.0 - minf(0.18, 0.04 * level):
-			t = "brute"
-		wave.append(t)
-	if final_night:
-		wave.append("brute")
-		wave.append("brute")
-		wave.insert(int(wave.size() * 0.6), "boss")
-	return wave
+## Gecenin düşman listesi: [tip, gecikme] çiftleri (dalga dalga).
+static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
+	var plan := []
+	var waves := 3 if n < 4 else 4
+	var total := 16 + n * 7
+	var t := 2.0
+	for w in waves:
+		var cnt := int(total / waves * (0.8 + 0.2 * w))
+		var gap := maxf(0.35, 1.6 - n * 0.09 - w * 0.12)
+		for i in cnt:
+			var kind := "walker"
+			var r := rng.randf()
+			if n >= 2 and r < minf(0.32, 0.1 + n * 0.025):
+				kind = "runner"
+			elif n >= 3 and r > 1.0 - minf(0.14, 0.03 + n * 0.012):
+				kind = "brute"
+			plan.append([kind, t])
+			t += gap * rng.randf_range(0.5, 1.5)
+		if n % 5 == 0 and w == waves - 1:
+			plan.append(["boss", t + 2.0])
+		t += 9.0
+	return plan
+
+
+static func cost_of(id: String, level: int) -> int:
+	var u: Dictionary = UPGRADES[id]
+	if level >= u["max"]:
+		return -1
+	return int(u["cost"][level])

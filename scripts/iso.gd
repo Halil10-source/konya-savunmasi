@@ -1,32 +1,33 @@
-## İzometrik izdüşüm: oyun mantığı düz zeminde (x, y) ve yükseklikte (z) çalışır; ekrana Blender'daki
-## harita kamerasıyla birebir aynı formülle yansıtılır (tools/blender/build_map.py).
-##   u = (x - y) / √2,  v = (x + y) / √2
-##   ekran = (u, v·sin e − z·cos e)
-##   derinlik = −(v·cos e + z·sin e)   (küçük = kameraya yakın)
+## İzometrik izdüşüm. Oyun mantığı sahnenin yerel düzleminde çalışır: x gardan denize (ekranda sağa),
+## y siper hattı boyunca, z yukarı; birim oyun pikseli (px_per_m piksel = 1 m).
+## Yerel nokta önce dünya eksenine döndürülür (rot), sonra Blender kamerasıyla aynı formülle ekrana:
+##   u = (X - Y)/√2,  v = (X + Y)/√2,  ekran = (u, v·sin e − z·cos e),  derinlik = −(v·cos e + z·sin e)
 extends RefCounted
 
 const A := 0.70710678
 var elev := deg_to_rad(35.0)
 var ce := cos(deg_to_rad(35.0))
 var se := sin(deg_to_rad(35.0))
-var sx0 := -1840.0
-var sy0 := -1500.0
-var width := 3680.0
-var height := 2580.0
-var img_scale := 1.0
-var dmin := -2400.0
-var dmax := 2400.0
+var rot := 0.0
+var cr := 1.0
+var sr := 0.0
+var sx0 := -800.0
+var sy0 := -370.0
+var width := 1600.0
+var height := 740.0
+var img_scale := 1.5
+var dmin := -3000.0
+var dmax := 3000.0
+var px_per_m := 40.0
 
 
-func load_info(path: String) -> void:
-	if not FileAccess.file_exists(path):
-		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if d == null:
-		return
+func load_dict(d: Dictionary) -> void:
 	elev = deg_to_rad(float(d["elev_deg"]))
 	ce = cos(elev)
 	se = sin(elev)
+	rot = deg_to_rad(float(d.get("rot_deg", 0.0)))
+	cr = cos(rot)
+	sr = sin(rot)
 	sx0 = d["sx0"]
 	sy0 = d["sy0"]
 	width = d["width"]
@@ -34,28 +35,37 @@ func load_info(path: String) -> void:
 	img_scale = d.get("scale", 1.0)
 	dmin = d["dmin"]
 	dmax = d["dmax"]
+	px_per_m = d.get("px_per_m", 40.0)
+
+
+func to_world(p: Vector2) -> Vector2:
+	return Vector2(p.x * cr - p.y * sr, p.x * sr + p.y * cr)
+
+
+func to_local(w: Vector2) -> Vector2:
+	return Vector2(w.x * cr + w.y * sr, -w.x * sr + w.y * cr)
 
 
 func screen(p: Vector2, z := 0.0) -> Vector2:
-	var u := (p.x - p.y) * A
-	var v := (p.x + p.y) * A
+	var w := to_world(p)
+	var u := (w.x - w.y) * A
+	var v := (w.x + w.y) * A
 	return Vector2(u, v * se - z * ce)
 
 
-## Ekrandaki bir noktanın, verilen yükseklikteki zemin noktası.
+## Ekrandaki noktanın verilen yükseklikteki yerel zemin noktası.
 func ground(s: Vector2, z := 0.0) -> Vector2:
 	var u := s.x
 	var v := (s.y + z * ce) / se
-	return Vector2((u + v) * A, (v - u) * A)
+	return to_local(Vector2((u + v) * A, (v - u) * A))
 
 
-## Yükseklik haritasıyla birlikte: ekrandaki noktanın gerçekten üstüne basılan zemin noktası.
 func pick_ground(s: Vector2, height_fn: Callable) -> Vector2:
 	var z := 0.0
 	var p := ground(s, z)
-	for i in 4:
+	for i in 5:
 		var nz: float = height_fn.call(p)
-		if is_equal_approx(nz, z):
+		if absf(nz - z) < 0.5:
 			break
 		z = nz
 		p = ground(s, z)
@@ -63,11 +73,11 @@ func pick_ground(s: Vector2, height_fn: Callable) -> Vector2:
 
 
 func depth(p: Vector2, z := 0.0) -> float:
-	return -((p.x + p.y) * A * ce + z * se)
+	var w := to_world(p)
+	return -((w.x + w.y) * A * ce + z * se)
 
 
-## Zemindeki bir çemberin ekrandaki elipsi (yol çizimleri, menzil halkası için).
-func ground_circle(c: Vector2, r: float, z: float, n := 64) -> PackedVector2Array:
+func ground_circle(c: Vector2, r: float, z: float, n := 48) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in n + 1:
 		var a := TAU * i / n
@@ -75,6 +85,17 @@ func ground_circle(c: Vector2, r: float, z: float, n := 64) -> PackedVector2Arra
 	return pts
 
 
-## Çizim sırası: kameraya yakın olan önde (Godot z_index aralığına sığacak şekilde).
 func sort_z(p: Vector2, z := 0.0) -> int:
-	return clampi(int(-depth(p, z)), -4000, 4000)
+	return clampi(int(-depth(p, z) * 0.8), -3900, 3900)
+
+
+## Yerel yön → sprite sayfası satırı (sayfalar dünya eksenine göre render edildi).
+func dir_index(v: Vector2) -> int:
+	if v.length_squared() < 0.0001:
+		return 1
+	var w := to_world(v)
+	return posmod(roundi(atan2(w.y, w.x) / (PI / 4.0)), 8)
+
+
+func map_rect() -> Rect2:
+	return Rect2(sx0, sy0, width, height)

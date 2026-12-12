@@ -16,6 +16,9 @@ uniform float decal = 0.0;            // 1: yere çizilen işaret (kan, ceset)
 uniform vec4 xray_color : source_color = vec4(1.0, 0.86, 0.45, 0.5);
 uniform float xray = 1.0;             // engel arkasında silüet göster
 uniform float bias = 12.0;
+uniform float shadow = 0.0;           // 1: güneş gölgesi (siyah, yarı saydam, zemin gibi test)
+uniform float shadow_alpha = 0.42;
+uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);   // isabet parlaması / yanma rengi
 
 varying vec2 cpos;
 varying vec2 foot;
@@ -43,7 +46,7 @@ void fragment() {
 	float scene = dec(d.r, d.g) * iso_params.w + iso_params.z;
 	float mine;
 	// ayak çizgisinin altındaki pikseller (yere düşen gölge) zemin gibi test edilir
-	if (decal > 0.5 || cpos.y > foot.y + 1.0) {
+	if (decal > 0.5 || shadow > 0.5 || cpos.y > foot.y + 1.0) {
 		vec4 g = texelFetch(map_ground, texel(map_ground, cpos), 0);
 		mine = dec(g.r, g.g) * iso_params.w + iso_params.z;
 	} else {
@@ -52,6 +55,11 @@ void fragment() {
 		mine = fd - h * se;
 	}
 	bool hidden = scene < mine - bias;
+	if (shadow > 0.5) {
+		if (hidden) { discard; }
+		COLOR = vec4(0.0, 0.0, 0.0, col.a * shadow_alpha * (1.0 - night_amount * 0.8));
+	} else {
+	col.rgb = mix(col.rgb, flash.rgb, flash.a);
 	if (night_amount > 0.001) {
 		vec2 fuv = (foot - map_rect.xy) / map_rect.zw;
 		if (decal > 0.5) {
@@ -73,4 +81,5 @@ void fragment() {
 		}
 	}
 	COLOR = col;
+	}
 }

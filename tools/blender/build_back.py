@@ -1,0 +1,330 @@
+"""Son Tren: Haydarpaşa — gündüz üssü: gar binasının arkasındaki peronlar (diorama bloğu).
+
+Raylarda duran vagonlar üssün binalarıdır: koğuş, revir (arka hat), atölye, depo (orta hat), lokomotif (ön hat).
+Her vagonun yanında işlevini gösteren eşyalar durur. Dokunma alanları ve hayatta kalanların durduğu yerler
+assets/scenes/back/back.json'a yazılır.
+
+Kullanım: python build_back.py --out assets/scenes/back [--scale 1.5] [--samples 64] [--only day,depth]
+"""
+import sys, os, argparse
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import *
+import parts
+from parts import m, make_lamp, make_barrel, icoblob
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--out", required=True)
+ap.add_argument("--scale", type=float, default=1.5)
+ap.add_argument("--samples", type=int, default=64)
+ap.add_argument("--only", default="day,depth")
+args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+os.makedirs(args.out, exist_ok=True)
+
+X0, X1, Y0, Y1 = m(-14), m(14), m(-9), m(9)
+DEP = m(3.2)
+PZ = m(0.9)                         # peron yüksekliği
+TRACKS = [m(-5.2), m(0.6), m(6.2)]  # ray eksenleri (y); raylar x boyunca
+PLATS = [(m(-8.6), m(-6.9)), (m(-3.5), m(-1.1)), (m(2.3), m(4.5))]
+WAGONS = [
+    {"id": "kogus", "y": TRACKS[0], "x0": m(-12.6), "x1": m(-1.4), "kind": "coach", "color": (0.12, 0.22, 0.15)},
+    {"id": "revir", "y": TRACKS[0], "x0": m(0.4), "x1": m(11.4), "kind": "coach", "color": (0.66, 0.64, 0.58)},
+    {"id": "atolye", "y": TRACKS[1], "x0": m(-11.8), "x1": m(-2.6), "kind": "box", "color": (0.34, 0.12, 0.07)},
+    {"id": "depo", "y": TRACKS[1], "x0": m(2.2), "x1": m(11.0), "kind": "box", "color": (0.3, 0.22, 0.13)},
+    {"id": "lokomotif", "y": TRACKS[2], "x0": m(-4.5), "x1": m(5.5), "kind": "loco", "color": (0.05, 0.05, 0.05)},
+]
+
+MAT = {
+    "ballast": mat_tiles("ballast", (0.3, 0.28, 0.26), (0.36, 0.34, 0.31), (0.18, 0.17, 0.16), 12.0, 0.5, 0.5, 0.95, 0.6),
+    "sleeper": mat_simple("sleeper", (0.17, 0.12, 0.08), 0.9, noise_amt=0.6, nscale=20, bump=0.6),
+    "rail": mat_simple("rail", (0.32, 0.3, 0.28), 0.35, 0.9, noise_amt=0.4, nscale=10),
+    "platform": mat_tiles("platform", (0.52, 0.5, 0.46), (0.47, 0.45, 0.42), (0.3, 0.29, 0.27), 0.9, 0.5, 0.5, 0.85, 0.4),
+    "edge": mat_simple("platedge", (0.62, 0.55, 0.2), 0.7, noise_amt=0.5, nscale=8),
+    "section": None,
+    "wagon": mat_objcolor("wagonpaint", 0.55, 0.15, 0.2, 0.55),
+    "roof": mat_simple("wagonroof", (0.16, 0.16, 0.16), 0.75, 0.3, noise_amt=0.5, nscale=4),
+    "glass": mat_simple("glass", (0.02, 0.025, 0.03), 0.08, noise_amt=0.0),
+    "iron": mat_simple("iron", (0.05, 0.055, 0.05), 0.45, 0.8, noise_amt=0.3),
+    "rust": mat_simple("rust", (0.25, 0.1, 0.04), 0.85, 0.3, noise_amt=0.6, nscale=8, bump=0.6),
+    "wood": mat_simple("wood", (0.36, 0.25, 0.15), 0.8, noise_amt=0.5, nscale=16, bump=0.5),
+    "crate": mat_simple("crate", (0.45, 0.35, 0.2), 0.8, noise_amt=0.5, nscale=10, bump=0.6),
+    "canvas": mat_simple("canvas", (0.38, 0.36, 0.26), 0.9, noise_amt=0.4, nscale=6, bump=0.4),
+    "white": mat_simple("cloth", (0.75, 0.74, 0.7), 0.9, noise_amt=0.3, nscale=4),
+    "red": mat_simple("redpaint", (0.5, 0.05, 0.04), 0.6, noise_amt=0.3),
+    "brass": mat_simple("brass", (0.55, 0.4, 0.15), 0.35, 0.9, noise_amt=0.3),
+    "stone": mat_simple("rearstone", (0.62, 0.57, 0.48), 0.8, noise_amt=0.35, nscale=3, bump=0.5),
+    "fire": mat_fire(),
+    "steel": mat_simple("steel", (0.4, 0.42, 0.44), 0.4, 0.9, noise_amt=0.3),
+    "concrete": mat_simple("concrete", (0.5, 0.49, 0.46), 0.85, noise_amt=0.4, nscale=6, bump=0.5),
+    "sand": mat_simple("sandbag", (0.5, 0.42, 0.28), 0.95, noise_amt=0.5, nscale=10, bump=0.8),
+    "barrel": mat_objcolor("barrel", 0.6, 0.4, 0.0, 0.6),
+    "lamp_glow": mat_emit("lampglow", (1.0, 0.66, 0.34), 0.0, 9.0),
+    "lamp_cold": mat_emit("lampcold", (0.8, 0.9, 1.0), 0.0, 9.0),
+    "tire": mat_simple("tire", (0.02, 0.02, 0.02), 0.9, noise_amt=0.0),
+    "soil": mat_simple("soil", (0.13, 0.1, 0.07), 0.95, noise_amt=0.6, nscale=8, bump=0.8),
+    "grass": mat_grass(),
+}
+# kesit malzemesi ön sahneyle aynı mantık
+b = MB("section")
+p = b.pos()
+sep = b.node("ShaderNodeSeparateXYZ"); b.link(p, sep.inputs[0])
+mpn = b.node("ShaderNodeMapRange"); b.link(b.math("ADD", sep.outputs[2], b.math("MULTIPLY", b.noise(p, 1.5, 4), 0.25)), mpn.inputs[0])
+mpn.inputs[1].default_value = -DEP * M; mpn.inputs[2].default_value = 0.0
+bands = b.ramp(mpn.outputs[0], [(0.0, (0.09, 0.065, 0.045)), (0.4, (0.16, 0.11, 0.07)), (0.7, (0.22, 0.17, 0.12)), (0.86, (0.3, 0.27, 0.23)), (0.95, (0.4, 0.38, 0.34))])
+vor = b.node("ShaderNodeTexVoronoi", i_Scale=7.0); b.link(p, vor.inputs["Vector"])
+stones = b.ramp(vor.outputs["Distance"], [(0.0, (1, 1, 1)), (0.22, (0, 0, 0))])
+b.set("Base Color", b.mix(b.math("MULTIPLY", stones, 0.6), bands, (0.36, 0.34, 0.31)))
+b.set("Roughness", 0.95)
+b.bump(b.math("ADD", stones, b.noise(p, 12, 5)), 1.0, 0.06)
+MAT["section"] = b.mat
+OBST, LIGHTS, FXP = [], [], []
+parts.bind(MAT, LIGHTS, OBST, FXP)
+
+
+def slab(name, x0, x1, y0, y1, ztop, zbot, top_mat, side_mat, coll=None):
+    vs = [(x0, y0, zbot), (x1, y0, zbot), (x1, y1, zbot), (x0, y1, zbot), (x0, y0, ztop), (x1, y0, ztop), (x1, y1, ztop), (x0, y1, ztop)]
+    faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    return mesh_from(name, [tuple(g2b(*v)) for v in vs], faces, top_mat, coll or ground_coll,
+                     mats=[top_mat, side_mat], face_mats=[1, 0, 1, 1, 1, 1])
+
+
+# ------------------------------------------------------------------ blok, raylar, peronlar
+slab("block", X0, X1, Y0, Y1, -2, -DEP, MAT["section"], MAT["section"])
+slab("ballast_top", X0, X1, Y0, Y1, 0, -2, MAT["ballast"], MAT["section"])
+for ty in TRACKS:
+    x = X0 + m(0.3)
+    while x < X1:
+        box("sleeper", x, ty, 0, m(0.24), m(2.5), m(0.12), 0.0, MAT["sleeper"], ground_coll)
+        x += m(0.62)
+    for s in (-1, 1):
+        box("rail", 0, ty + s * m(0.72), m(0.12), X1 - X0, m(0.07), m(0.15), 0.0, MAT["rail"], ground_coll)
+for (a, b_) in PLATS:
+    slab("platform", X0, X1, a, b_, PZ, 0, MAT["platform"], MAT["concrete"])
+    box("platedge", 0, b_ - m(0.2), PZ, X1 - X0, m(0.4), 1, 0.0, MAT["edge"], ground_coll)
+    box("platedge", 0, a + m(0.2), PZ, X1 - X0, m(0.4), 1, 0.0, MAT["edge"], ground_coll)
+# önde ot bitmiş toprak şerit
+slab("verge", X0, X1, m(7.6), Y1, m(0.05), -2, MAT["grass"], MAT["section"])
+# gar binasının arka cephesi (en arkada) ve dökme demir sundurma sütunları
+box("rear", 0, Y0 + m(0.2), 0, X1 - X0, m(0.4), m(9.5), 0.0, MAT["stone"])
+for k in range(-6, 7):
+    x = m(k * 2.0)
+    for z0 in (m(1.4), m(5.0)):
+        box("rearwin", x, Y0 + m(0.42), z0, m(1.0), 1, m(2.4), 0.0, MAT["glass"])
+for k in range(-6, 7):
+    box("pilaster", m(k * 2.0 + 1.0), Y0 + m(0.5), 0, m(0.4), m(0.2), m(9.5), 0.0, MAT["stone"])
+box("rear_cornice", 0, Y0 + m(0.55), m(4.2), X1 - X0, m(0.35), m(0.3), 0.0, MAT["stone"])
+box("rear_cornice2", 0, Y0 + m(0.6), m(9.2), X1 - X0, m(0.5), m(0.35), 0.0, MAT["stone"])
+
+
+# ------------------------------------------------------------------ vagonlar
+def bogie(x, y):
+    box("bogie", x, y, m(0.2), m(2.2), m(2.0), m(0.35), 0.0, MAT["iron"])
+    for dx in (-0.65, 0.65):
+        for s in (-1, 1):
+            w = cylinder("wheel", 0, 0, -m(0.05), m(0.45), m(0.1), MAT["rust"], 18)
+            w.rotation_euler = (math.pi / 2, 0, 0)
+            w.location = g2b(x + m(dx), y + s * m(0.72), m(0.45))
+
+
+def wagon_body(w):
+    y, x0, x1 = w["y"], w["x0"], w["x1"]
+    W, Z0, H = m(2.9), m(1.05), m(2.75)
+    body = box("body_" + w["id"], (x0 + x1) / 2, y, Z0, x1 - x0, W, H, 0.0, MAT["wagon"], bevel=0.15)
+    body.color = (*w["color"], 1)
+    vs, fs = [], []
+    n = 10
+    for i in range(n + 1):
+        a = math.pi * i / n
+        for xx in (x0 + 6, x1 - 6):
+            vs.append(tuple(g2b(xx, y + math.cos(a) * (W / 2 + 2), Z0 + H + math.sin(a) * m(0.35))))
+    for i in range(n):
+        fs.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
+    fs.append(tuple(2 * i for i in range(n + 1)))
+    fs.append(tuple(2 * i + 1 for i in reversed(range(n + 1))))
+    mesh_from("roof", vs, fs, MAT["roof"], smooth=True)
+    bogie(x0 + m(2.0), y); bogie(x1 - m(2.0), y)
+    box("frame", (x0 + x1) / 2, y, m(0.55), x1 - x0 - m(0.4), m(2.4), m(0.5), 0.0, MAT["iron"])
+    for xx in (x0 - m(0.2), x1 + m(0.2)):
+        for s in (-1, 1):
+            c = cylinder("buffer", 0, 0, 0, m(0.15), m(0.3), MAT["iron"], 12)
+            c.rotation_euler = (0, math.pi / 2, 0); c.location = g2b(xx - (m(0.15) if xx > x1 else -m(0.15)) * 0 , y + s * m(0.85), m(0.95))
+    # alt kenar çizgisi ve kirlenme şeridi
+    box("skirt", (x0 + x1) / 2, y + W / 2 + 1, Z0, x1 - x0 - m(0.2), 1, m(0.25), 0.0, MAT["iron"])
+    return W, Z0, H
+
+
+for w in WAGONS:
+    if w["kind"] in ("coach", "box"):
+        W, Z0, H = wagon_body(w)
+        y, x0, x1 = w["y"], w["x0"], w["x1"]
+        face = y + W / 2 + 1.0
+        if w["kind"] == "coach":
+            x = x0 + m(1.4)
+            while x < x1 - m(1.6):
+                box("win", x, face + 0.4, Z0 + m(1.15), m(0.9), 1, m(0.85), 0.0, MAT["glass"])
+                box("winframe", x, face + 0.2, Z0 + m(1.05), m(1.05), 1, m(1.05), 0.0, MAT["iron"])
+                x += m(1.35)
+            for xx in (x0 + m(0.55), x1 - m(0.55)):
+                box("door", xx, face + 0.5, Z0 + m(0.1), m(0.75), 1, m(2.2), 0.0, MAT["iron"])
+                for k in range(3):
+                    box("step", xx, face + m(0.25), m(0.35) + k * m(0.25), m(0.6), m(0.4), m(0.05), 0.0, MAT["iron"])
+        else:
+            xc = (x0 + x1) / 2
+            box("opening", xc, face + 0.4, Z0 + m(0.1), m(2.6), 1, m(2.3), 0.0, MAT["glass"])
+            sd = box("slidedoor", xc + m(2.7), face + m(0.08), Z0 + m(0.05), m(2.6), m(0.06), m(2.45), 0.0, MAT["wagon"])
+            sd.color = (*w["color"], 1)
+            x = x0 + m(0.4)
+            while x < x1 - m(0.3):
+                box("rib", x, face + 0.6, Z0, m(0.08), 1, H, 0.0, MAT["iron"])
+                x += m(0.9)
+            # rampa
+            box("ramp", xc, face + m(0.7), m(0.05), m(2.2), m(1.4), m(0.1), 0.0, MAT["wood"])
+        OBST.append({"kind": "rect", "x0": x0 - m(0.3), "x1": x1 + m(0.3), "y0": y - W / 2 - m(0.1), "y1": y + W / 2 + m(0.1)})
+
+# lokomotif (buharlı, tamirde): x boyunca uzanır, kazanı ve kabini görünür
+L = WAGONS[4]
+ly, lx0, lx1 = L["y"], L["x0"], L["x1"]
+box("loco_frame", (lx0 + lx1) / 2, ly, m(0.45), lx1 - lx0, m(2.2), m(0.4), 0.0, MAT["iron"])
+bl = (lx1 - m(3.4)) - (lx0 + m(1.0))
+boiler = cylinder("boiler", 0, 0, 0, m(1.0), bl, MAT["iron"], 32)
+boiler.rotation_euler = (0, math.pi / 2, 0); boiler.location = g2b(lx0 + m(1.0), ly, m(2.1))
+for k in range(1, 5):
+    bnd = cylinder("band", 0, 0, 0, m(1.04), m(0.08), MAT["brass"], 32)
+    bnd.rotation_euler = (0, math.pi / 2, 0); bnd.location = g2b(lx0 + m(1.0) + bl * k / 5, ly, m(2.1))
+smb = cylinder("smokebox", 0, 0, 0, m(1.05), m(1.0), MAT["iron"], 32)
+smb.rotation_euler = (0, math.pi / 2, 0); smb.location = g2b(lx0, ly, m(2.1))
+cylinder("chimney", lx0 + m(0.6), ly, m(2.9), m(0.28), m(1.2), MAT["iron"], 16, r_top=m(0.34))
+cylinder("dome", (lx0 + lx1) / 2 - m(1.0), ly, m(2.95), m(0.4), m(0.55), MAT["brass"], 16, r_top=m(0.25))
+box("cab", lx1 - m(2.2), ly, m(0.85), m(3.0), m(2.4), m(3.0), 0.0, MAT["wagon"], bevel=0.12).color = (0.05, 0.05, 0.05, 1)
+box("cabroof", lx1 - m(2.2), ly, m(3.85), m(3.4), m(2.7), m(0.15), 0.0, MAT["roof"])
+box("cabwin", lx1 - m(2.2), ly + m(1.21), m(2.5), m(1.4), 1, m(0.85), 0.0, MAT["glass"])
+box("cowcatcher", lx0 - m(0.35), ly, m(0.15), m(0.5), m(1.8), m(0.6), 0.0, MAT["red"])
+box("buffer_beam", lx0 - m(0.1), ly, m(0.75), m(0.2), m(2.3), m(0.45), 0.0, MAT["red"])
+for xx in (lx0 + m(2.8), lx0 + m(5.0), lx0 + m(7.2)):
+    for s in (-1, 1):
+        dw = cylinder("drive", 0, 0, -m(0.08), m(0.75), m(0.16), MAT["red"], 24)
+        dw.rotation_euler = (math.pi / 2, 0, 0); dw.location = g2b(xx, ly + s * m(0.95), m(0.8))
+box("rod", lx0 + m(5.0), ly + m(1.08), m(0.75), m(4.6), m(0.08), m(0.12), 0.0, MAT["steel"])
+box("running_board", (lx0 + lx1) / 2 - m(1.0), ly + m(1.15), m(1.3), lx1 - lx0 - m(3.5), m(0.3), m(0.05), 0.0, MAT["iron"])
+# kömür vagonu (paslı), kopuk
+box("tender", lx1 + m(2.8), ly, m(0.95), m(4.0), m(2.5), m(1.9), 0.0, MAT["rust"], bevel=0.1)
+bogie(lx1 + m(2.8), ly)
+for i in range(25):
+    icoblob("coal", lx1 + m(2.8) + rnd.uniform(-m(1.6), m(1.6)), ly + rnd.uniform(-m(0.9), m(0.9)), m(2.85), m(rnd.uniform(0.15, 0.3)), MAT["iron"], (1, 1, 0.6), 1)
+OBST.append({"kind": "rect", "x0": lx0 - m(0.6), "x1": lx1 + m(5.0), "y0": ly - m(1.4), "y1": ly + m(1.4)})
+# iskele ve vinç
+for xx in (lx0 + m(1.5), lx0 + m(5.5)):
+    for yy in (ly + m(1.6), ly + m(2.6)):
+        cylinder("scaff", xx, yy, 0, m(0.05), m(4.2), MAT["steel"], 6)
+    box("plank", xx, ly + m(2.1), m(2.4), m(0.4), m(1.3), m(0.06), 0.0, MAT["wood"])
+box("plank_long", lx0 + m(3.5), ly + m(2.1), m(2.4), m(4.4), m(0.5), m(0.06), 0.0, MAT["wood"])
+for xx in (lx0 - m(1.8), lx0 + m(2.2)):
+    for yy in (ly - m(1.9), ly + m(1.9)):
+        box("gantry_leg", xx, yy, 0, m(0.2), m(0.2), m(6.0), 0.0, MAT["rust"])
+    box("gantry_beam", xx, ly, m(6.0), m(0.25), m(4.0), m(0.25), 0.0, MAT["rust"])
+box("gantry_top", lx0 + m(0.2), ly, m(6.2), m(4.3), m(0.3), m(0.25), 0.0, MAT["rust"])
+cylinder("chain", lx0 + m(0.6), ly, m(3.4), m(0.03), m(2.8), MAT["iron"], 6)
+
+# ------------------------------------------------------------------ vagon yanlarındaki işlev eşyaları (peronlarda, vagonun kameraya bakan yanında)
+rr = random.Random(11)
+
+
+def crate(x, y, z, s=None):
+    s = s or m(rr.uniform(0.6, 0.85))
+    return box("crate", x, y, z, s, s, s * rr.uniform(0.8, 1.0), rr.uniform(-0.2, 0.2), MAT["crate"], bevel=0.04)
+
+
+P1 = (PLATS[1][0] + PLATS[1][1]) / 2   # orta peron (koğuş/revir önü)
+P2 = (PLATS[2][0] + PLATS[2][1]) / 2   # ön peron (atölye/depo önü)
+# koğuş önü: çamaşır ipi, battaniyeler, kamp ateşi
+for xx in (m(-12.0), m(-7.0), m(-2.2)):
+    cylinder("pole", xx, P1 - m(0.6), PZ, m(0.04), m(1.8), MAT["wood"], 6)
+box("line", m(-7.1), P1 - m(0.6), PZ + m(1.75), m(9.8), 1, 1, 0.0, MAT["iron"])
+for i in range(12):
+    xx = m(-11.6) + i * m(0.8)
+    box("laundry", xx, P1 - m(0.6), PZ + m(1.0), rr.uniform(m(0.4), m(0.7)), m(0.04), rr.uniform(m(0.5), m(0.7)), 0.0, MAT["white"] if i % 3 else MAT["canvas"])
+VY = m(8.3)    # öndeki toprak şerit: kamp yeri
+for i in range(4):
+    box("bedroll", m(-12.0) + i * m(1.1), VY + m(0.1), m(0.05), m(0.75), m(1.7), m(0.15), rr.uniform(-0.1, 0.1), MAT["canvas"], bevel=0.1)
+cylinder("campring", m(-6.8), VY, m(0.05), m(0.45), m(0.15), MAT["concrete"], 12)
+for k in range(6):
+    a = k * 1.05
+    box("log", m(-6.8) + math.cos(a) * m(0.25), VY + math.sin(a) * m(0.25), m(0.12), m(0.6), m(0.1), m(0.1), a, MAT["wood"])
+FXP.append({"kind": "fire", "p": [m(-6.8), VY, m(0.2)], "s": 0.8})
+FXP.append({"kind": "smoke", "p": [m(-6.8), VY, m(0.6)], "s": 0.7})
+for (x, y) in ((m(-8.4), VY - m(0.2)), (m(-5.2), VY + m(0.2))):
+    box("seatlog", x, y, m(0.05), m(0.35), m(1.2), m(0.35), 0.0, MAT["wood"])
+# revir önü: sedyeler, ilaç dolabı, tente
+for i in range(3):
+    xx = m(7.4) + i * m(1.2)
+    box("stretcher", xx, VY, m(0.5), m(0.75), m(2.0), m(0.08), 0.0, MAT["white"])
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box("leg", xx + sx * m(0.3), VY + sy * m(0.85), m(0.05), m(0.05), m(0.05), m(0.45), 0.0, MAT["steel"])
+box("cabinet", m(9.6), P1 - m(0.6), PZ, m(1.5), m(0.6), m(1.75), 0.0, MAT["white"])
+box("cabinet_mark", m(9.6), P1 - m(0.29), PZ + m(1.05), m(0.45), 1, m(0.45), 0.0, MAT["red"])
+for xx in (m(1.2), m(9.0)):
+    for yy in (P1 - m(1.0), P1 + m(1.0)):
+        cylinder("tentpole", xx, yy, PZ, m(0.04), m(2.4), MAT["steel"], 6)
+box("awning", m(5.1), P1, PZ + m(2.4), m(8.2), m(2.2), m(0.05), 0.0, MAT["canvas"])
+# atölye önü: tezgâh, örs, kaynak tüpleri, ocak, kıvılcımlar
+box("bench", m(-9.5), P2, PZ, m(3.0), m(0.9), m(0.8), 0.0, MAT["wood"])
+box("benchtop", m(-9.5), P2, PZ + m(0.8), m(3.1), m(1.0), m(0.08), 0.0, MAT["wood"])
+box("vise", m(-10.6), P2, PZ + m(0.88), m(0.25), m(0.25), m(0.25), 0.0, MAT["iron"])
+cylinder("anvil_base", m(-6.8), P2 + m(0.2), PZ, m(0.25), m(0.55), MAT["wood"], 10)
+box("anvil", m(-6.8), P2 + m(0.2), PZ + m(0.55), m(0.75), m(0.3), m(0.25), 0.0, MAT["iron"], bevel=0.05)
+for i in range(3):
+    cylinder("gastank", m(-4.4) + i * m(0.35), P2 - m(0.5), PZ, m(0.15), m(1.3), MAT["red"] if i % 2 else MAT["steel"], 12)
+cylinder("forge", m(-3.4), P2 + m(0.4), PZ, m(0.45), m(0.6), MAT["concrete"], 14)
+FXP.append({"kind": "fire", "p": [m(-3.4), P2 + m(0.4), PZ + m(0.6)], "s": 0.5})
+FXP.append({"kind": "sparks", "p": [m(-6.8), P2 + m(0.2), PZ + m(0.85)], "s": 0.6})
+# depo önü: sandık yığınları, variller, kum torbaları
+for i in range(12):
+    xx = m(3.2) + (i % 6) * m(0.95) + rr.uniform(-4, 4)
+    yy = P2 + (i // 6) * m(0.9) - m(0.4) + rr.uniform(-4, 4)
+    crate(xx, yy, PZ, m(0.8))
+    if i % 3 == 0:
+        crate(xx, yy, PZ + m(0.75), m(0.7))
+for i in range(5):
+    make_barrel(m(9.2) + (i % 3) * m(0.68), P2 - m(0.3) + (i // 3) * m(0.68), z=PZ, col=rr.choice([(0.12, 0.2, 0.3), (0.35, 0.08, 0.05), (0.15, 0.25, 0.12)]))
+# lokomotif önü: ray parçaları, kömür yığını
+for i in range(6):
+    box("railpiece", m(-1.0) + rr.uniform(-m(0.3), m(0.3)), m(8.3) + i * m(0.1), 0, m(6.0), m(0.1), m(0.12), 0.02, MAT["rust"])
+for (x, y) in ((m(-12.0), m(8.2)), (m(12.0), m(8.0)), (m(-12.5), m(-3.2)), (m(12.5), m(3.0))):
+    make_lamp(x, y, lit=False, arms=1)
+
+# ------------------------------------------------------------------ ışık ve render
+apply_rotation()
+setup_day_light(energy=4.4, elev_deg=42, du=-0.15, dv=1.0, exposure=-1.3)
+sc.render.film_transparent = True
+info = setup_camera(-800.0, -400.0, 1600.0, 740.0, args.scale)
+
+
+def wagon_rect(x0, x1, y, ztop, W):
+    pts = [project(xx, yy, zz) for xx in (x0, x1) for yy in (y - W / 2, y + W / 2) for zz in (0, ztop)]
+    xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+
+
+spots = {
+    "kogus": [[m(-8.0), m(8.0)], [m(-5.6), m(8.6)], [m(-7.4), m(8.9)], [m(-6.0), m(7.8)], [m(-10.5), m(8.6)], [m(-9.0), m(8.9)]],
+    "revir": [[m(6.6), m(8.4)], [m(10.6), m(8.5)]],
+    "atolye": [[m(-8.6), P2 + m(0.8)], [m(-6.8), P2 + m(0.9)]],
+    "depo": [[m(5.0), P2 + m(1.0)], [m(8.4), P2 + m(1.0)]],
+    "lokomotif": [[m(-1.0), TRACKS[2] + m(2.1)], [m(1.5), m(8.0)]],
+}
+layout = {"iso": info, "platform_z": PZ, "platforms": [list(p) for p in PLATS], "block": [X0, X1, Y0, Y1],
+          "wagons": [], "spots": spots, "obstacles": OBST, "fx": FXP, "spot_z": {"kogus": 0.0, "revir": 0.0, "atolye": PZ, "depo": PZ, "lokomotif": 0.0}}
+for w in WAGONS:
+    x1 = w["x1"] + (m(5.0) if w["id"] == "lokomotif" else 0)
+    layout["wagons"].append({"id": w["id"], "y": w["y"], "x0": w["x0"], "x1": x1,
+                             "rect": wagon_rect(w["x0"], x1, w["y"], m(4.2), m(3.0)), "label": project((w["x0"] + x1) / 2, w["y"], m(4.6))})
+json.dump(layout, open(os.path.join(args.out, "back.json"), "w"), indent=1)
+only = args.only.split(",")
+sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"
+if "day" in only:
+    render(os.path.join(args.out, "day.png"), args.samples)
+if "depth" in only:
+    sc.render.image_settings.color_mode = "RGB"
+    render_depth("depth", False, args.out)
+    render_depth("ground", True, args.out)
+print("DONE", flush=True)

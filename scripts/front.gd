@@ -1,0 +1,1102 @@
+## Gece: garın önündeki savunma. Kahraman terasta sabit; oyuncu nişangâhı sürükler, kahraman otomatik ateş eder.
+## Adamlar mevzilerden, makineli tüfekler yuvalardan ateş eder. Zombiler denizden, yoldan, sahilden gelir;
+## siperi döver, gedik açılınca içeri dalar.
+extends Node2D
+
+signal finished(won: bool)
+
+const Zombie = preload("res://scripts/zombie.gd")
+const Defender = preload("res://scripts/defender.gd")
+const ActorView = preload("res://scripts/actor_view.gd")
+const Barricade = preload("res://scripts/barricade.gd")
+const FXScript = preload("res://scripts/fx.gd")
+const ACTOR_SHADER = preload("res://shaders/actor.gdshader")
+const MAP_SHADER = preload("res://shaders/map_bg.gdshader")
+
+var game
+var data
+var iso
+var L: Dictionary
+var PM := 40.0
+var fx
+var bar
+var map_spr: Sprite2D
+var decal_layer: Node2D
+var actor_layer: Node2D
+var top_layer: Node2D
+var zombies: Array = []
+var defenders: Array = []
+var hero
+var plan: Array = []
+var plan_i := 0
+var t := 0.0
+var night_n := 1
+var running := false
+var ending := false
+var aim := Vector2.ZERO
+var aim_active := false
+var cross: Node2D
+var skill_mode := ""
+var grenades := 0
+var molotovs := 0
+var mines: Array = []
+var barrels: Array = []
+var fire_areas: Array = []
+var throws: Array = []
+var stats := {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0}
+var combo := 0
+var combo_t := 0.0
+var best_combo := 0
+var shot_count := 0
+var ammo := 30
+var reload_t := 0.0
+var hero_stats := {}
+var amb_fires: Array = []
+var lamp_glows: Array = []
+var night_amt := 0.0
+var rng := RandomNumberGenerator.new()
+var zid := 0
+var grid := {}
+var nests: Array = []
+var props_tex: Texture2D
+var props_meta: Dictionary
+var sheets := {}
+var char_meta := {}
+var total_enemies := 0
+var gameover_t := -1.0
+
+
+func setup(p_game) -> void:
+	game = p_game
+	data = game.data
+	iso = game.iso_front
+	L = game.front_layout
+	PM = iso.px_per_m
+	rng.randomize()
+	sheets = game.sheets
+	char_meta = game.char_meta
+	# katmanlar
+	map_spr = Sprite2D.new()
+	map_spr.texture = game.tex["front_dusk"]
+	map_spr.centered = false
+	map_spr.position = Vector2(iso.sx0, iso.sy0)
+	map_spr.scale = Vector2.ONE / iso.img_scale
+	map_spr.z_index = -4096
+	map_spr.z_as_relative = false
+	var mm := ShaderMaterial.new()
+	mm.shader = MAP_SHADER
+	map_spr.material = mm
+	add_child(map_spr)
+	decal_layer = Node2D.new(); decal_layer.z_index = -4094; decal_layer.z_as_relative = false
+	add_child(decal_layer)
+	actor_layer = Node2D.new()
+	add_child(actor_layer)
+	top_layer = Node2D.new()
+	add_child(top_layer)
+	fx = FXScript.new()
+	add_child(fx)
+	fx.setup(iso, decal_layer, top_layer, ACTOR_SHADER)
+	bar = Barricade.new()
+	actor_layer.add_child(bar)
+	var blk: Array = L["block"]
+	bar.setup(iso, fx, data, L["barricade_x"], blk[2], blk[3], game.tex["barricade"], game.barricade_meta)
+	props_tex = game.tex["props"]
+	props_meta = game.props_meta
+	cross = Node2D.new()
+	cross.z_index = 3990
+	cross.z_as_relative = false
+	cross.draw.connect(_draw_cross)
+	add_child(cross)
+	# sahnedeki sürekli efektler: yanan variller, araba, fener ışıltısı
+	for f in L.get("fx", []):
+		var p := Vector2(f["p"][0], f["p"][1])
+		var sp: Vector2 = iso.screen(p, f["p"][2])
+		if f["kind"] == "fire":
+			amb_fires.append(fx.fire(sp, iso.sort_z(p, 0) + 20, float(f["s"]), true))
+		elif f["kind"] == "lamp":
+			lamp_glows.append(fx.lamp_glow(sp, f.get("cold", false)))
+
+
+func apply_globals() -> void:
+	RenderingServer.global_shader_parameter_set("map_depth", game.tex["front_depth"])
+	RenderingServer.global_shader_parameter_set("map_ground", game.tex["front_ground"])
+	RenderingServer.global_shader_parameter_set("map_day", game.tex["front_day"])
+	RenderingServer.global_shader_parameter_set("map_night", game.tex["front_night"])
+	RenderingServer.global_shader_parameter_set("map_rect", Vector4(iso.sx0, iso.sy0, iso.width, iso.height))
+	RenderingServer.global_shader_parameter_set("iso_params", Vector4(iso.ce, iso.se, iso.dmin, iso.dmax - iso.dmin))
+
+
+# ------------------------------------------------------------------ yardımcılar
+func m(v: float) -> float:
+	return v * PM
+
+
+func height_at(p: Vector2) -> float:
+	var xt: float = L["terrace_x"]
+	var xs: float = L["stair_x"]
+	var zt: float = L["terrace_z"]
+	if p.x <= xt:
+		return zt
+	if p.x < xs and absf(p.y) < L["stair_half"]:
+		return zt * (xs - p.x) / (xs - xt)
+	var road: Array = L["road"]
+	if p.x > road[0] and p.x < road[1]:
+		return -m(0.15)
+	return 0.0
+
+
+func lvl(id: String) -> int:
+	return int(game.state["lv"].get(id, 0))
+
+
+func _new_view(sheet: String, xray := true) -> Sprite2D:
+	var v := ActorView.new()
+	actor_layer.add_child(v)
+	v.setup(sheets[sheet], char_meta[sheet], false, xray)
+	return v
+
+
+func _prop(name: String, p: Vector2, z := 0.0, zoff := 0) -> Sprite2D:
+	var f: Dictionary = props_meta["frames"][name]
+	var s := Sprite2D.new()
+	s.texture = props_tex
+	s.region_enabled = true
+	s.region_rect = Rect2(f["rect"][0], f["rect"][1], f["rect"][2], f["rect"][3])
+	s.centered = false
+	s.offset = -Vector2(f["anchor"][0], f["anchor"][1])
+	s.scale = Vector2.ONE / float(props_meta["scale"])
+	s.position = iso.screen(p, z)
+	s.z_index = iso.sort_z(p, z) + zoff
+	s.z_as_relative = false
+	var mat := ShaderMaterial.new()
+	mat.shader = ACTOR_SHADER
+	mat.set_shader_parameter("xray", 0.0)
+	mat.set_shader_parameter("foot_z", z)
+	s.material = mat
+	actor_layer.add_child(s)
+	return s
+
+
+# ------------------------------------------------------------------ gece başlangıcı
+func start_night(n: int) -> void:
+	night_n = n
+	apply_globals()
+	t = 0.0
+	running = true
+	ending = false
+	gameover_t = -1.0
+	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0}
+	combo = 0
+	best_combo = 0
+	night_amt = 0.0
+	fx.clear_decals()
+	plan = data.night_plan(n, rng)
+	if game.state.get("final", false):
+		plan.append(["boss", plan[-1][1] + 4.0])
+		plan.append(["boss", plan[-1][1] + 10.0])
+	plan_i = 0
+	total_enemies = plan.size()
+	for z in zombies:
+		if z.view:
+			z.view.queue_free()
+	zombies.clear()
+	for d in defenders:
+		if d.view:
+			d.view.queue_free()
+	defenders.clear()
+	for mn in mines:
+		mn["spr"].queue_free()
+	mines.clear()
+	for b in barrels:
+		b["spr"].queue_free()
+	barrels.clear()
+	for nst in nests:
+		nst.queue_free()
+	nests.clear()
+	bar.set_state(lvl("siper"), lvl("tel"), game.state.get("bar_hp", []), game.state.get("wire_hp", []))
+	# kahraman
+	var hl: Array = L["hero"]
+	hero = Defender.new()
+	hero.is_hero = true
+	hero.sheet = "hero"
+	var hmul := 1.0 + 0.2 * lvl("can")
+	hero.max_hp = data.HERO["hp"] * hmul
+	hero.hp = hero.max_hp
+	hero.post = Vector2(hl[0], hl[1])
+	hero.post_z = hl[2]
+	hero_stats = {
+		"dmg": data.HERO["dmg"] * (1.0 + 0.18 * lvl("silah_hasar")),
+		"rate": data.HERO["rate"] * (1.0 + 0.14 * lvl("silah_hiz")),
+		"mag": data.HERO["mag"] + 10 * lvl("sarjor"),
+		"reload": data.HERO["reload"] * (1.0 - 0.1 * lvl("sarjor")),
+	}
+	ammo = hero_stats["mag"]
+	reload_t = 0.0
+	_spawn_defender(hero, 0.0)
+	# adamlar mevzilere
+	var posts: Array = L["posts"]
+	var men: Array = game.state["men"]
+	for i in mini(men.size(), posts.size()):
+		var d := Defender.new()
+		d.sheet = men[i]
+		var pp: Array = posts[i]["p"]
+		d.post = Vector2(pp[0], pp[1])
+		d.post_z = pp[2]
+		d.post_i = i
+		d.max_hp = data.SURVIVOR["hp"] * (1.0 + 0.25 * lvl("zirh"))
+		d.hp = d.max_hp
+		var tr := 1.0 + 0.15 * lvl("egitim")
+		d.dmg = data.SURVIVOR["dmg"] * tr
+		d.acc = minf(0.9, data.SURVIVOR["acc"] * tr)
+		d.rate = data.SURVIVOR["rate"] * (1.0 + 0.12 * lvl("cephane"))
+		d.rng_px = m(data.SURVIVOR["range"])
+		if (i == 2 and lvl("mg") >= 1) or (i == 3 and lvl("mg") >= 2):
+			d.mg = true
+			d.dmg = data.MG["dmg"] * tr
+			d.rate = data.MG["rate"]
+			d.acc = data.MG["acc"] * tr
+			d.rng_px = m(data.MG["range"])
+			nests.append(_prop("mgnest", d.post + Vector2(m(0.15), 0), 0.0, -6))
+		_spawn_defender(d, 0.35 + i * 0.35)
+	# tuzaklar
+	var slots: Array = L["traps"].duplicate()
+	slots.shuffle()
+	var nm := 2 * lvl("mayin")
+	var nb := 2 * lvl("varil")
+	for i in slots.size():
+		var p := Vector2(slots[i][0], slots[i][1])
+		if nm > 0:
+			nm -= 1
+			mines.append({"p": p, "spr": _prop("mine", p, height_at(p), -40), "armed": true})
+		elif nb > 0:
+			nb -= 1
+			barrels.append({"p": p, "spr": _prop("barrel", p, height_at(p)), "hp": 2})
+	grenades = lvl("el_bombasi")
+	molotovs = lvl("molotof")
+	aim = Vector2(m(6.0), 0)
+	aim_active = true
+	skill_mode = ""
+
+
+func _spawn_defender(d, delay: float) -> void:
+	var door: Array = L["door"]
+	d.pos = Vector2(door[0], door[1] + rng.randf_range(-m(0.6), m(0.6)))
+	d.z = height_at(d.pos)
+	d.path = []
+	if d.post_z < 1.0:
+		d.path.append(Vector2(L["terrace_x"] - m(0.3), clampf(d.post.y, -L["stair_half"] + m(0.6), L["stair_half"] - m(0.6))))
+		d.path.append(Vector2(L["stair_x"] + m(0.3), clampf(d.post.y, -L["stair_half"] + m(0.6), L["stair_half"] - m(0.6))))
+	d.path.append(d.post)
+	d.state = "walk"
+	d.cd = delay
+	d.view = _new_view(d.sheet, true)
+	d.view.set_xray_color(Color(0.55, 0.85, 1.0, 0.55))
+	d.view.visible = false
+	defenders.append(d)
+
+
+# ------------------------------------------------------------------ giriş
+func _unhandled_input(ev: InputEvent) -> void:
+	if not running:
+		return
+	var pressed := false
+	var pos := Vector2.ZERO
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+		pressed = true
+		pos = ev.position
+	elif ev is InputEventMouseMotion and (ev.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		pos = ev.position
+	elif ev is InputEventScreenTouch and ev.pressed:
+		pressed = true
+		pos = ev.position
+	elif ev is InputEventScreenDrag:
+		pos = ev.position
+	else:
+		return
+	var wp: Vector2 = get_canvas_transform().affine_inverse() * pos
+	var g: Vector2 = iso.pick_ground(wp, height_at)
+	if skill_mode != "" and pressed:
+		_throw(skill_mode, g)
+		skill_mode = ""
+		game.hud.set_skill_mode("")
+		return
+	var blk: Array = L["block"]
+	aim = Vector2(clampf(g.x, L["barricade_x"] - m(6), blk[1]), clampf(g.y, blk[2], blk[3]))
+	aim_active = true
+
+
+# ------------------------------------------------------------------ ana döngü
+func _process(delta: float) -> void:
+	position = fx.shake_offset(delta)
+	for f in amb_fires:
+		fx.flicker(f, t)
+	cross.queue_redraw()
+	if not running:
+		return
+	t += delta
+	# alacakaranlıktan geceye
+	night_amt = minf(1.0, night_amt + delta / 7.0)
+	RenderingServer.global_shader_parameter_set("night_amount", night_amt)
+	fx.night = night_amt
+	game.set_night_look(night_amt)
+	for g in lamp_glows:
+		g.modulate.a = 0.55 * night_amt
+	_spawn(delta)
+	_build_grid()
+	for z in zombies:
+		_update_zombie(z, delta)
+	for d in defenders:
+		_update_defender(d, delta)
+	_update_traps(delta)
+	_update_throws(delta)
+	_update_fire_areas(delta)
+	if combo_t > 0.0:
+		combo_t -= delta
+		if combo_t <= 0.0:
+			combo = 0
+	# ölüleri temizle
+	for i in range(zombies.size() - 1, -1, -1):
+		var z = zombies[i]
+		if z.state == "dead":
+			z.dead_t += delta
+			if z.dead_t > 9.0:
+				z.view.modulate.a = maxf(0.0, 1.0 - (z.dead_t - 9.0))
+				if z.dead_t > 10.0:
+					z.view.queue_free()
+					zombies.remove_at(i)
+	game.hud.update_night(self)
+	# bitiş
+	if gameover_t >= 0.0:
+		gameover_t += delta
+		if gameover_t > 2.5:
+			running = false
+			finished.emit(false)
+		return
+	if plan_i >= plan.size() and _alive_count() == 0 and not ending:
+		ending = true
+		running = false
+		finished.emit(true)
+
+
+func _alive_count() -> int:
+	var c := 0
+	for z in zombies:
+		if z.alive():
+			c += 1
+	return c
+
+
+func remaining() -> int:
+	return plan.size() - plan_i + _alive_count()
+
+
+# ------------------------------------------------------------------ doğma
+func _spawn(_delta: float) -> void:
+	while plan_i < plan.size() and t > 6.0 + plan[plan_i][1]:
+		_spawn_one(plan[plan_i][0])
+		plan_i += 1
+
+
+func _spawn_one(kind: String) -> void:
+	var sp: Array = L["spawns"]
+	var w := [5.0, 3.0, 3.0, 2.0, 2.0]
+	if night_n == 1:
+		w = [6.0, 3.0, 0.0, 1.0, 0.0]
+	if kind == "boss":
+		w = [1.0, 0.0, 0.0, 0.0, 0.0]
+	var tot := 0.0
+	for x in w:
+		tot += x
+	var r := rng.randf() * tot
+	var gi := 0
+	for i in w.size():
+		r -= w[i]
+		if r <= 0.0:
+			gi = i
+			break
+	var g: Dictionary = sp[gi]
+	var a := Vector2(g["a"][0], g["a"][1])
+	var b := Vector2(g["b"][0], g["b"][1])
+	var p := a.lerp(b, rng.randf())
+	var blk: Array = L["block"]
+	p.y = clampf(p.y, blk[2] + m(0.4), blk[3] - m(0.4))
+	var z := Zombie.new()
+	zid += 1
+	z.id = zid
+	z.kind = kind
+	z.spec = data.ZOMBIES[kind]
+	var sheet_list: Array = z.spec["sheets"]
+	var sheet: String = sheet_list[rng.randi() % sheet_list.size()]
+	z.max_hp = z.spec["hp"] * (1.0 + 0.09 * (night_n - 1))
+	z.hp = z.max_hp
+	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15)
+	z.r = m(z.spec["r"])
+	z.reward = z.spec["reward"]
+	z.pos = p
+	z.enter_kind = g["enter"]
+	z.state = "enter"
+	z.z = -m(1.4) if z.enter_kind == "climb" else 0.0
+	z.lane_y = clampf(p.y + rng.randf_range(-m(3), m(3)), blk[2] + m(0.5), blk[3] - m(0.5))
+	z.wobble = rng.randf() * TAU
+	z.anim = rng.randf() * 8.0
+	z.view = _new_view(sheet, true)
+	z.view.set_xray_color(Color(1.0, 0.35, 0.25, 0.45))
+	z.view.modulate.a = 0.0
+	zombies.append(z)
+
+
+# ------------------------------------------------------------------ zombi
+func _build_grid() -> void:
+	grid.clear()
+	for z in zombies:
+		if z.alive() and z.state != "enter":
+			var k := Vector2i(int(z.pos.x / 48.0), int(z.pos.y / 48.0))
+			if not grid.has(k):
+				grid[k] = []
+			grid[k].append(z)
+
+
+func _update_zombie(z, delta: float) -> void:
+	if z.state == "dead":
+		return
+	var sheet_meta: Dictionary = z.view.meta
+	if z.flash > 0.0:
+		z.flash -= delta
+		z.view.set_flash(Color(1, 0.95, 0.9, clampf(z.flash * 8.0, 0.0, 0.7)))
+	elif z.burn > 0.0:
+		z.view.set_flash(Color(1.0, 0.45, 0.1, 0.18 + 0.1 * sin(t * 20.0)))
+	else:
+		z.view.set_flash(Color(1, 1, 1, 0))
+	if z.burn > 0.0:
+		z.burn -= delta
+		_hurt(z, 12.0 * delta * (1 + lvl("yanici")) * 0.6, Vector2.ZERO, false, true)
+		if z.burn_fx:
+			z.burn_fx.position = iso.screen(z.pos, z.z) + Vector2(0, -24)
+		if z.burn <= 0.0 and z.burn_fx:
+			z.burn_fx.queue_free()
+			z.burn_fx = null
+		if z.state == "dead":
+			return
+	if z.stagger > 0.0:
+		z.stagger -= delta
+	var spd: float = z.speed * (0.0 if z.stagger > 0.0 else 1.0)
+	if z.slow > 0.0:
+		z.slow -= delta
+		spd *= 0.45
+	var target: Vector2 = z.pos
+	var bx: float = L["barricade_x"]
+	var blk: Array = L["block"]
+	match z.state:
+		"enter":
+			z.t += delta
+			z.view.modulate.a = minf(1.0, z.t / 0.6)
+			if z.enter_kind == "climb":
+				z.z = minf(0.0, -m(1.4) + z.t * m(1.4) / 1.1)
+				z.face = Vector2(-1, 0)
+				_show(z, int(sheet_meta["walk"]) + int(z.t * 6) % 4, delta)
+				z.pos.x -= delta * m(0.3)
+				if z.t >= 1.1:
+					z.z = 0.0
+					z.state = "walk"
+			else:
+				if z.t >= 0.6:
+					z.state = "walk"
+				target = Vector2(z.pos.x - m(1), z.lane_y)
+				_move(z, target, spd, delta)
+			_place(z)
+			return
+		"walk":
+			if z.pos.x < bx - m(0.2):
+				z.state = "breach"
+			else:
+				var gap: float = bar.nearest_gap(z.pos.y)
+				if gap != INF and absf(gap - z.pos.y) < m(4.5):
+					target = Vector2(bx - m(1.2), gap)
+				else:
+					var si: int = bar.seg_at(z.lane_y)
+					var s: Dictionary = bar.segs[si]
+					var ty := clampf(z.lane_y, maxf(s["y0"], blk[2]) + z.r, minf(s["y1"], blk[3]) - z.r)
+					target = Vector2(bx + m(0.55) + z.r, ty)
+					if z.pos.distance_to(target) < m(0.5) or (z.pos.x < bx + m(0.75) + z.r and absf(z.pos.y - ty) < m(1.0)):
+						z.state = "siege"
+						z.target_seg = si
+						z.atk_cd = rng.randf_range(0.2, 0.8)
+		"siege":
+			var s: Dictionary = bar.segs[z.target_seg]
+			if s["stage"] == 3:
+				z.state = "walk"
+			else:
+				z.face = Vector2(-1, 0)
+				z.atk_cd -= delta
+				var act := int(sheet_meta["act"])
+				var ph := 1.0 - clampf(z.atk_cd / z.spec["rate"], 0.0, 1.0)
+				_show(z, int(sheet_meta["walk"]) + mini(act - 1, int(ph * act)), 0.0)
+				if z.atk_cd <= 0.0:
+					z.atk_cd = z.spec["rate"] * rng.randf_range(0.85, 1.15)
+					bar.damage(z.target_seg, z.spec["dmg"], z.pos.y)
+					game.sfx.play("impact_" + str(data.TIERS[bar.tier]["id"]), -10.0, 0.15)
+				_separate(z, delta)
+				_place(z)
+				return
+		"breach":
+			var d = _nearest_defender(z.pos)
+			if d == null:
+				target = Vector2(L["door"][0], L["door"][1])
+			else:
+				target = _path_to(z, d.pos, d.z)
+				var dz: float = absf(d.z - z.z)
+				if z.pos.distance_to(d.pos) < z.r + m(0.55) and dz < m(0.7):
+					z.state = "attack"
+					z.target_def = d
+					z.atk_cd = 0.3
+		"attack":
+			var d = z.target_def
+			if d == null or not d.alive() or z.pos.distance_to(d.pos) > z.r + m(0.9):
+				z.state = "breach"
+			else:
+				z.face = (d.pos - z.pos).normalized()
+				z.atk_cd -= delta
+				var act := int(sheet_meta["act"])
+				var ph := 1.0 - clampf(z.atk_cd / z.spec["rate"], 0.0, 1.0)
+				_show(z, int(sheet_meta["walk"]) + mini(act - 1, int(ph * act)), 0.0)
+				if z.atk_cd <= 0.0:
+					z.atk_cd = z.spec["rate"]
+					_hurt_def(d, z.spec["dmg"], z)
+				_place(z)
+				return
+	# tel: yavaşlatır ve keser
+	if z.state == "walk" and absf(z.pos.x - bar.wire_x) < m(0.6) and bar.wire_active(z.pos.y):
+		z.slow = 0.3
+		_hurt(z, 7.0 * lvl("tel") * delta * 3.0, Vector2.ZERO, false, true)
+		bar.damage_wire(bar.seg_at(z.pos.y), 9.0 * delta * z.spec["mass"])
+		if rng.randf() < delta * 2.0:
+			fx.blood_hit(iso.screen(z.pos, z.z + m(0.4)), Vector2(1, -1), z.view.z_index, 0.4)
+	if z.state == "dead":
+		return
+	_move(z, target, spd, delta)
+	_place(z)
+
+
+func _path_to(z, tp: Vector2, tz: float) -> Vector2:
+	var xs: float = L["stair_x"]
+	var xt: float = L["terrace_x"]
+	var half: float = L["stair_half"] - m(0.5)
+	if tz > m(1.0):
+		if z.pos.x > xs + m(0.1) and z.z < m(0.2):
+			return Vector2(xs + m(0.2), clampf(z.pos.y, -half, half))
+		if z.pos.x > xt:
+			return Vector2(xt - m(0.4), clampf(lerpf(z.pos.y, tp.y, 0.3), -half, half))
+	return tp
+
+
+func _nearest_defender(p: Vector2):
+	var best = null
+	var bd := INF
+	for d in defenders:
+		if d.alive() and d.state != "walk":
+			var dd: float = p.distance_squared_to(d.pos) + (0.0 if d.post_z < 1.0 else m(3) * m(3))
+			if dd < bd:
+				bd = dd
+				best = d
+	return best
+
+
+func _move(z, target: Vector2, spd: float, delta: float) -> void:
+	var to: Vector2 = target - z.pos
+	var dist: float = to.length()
+	var dirv: Vector2 = to / dist if dist > 0.5 else Vector2.ZERO
+	# zombi sallantısı
+	z.wobble += delta * 1.7
+	if z.kind != "runner":
+		dirv = dirv.rotated(sin(z.wobble) * 0.18)
+	var steer: Vector2 = dirv
+	# engellerden sıyrıl
+	for o in L["obstacles"]:
+		if o["kind"] != "circle":
+			continue
+		var c := Vector2(o["c"][0], o["c"][1])
+		var rr: float = o["r"] + z.r
+		var dv: Vector2 = z.pos - c
+		var dl := dv.length()
+		if dl < rr + m(1.2) and dl > 0.01:
+			var push: float = (rr + m(1.2) - dl) / m(1.2)
+			var tang := Vector2(-dv.y, dv.x) / dl
+			if tang.dot(dirv) < 0:
+				tang = -tang
+			steer += (dv / dl * 0.9 + tang * 0.8) * push
+	if steer.length() > 0.01:
+		steer = steer.normalized()
+	z.vel = z.vel.lerp(steer * spd, minf(1.0, delta * 6.0))
+	z.pos += z.vel * delta
+	_separate(z, delta)
+	_constrain(z)
+	z.z = height_at(z.pos) if z.state != "enter" or z.enter_kind != "climb" else z.z
+	var moved: float = z.vel.length() * delta
+	if moved > 0.01:
+		z.face = z.vel.normalized()
+	var meta: Dictionary = z.view.meta
+	var stride := m(1.35 if z.kind != "runner" else 1.9) * (1.0 if z.kind != "boss" else 1.8)
+	z.anim = fmod(z.anim + moved / stride * 8.0, 8.0)
+	if z.vel.length() < 4.0:
+		_show(z, int(meta["idle"]), 0.0)
+	else:
+		_show(z, int(z.anim), 0.0)
+
+
+func _separate(z, _delta: float) -> void:
+	var k := Vector2i(int(z.pos.x / 48.0), int(z.pos.y / 48.0))
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var cell = grid.get(k + Vector2i(dx, dy))
+			if cell == null:
+				continue
+			for o in cell:
+				if o == z:
+					continue
+				var dv: Vector2 = z.pos - o.pos
+				var rr: float = (z.r + o.r) * 0.92
+				var dl := dv.length_squared()
+				if dl < rr * rr and dl > 0.0001:
+					var d := sqrt(dl)
+					var w: float = o.spec["mass"] / (z.spec["mass"] + o.spec["mass"])
+					z.pos += dv / d * (rr - d) * w * 0.6
+	_constrain(z)
+
+
+func _constrain(z) -> void:
+	var blk: Array = L["block"]
+	z.pos.y = clampf(z.pos.y, blk[2] + z.r * 0.6, blk[3] - z.r * 0.6)
+	z.pos.x = minf(z.pos.x, L["quay_x"] - m(0.2))
+	var bx: float = L["barricade_x"]
+	if z.pos.x < bx + m(0.45) + z.r * 0.5 and z.pos.x > bx - m(0.6) and not bar.passable(z.pos.y):
+		if z.state != "breach" and z.state != "attack":
+			z.pos.x = bx + m(0.45) + z.r * 0.5
+	# teras duvarı ve merdiven yanakları
+	var xt: float = L["terrace_x"]
+	var xs: float = L["stair_x"]
+	var half: float = L["stair_half"]
+	if z.pos.x < xs and z.z < m(0.3) and absf(z.pos.y) > half - m(0.3):
+		if absf(z.pos.y) < half + z.r and z.pos.x < xs:
+			z.pos.y = signf(z.pos.y) * (half + z.r)
+		z.pos.x = maxf(z.pos.x, xt + z.r)
+	elif z.pos.x < xs and absf(z.pos.y) > half - z.r and z.pos.x > xt:
+		z.pos.y = signf(z.pos.y) * (half - z.r)
+	if z.pos.x < L["facade_x"] + m(0.5):
+		z.pos.x = L["facade_x"] + m(0.5)
+
+
+func _show(z, f: int, _delta: float) -> void:
+	z.view.show_frame(f, iso.dir_index(z.face))
+
+
+func _place(z) -> void:
+	z.view.place(iso, z.pos, z.z)
+
+
+# ------------------------------------------------------------------ hasar
+func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) -> bool:
+	if not z.alive():
+		return false
+	z.hp -= amount
+	if show_flash:
+		z.flash = 0.09
+		var st: float = 0.1 / z.spec["mass"]
+		z.stagger = maxf(z.stagger, st)
+		z.pos += dir * m(0.12) / z.spec["mass"]
+	if z.hp <= 0.0:
+		_kill(z, dir, silent)
+		return true
+	return false
+
+
+func _kill(z, dir: Vector2, _silent: bool) -> void:
+	z.state = "dead"
+	z.dead_t = 0.0
+	if z.burn_fx:
+		z.burn_fx.queue_free()
+		z.burn_fx = null
+	var d: int = iso.dir_index(z.face if dir == Vector2.ZERO else -dir)
+	z.view.show_frame(int(z.view.meta["dead"]), d)
+	z.view.set_flash(Color(0, 0, 0, 0))
+	z.view.z_index = iso.sort_z(z.pos, z.z) - 30
+	var sp: Vector2 = iso.screen(z.pos, z.z)
+	fx.blood_hit(sp + Vector2(0, -20), Vector2(dir.x, -0.6).normalized() if dir != Vector2.ZERO else Vector2(0, -1), z.view.z_index + 40, 1.6)
+	fx.decal(z.pos, z.z, 0.35 * (1.0 + (z.spec["mass"] - 1.0) * 0.15), 0.9)
+	if z.kind == "brute" or z.kind == "boss":
+		fx.shake(4.0 if z.kind == "brute" else 10.0)
+		fx.dust(sp, z.view.z_index, Color(0.4, 0.36, 0.3), 2.0, 1.5)
+	var gain := int(round(z.reward * (1.0 + 0.15 * lvl("malzeme"))))
+	stats["kills"] += 1
+	stats["scrap"] += gain
+	game.sfx.play("die", -14.0, 0.2)
+
+
+func _hurt_def(d, amount: float, z) -> void:
+	d.hp -= amount
+	d.flash = 0.12
+	var sp: Vector2 = iso.screen(d.pos, d.z)
+	fx.blood_hit(sp + Vector2(0, -36), (d.pos - z.pos).normalized(), d.view.z_index + 5, 0.8, d.pos, d.z)
+	game.sfx.play("hit_flesh", -8.0, 0.2)
+	if d.is_hero:
+		fx.shake(3.0)
+		game.hud.hurt_flash()
+	if d.hp <= 0.0:
+		d.state = "dead"
+		d.view.show_frame(int(d.view.meta["dead"]), iso.dir_index(d.face))
+		d.view.set_flash(Color(0, 0, 0, 0))
+		fx.decal(d.pos, d.z, 0.4, 0.9)
+		if d.is_hero:
+			gameover_t = 0.0
+		else:
+			stats["lost"] += 1
+			game.hud.toast("Bir adamımız düştü!", Color(1, 0.5, 0.4))
+
+
+# ------------------------------------------------------------------ savunmacılar
+func _update_defender(d, delta: float) -> void:
+	if d.state == "dead":
+		return
+	if d.flash > 0.0:
+		d.flash -= delta
+		d.view.set_flash(Color(1, 0.2, 0.15, clampf(d.flash * 4.0, 0.0, 0.5)))
+	elif d.view:
+		d.view.set_flash(Color(0, 0, 0, 0))
+	var meta: Dictionary = d.view.meta
+	if d.state == "walk":
+		if d.cd > 0.0:
+			d.cd -= delta
+			return
+		d.view.visible = true
+		if d.path.is_empty():
+			d.state = "ready"
+			d.pos = d.post
+			d.z = d.post_z
+			d.face = Vector2(1, 0)
+		else:
+			var tgt: Vector2 = d.path[0]
+			var to: Vector2 = tgt - d.pos
+			var step := m(2.6) * delta
+			if to.length() <= step:
+				d.pos = tgt
+				d.path.pop_front()
+			else:
+				d.pos += to.normalized() * step
+				d.face = to.normalized()
+			d.z = height_at(d.pos)
+			d.anim = fmod(d.anim + step / m(1.5) * 8.0, 8.0)
+			d.view.show_frame(int(d.anim), iso.dir_index(d.face))
+		d.view.place(iso, d.pos, d.z)
+		return
+	d.shoot_t = maxf(0.0, d.shoot_t - delta)
+	d.cd -= delta
+	if d.is_hero:
+		_hero_fire(d, delta)
+	else:
+		d.retarget -= delta
+		if d.retarget <= 0.0 or d.target == null or not d.target.alive():
+			d.target = _pick_target(d)
+			d.retarget = 0.4
+		if d.target != null:
+			d.face = (d.target.pos - d.pos).normalized()
+			if d.cd <= 0.0:
+				d.cd = 1.0 / d.rate * rng.randf_range(0.85, 1.2)
+				_fire(d, d.target, d.dmg, d.acc, false)
+	var act := int(meta["act"])
+	if d.shoot_t > 0.0:
+		d.view.show_frame(int(meta["walk"]) + mini(act - 1, int((1.0 - d.shoot_t / 0.12) * act)), iso.dir_index(d.face))
+	else:
+		d.view.show_frame(int(meta["idle"]), iso.dir_index(d.face))
+	d.view.place(iso, d.pos, d.z)
+
+
+func _pick_target(d):
+	var best = null
+	var bs := INF
+	for z in zombies:
+		if not z.alive() or z.state == "enter" and z.z < -m(0.5):
+			continue
+		var dd: float = d.pos.distance_to(z.pos)
+		if dd > d.rng_px:
+			continue
+		var score := dd
+		if z.state == "breach" or z.state == "attack":
+			score -= m(12)
+		elif z.state == "siege":
+			score -= m(4)
+		if score < bs:
+			bs = score
+			best = z
+	return best
+
+
+func _hero_fire(d, delta: float) -> void:
+	if reload_t > 0.0:
+		reload_t -= delta
+		if reload_t <= 0.0:
+			ammo = hero_stats["mag"]
+			game.sfx.play("reload_done", -10.0)
+		return
+	if not aim_active:
+		return
+	var aim_r := m(1.7)
+	# varil: yakınında zombi varsa önce onu vur
+	for b in barrels:
+		if b["p"].distance_to(aim) < aim_r:
+			for z in zombies:
+				if z.alive() and z.pos.distance_to(b["p"]) < m(2.8):
+					d.face = (b["p"] - d.pos).normalized()
+					if d.cd <= 0.0:
+						_hero_shot_at_point(d, b["p"], m(0.5))
+						b["hp"] -= 1
+						if b["hp"] <= 0:
+							_explode_barrel(b)
+					return
+	var best = null
+	var bd := aim_r
+	for z in zombies:
+		if not z.alive() or (z.state == "enter" and z.z < -m(0.6)):
+			continue
+		var dd: float = z.pos.distance_to(aim)
+		if dd < bd + z.r:
+			bd = dd
+			best = z
+	if best == null:
+		return
+	d.face = (best.pos - d.pos).normalized()
+	if d.cd <= 0.0 and ammo > 0:
+		d.cd = 1.0 / hero_stats["rate"]
+		ammo -= 1
+		shot_count += 1
+		var dmg: float = hero_stats["dmg"]
+		_fire(d, best, dmg, 0.94, true)
+		if ammo <= 0:
+			reload_t = hero_stats["reload"]
+			game.sfx.play("reload", -8.0)
+			game.hud.toast("Şarjör değişiyor…", Color(1, 0.9, 0.6), 0.8)
+
+
+func _muzzle_point(d) -> Vector2:
+	var sp: Vector2 = iso.screen(d.pos, d.z)
+	var tip: Vector2 = iso.screen(d.pos + d.face * m(0.75), d.z) - sp
+	return sp + tip + Vector2(0, -m(1.3) * iso.ce)
+
+
+func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
+	d.shoot_t = 0.12
+	stats["shots"] += 1
+	var mp := _muzzle_point(d)
+	var mz: int = d.view.z_index + 1
+	var sdir: Vector2 = (iso.screen(z.pos, z.z) - iso.screen(d.pos, d.z)).normalized()
+	fx.muzzle(mp, sdir, mz, d.mg)
+	game.sfx.play("mg" if d.mg else ("rifle" if is_hero else "rifle2"), -6.0 if is_hero else -11.0, 0.12)
+	var k: float = 1.0 if z.kind != "boss" else 2.0
+	var body: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.8, 1.4)) * iso.ce * k)
+	var dist: float = d.pos.distance_to(z.pos)
+	var hit_p := acc * (1.0 - clampf(dist / m(40.0), 0.0, 0.35))
+	if rng.randf() > hit_p:
+		var miss := body + Vector2(rng.randf_range(-24, 24), rng.randf_range(4, 30))
+		fx.tracer(mp, miss, mz)
+		fx.dust(miss, z.view.z_index - 2, Color(0.5, 0.47, 0.42), 0.4, 0.5)
+		if is_hero:
+			combo = 0
+		return
+	stats["hits"] += 1
+	fx.tracer(mp, body, mz)
+	var dirw: Vector2 = (z.pos - d.pos).normalized()
+	var amount := dmg
+	var crit := false
+	if is_hero:
+		if rng.randf() < 0.07 * lvl("kritik"):
+			amount *= 2.5
+			crit = true
+		combo += 1
+		combo_t = 1.2
+		best_combo = maxi(best_combo, combo)
+		var stacks := mini(combo, 8 * lvl("seri"))
+		amount *= 1.0 + 0.05 * stacks
+		if lvl("seri") > 0 and combo >= 5 and combo % 5 == 0:
+			fx.popup(iso.screen(d.pos, d.z) + Vector2(0, -90), "SERİ ×%d" % combo, Color(1.0, 0.8, 0.3), 20)
+		if crit:
+			fx.popup(body + Vector2(0, -16), "KRİTİK", Color(1.0, 0.35, 0.25), 15, 30)
+		if lvl("yanici") > 0 and rng.randf() < 0.12 * lvl("yanici") and z.burn <= 0.0:
+			_ignite(z, 4.0)
+		if lvl("patlayici") > 0 and shot_count % 10 == 0:
+			_explode(z.pos, m(1.0 + 0.3 * lvl("patlayici")), 30.0 + 20.0 * lvl("patlayici"), false)
+	fx.blood_hit(body, Vector2(sdir.x, -0.3).normalized(), z.view.z_index, 1.4 if crit else 0.9, z.pos + dirw * m(0.6), z.z)
+	_hurt(z, amount, dirw)
+	if is_hero and lvl("delici") > 0:
+		var left := lvl("delici")
+		for o in zombies:
+			if left <= 0:
+				break
+			if o == z or not o.alive():
+				continue
+			var rel: Vector2 = o.pos - z.pos
+			var along := rel.dot(dirw)
+			if along > 0.0 and along < m(6) and absf(rel.cross(dirw)) < o.r + m(0.25):
+				_hurt(o, amount * 0.7, dirw)
+				fx.blood_hit(iso.screen(o.pos, o.z) + Vector2(0, -m(1.0) * iso.ce), Vector2(sdir.x, -0.3).normalized(), o.view.z_index, 0.7)
+				left -= 1
+
+
+func _hero_shot_at_point(d, p: Vector2, rad: float) -> void:
+	d.cd = 1.0 / hero_stats["rate"]
+	d.shoot_t = 0.12
+	ammo -= 1
+	var mp := _muzzle_point(d)
+	var tp: Vector2 = iso.screen(p, height_at(p)) + Vector2(rng.randf_range(-rad, rad) * 0.2, -m(0.5))
+	fx.muzzle(mp, (tp - mp).normalized(), d.view.z_index + 1)
+	fx.tracer(mp, tp, d.view.z_index + 1)
+	fx.sparks(tp, 3000, 0.6)
+	game.sfx.play("rifle", -6.0, 0.1)
+	if ammo <= 0:
+		reload_t = hero_stats["reload"]
+
+
+func _ignite(z, dur: float) -> void:
+	z.burn = dur
+	if z.burn_fx == null:
+		z.burn_fx = fx.fire(iso.screen(z.pos, z.z), 3800, 0.45, false)
+
+
+# ------------------------------------------------------------------ tuzaklar, el bombası, molotof
+func _update_traps(_delta: float) -> void:
+	for mn in mines:
+		if not mn["armed"]:
+			continue
+		for z in zombies:
+			if z.alive() and z.state != "enter" and z.pos.distance_to(mn["p"]) < m(0.7) + z.r:
+				mn["armed"] = false
+				mn["spr"].visible = false
+				_explode(mn["p"], m(2.6), 200.0, true)
+				break
+
+
+func _explode_barrel(b: Dictionary) -> void:
+	if not b["spr"].visible:
+		return
+	b["spr"].visible = false
+	_explode(b["p"], m(3.0), 240.0, true)
+	_fire_area(b["p"], m(1.8), 5.0, 30.0)
+
+
+func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> void:
+	var z0 := height_at(p)
+	fx.explosion(p, z0, radius, big)
+	game.sfx.play("explosion" if big else "explosion_small", -3.0 if big else -9.0, 0.1)
+	for z in zombies:
+		if not z.alive():
+			continue
+		var dd: float = z.pos.distance_to(p)
+		if dd < radius + z.r:
+			var f := 1.0 - clampf(dd / (radius + z.r), 0.0, 1.0) * 0.6
+			var dirv: Vector2 = (z.pos - p).normalized()
+			z.pos += dirv * m(0.6) * f / z.spec["mass"]
+			_hurt(z, dmg * f, dirv)
+	# yakındaki siper de hasar alır
+	if absf(p.x - bar.x) < radius:
+		var i: int = bar.seg_at(p.y)
+		bar.damage(i, dmg * 0.25, p.y)
+
+
+func _fire_area(p: Vector2, r: float, dur: float, dps: float) -> void:
+	var z0 := height_at(p)
+	var nodes := []
+	for k in 6:
+		var a := k * TAU / 6.0 + rng.randf() * 0.5
+		var q := p + Vector2(cos(a), sin(a)) * r * rng.randf_range(0.2, 0.8)
+		nodes.append(fx.fire(iso.screen(q, z0), iso.sort_z(q, z0) + 10, rng.randf_range(0.5, 0.9), k % 2 == 0))
+	nodes.append(fx.fire(iso.screen(p, z0), iso.sort_z(p, z0) + 10, 1.0, true))
+	fx.decal(p, z0, r / 55.0, 0.0, Color(0, 0, 0, 0.8))
+	fire_areas.append({"p": p, "r": r, "t": dur, "dps": dps, "nodes": nodes})
+
+
+func _update_fire_areas(delta: float) -> void:
+	for i in range(fire_areas.size() - 1, -1, -1):
+		var f: Dictionary = fire_areas[i]
+		f["t"] -= delta
+		for n in f["nodes"]:
+			fx.flicker(n, t)
+		for z in zombies:
+			if z.alive() and z.pos.distance_to(f["p"]) < f["r"] + z.r:
+				_hurt(z, f["dps"] * delta, Vector2.ZERO, false, true)
+				if z.burn <= 0.5 and z.alive():
+					_ignite(z, 3.0)
+		if f["t"] <= 0.0:
+			for n in f["nodes"]:
+				var tw: Tween = n.create_tween()
+				tw.tween_property(n, "modulate:a", 0.0, 1.0)
+				tw.tween_callback(n.queue_free)
+			fire_areas.remove_at(i)
+
+
+func use_skill(kind: String) -> void:
+	if kind == "grenade" and grenades <= 0:
+		return
+	if kind == "molotov" and molotovs <= 0:
+		return
+	skill_mode = kind if skill_mode != kind else ""
+	game.hud.set_skill_mode(skill_mode)
+
+
+func _throw(kind: String, target: Vector2) -> void:
+	if kind == "grenade":
+		grenades -= 1
+	else:
+		molotovs -= 1
+	var s := Sprite2D.new()
+	s.texture = fx.chip_tex
+	s.scale = Vector2(1.2, 1.2)
+	s.modulate = Color(0.15, 0.17, 0.12) if kind == "grenade" else Color(0.5, 0.35, 0.15)
+	s.z_index = 3980
+	s.z_as_relative = false
+	top_layer.add_child(s)
+	var from: Vector2 = hero.pos
+	throws.append({"kind": kind, "from": from, "to": target, "t": 0.0, "dur": 0.75, "spr": s})
+	game.sfx.play("throw", -10.0)
+
+
+func _update_throws(delta: float) -> void:
+	for i in range(throws.size() - 1, -1, -1):
+		var th: Dictionary = throws[i]
+		th["t"] += delta
+		var k: float = clampf(th["t"] / th["dur"], 0.0, 1.0)
+		var p: Vector2 = th["from"].lerp(th["to"], k)
+		var zz: float = lerpf(hero.z + m(1.5), height_at(th["to"]), k) + sin(k * PI) * m(3.5)
+		th["spr"].position = iso.screen(p, zz)
+		th["spr"].rotation += delta * 14.0
+		if k >= 1.0:
+			th["spr"].queue_free()
+			if th["kind"] == "grenade":
+				_explode(th["to"], m(2.8), 230.0, true)
+			else:
+				game.sfx.play("glass", -6.0)
+				_fire_area(th["to"], m(2.2), 6.0, 45.0)
+			throws.remove_at(i)
+
+
+# ------------------------------------------------------------------ nişangâh
+func _draw_cross() -> void:
+	if not running or not aim_active:
+		return
+	var z := height_at(aim)
+	var pts: PackedVector2Array = iso.ground_circle(aim, m(1.7), z, 40)
+	var col := Color(1.0, 0.85, 0.45, 0.75) if skill_mode == "" else Color(1.0, 0.45, 0.3, 0.85)
+	var lock := false
+	for zb in zombies:
+		if zb.alive() and zb.pos.distance_to(aim) < m(1.7) + zb.r:
+			lock = true
+			break
+	if lock:
+		col = Color(1.0, 0.35, 0.25, 0.9)
+	cross.draw_polyline(pts, Color(0, 0, 0, 0.35), 4.0, true)
+	cross.draw_polyline(pts, col, 1.6, true)
+	var c: Vector2 = iso.screen(aim, z)
+	var s := 9.0 + sin(t * 6.0) * 1.5
+	for dvec in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		cross.draw_line(c + dvec * s, c + dvec * (s + 10), Color(0, 0, 0, 0.5), 3.5)
+		cross.draw_line(c + dvec * s, c + dvec * (s + 10), col, 1.6)
+	cross.draw_circle(c, 1.8, col)
+	if hero and hero.alive() and hero.state == "ready":
+		var hp: Vector2 = iso.screen(hero.pos, hero.z) + Vector2(0, -m(1.2) * iso.ce)
+		cross.draw_dashed_line(hp, c, Color(col.r, col.g, col.b, 0.18), 1.2, 6.0)

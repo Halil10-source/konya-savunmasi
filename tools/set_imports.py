@@ -11,12 +11,15 @@ def setp(path, **kv):
     open(path, "w").write(s)
 
 
-for f in ["assets/map/day.jpg.import", "assets/map/night.jpg.import"]:
+maps = []
+for d in ["front", "back"]:
+    for k in ["day", "dusk", "night"]:
+        maps.append("assets/scenes/%s/%s.png.import" % (d, k))
+for f in maps:
     if os.path.exists(f):
-        setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.88, "mipmaps/generate": "true"})
-for f in ["assets/map/depth.png.import", "assets/map/ground.png.import"]:
-    if os.path.exists(f):
-        setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
-for f in glob.glob("assets/characters/*.png.import") + glob.glob("assets/props/*.png.import"):
-    setp(f, **{"compress/mode": 0, "mipmaps/generate": "true"})
+        setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "true"})
+for f in glob.glob("assets/scenes/*/depth.png.import") + glob.glob("assets/scenes/*/ground.png.import"):
+    setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+for f in glob.glob("assets/characters/*.png.import") + glob.glob("assets/props/*.png.import") + glob.glob("assets/barricade/*.png.import"):
+    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
 print("ok")
