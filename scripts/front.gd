@@ -303,6 +303,8 @@ func _spawn_defender(d, delay: float) -> void:
 	d.cd = delay
 	d.view = _new_view(d.sheet, true)
 	d.view.set_xray_color(Color(0.55, 0.85, 1.0, 0.55))
+	d.view.material.set_shader_parameter("rim", 0.25)
+	d.view.material.set_shader_parameter("min_light", 0.5)
 	d.view.visible = false
 	defenders.append(d)
 
@@ -455,6 +457,8 @@ func _spawn_one(kind: String) -> void:
 	z.anim = rng.randf() * 8.0
 	z.view = _new_view(sheet, true)
 	z.view.set_xray_color(Color(1.0, 0.35, 0.25, 0.45))
+	z.view.material.set_shader_parameter("rim", 0.38)
+	z.view.material.set_shader_parameter("min_light", 0.58)
 	z.view.modulate.a = 0.0
 	zombies.append(z)
 

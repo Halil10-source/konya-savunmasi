@@ -22,10 +22,10 @@ args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv els
 os.makedirs(args.out, exist_ok=True)
 
 # ------------------------------------------------------------------ yerleşim (yerel sahne pikseli; x denize doğru, y siper hattı boyunca)
-X0, X1 = m(-14.0), m(20.0)       # blok arka / ön kenarı (x: gar -> deniz, ekranda soldan sağa)
+X0, X1 = m(-14.0), m(30.0)       # blok arka / ön kenarı (x: gar -> deniz, ekranda soldan sağa)
 Y0, Y1 = m(-8.5), m(8.5)
 DEP = m(3.2)                     # blok kesit derinliği
-XW = m(18.0)                     # rıhtım kenarı; ötesi deniz
+XW = m(28.0)                     # rıhtım kenarı; ötesi deniz
 ZW = -m(1.1)                     # deniz yüzeyi
 XF = m(-9.0)                     # gar cephesi
 XT = m(-5.5)                     # teras ön kenarı
@@ -47,13 +47,14 @@ NESTS = [
     {"kind": "agl", "p": [m(-7.95), m(-3.0), ZT]}, {"kind": "agl", "p": [m(-7.95), m(3.0), ZT]},
 ]
 TRAPS = [[m(1.4), m(-3.0)], [m(1.4), m(3.0)], [m(3.4), 0.0], [m(4.6), m(-5.6)], [m(4.6), m(5.6)],
-         [m(8.0), m(-2.0)], [m(8.0), m(3.5)], [m(10.5), m(-6.0)], [m(11.0), m(1.0)], [m(13.5), m(-3.0)], [m(13.5), m(5.5)]]
+         [m(8.0), m(-2.0)], [m(8.0), m(3.5)], [m(10.5), m(-6.0)], [m(11.0), m(1.0)], [m(17.5), m(-3.0)], [m(17.5), m(5.5)],
+         [m(20.5), m(-0.5)], [m(23.0), m(-5.0)], [m(23.0), m(4.0)]]
 SPAWNS = [
     {"name": "Deniz", "a": [XW - m(0.4), m(-6.5)], "b": [XW - m(0.4), m(6.5)], "enter": "climb"},
     {"name": "Kadıköy yolu", "a": [ROAD[0] + m(0.4), Y0 - m(0.8)], "b": [ROAD[1] - m(0.4), Y0 - m(0.8)], "enter": "walk"},
     {"name": "Haydarpaşa yolu", "a": [ROAD[0] + m(0.4), Y1 + m(0.8)], "b": [ROAD[1] - m(0.4), Y1 + m(0.8)], "enter": "walk"},
-    {"name": "Sahil (kuzey)", "a": [m(9.0), Y0 - m(0.8)], "b": [m(16.5), Y0 - m(0.8)], "enter": "walk"},
-    {"name": "Sahil (güney)", "a": [m(9.0), Y1 + m(0.8)], "b": [m(16.5), Y1 + m(0.8)], "enter": "walk"},
+    {"name": "Sahil (kuzey)", "a": [m(12.0), Y0 - m(0.8)], "b": [m(26.0), Y0 - m(0.8)], "enter": "walk"},
+    {"name": "Sahil (güney)", "a": [m(12.0), Y1 + m(0.8)], "b": [m(26.0), Y1 + m(0.8)], "enter": "walk"},
 ]
 DOOR = [XF + m(0.6), 0.0]
 OBST, LIGHTS, FXP = [], [], []
@@ -305,9 +306,9 @@ for yy in (m(-6.0), m(-2.0), m(2.0), m(6.0)):
     for k in range(5):
         box("rung", XW + m(0.04), yy, ZW + m(k * 0.25), m(0.05), m(0.5), m(0.04), 0.0, MAT["rust"])
 # denizde küçük bir kayık ve yüzen enkaz
-bt = box("boat", m(19.0), m(-4.5), ZW - m(0.3), m(1.4), m(4.2), m(0.75), 0.15, MAT["boat"], bevel=0.3)
+bt = box("boat", XW + m(1.0), m(-4.5), ZW - m(0.3), m(1.4), m(4.2), m(0.75), 0.15, MAT["boat"], bevel=0.3)
 bt.color = (0.5, 0.12, 0.06, 1); bt.modifiers["bv"].segments = 4
-box("boatseat", m(19.0), m(-4.5), ZW + m(0.25), m(1.2), m(0.25), m(0.06), 0.15, MAT["wood"])
+box("boatseat", XW + m(1.0), m(-4.5), ZW + m(0.25), m(1.2), m(0.25), m(0.06), 0.15, MAT["wood"])
 for i in range(8):
     icoblob("float", m(random.uniform(9.8, 11.1)), m(random.uniform(-11, 11)), ZW, m(random.uniform(0.12, 0.3)), MAT["plastic_black"] if i % 2 else MAT["wood"], (1.6, 1, 0.3))
 
@@ -437,14 +438,25 @@ bpy.data.objects[-1].rotation_euler = (0, math.pi / 2, 0) if False else (0, 0, 0
 # ------------------------------------------------------------------ meydan ve yol: araçlar, fenerler, ağaçlar, enkaz
 for (x, y, lit, cold) in ((m(0.3), m(-7.6), True, False), (m(0.3), m(7.6), True, False),
                           (ROAD[1] + m(0.8), m(-5.0), True, True), (ROAD[1] + m(0.8), m(4.5), False, True),
-                          (m(12.5), m(-5.0), True, False), (m(12.5), m(5.0), True, True), (XW - m(1.5), 0.0, False, False)):
+                          (m(11.5), m(-5.0), True, False), (m(11.5), m(5.0), True, True), (m(19.5), m(-6.5), True, True), (m(19.5), m(6.0), False, False), (XW - m(1.5), m(-3.0), True, False), (XW - m(1.5), m(3.5), False, False)):
     make_lamp(x, y, lit=lit, cold=cold, arms=2, broken=not lit)
 # meydan düşmanın yaklaştığı açık alan: yalnız kenarda iki araç enkazı ve ateş varilleri
 make_car(m(5.6), m(-7.5), 1.62, (0.15, 0.2, 0.32), "ok", seed=4, lights_on=True)
 make_car(m(4.6), m(7.5), 1.45, (0.4, 0.08, 0.06), "burnt", seed=3)
 make_barrel(m(-1.4), m(-1.9), fire=True)
 make_barrel(m(-1.4), m(1.9), fire=True)
-make_barrel(m(16.8), m(4.0), fire=True)
+make_barrel(XW - m(1.2), m(4.6), fire=True)
+make_barrel(m(17.2), m(-1.5), fire=True)
+# liman demiryolu: iki hat, balast, traversler (meydanı ikiye bölen tek engelsiz şerit)
+RAIL = (m(14.0), m(16.2))
+for rx in RAIL:
+    box("ballast", rx, 0, 0, m(2.0), Y1 - Y0, m(0.12), 0.0, MAT["soil"], ground_coll)
+    yy = Y0 + m(0.3)
+    while yy < Y1:
+        box("sleeper", rx, yy, m(0.12), m(1.6), m(0.22), m(0.07), 0.0, MAT["wood"])
+        yy += m(0.62)
+    for s_ in (-1, 1):
+        box("rail", rx + s_ * m(0.55), 0, m(0.19), m(0.07), Y1 - Y0, m(0.1), 0.0, MAT["iron"])
 litter(XS + m(0.5), XW - m(0.8), Y0 + m(0.5), Y1 - m(0.5), 55, 9,
        avoid=lambda x, y: abs(x - BARR_X) < m(1.0))
 
@@ -600,7 +612,7 @@ def set_night():
 
 
 SX0, SY0 = -684.0, -400.0
-info = setup_camera(SX0, SY0, 1600.0, 740.0, args.scale)
+info = setup_camera(SX0, SY0, 1990.0, 820.0, args.scale)
 layout = {
     "iso": info, "terrace_z": ZT, "facade_x": XF, "terrace_x": XT, "stair_x": XS, "stair_half": STAIR_HALF,
     "block": [X0, X1, Y0, Y1], "quay_x": XW, "road": list(ROAD), "barricade_x": BARR_X,

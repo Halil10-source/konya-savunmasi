@@ -118,7 +118,7 @@ func _json(p: String) -> Dictionary:
 func _fit() -> void:
 	var vs := get_viewport_rect().size
 	var r: Rect2 = (iso_front if front.visible else iso_back).map_rect()
-	var z := minf(vs.x / (r.size.x * 0.93), vs.y / (r.size.y * 0.93))
+	var z := minf(vs.x / (r.size.x * 0.95), vs.y / (r.size.y * 0.95))
 	cam.zoom = Vector2(z, z)
 	cam.position = r.get_center() + (Vector2(-40, 0) if front.visible else Vector2.ZERO)
 

@@ -18,6 +18,8 @@ uniform float xray = 1.0;             // engel arkasında silüet göster
 uniform float bias = 12.0;
 uniform float shadow = 0.0;           // 1: güneş gölgesi (siyah, yarı saydam, zemin gibi test)
 uniform float shadow_alpha = 0.42;
+uniform float min_light = 0.4;        // gecede en az aydınlanma
+uniform float rim = 0.0;              // gece ay ışığı kenar parlaklığı (görünürlük)
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);   // isabet parlaması / yanma rengi
 
 varying vec2 cpos;
@@ -69,9 +71,17 @@ void fragment() {
 		vec3 nc = texture(map_night, fuv).rgb;
 		float ld = dot(dc, vec3(0.3, 0.59, 0.11));
 		float ln = dot(nc, vec3(0.3, 0.59, 0.11));
-		float f = clamp(ln / max(ld, 0.04) * 1.3, 0.4, 1.3);
+		float f = clamp(ln / max(ld, 0.04) * 1.3, min_light, 1.3);
 		vec3 tint = mix(vec3(0.62, 0.72, 1.0), vec3(1.0, 0.82, 0.62), clamp(f * 1.4 - 0.15, 0.0, 1.0));
 		col.rgb *= mix(vec3(1.0), tint * f, night_amount);
+		if (rim > 0.0 && decal < 0.5) {
+			vec2 px = TEXTURE_PIXEL_SIZE * 2.5;
+			float up = texture(TEXTURE, UV - vec2(0.0, px.y)).a;
+			float lf = texture(TEXTURE, UV - vec2(px.x, 0.0)).a;
+			float rt = texture(TEXTURE, UV + vec2(px.x, 0.0)).a;
+			float edge = clamp((1.0 - up) * 0.8 + (1.0 - min(lf, rt)) * 0.6, 0.0, 1.0) * col.a;
+			col.rgb += vec3(0.5, 0.62, 0.85) * edge * rim * night_amount * (1.0 - clamp(f - 0.6, 0.0, 1.0));
+		}
 	}
 	if (hidden) {
 		if (xray > 0.5 && decal < 0.5 && col.a > 0.9) {
