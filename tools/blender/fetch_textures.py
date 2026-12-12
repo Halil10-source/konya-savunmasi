@@ -14,6 +14,9 @@ TEXTURES = [
     "dry_decay_leaves", "leaf_scattered_gravel", "brown_mud_leaves_01", "muddy_tracks", "overgrown_concrete_pavers",
     "damaged_plaster", "worn_cracked_plaster", "rough_plaster_broken", "broken_wall", "castle_brick_broken_06",
     "old_sandstone_02", "rusty_metal_03", "rusty_metal_sheet", "worn_corrugated_iron", "weathered_planks", "old_planks_02",
+    # karakter giysileri
+    "denim_fabric", "denim_fabric_04", "caban", "cotton_jersey", "rough_linen", "jersey_melange", "ribbed_corduroy",
+    "poly_wool_herringbone", "hessian_230", "brown_leather", "fabric_leather_02", "knitted_fleece", "stretch_poplin",
 ]
 MAPS = {"Diffuse": "diff", "nor_gl": "nor", "Rough": "rough"}
 HDRIS = ["moonlit_golf", "kloppenheim_04"]

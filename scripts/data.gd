@@ -4,7 +4,7 @@ extends RefCounted
 const M := 40.0   # metre başına piksel (sahne json'u ile aynı)
 
 const ZOMBIES := {
-	"walker": {"sheets": ["walker", "walker2"], "hp": 70.0, "speed": 0.8, "dmg": 9.0, "rate": 1.25, "reward": 3, "r": 0.32, "mass": 1.0},
+	"walker": {"sheets": ["walker", "walker2", "walker3", "walker4"], "hp": 70.0, "speed": 0.8, "dmg": 9.0, "rate": 1.25, "reward": 3, "r": 0.32, "mass": 1.0},
 	"runner": {"sheets": ["runner"], "hp": 45.0, "speed": 2.3, "dmg": 6.0, "rate": 0.8, "reward": 4, "r": 0.3, "mass": 0.8},
 	"brute": {"sheets": ["brute"], "hp": 420.0, "speed": 0.6, "dmg": 34.0, "rate": 1.7, "reward": 16, "r": 0.5, "mass": 3.0},
 	"boss": {"sheets": ["boss"], "hp": 3000.0, "speed": 0.55, "dmg": 80.0, "rate": 2.0, "reward": 140, "r": 0.85, "mass": 12.0},
