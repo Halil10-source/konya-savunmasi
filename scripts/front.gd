@@ -57,7 +57,8 @@ var night_amt := 0.0
 var rng := RandomNumberGenerator.new()
 var zid := 0
 var grid := {}
-var nests: Array = []
+var turrets: Array = []
+var shells: Array = []
 var props_tex: Texture2D
 var props_meta: Dictionary
 var sheets := {}
@@ -210,9 +211,9 @@ func start_night(n: int) -> void:
 	for b in barrels:
 		b["spr"].queue_free()
 	barrels.clear()
-	for nst in nests:
-		nst.queue_free()
-	nests.clear()
+	for tu in turrets:
+		tu["spr"].queue_free()
+	turrets.clear()
 	bar.set_state(lvl("siper"), lvl("tel"), game.state.get("bar_hp", []), game.state.get("wire_hp", []))
 	# kahraman
 	var hl: Array = L["hero"]
@@ -250,14 +251,23 @@ func start_night(n: int) -> void:
 		d.acc = minf(0.9, data.SURVIVOR["acc"] * tr)
 		d.rate = data.SURVIVOR["rate"] * (1.0 + 0.12 * lvl("cephane"))
 		d.rng_px = m(data.SURVIVOR["range"])
-		if (i == 2 and lvl("mg") >= 1) or (i == 3 and lvl("mg") >= 2):
-			d.mg = true
-			d.dmg = data.MG["dmg"] * tr
-			d.rate = data.MG["rate"]
-			d.acc = data.MG["acc"] * tr
-			d.rng_px = m(data.MG["range"])
-			nests.append(_prop("mgnest", d.post + Vector2(m(0.15), 0), 0.0, -6))
 		_spawn_defender(d, 0.35 + i * 0.35)
+	# otomatik silah yuvaları (yuvalar haritada hazır; satın alınan silah yerine konur)
+	var nmg := lvl("mg")
+	var nagl := lvl("bombaatar")
+	for ns in L.get("nests", []):
+		var kind: String = ns["kind"]
+		if (kind == "mg" and nmg <= 0) or (kind == "agl" and nagl <= 0):
+			continue
+		if kind == "mg":
+			nmg -= 1
+		else:
+			nagl -= 1
+		var p := Vector2(ns["p"][0], ns["p"][1])
+		var tu := {"kind": kind, "pos": p, "z": float(ns["p"][2]), "face": Vector2(1, 0), "cd": rng.randf() * 0.5,
+			"target": null, "retarget": 0.0, "burst": 0}
+		tu["spr"] = _prop(kind + "_0", p, tu["z"], 2)
+		turrets.append(tu)
 	# tuzaklar
 	var slots: Array = L["traps"].duplicate()
 	slots.shuffle()
@@ -283,6 +293,8 @@ func _spawn_defender(d, delay: float) -> void:
 	d.pos = Vector2(door[0], door[1] + rng.randf_range(-m(0.6), m(0.6)))
 	d.z = height_at(d.pos)
 	d.path = []
+	if d.post_z >= 1.0 and not d.is_hero:
+		d.path.append(Vector2(hero.post.x - m(0.6), 0.0))
 	if d.post_z < 1.0:
 		d.path.append(Vector2(L["terrace_x"] - m(0.3), clampf(d.post.y, -L["stair_half"] + m(0.6), L["stair_half"] - m(0.6))))
 		d.path.append(Vector2(L["stair_x"] + m(0.3), clampf(d.post.y, -L["stair_half"] + m(0.6), L["stair_half"] - m(0.6))))
@@ -347,6 +359,8 @@ func _process(delta: float) -> void:
 		_update_zombie(z, delta)
 	for d in defenders:
 		_update_defender(d, delta)
+	_update_turrets(delta)
+	_update_shells(delta)
 	_update_traps(delta)
 	_update_throws(delta)
 	_update_fire_areas(delta)
@@ -1073,6 +1087,111 @@ func _update_throws(delta: float) -> void:
 				game.sfx.play("glass", -6.0)
 				_fire_area(th["to"], m(2.2), 6.0, 45.0)
 			throws.remove_at(i)
+
+
+# ------------------------------------------------------------------ otomatik silahlar
+func _set_turret_frame(tu: Dictionary) -> void:
+	var k := posmod(roundi(atan2(tu["face"].y, tu["face"].x) / (PI / 4.0)), 8)
+	var f: Dictionary = props_meta["frames"]["%s_%d" % [tu["kind"], k]]
+	var s: Sprite2D = tu["spr"]
+	s.region_rect = Rect2(f["rect"][0], f["rect"][1], f["rect"][2], f["rect"][3])
+	s.offset = -Vector2(f["anchor"][0], f["anchor"][1])
+
+
+func _update_turrets(delta: float) -> void:
+	for tu in turrets:
+		tu["cd"] -= delta
+		tu["retarget"] -= delta
+		var rng_px := m(data.MG["range"] if tu["kind"] == "mg" else data.AGL["range"])
+		if tu["retarget"] <= 0.0 or tu["target"] == null or not tu["target"].alive():
+			tu["retarget"] = 0.5
+			tu["target"] = _turret_target(tu, rng_px)
+		var z = tu["target"]
+		if z == null:
+			continue
+		var want: Vector2 = (z.pos - tu["pos"]).normalized()
+		tu["face"] = tu["face"].slerp(want, minf(1.0, delta * 6.0)).normalized()
+		_set_turret_frame(tu)
+		if tu["face"].dot(want) < 0.93 or tu["cd"] > 0.0:
+			continue
+		var mp: Vector2 = iso.screen(tu["pos"] + tu["face"] * m(1.3 if tu["kind"] == "mg" else 0.8), tu["z"] + m(0.75))
+		var zi: int = tu["spr"].z_index + 1
+		if tu["kind"] == "mg":
+			# kısa seriler: 6 mermi, sonra namlu soğur
+			tu["burst"] += 1
+			tu["cd"] = 1.0 / data.MG["rate"] * rng.randf_range(0.85, 1.15)
+			if tu["burst"] >= 6:
+				tu["burst"] = 0
+				tu["cd"] = rng.randf_range(0.5, 0.9)
+			var tgt: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.7, 1.3)) * iso.ce)
+			fx.muzzle(mp, (tgt - mp).normalized(), zi, true)
+			game.sfx.play("mg", -9.0, 0.1)
+			stats["shots"] += 1
+			if rng.randf() < data.MG["acc"] * (1.0 + 0.1 * lvl("egitim")):
+				stats["hits"] += 1
+				fx.tracer(mp, tgt, zi)
+				var dirw: Vector2 = (z.pos - tu["pos"]).normalized()
+				fx.blood_hit(tgt, Vector2(dirw.x, -0.3).normalized(), z.view.z_index, 0.8, z.pos + dirw * m(0.5), z.z)
+				_hurt(z, data.MG["dmg"], dirw)
+			else:
+				var miss: Vector2 = tgt + Vector2(rng.randf_range(-26, 26), rng.randf_range(6, 30))
+				fx.tracer(mp, miss, zi)
+				fx.dust(miss, z.view.z_index - 2, Color(0.5, 0.47, 0.42), 0.4, 0.5)
+		else:
+			tu["cd"] = 1.0 / data.AGL["rate"] * rng.randf_range(0.9, 1.1)
+			fx.muzzle(mp, Vector2(tu["face"].x, -0.6).normalized(), zi, true)
+			game.sfx.play("thump", -6.0, 0.1)
+			var lead: Vector2 = z.pos + z.vel * 0.9 + Vector2(rng.randf_range(-m(0.6), m(0.6)), rng.randf_range(-m(0.6), m(0.6)))
+			var sh := Sprite2D.new()
+			sh.texture = fx.chip_tex
+			sh.scale = Vector2(0.9, 0.9)
+			sh.modulate = Color(0.12, 0.13, 0.1)
+			sh.z_index = 3980
+			sh.z_as_relative = false
+			top_layer.add_child(sh)
+			shells.append({"from": tu["pos"], "z0": tu["z"] + m(0.75), "to": lead, "t": 0.0,
+				"dur": clampf(tu["pos"].distance_to(lead) / m(16.0), 0.5, 1.4), "spr": sh})
+
+
+func _turret_target(tu: Dictionary, rng_px: float):
+	var best = null
+	var bs := INF
+	for z in zombies:
+		if not z.alive() or (z.state == "enter" and z.z < -m(0.5)):
+			continue
+		var d: float = tu["pos"].distance_to(z.pos)
+		if d > rng_px or (tu["kind"] == "agl" and d < m(4.0)):
+			continue
+		var score := d
+		if tu["kind"] == "agl":
+			# bomba atar kalabalığı seçer
+			var crowd := 0
+			for o in zombies:
+				if o.alive() and o.pos.distance_squared_to(z.pos) < m(2.0) * m(2.0):
+					crowd += 1
+			score -= crowd * m(3.0)
+		elif z.state == "breach" or z.state == "attack":
+			score -= m(12)
+		elif z.state == "siege":
+			score -= m(4)
+		if score < bs:
+			bs = score
+			best = z
+	return best
+
+
+func _update_shells(delta: float) -> void:
+	for i in range(shells.size() - 1, -1, -1):
+		var sh: Dictionary = shells[i]
+		sh["t"] += delta
+		var k: float = clampf(sh["t"] / sh["dur"], 0.0, 1.0)
+		var p: Vector2 = sh["from"].lerp(sh["to"], k)
+		var zz: float = lerpf(sh["z0"], height_at(sh["to"]), k) + sin(k * PI) * m(4.5)
+		sh["spr"].position = iso.screen(p, zz)
+		if k >= 1.0:
+			sh["spr"].queue_free()
+			_explode(sh["to"], m(data.AGL["radius"]), data.AGL["dmg"], false)
+			shells.remove_at(i)
 
 
 # ------------------------------------------------------------------ nişangâh

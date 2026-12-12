@@ -21,7 +21,8 @@ const TIERS := [
 
 const HERO := {"dmg": 24.0, "rate": 5.0, "mag": 30, "reload": 2.2, "hp": 220.0, "range": 26.0}
 const SURVIVOR := {"dmg": 14.0, "rate": 1.4, "acc": 0.55, "hp": 100.0, "range": 20.0}
-const MG := {"dmg": 15.0, "rate": 9.0, "acc": 0.5, "range": 22.0}
+const MG := {"dmg": 16.0, "rate": 8.0, "acc": 0.55, "range": 26.0}
+const AGL := {"dmg": 95.0, "rate": 0.55, "radius": 1.9, "range": 24.0}
 
 ## Yükseltmeler: bina, ad, açıklama, en fazla seviye, fiyatlar (her seviye)
 const UPGRADES := {
@@ -40,7 +41,8 @@ const UPGRADES := {
 	"tel": {"b": "atolye", "g": "Savunma", "name": "Dikenli tel", "desc": "Siperin önüne concertina tel: yavaşlatır, keser.", "max": 2, "cost": [110, 240]},
 	"mayin": {"b": "atolye", "g": "Tuzak", "name": "Mayın", "desc": "Her gece meydana 2 mayın daha gömülür.", "max": 3, "cost": [90, 170, 280]},
 	"varil": {"b": "atolye", "g": "Tuzak", "name": "Patlayıcı varil", "desc": "Vurulunca patlayan yakıt varilleri (gece başı 2).", "max": 2, "cost": [70, 150]},
-	"mg": {"b": "atolye", "g": "Savunma", "name": "Makineli tüfek yuvası", "desc": "Siper hattındaki mevzilere makineli tüfek.", "max": 2, "cost": [220, 380]},
+	"mg": {"b": "atolye", "g": "Otomatik", "name": "Makineli tüfek yuvası", "desc": "Terasın uçlarındaki yuvalara otomatik ağır makineli: meydanı tarar.", "max": 2, "cost": [220, 380]},
+	"bombaatar": {"b": "atolye", "g": "Otomatik", "name": "Bomba atar çukuru", "desc": "Kapının iki yanındaki çukurlara otomatik bomba atar: kalabalığa el bombası yağdırır.", "max": 2, "cost": [300, 480]},
 	"el_bombasi": {"b": "atolye", "g": "Beceri", "name": "El bombası", "desc": "Gece başına +1 el bombası.", "max": 3, "cost": [60, 120, 200]},
 	"molotof": {"b": "atolye", "g": "Beceri", "name": "Molotof", "desc": "Gece başına +1 molotof: alev halısı.", "max": 3, "cost": [60, 120, 200]},
 	# koğuş

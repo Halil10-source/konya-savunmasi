@@ -31,6 +31,7 @@ func _ready() -> void:
 	streams["hit_flesh"] = _thud(0.12, 200.0, 0.3, 0.7)
 	streams["reload"] = _clicks([0.0, 0.35, 0.5], 0.7)
 	streams["reload_done"] = _clicks([0.0, 0.08], 0.25)
+	streams["thump"] = _thud(0.3, 85.0, 0.35, 0.6)
 	streams["throw"] = _whoosh(0.4)
 	streams["glass"] = _glass(0.6)
 	streams["click"] = _clicks([0.0], 0.08)

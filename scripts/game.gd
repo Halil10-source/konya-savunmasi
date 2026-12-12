@@ -352,7 +352,7 @@ func _process(delta: float) -> void:
 			"new":
 				state = _default_state()
 				state["scrap"] = 2000
-				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 4, "mg": 1, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
+				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 2, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
 				var nm := int(OS.get_environment("ST_MEN")) if OS.get_environment("ST_MEN") != "" else 5
 				state["men"] = ["survivor1", "survivor2", "survivor3", "civilian", "survivor1", "survivor2", "survivor3"].slice(0, nm)
 				state["night"] = int(OS.get_environment("ST_NIGHT") if OS.get_environment("ST_NIGHT") != "" else "3")

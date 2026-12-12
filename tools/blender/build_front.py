@@ -36,10 +36,15 @@ BARR_X = m(-0.6)                 # siper hattı
 ROAD = (m(2.6), m(7.0))          # sahil yolu (hat boyunca uzanır)
 HERO = (m(-6.3), 0.0, ZT)
 POSTS = [
-    {"p": [m(-6.3), m(-2.3), ZT], "kind": "terrace"}, {"p": [m(-6.3), m(2.3), ZT], "kind": "terrace"},
-    {"p": [m(-1.7), m(-4.6), 0.0], "kind": "line"}, {"p": [m(-1.7), m(4.6), 0.0], "kind": "line"},
-    {"p": [m(-6.3), m(-5.2), ZT], "kind": "terrace"}, {"p": [m(-6.3), m(5.2), ZT], "kind": "terrace"},
-    {"p": [m(-1.7), m(-7.3), 0.0], "kind": "line"}, {"p": [m(-1.7), m(7.3), 0.0], "kind": "line"},
+    {"p": [m(-6.25), m(-2.5), ZT], "kind": "terrace"}, {"p": [m(-6.25), m(2.5), ZT], "kind": "terrace"},
+    {"p": [m(-1.8), m(-4.6), 0.0], "kind": "line"}, {"p": [m(-1.8), m(4.6), 0.0], "kind": "line"},
+    {"p": [m(-6.25), m(-5.0), ZT], "kind": "terrace"}, {"p": [m(-6.25), m(5.0), ZT], "kind": "terrace"},
+    {"p": [m(-1.8), m(-7.2), 0.0], "kind": "line"}, {"p": [m(-1.8), m(7.2), 0.0], "kind": "line"},
+]
+# otomatik silah yuvaları: terasın iki ucunda makineli tüfek, kapının iki yanında bomba atar çukuru
+NESTS = [
+    {"kind": "mg", "p": [m(-6.75), m(-7.3), ZT]}, {"kind": "mg", "p": [m(-6.75), m(7.3), ZT]},
+    {"kind": "agl", "p": [m(-7.95), m(-3.0), ZT]}, {"kind": "agl", "p": [m(-7.95), m(3.0), ZT]},
 ]
 TRAPS = [[m(1.4), m(-3.0)], [m(1.4), m(3.0)], [m(3.4), 0.0], [m(4.6), m(-5.6)], [m(4.6), m(5.6)],
          [m(8.0), m(-2.0)], [m(8.0), m(3.5)], [m(10.5), m(-6.0)], [m(11.0), m(1.0)], [m(13.5), m(-3.0)], [m(13.5), m(5.5)]]
@@ -225,6 +230,10 @@ MAT = {
     "soil": mat_simple("soil", (0.13, 0.1, 0.07), 0.95, noise_amt=0.6, nscale=8, bump=0.8),
     "wood": mat_simple("wood", (0.34, 0.24, 0.15), 0.8, noise_amt=0.5, nscale=16, bump=0.5),
     "boat": mat_objcolor("boat", 0.5, 0.0, 0.2, 0.5),
+    "burlap": mat_simple("burlap", (0.5, 0.41, 0.26), 0.95, noise_amt=0.45, nscale=30, bump=0.7),
+    "burlap2": mat_simple("burlap2", (0.38, 0.36, 0.23), 0.95, noise_amt=0.45, nscale=30, bump=0.7),
+    "olive": mat_simple("olive", (0.17, 0.19, 0.12), 0.6, 0.3, noise_amt=0.3),
+    "crate": mat_simple("crate", (0.33, 0.27, 0.16), 0.85, noise_amt=0.5, nscale=12, bump=0.5),
 }
 parts.bind(MAT, LIGHTS, OBST, FXP)
 
@@ -430,33 +439,85 @@ for (x, y, lit, cold) in ((m(0.3), m(-7.6), True, False), (m(0.3), m(7.6), True,
                           (ROAD[1] + m(0.8), m(-5.0), True, True), (ROAD[1] + m(0.8), m(4.5), False, True),
                           (m(12.5), m(-5.0), True, False), (m(12.5), m(5.0), True, True), (XW - m(1.5), 0.0, False, False)):
     make_lamp(x, y, lit=lit, cold=cold, arms=2, broken=not lit)
-for (x, y, sd) in ((m(0.3), m(-5.0), 3), (m(10.0), m(-7.2), 7), (m(16.5), m(-7.4), 11)):
-    make_tree(x, y, sd, m(6.0 + (sd % 3) * 0.5))
-    box("planter", x, y, 0, m(1.4), m(1.4), m(0.45), 0.0, MAT["concrete"], bevel=0.03)
-    box("planter_soil", x, y, m(0.45), m(1.2), m(1.2), 1, 0.0, MAT["soil"])
-# sahil bankları
-for (x, y) in ((m(11.5), m(-2.5)), (m(11.5), m(2.8)), (m(16.0), m(-1.0))):
-    box("bench_seat", x, y, m(0.42), m(0.45), m(1.8), m(0.05), 0.0, MAT["wood"])
-    box("bench_back", x - m(0.22), y, m(0.47), m(0.05), m(1.8), m(0.45), 0.0, MAT["wood"])
-    for s_ in (-1, 1):
-        box("bench_leg", x, y + s_ * m(0.8), 0, m(0.45), m(0.06), m(0.42), 0.0, MAT["iron"])
-    OBST.append({"kind": "circle", "c": [x, y], "r": m(0.6)})
-# simit/bilet kulübesi
-box("kiosk", m(14.5), m(-6.6), 0, m(2.0), m(1.6), m(2.4), 0.0, MAT["boat"], bevel=0.02).color = (0.55, 0.1, 0.06, 1)
-box("kiosk_roof", m(14.5), m(-6.6), m(2.4), m(2.3), m(1.9), m(0.12), 0.0, MAT["iron"])
-box("kiosk_window", m(15.51), m(-6.6), m(1.0), m(0.02), m(1.1), m(0.9), 0.0, MAT["glass_broken"])
-OBST.append({"kind": "circle", "c": [m(14.5), m(-6.6)], "r": m(1.3)})
-make_car(m(3.8), m(-4.2), 1.5, (0.78, 0.6, 0.06), "wreck", seed=1)         # sarı taksi, yolda
-make_car(m(5.9), m(2.8), -1.75, (0.5, 0.52, 0.55), "wreck", seed=2)
-make_car(m(4.2), m(6.6), 1.2, (0.4, 0.08, 0.06), "burnt", seed=3)
-make_car(m(5.8), m(-7.4), 1.62, (0.15, 0.2, 0.32), "ok", seed=4, lights_on=True)
-make_car(m(9.4), m(-0.6), 0.5, (0.78, 0.6, 0.06), "wreck", seed=5)          # sahile çıkmış taksi
-make_barrel(m(0.6), m(-2.2), fire=True)
-make_barrel(m(0.6), m(2.4), fire=True)
-make_barrel(m(13.0), m(-0.5), tipped=True, col=(0.35, 0.08, 0.05))
+# meydan düşmanın yaklaştığı açık alan: yalnız kenarda iki araç enkazı ve ateş varilleri
+make_car(m(5.6), m(-7.5), 1.62, (0.15, 0.2, 0.32), "ok", seed=4, lights_on=True)
+make_car(m(4.6), m(7.5), 1.45, (0.4, 0.08, 0.06), "burnt", seed=3)
+make_barrel(m(-1.4), m(-1.9), fire=True)
+make_barrel(m(-1.4), m(1.9), fire=True)
 make_barrel(m(16.8), m(4.0), fire=True)
-litter(XS + m(0.5), XW - m(0.8), Y0 + m(0.5), Y1 - m(0.5), 160, 9,
+litter(XS + m(0.5), XW - m(0.8), Y0 + m(0.5), Y1 - m(0.5), 55, 9,
        avoid=lambda x, y: abs(x - BARR_X) < m(1.0))
+
+# ------------------------------------------------------------------ mevziler: her adamın, kahramanın ve silahların kendi siperi
+def bag(x, y, z, rot, rs):
+    o = box("sandbag", x, y, z, m(0.6) * rs.uniform(0.94, 1.06), m(0.34), m(0.18), rot + rs.uniform(-0.07, 0.07),
+            MAT["burlap"] if rs.random() < 0.65 else MAT["burlap2"])
+    bv = o.modifiers.new("bv", "BEVEL"); bv.width = 0.035; bv.segments = 1
+    sd = o.modifiers.new("s", "SUBSURF"); sd.levels = 1; sd.render_levels = 2
+    ca = o.modifiers.new("c", "CAST"); ca.factor = 0.08
+    for p_ in o.data.polygons:
+        p_.use_smooth = True
+    return o
+
+
+def bag_arc(cx, cy, z, r, a0, a1, layers, seed):
+    rs = random.Random(seed)
+    for L in range(layers):
+        rr = r - L * m(0.03)
+        span = math.radians(a1 - a0) * rr
+        n = max(2, int(round(span / m(0.56))))
+        for k in range(n + (0 if L % 2 == 0 else -1)):
+            t = (k + (0.5 if L % 2 else 0.0) + 0.5) / n
+            a = math.radians(a0 + (a1 - a0) * t)
+            bag(cx + math.cos(a) * rr, cy + math.sin(a) * rr, z + L * m(0.165), a + math.pi / 2, rs)
+
+
+def bag_row(x, y0, y1, z, layers, seed, rot=math.pi / 2):
+    rs = random.Random(seed)
+    n = max(1, int(round(abs(y1 - y0) / m(0.56))))
+    for L in range(layers):
+        for k in range(n - (L % 2)):
+            t = (k + 0.5 + 0.5 * (L % 2)) / n
+            bag(x, y0 + (y1 - y0) * t, z + L * m(0.165), rot, rs)
+
+
+def crate(x, y, z, rot, w=0.6, d=0.4, h=0.35, mat=None):
+    box("crate", x, y, z, m(w), m(d), m(h), rot, mat or MAT["crate"], bevel=0.015)
+
+
+# kahraman: merdiven başında alçak yarım ay siper, yanında cephane sandıkları
+hx, hy = HERO[0], HERO[1]
+bag_arc(hx, hy, ZT, m(0.85), -78, 78, 2, 11)
+crate(hx - m(0.6), hy + m(0.85), ZT, 0.3, 0.55, 0.35, 0.3, MAT["olive"])
+crate(hx - m(0.75), hy + m(0.85), ZT + m(0.3), 0.1, 0.45, 0.3, 0.22, MAT["olive"])
+# teras mevzileri: korkuluğun üstüne yığılmış torbalar ve iki yanda dönüş duvarı
+for i, ps in enumerate(POSTS):
+    x, y, z = ps["p"]
+    if ps["kind"] == "terrace":
+        bag_row(XT - m(0.15), y - m(0.85), y + m(0.85), ZT + m(0.92), 2, 20 + i)
+        bag_row(XT - m(0.45), y - m(0.9), y - m(0.85) + 1, ZT, 3, 40 + i, 0.0)
+        bag_row(XT - m(0.45), y + m(0.85), y + m(0.9), ZT, 3, 60 + i, 0.0)
+        crate(x - m(0.55), y + m(0.55) * (1 if y > 0 else -1), ZT, 0.2, 0.45, 0.3, 0.25, MAT["olive"])
+    else:
+        # siper hattının arkasında at nalı tüfek çukuru: önü yüksek, arkası açık
+        bag_arc(x, y, 0.0, m(0.8), -105, 105, 3, 80 + i)
+        crate(x - m(0.45), y + m(0.45) * (1 if y > 0 else -1), 0.0, 0.5, 0.5, 0.32, 0.28, MAT["olive"])
+# makineli tüfek yuvaları: beton taban, üç sıra torba halkası, arkası açık; cephane sandıkları
+for i, n_ in enumerate(NESTS):
+    x, y, z = n_["p"]
+    if n_["kind"] == "mg":
+        cylinder("mg_pad", x, y, z, m(1.05), m(0.06), MAT["concrete"], 32)
+        bag_arc(x, y, z + m(0.06), m(1.0), -140, 140, 3, 100 + i)
+        crate(x - m(0.75), y - m(0.35) * (1 if y > 0 else -1), z + m(0.06), 0.4, 0.5, 0.3, 0.28, MAT["olive"])
+        crate(x - m(0.8), y + m(0.1), z + m(0.06), -0.3, 0.5, 0.3, 0.28, MAT["olive"])
+        OBST.append({"kind": "circle", "c": [x, y], "r": m(1.1)})
+    else:
+        # bomba atar: yarı gömülü çukur, tam torba halkası (arkada giriş), sandıklar
+        cylinder("agl_pit", x, y, z + 0.5, m(0.8), 0.3, MAT["soil"], 28)
+        bag_arc(x, y, z, m(0.95), -150, 150, 2, 120 + i)
+        crate(x + m(0.05), y + m(0.5) * (1 if y < 0 else -1), z, 0.0, 0.6, 0.4, 0.3, MAT["olive"])
+        crate(x - m(0.4), y + m(0.55) * (1 if y < 0 else -1), z + 0.3, 0.6, 0.45, 0.3, 0.25, MAT["olive"])
+        OBST.append({"kind": "circle", "c": [x, y], "r": m(1.0)})
 
 # ------------------------------------------------------------------ ışıklar
 sun_data = bpy.data.lights.new("sun", "SUN")
@@ -543,7 +604,7 @@ info = setup_camera(SX0, SY0, 1600.0, 740.0, args.scale)
 layout = {
     "iso": info, "terrace_z": ZT, "facade_x": XF, "terrace_x": XT, "stair_x": XS, "stair_half": STAIR_HALF,
     "block": [X0, X1, Y0, Y1], "quay_x": XW, "road": list(ROAD), "barricade_x": BARR_X,
-    "hero": list(HERO), "posts": POSTS, "traps": TRAPS, "door": DOOR, "spawns": SPAWNS, "obstacles": OBST, "fx": FXP,
+    "hero": list(HERO), "posts": POSTS, "nests": NESTS, "traps": TRAPS, "door": DOOR, "spawns": SPAWNS, "obstacles": OBST, "fx": FXP,
 }
 json.dump(layout, open(os.path.join(args.out, "front.json"), "w"), indent=1)
 only = args.only.split(",")

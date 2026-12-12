@@ -91,33 +91,68 @@ for z in (0.28, 0.6):
 cube("label", 0.01, 0.2, 0.2, MATS["hazard"], (0.2, -0.2, 0.42), (0, 0.785, -0.785), coll=c)
 cube("label2", 0.01, 0.2, 0.2, MATS["hazard"], (0.05, 0.285, 0.42), (0.785, 0, 0), coll=c)
 cyl("cap", 0.04, 0.02, MATS["iron"], (0.15, 0.1, 0.88), coll=c)
-# makineli tüfek yuvası: arkası açık at nalı kum torbası + sehpada makineli tüfek + cephane kutusu
-c = bpy.data.collections.new("mgnest"); sc.collection.children.link(c); items["mgnest"] = c
-rng = random.Random(4)
-for layer in range(3):
-    n = 9
-    for i in range(n):
-        a = math.radians(-115 + 230 * (i + 0.5 * (layer % 2)) / (n - 1))
-        if abs(a) > math.radians(118):
-            continue
-        r = 1.0 - layer * 0.03
-        sandbag(c, (math.cos(a) * r, math.sin(a) * r, layer * 0.17), a + math.pi / 2 + rng.uniform(-0.08, 0.08), MATS["burlap"] if rng.random() < 0.7 else MATS["burlap2"])
-for (lx, ly) in ((0.55, 0.0), (0.0, 0.3), (0.0, -0.3)):
-    cyl("leg", 0.015, 0.75, MATS["iron"], (0.25, 0, 0.62), (0, 0, 0), coll=c).rotation_euler = (math.atan2(-ly, 0.7) if ly else 0, math.atan2(lx - 0.25, 0.7) * -1 if lx else -0.4, 0)
-cube("receiver", 0.5, 0.09, 0.12, MATS["iron"], (0.3, 0, 0.62), bevel=0.01, coll=c)
-cyl("barrel", 0.025, 0.7, MATS["iron"], (0.5, 0, 0.68), (0, 1.5708, 0), coll=c)
-cyl("jacket", 0.045, 0.35, MATS["iron"], (0.5, 0, 0.68), (0, 1.5708, 0), coll=c)
-cube("stock", 0.22, 0.06, 0.1, MATS["wood"], (0.0, 0, 0.6), coll=c)
-cube("ammobox", 0.3, 0.14, 0.18, MATS["olive"], (0.25, 0.2, 0.62), bevel=0.01, coll=c)
-for i in range(10):
-    cyl("round", 0.008, 0.06, MATS["brass"], (0.28, 0.1 - i * 0.025, 0.66), (1.5708, 0, 0), 6, coll=c)
-cube("ammobox2", 0.3, 0.14, 0.18, MATS["olive"], (-0.3, 0.55, 0), (0, 0, 0.4), bevel=0.01, coll=c)
+# otomatik silahlar: sehpa üstünde ağır makineli tüfek ve otomatik bomba atar. +x'e bakacak kurulur,
+# 8 yönde döndürülerek render edilir (yuvaları sahneye işlendi).
+guns = {}
+
+
+def tripod(c, h):
+    for ang in (0.0, 2.3, -2.3):
+        dx, dy = math.cos(ang) * 0.55, math.sin(ang) * 0.55
+        L = math.sqrt(dx * dx + dy * dy + h * h)
+        o = cyl("leg", 0.02, L, MATS["iron"], (dx, dy, 0), coll=c, verts=8)
+        o.rotation_euler = (0, 0, 0)
+        v = Vector((-dx, -dy, h)).normalized()
+        o.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
+    cyl("pintle", 0.035, 0.12, MATS["iron"], (0, 0, h - 0.02), coll=c)
+
+
+c = bpy.data.collections.new("mg"); sc.collection.children.link(c); guns["mg"] = c
+tripod(c, 0.62)
+cube("receiver", 0.62, 0.16, 0.19, MATS["iron"], (0.05, 0, 0.66), bevel=0.012, coll=c)
+cube("feedcover", 0.3, 0.17, 0.04, MATS["iron"], (0.1, 0, 0.85), bevel=0.01, coll=c)
+cyl("jacket", 0.045, 0.42, MATS["iron"], (0.36, 0, 0.75), (0, 1.5708, 0), coll=c)
+for k in range(6):
+    cyl("hole", 0.047, 0.02, MATS["olive"], (0.42 + k * 0.06, 0, 0.75), (0, 1.5708, 0), 12, coll=c)
+cyl("barrel", 0.028, 1.05, MATS["iron"], (0.36, 0, 0.75), (0, 1.5708, 0), coll=c)
+cyl("flash", 0.04, 0.1, MATS["iron"], (1.38, 0, 0.75), (0, 1.5708, 0), coll=c)
+for sy in (-0.07, 0.07):
+    cyl("grip", 0.022, 0.13, MATS["wood"], (-0.3, sy, 0.75), (0, 1.5708, 0), 10, coll=c)
+cube("ammocan", 0.3, 0.13, 0.2, MATS["olive"], (0.05, 0.2, 0.52), bevel=0.01, coll=c)
+for i in range(9):
+    cyl("round", 0.009, 0.08, MATS["brass"], (0.05 + (i - 4) * 0.026, 0.12, 0.74 - abs(i - 4) * 0.012), (1.5708, 0, 0), 6, coll=c)
+cube("shield", 0.02, 0.62, 0.42, MATS["olive"], (0.32, 0, 0.5), bevel=0.01, coll=c)
+
+c = bpy.data.collections.new("agl"); sc.collection.children.link(c); guns["agl"] = c
+tripod(c, 0.58)
+cube("receiver", 0.68, 0.26, 0.24, MATS["olive"], (0.02, 0, 0.6), bevel=0.02, coll=c)
+cube("topcover", 0.5, 0.27, 0.05, MATS["iron"], (0.05, 0, 0.84), bevel=0.01, coll=c)
+cyl("barrel", 0.05, 0.42, MATS["iron"], (0.36, 0, 0.72), (0, 1.5708, 0), coll=c)
+for k in range(5):
+    cyl("fin", 0.062, 0.018, MATS["iron"], (0.4 + k * 0.06, 0, 0.72), (0, 1.5708, 0), 14, coll=c)
+cyl("muzzle", 0.058, 0.06, MATS["iron"], (0.78, 0, 0.72), (0, 1.5708, 0), coll=c)
+cube("sight", 0.05, 0.04, 0.16, MATS["iron"], (-0.05, -0.1, 0.89), coll=c)
+for sy in (-0.09, 0.09):
+    cyl("grip", 0.024, 0.14, MATS["iron"], (-0.38, sy, 0.73), (0, 1.5708, 0), 10, coll=c)
+cube("ammocan", 0.36, 0.28, 0.32, MATS["olive"], (0.0, 0.32, 0.38), bevel=0.015, coll=c)
+cube("belt", 0.2, 0.06, 0.08, MATS["brass"], (0.0, 0.17, 0.72), (0.3, 0, 0), coll=c)
+
+gun_pivots = {}
+for name, c in guns.items():
+    gp = bpy.data.objects.new("gp_" + name, None); sc.collection.objects.link(gp)
+    for ob in c.objects:
+        if ob.parent is None:
+            ob.parent = gp
+    gun_pivots[name] = gp
+    items[name] = c
 
 pivot = bpy.data.objects.new("root", None); sc.collection.objects.link(pivot)
 for c in items.values():
     for ob in c.objects:
         if ob.parent is None:
             ob.parent = pivot
+for gp in gun_pivots.values():
+    gp.parent = pivot
 pivot.rotation_euler = (0, 0, -ROT)
 bpy.context.view_layer.update()
 setup_day_light()
@@ -125,8 +160,16 @@ sc.render.film_transparent = True
 sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"
 meta = {"scale": args.scale, "frames": {}}
 imgs = []
-for name, c in items.items():
-    ext = {"mine": (0.5, 0.2), "barrel": (0.4, 1.0), "mgnest": (1.3, 1.0)}[name]
+jobs = [("mine", "mine", None), ("barrel", "barrel", None)]
+for gname in guns:
+    for k in range(8):
+        jobs.append(("%s_%d" % (gname, k), gname, k))
+EXT = {"mine": (0.5, 0.2), "barrel": (0.4, 1.0), "mg": (1.45, 1.05), "agl": (1.0, 1.05)}
+for fname, name, k in jobs:
+    ext = EXT[name]
+    if k is not None:
+        # yerel açı k*45° (oyunda atan2(y, x)); Blender'da y ters olduğu için -k*45°
+        gun_pivots[name].rotation_euler = (0, 0, -math.radians(45 * k))
     pts = [project(xx * PX, yy * PX, zz * PX) for xx in (-ext[0], ext[0]) for yy in (-ext[0], ext[0]) for zz in (0, ext[1])]
     sx0 = math.floor(min(p[0] for p in pts)) - 2; sx1 = math.ceil(max(p[0] for p in pts)) + 2
     sy0 = math.floor(min(p[1] for p in pts)) - 2; sy1 = math.ceil(max(p[1] for p in pts)) + 2
@@ -136,9 +179,10 @@ for name, c in items.items():
     setup_camera(sx0, sy0, sx1 - sx0, sy1 - sy0, args.scale)
     for n2, c2 in items.items():
         c2.hide_render = n2 != name
-    pth = os.path.join(args.out, "_" + name + ".png")
+    bpy.context.view_layer.update()
+    pth = os.path.join(args.out, "_" + fname + ".png")
     render(pth, args.samples)
-    imgs.append((name, pth, (-sx0 * args.scale, -sy0 * args.scale)))
+    imgs.append((fname, pth, (-sx0 * args.scale, -sy0 * args.scale)))
 # yan yana atlas
 loaded = []
 for name, pth, anc in imgs:
