@@ -28,6 +28,8 @@ def api(path):
         return json.load(r)
 
 
+os.makedirs(OUT, exist_ok=True)
+open(os.path.join(OUT, ".gdignore"), "w").close()   # ham dokular oyun paketine girmesin
 for t in TEXTURES:
     d = os.path.join(OUT, t)
     os.makedirs(d, exist_ok=True)
