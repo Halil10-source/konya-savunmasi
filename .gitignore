@@ -3,3 +3,4 @@ build/
 *.tmp
 assets/characters/_tmp/
 tools/blender/__pycache__/
+*.apk
