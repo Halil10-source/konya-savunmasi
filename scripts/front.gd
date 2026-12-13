@@ -1120,7 +1120,7 @@ func _turret_sprite(p: Vector2, z: float) -> Sprite2D:
 ## Namlu yönü (yerel) -> 16 yönlü sayfa karesi; ateş anında geri tepme karesi.
 func _set_turret_frame(tu: Dictionary) -> void:
 	var nd: int = int(turret_meta.get("dirs", 16))
-	var w := iso.to_world(tu["face"])
+	var w: Vector2 = iso.to_world(tu["face"])
 	var k := posmod(roundi(atan2(w.y, w.x) / (TAU / nd)), nd)
 	var name := "%s%s_%d" % [tu["kind"], "_f" if tu["flash"] > 0.0 else "", k]
 	if name == tu["frame"]:
