@@ -513,8 +513,6 @@ for (x, y, lit, cold) in ((m(0.3), m(-7.6), True, False), (m(0.3), m(7.6), True,
                           (m(11.5), m(-5.0), True, False), (m(11.5), m(5.0), True, True), (m(19.5), m(-6.5), True, True), (m(19.5), m(6.0), False, False), (XW - m(1.5), m(-3.0), True, False), (XW - m(1.5), m(3.5), False, False)):
     make_lamp(x, y, lit=lit, cold=cold, arms=2, broken=not lit)
 # meydan düşmanın yaklaştığı açık alan: yalnız kenarda iki araç enkazı ve ateş varilleri
-make_car(m(5.6), m(-7.5), 1.62, (0.15, 0.2, 0.32), "ok", seed=4, lights_on=True)
-make_car(m(4.6), m(7.5), 1.45, (0.4, 0.08, 0.06), "burnt", seed=3)
 make_barrel(m(-1.4), m(-1.9), fire=True)
 make_barrel(m(-1.4), m(1.9), fire=True)
 make_barrel(XW - m(1.2), m(4.6), fire=True)
@@ -529,7 +527,7 @@ for rx in RAIL:
         yy += m(0.62)
     for s_ in (-1, 1):
         box("rail", rx + s_ * m(0.55), 0, m(0.19), m(0.07), Y1 - Y0, m(0.1), 0.0, MAT["iron"])
-litter(XS + m(0.5), XW - m(0.8), Y0 + m(0.5), Y1 - m(0.5), 55, 9,
+litter(XS + m(0.5), XW - m(0.8), Y0 + m(0.5), Y1 - m(0.5), 16, 9,
        avoid=lambda x, y: abs(x - BARR_X) < m(1.0))
 if os.environ.get("RUIN", "1") == "1":
     import ruins
@@ -595,15 +593,17 @@ for i, n_ in enumerate(NESTS):
     if n_["kind"] == "mg":
         cylinder("mg_pad", x, y, z, m(1.05), m(0.06), MAT["concrete"], 32)
         bag_arc(x, y, z + m(0.06), m(1.0), -140, 140, 3, 100 + i)
-        crate(x - m(0.75), y - m(0.35) * (1 if y > 0 else -1), z + m(0.06), 0.4, 0.5, 0.3, 0.28, MAT["olive"])
-        crate(x - m(0.8), y + m(0.1), z + m(0.06), -0.3, 0.5, 0.3, 0.28, MAT["olive"])
+        # cephane sandıkları halkanın dışında, arka girişin yanında (nişancı halkanın içinde döner)
+        crate(x - m(1.45), y - m(0.55) * (1 if y > 0 else -1), z, 0.4, 0.5, 0.3, 0.28, MAT["olive"])
+        crate(x - m(1.5), y + m(0.05) * (1 if y > 0 else -1), z, -0.3, 0.5, 0.3, 0.28, MAT["olive"])
         OBST.append({"kind": "circle", "c": [x, y], "r": m(1.1)})
     else:
         # bomba atar: yarı gömülü çukur, tam torba halkası (arkada giriş), sandıklar
         cylinder("agl_pit", x, y, z + 0.5, m(0.8), 0.3, MAT["soil"], 28)
         bag_arc(x, y, z, m(0.95), -150, 150, 2, 120 + i)
-        crate(x + m(0.05), y + m(0.5) * (1 if y < 0 else -1), z, 0.0, 0.6, 0.4, 0.3, MAT["olive"])
-        crate(x - m(0.4), y + m(0.55) * (1 if y < 0 else -1), z + 0.3, 0.6, 0.45, 0.3, 0.25, MAT["olive"])
+        sg_ = 1 if y > 0 else -1     # kapıdan uzak yanda, halkanın dışında
+        crate(x - m(0.5), y + m(1.35) * sg_, z, 0.0, 0.6, 0.4, 0.3, MAT["olive"])
+        crate(x + m(0.15), y + m(1.4) * sg_, z, 0.6, 0.45, 0.3, 0.25, MAT["olive"])
         OBST.append({"kind": "circle", "c": [x, y], "r": m(1.0)})
 
 # ------------------------------------------------------------------ ışıklar

@@ -61,6 +61,8 @@ var turrets: Array = []
 var shells: Array = []
 var props_tex: Texture2D
 var props_meta: Dictionary
+var turret_tex: Texture2D
+var turret_meta: Dictionary
 var sheets := {}
 var char_meta := {}
 var total_enemies := 0
@@ -103,6 +105,8 @@ func setup(p_game) -> void:
 	bar.setup(iso, fx, data, L["barricade_x"], blk[2], blk[3], game.tex["barricade"], game.barricade_meta)
 	props_tex = game.tex["props"]
 	props_meta = game.props_meta
+	turret_tex = game.tex["turrets"]
+	turret_meta = game.turret_meta
 	cross = Node2D.new()
 	cross.z_index = 3990
 	cross.z_as_relative = false
@@ -265,8 +269,9 @@ func start_night(n: int) -> void:
 			nagl -= 1
 		var p := Vector2(ns["p"][0], ns["p"][1])
 		var tu := {"kind": kind, "pos": p, "z": float(ns["p"][2]), "face": Vector2(1, 0), "cd": rng.randf() * 0.5,
-			"target": null, "retarget": 0.0, "burst": 0}
-		tu["spr"] = _prop(kind + "_0", p, tu["z"], 2)
+			"target": null, "retarget": 0.0, "burst": 0, "flash": 0.0, "phase": rng.randf() * TAU, "frame": ""}
+		tu["spr"] = _turret_sprite(p, tu["z"])
+		_set_turret_frame(tu)
 		turrets.append(tu)
 	# tuzaklar
 	var slots: Array = L["traps"].duplicate()
@@ -1094,55 +1099,98 @@ func _update_throws(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ otomatik silahlar
+func _turret_sprite(p: Vector2, z: float) -> Sprite2D:
+	var s := Sprite2D.new()
+	s.texture = turret_tex
+	s.region_enabled = true
+	s.centered = false
+	s.scale = Vector2.ONE / float(turret_meta["scale"])
+	s.position = iso.screen(p, z)
+	s.z_index = iso.sort_z(p, z) + 2
+	s.z_as_relative = false
+	var mat := ShaderMaterial.new()
+	mat.shader = ACTOR_SHADER
+	mat.set_shader_parameter("xray", 0.0)
+	mat.set_shader_parameter("foot_z", z)
+	s.material = mat
+	actor_layer.add_child(s)
+	return s
+
+
+## Namlu yönü (yerel) -> 16 yönlü sayfa karesi; ateş anında geri tepme karesi.
 func _set_turret_frame(tu: Dictionary) -> void:
-	var k := posmod(roundi(atan2(tu["face"].y, tu["face"].x) / (PI / 4.0)), 8)
-	var f: Dictionary = props_meta["frames"]["%s_%d" % [tu["kind"], k]]
+	var nd: int = int(turret_meta.get("dirs", 16))
+	var w := iso.to_world(tu["face"])
+	var k := posmod(roundi(atan2(w.y, w.x) / (TAU / nd)), nd)
+	var name := "%s%s_%d" % [tu["kind"], "_f" if tu["flash"] > 0.0 else "", k]
+	if name == tu["frame"]:
+		return
+	tu["frame"] = name
+	var f: Dictionary = turret_meta["frames"][name]
 	var s: Sprite2D = tu["spr"]
 	s.region_rect = Rect2(f["rect"][0], f["rect"][1], f["rect"][2], f["rect"][3])
 	s.offset = -Vector2(f["anchor"][0], f["anchor"][1])
+
+
+## Silahı hedefe doğru, nişancının kaide döndürme hızıyla çevir (anında dönmez).
+func _turn_turret(tu: Dictionary, want: Vector2, delta: float, speed_deg: float) -> void:
+	var a: float = tu["face"].angle()
+	var d := wrapf(want.angle() - a, -PI, PI)
+	var step := deg_to_rad(speed_deg) * delta
+	a += clampf(d, -step, step)
+	tu["face"] = Vector2.from_angle(a)
 
 
 func _update_turrets(delta: float) -> void:
 	for tu in turrets:
 		tu["cd"] -= delta
 		tu["retarget"] -= delta
-		var rng_px := m(data.MG["range"] if tu["kind"] == "mg" else data.AGL["range"])
+		tu["flash"] = maxf(0.0, tu["flash"] - delta)
+		var is_mg: bool = tu["kind"] == "mg"
+		var rng_px := m(data.MG["range"] if is_mg else data.AGL["range"] + 2.0 * lvl("agl_hiz"))
 		if tu["retarget"] <= 0.0 or tu["target"] == null or not tu["target"].alive():
 			tu["retarget"] = 0.5
 			tu["target"] = _turret_target(tu, rng_px)
 		var z = tu["target"]
+		var turn := (150.0 if is_mg else 95.0) * (1.0 + 0.25 * lvl("mg_hiz") if is_mg else 1.0)
 		if z == null:
+			# hedef yok: nişancı meydanı tarar, namlu yavaşça sağa sola gezinir
+			var scan := Vector2.from_angle(sin(t * 0.35 + tu["phase"]) * 0.75)
+			_turn_turret(tu, scan, delta, 28.0)
+			_set_turret_frame(tu)
 			continue
 		var want: Vector2 = (z.pos - tu["pos"]).normalized()
-		tu["face"] = tu["face"].slerp(want, minf(1.0, delta * 6.0)).normalized()
+		_turn_turret(tu, want, delta, turn)
 		_set_turret_frame(tu)
-		if tu["face"].dot(want) < 0.93 or tu["cd"] > 0.0:
+		if tu["face"].dot(want) < 0.97 or tu["cd"] > 0.0:
 			continue
-		var mp: Vector2 = iso.screen(tu["pos"] + tu["face"] * m(1.3 if tu["kind"] == "mg" else 0.8), tu["z"] + m(0.75))
+		var mp: Vector2 = iso.screen(tu["pos"] + tu["face"] * m(1.42 if is_mg else 0.58), tu["z"] + m(0.91 if is_mg else 0.54))
 		var zi: int = tu["spr"].z_index + 1
-		if tu["kind"] == "mg":
-			# kısa seriler: 6 mermi, sonra namlu soğur
+		tu["flash"] = 0.06
+		_set_turret_frame(tu)
+		if is_mg:
+			# kısa seriler, sonra namlu soğur
 			tu["burst"] += 1
-			tu["cd"] = 1.0 / data.MG["rate"] * rng.randf_range(0.85, 1.15)
-			if tu["burst"] >= 6:
+			tu["cd"] = 1.0 / (data.MG["rate"] * (1.0 + 0.15 * lvl("mg_hiz"))) * rng.randf_range(0.85, 1.15)
+			if tu["burst"] >= 6 + 2 * lvl("mg_hiz"):
 				tu["burst"] = 0
 				tu["cd"] = rng.randf_range(0.5, 0.9)
 			var tgt: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.7, 1.3)) * iso.ce)
 			fx.muzzle(mp, (tgt - mp).normalized(), zi, true)
 			game.sfx.play("mg", -9.0, 0.1)
 			stats["shots"] += 1
-			if rng.randf() < data.MG["acc"] * (1.0 + 0.1 * lvl("egitim")):
+			if rng.randf() < data.MG["acc"] * (1.0 + 0.1 * lvl("egitim") + 0.08 * lvl("mg_hasar")):
 				stats["hits"] += 1
 				fx.tracer(mp, tgt, zi)
 				var dirw: Vector2 = (z.pos - tu["pos"]).normalized()
 				fx.blood_hit(tgt, Vector2(dirw.x, -0.3).normalized(), z.view.z_index, 0.8, z.pos + dirw * m(0.5), z.z)
-				_hurt(z, data.MG["dmg"], dirw)
+				_hurt(z, data.MG["dmg"] * (1.0 + 0.2 * lvl("mg_hasar")), dirw)
 			else:
 				var miss: Vector2 = tgt + Vector2(rng.randf_range(-26, 26), rng.randf_range(6, 30))
 				fx.tracer(mp, miss, zi)
 				fx.dust(miss, z.view.z_index - 2, Color(0.5, 0.47, 0.42), 0.4, 0.5)
 		else:
-			tu["cd"] = 1.0 / data.AGL["rate"] * rng.randf_range(0.9, 1.1)
+			tu["cd"] = 1.0 / (data.AGL["rate"] * (1.0 + 0.18 * lvl("agl_hiz"))) * rng.randf_range(0.9, 1.1)
 			fx.muzzle(mp, Vector2(tu["face"].x, -0.6).normalized(), zi, true)
 			game.sfx.play("thump", -6.0, 0.1)
 			var lead: Vector2 = z.pos + z.vel * 0.9 + Vector2(rng.randf_range(-m(0.6), m(0.6)), rng.randf_range(-m(0.6), m(0.6)))
@@ -1153,8 +1201,9 @@ func _update_turrets(delta: float) -> void:
 			sh.z_index = 3980
 			sh.z_as_relative = false
 			top_layer.add_child(sh)
-			shells.append({"from": tu["pos"], "z0": tu["z"] + m(0.75), "to": lead, "t": 0.0,
-				"dur": clampf(tu["pos"].distance_to(lead) / m(16.0), 0.5, 1.4), "spr": sh})
+			var from: Vector2 = tu["pos"] + tu["face"] * m(0.58)
+			shells.append({"from": from, "z0": tu["z"] + m(0.54), "to": lead, "t": 0.0,
+				"dur": clampf(from.distance_to(lead) / m(16.0), 0.5, 1.4), "spr": sh})
 
 
 func _turret_target(tu: Dictionary, rng_px: float):
@@ -1194,7 +1243,7 @@ func _update_shells(delta: float) -> void:
 		sh["spr"].position = iso.screen(p, zz)
 		if k >= 1.0:
 			sh["spr"].queue_free()
-			_explode(sh["to"], m(data.AGL["radius"]), data.AGL["dmg"], false)
+			_explode(sh["to"], m(data.AGL["radius"] * (1.0 + 0.12 * lvl("agl_hasar"))), data.AGL["dmg"] * (1.0 + 0.2 * lvl("agl_hasar")), false)
 			shells.remove_at(i)
 
 

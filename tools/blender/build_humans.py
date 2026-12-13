@@ -24,6 +24,7 @@ ap.add_argument("--nonormals", action="store_true")
 ap.add_argument("--pmul", type=float, default=2.0)
 ap.add_argument("--frames", default="", help="önizlemede yalnız bu kareler (ör. 0,4,8,13)")
 ap.add_argument("--dir", type=int, default=1)
+ap.add_argument("--turrets", action="store_true", help="karakter yerine silah yuvası sayfalarını üret")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
 TEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tex")
@@ -968,6 +969,11 @@ def save_sheet(buf, path):
     img.filepath_raw = path; img.file_format = "PNG"; img.save()
     bpy.data.images.remove(img)
 
+
+if args.turrets:
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "turrets.py")).read())
+    print("DONE")
+    sys.exit(0)
 
 for name, spec in SPECS.items():
     if only and name not in only:

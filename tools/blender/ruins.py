@@ -130,13 +130,9 @@ def dress(G):
     # ---- 1) moloz yığınları: cepheden kopan taşlar, köşelerde çökmüş duvarlar (yollara taşmaz)
     rubble_pile(-4.6, -7.0, 1.5, 0.75, 11, n=70)                 # teras önü, sol köşe
     rubble_pile(-4.4, 6.6, 1.3, 0.6, 12, n=55)
-    rubble_pile(-3.0, -4.6, 0.7, 0.3, 13, n=22, planks=1, rebar=1)
-    rubble_pile(0.9, -8.1, 1.3, 0.55, 14, n=45, squash=(1.3, 0.7))   # meydan kenarı
-    rubble_pile(1.2, 8.0, 1.1, 0.45, 15, n=40, squash=(1.3, 0.7))
-    rubble_pile(10.2, 8.0, 1.2, 0.5, 16, n=45, squash=(1.4, 0.6))
     rubble_pile(26.7, 7.7, 1.0, 0.45, 17, n=35, squash=(0.8, 0.8))
     rubble_pile(26.7, -7.8, 0.9, 0.35, 18, n=30, squash=(0.8, 0.8))
-    for (x, y) in ((-8.3, -5.6), (-8.3, 5.9), (-8.4, -2.0), (-8.4, 2.3)):     # terasta cepheden dökülenler
+    for (x, y) in ((-8.3, -5.6), (-8.3, 5.9)):     # terasta cepheden dökülenler
         rubble_pile(x, y, 0.55, 0.22, int(abs(x * 10 + y * 7)), n=18, z=M(ZT), planks=0, rebar=0)
 
     # ---- 2) terasta savunanların ikmali: askeri sandıklar, cephane, bidon, jeneratör, projektör
@@ -146,39 +142,25 @@ def dress(G):
         gm("old_military_crate", -8.5, s * 6.3, M(ZT), rot=math.pi / 2, ground=False, part="_a$")
         gm("ammo_box", -7.9, s * 6.0, M(ZT), rot=R.uniform(0, 6))
         gm("ammo_box", -8.0, s * 6.25, M(ZT), rot=R.uniform(0, 6))
-        gm("metal_jerrycan", -8.6, s * 3.2, M(ZT), rot=R.uniform(-0.3, 0.3))
-        gm("metal_jerrycan_green", -8.65, s * 2.85, M(ZT), rot=R.uniform(-0.3, 0.3))
         gm("flood_lights", -8.45, s * 1.8, M(ZT), rot=0.0, ground=False, part="^flood_lights_standing_double_a")
     gm("portable_generator", -8.4, -7.5, M(ZT), rot=math.pi / 2, ground=False)
     gm("propane_tank", -8.7, 7.7, M(ZT), ground=False)
-    gm("old_gas_mask", -7.4, 1.6, M(ZT), tilt=(math.pi / 2, 0.0), scale=0.9)
-    gm("metal_toolbox", -8.6, -3.3, M(ZT), rot=1.4)
 
     # ---- 3) gar önü ve meydan: kaçışın izleri (valiz, tekerlekli sandalye, çöp), devrik bariyerler
     gm("wheelchair_01", -3.4, 6.0, rot=2.2, tilt=(0.0, 1.45), sink=0.05)
     gm("vintage_suitcase", -3.3, -6.0, part="^vintage_suitcase_01", tilt=(math.pi / 2, 0.0))
     gm("vintage_suitcase", 0.4, 6.8, part="^vintage_suitcase_02", tilt=(math.pi / 2, 0.0), rot=0.6)
-    gm("vintage_suitcase", 1.6, -6.6, part="^vintage_suitcase_01", rot=2.0)
-    for (x, y) in ((-3.6, 7.8), (-3.1, 7.4), (-4.0, -8.0), (1.9, -7.4), (2.0, 7.3), (7.6, -7.9), (7.9, 7.8), (8.3, 7.5)):
+    for (x, y) in ((-3.6, 7.8), (-4.0, -8.0), (7.9, 7.8)):
         gm("trashbag", x, y, scale=R.uniform(0.8, 1.15), sink=0.04)
-    gm("metal_trash_can", 7.7, 6.9, part="^metal_trash_can_rust$", tilt=(math.pi / 2, 0.0), rot=0.4)
-    gm("metal_trash_can", 7.6, 6.2, part="^metal_trash_can_rust_lid$", rot=0.3)
-    gm("metal_trash_can", 7.8, -6.9, part="^metal_trash_can(_handle_left|_handle_right|_lid)?$", rot=1.0, ground=False)
-    gm("cardboard_box_01", 1.5, 6.9, scale=1.0, tilt=(0.0, 0.25))
-    gm("cardboard_box_01", -3.8, -7.4, scale=0.9)
     gm("water_manhole_cover", 4.2, 3.6, -0.15, rot=0.3)
     gm("water_manhole_cover", 5.3, -3.4, -0.15, rot=1.3, tilt=(0.0, 0.12))
     # yol kenarında devrik beton bariyerler (kontrol noktası kalıntısı), yolu kapatmaz
-    for (x, y, rot, tilt) in ((2.95, -3.1, math.pi / 2, 0.0), (2.95, -1.4, math.pi / 2 + 0.15, 0.0), (6.7, 2.3, math.pi / 2 - 0.2, 0.0),
-                              (6.55, 4.1, math.pi / 2 + 0.6, 1.5)):
-        gm("concrete_road_barrier", x, y, rot=rot, tilt=(0.0, tilt), ground=False, obst=0.75)
     gm("fire_hydrant", 7.6, -1.1, rot=math.pi, ground=False, part=None)
     gm("utility_box_01", 7.65, 6.6 - 1.4, rot=math.pi / 2, ground=False, obst=0.35)
-    gm("covered_car", 9.8, -7.6, rot=math.pi / 2 + 0.06, ground=False, obst=1.2)
 
     # ---- 4) yaklaşma alanı (gezinti): yalnız alçak enkaz; uzun nesneler kenarlarda
-    for k in range(14):
-        x, y = R.uniform(8.0, 26.0), R.uniform(-7.8, 7.8)
+    for k in range(5):
+        x, y = R.uniform(8.0, 26.0), R.choice((R.uniform(-7.8, -5.5), R.uniform(5.5, 7.8)))
         kind = R.random()
         if kind < 0.35:
             gm("old_tyre", x, y, tilt=(math.pi / 2, 0.0), sink=0.02)
@@ -188,18 +170,10 @@ def dress(G):
             gm("dry_branches_medium_01", x, y, part="_" + R.choice("abc") + "$", scale=R.uniform(0.9, 1.4))
         else:
             gm("cardboard_box_01", x, y, scale=R.uniform(0.8, 1.0), tilt=(0.0, R.choice((0.0, 1.57))))
-    for (x, y) in ((12.6, -4.0), (12.9, 2.8), (21.8, -1.8)):       # devrik bariyer: siper olarak kullanılmış
-        gm("concrete_road_barrier_02", x, y, rot=R.uniform(-0.5, 0.5), tilt=(0.0, R.choice((0.0, 1.55))), ground=False, obst=0.8)
-    # yatık tel örgü parçaları
-    for (x, y, r_) in ((18.6, -4.6, 0.3), (23.2, 5.6, 1.9)):
-        gm("modular_chainlink_fence", x, y, 0.03, rot=r_, part="^modular_chainlink_fence_double$", tilt=(math.pi / 2, 0.0))
     gm("wooden_barrels_01", 26.4, -6.6, rot=0.4, scale=0.8)
-    for (x, y) in ((27.0, 7.0), (27.2, 6.4), (26.9, -7.4)):
-        gm("old_tyre", x, y, tilt=(math.pi / 2, 0.0), rot=R.uniform(0, 6))
-    gm("old_tyre", 27.0, 6.9, 0.16, tilt=(math.pi / 2, 0.0))
+    gm("old_tyre", 27.0, 7.0, tilt=(math.pi / 2, 0.0), rot=R.uniform(0, 6))
     gm("Barrel_02", 26.2, 7.6, ground=False)
     gm("barrel_03", 26.0, -7.9, tilt=(math.pi / 2, 0.0), rot=0.9)
-    gm("propane_tank", 11.2, 7.9, tilt=(math.pi / 2, 0.0), rot=2.0)
 
     # ---- 5) elektrik direkleri ve sarkan kablolar (kenarda); biri yıkılmış
     poles = []
@@ -229,7 +203,7 @@ def dress(G):
             if R.random() < 0.6:
                 tuft(lx + R.uniform(-jit, jit), y)
             y += R.uniform(0.25, 1.1)
-    for k in range(260):
+    for k in range(150):
         x, y = R.uniform(M(XS), M(XW) - 0.4), R.uniform(M(Y0) + 0.2, M(Y1) - 0.2)
         if near_barricade(x) or M(ROAD[0]) < x < M(ROAD[1]):
             continue
@@ -239,7 +213,7 @@ def dress(G):
         tuft(R.uniform(M(XF) + 0.1, M(XF) + 0.5), R.uniform(M(Y0) + 0.5, M(Y1) - 0.5), M(ZT))
 
     # ---- 7) serpili beton kırıntısı ve taşlar (alçak, yürünür)
-    for k in range(120):
+    for k in range(35):
         x, y = R.uniform(M(XS), M(XW) - 0.5), R.uniform(M(Y0) + 0.2, M(Y1) - 0.2)
         if near_barricade(x):
             continue

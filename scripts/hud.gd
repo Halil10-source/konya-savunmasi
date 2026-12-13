@@ -452,9 +452,10 @@ func _upgrade_row(uid: String, u: Dictionary) -> Control:
 		pips += "■" if i < lv else "□"
 	h.add_child(_label(pips, 16, AMBER))
 	var cost: int = game.data.cost_of(uid, lv)
-	var b := _button("EN ÜST" if cost < 0 else "%d hurda" % cost, 16, cost >= 0 and cost <= game.state["scrap"])
+	var locked: bool = u.has("need") and game.lv(u["need"]) <= 0
+	var b := _button("ÖNCE YUVA" if locked else ("EN ÜST" if cost < 0 else "%d hurda" % cost), 16, not locked and cost >= 0 and cost <= game.state["scrap"])
 	b.custom_minimum_size = Vector2(130, 48)
-	b.disabled = cost < 0 or cost > game.state["scrap"]
+	b.disabled = locked or cost < 0 or cost > game.state["scrap"]
 	b.pressed.connect(func(): game.buy(uid))
 	h.add_child(b)
 	return row

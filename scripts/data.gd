@@ -43,6 +43,10 @@ const UPGRADES := {
 	"varil": {"b": "atolye", "g": "Tuzak", "name": "Patlayıcı varil", "desc": "Vurulunca patlayan yakıt varilleri (gece başı 2).", "max": 2, "cost": [70, 150]},
 	"mg": {"b": "atolye", "g": "Otomatik", "name": "Makineli tüfek yuvası", "desc": "Terasın uçlarındaki yuvalara otomatik ağır makineli: meydanı tarar.", "max": 2, "cost": [220, 380]},
 	"bombaatar": {"b": "atolye", "g": "Otomatik", "name": "Bomba atar çukuru", "desc": "Kapının iki yanındaki çukurlara otomatik bomba atar: kalabalığa el bombası yağdırır.", "max": 2, "cost": [300, 480]},
+	"mg_hasar": {"b": "atolye", "g": "Otomatik", "need": "mg", "name": "Makineli: zırh delici mermi", "desc": "Makineli tüfek hasarı +%20, isabet +%8.", "max": 3, "cost": [160, 260, 400]},
+	"mg_hiz": {"b": "atolye", "g": "Otomatik", "need": "mg", "name": "Makineli: soğutma ve uzun şerit", "desc": "Atış hızı +%15, seri başına +2 mermi, nişancı +%25 hızlı döner.", "max": 3, "cost": [150, 240, 380]},
+	"agl_hasar": {"b": "atolye", "g": "Otomatik", "need": "bombaatar", "name": "Bomba atar: yüksek patlayıcı", "desc": "Bomba hasarı +%20, patlama alanı +%12.", "max": 3, "cost": [180, 300, 460]},
+	"agl_hiz": {"b": "atolye", "g": "Otomatik", "need": "bombaatar", "name": "Bomba atar: hızlı besleme", "desc": "Atış hızı +%18, menzil +2 m.", "max": 2, "cost": [220, 380]},
 	"el_bombasi": {"b": "atolye", "g": "Beceri", "name": "El bombası", "desc": "Gece başına +1 el bombası.", "max": 3, "cost": [60, 120, 200]},
 	"molotof": {"b": "atolye", "g": "Beceri", "name": "Molotof", "desc": "Gece başına +1 molotof: alev halısı.", "max": 3, "cost": [60, 120, 200]},
 	# koğuş

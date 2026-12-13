@@ -18,6 +18,7 @@ var front_layout: Dictionary
 var back_layout: Dictionary
 var barricade_meta: Dictionary
 var props_meta: Dictionary
+var turret_meta: Dictionary
 var tex := {}
 var sheets := {}
 var char_meta := {}
@@ -49,6 +50,7 @@ func _ready() -> void:
 	back_layout = _json("res://assets/scenes/back/back.json")
 	barricade_meta = _json("res://assets/barricade/barricade.json")
 	props_meta = _json("res://assets/props/props.json")
+	turret_meta = _json("res://assets/props/turrets.json")
 	char_meta = _json("res://assets/characters/characters.json")
 	iso_front = Iso.new()
 	iso_front.load_dict(front_layout["iso"])
@@ -60,6 +62,7 @@ func _ready() -> void:
 		tex["back_" + k] = load("res://assets/scenes/back/%s.png" % k)
 	tex["barricade"] = load("res://assets/barricade/barricade.png")
 	tex["props"] = load("res://assets/props/props.png")
+	tex["turrets"] = load("res://assets/props/turrets.png")
 	for s in char_meta:
 		sheets[s] = load("res://assets/characters/%s.png" % s)
 	# arka plan sisi
@@ -287,6 +290,8 @@ func buy(uid: String) -> void:
 	var c: int = data.cost_of(uid, l)
 	if c < 0 or c > state["scrap"]:
 		return
+	if data.UPGRADES[uid].has("need") and lv(data.UPGRADES[uid]["need"]) <= 0:
+		return
 	state["scrap"] -= c
 	state["lv"][uid] = l + 1
 	sfx.play("build", -6.0)
@@ -352,7 +357,7 @@ func _process(delta: float) -> void:
 			"new":
 				state = _default_state()
 				state["scrap"] = 2000
-				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 2, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
+				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 2, "mg_hiz": 1, "agl_hasar": 1, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
 				var nm := int(OS.get_environment("ST_MEN")) if OS.get_environment("ST_MEN") != "" else 5
 				state["men"] = ["survivor1", "survivor2", "survivor3", "civilian", "survivor1", "survivor2", "survivor3"].slice(0, nm)
 				state["night"] = int(OS.get_environment("ST_NIGHT") if OS.get_environment("ST_NIGHT") != "" else "3")
