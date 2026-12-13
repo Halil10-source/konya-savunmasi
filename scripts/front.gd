@@ -36,6 +36,10 @@ var ending := false
 var aim := Vector2.ZERO
 var aim_active := false
 var cross: Node2D
+var laser: Node2D
+var hero_target = null
+var laser_end := Vector2.ZERO
+var laser_init := false
 var skill_mode := ""
 var grenades := 0
 var molotovs := 0
@@ -112,6 +116,15 @@ func setup(p_game) -> void:
 	cross.z_as_relative = false
 	cross.draw.connect(_draw_cross)
 	add_child(cross)
+	# tüfeğe takılı lazer: toplamalı (ışık gibi) karışım
+	laser = Node2D.new()
+	laser.z_index = 3989
+	laser.z_as_relative = false
+	var lm := CanvasItemMaterial.new()
+	lm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	laser.material = lm
+	laser.draw.connect(_draw_laser)
+	add_child(laser)
 	# sahnedeki sürekli efektler: yanan variller, araba, fener ışıltısı
 	for f in L.get("fx", []):
 		var p := Vector2(f["p"][0], f["p"][1])
@@ -350,6 +363,7 @@ func _process(delta: float) -> void:
 	for f in amb_fires:
 		fx.flicker(f, t)
 	cross.queue_redraw()
+	laser.queue_redraw()
 	if not running:
 		return
 	t += delta
@@ -859,6 +873,7 @@ func _hero_fire(d, delta: float) -> void:
 			ammo = hero_stats["mag"]
 			game.sfx.play("reload_done", -10.0)
 		return
+	hero_target = null
 	if not aim_active:
 		return
 	var aim_r := m(1.7)
@@ -885,6 +900,7 @@ func _hero_fire(d, delta: float) -> void:
 			best = z
 	if best == null:
 		return
+	hero_target = best
 	d.face = (best.pos - d.pos).normalized()
 	if d.cd <= 0.0 and ammo > 0:
 		d.cd = 1.0 / hero_stats["rate"]
@@ -1261,6 +1277,10 @@ func _draw_cross() -> void:
 			break
 	if lock:
 		col = Color(1.0, 0.35, 0.25, 0.9)
+	if skill_mode == "":
+		# lazerli nişan: yalnızca ince, sönük bir menzil halkası kalır
+		cross.draw_polyline(pts, Color(1.0, 0.25, 0.2, 0.16 if lock else 0.1), 1.2, true)
+		return
 	cross.draw_polyline(pts, Color(0, 0, 0, 0.35), 4.0, true)
 	cross.draw_polyline(pts, col, 1.6, true)
 	var c: Vector2 = iso.screen(aim, z)
@@ -1272,3 +1292,78 @@ func _draw_cross() -> void:
 	if hero and hero.alive() and hero.state == "ready":
 		var hp: Vector2 = iso.screen(hero.pos, hero.z) + Vector2(0, -m(1.2) * iso.ce)
 		cross.draw_dashed_line(hp, c, Color(col.r, col.g, col.b, 0.18), 1.2, 6.0)
+
+
+# ------------------------------------------------------------------ lazer nişangâh
+## Tüfeğin altındaki kırmızı lazer: namludan çıkan ışın, havadaki tozda görünür
+## zerreler, hedefte titreyen nokta. Gece belirginleşir, atışta seker, şarjör
+## değişirken namlu aşağı iner.
+func _draw_laser() -> void:
+	if not running or not aim_active or skill_mode != "" or hero == null or not hero.alive() or hero.state != "ready":
+		laser_init = false
+		return
+	var mp := _muzzle_point(hero)
+	# hedef noktası: kilitli zombinin göğsü ya da yerdeki nişan noktası
+	var tgt: Vector2
+	var on_body := false
+	if hero_target != null and hero_target.alive():
+		var k: float = 2.0 if hero_target.kind == "boss" else (1.3 if hero_target.kind == "brute" else 1.0)
+		tgt = iso.screen(hero_target.pos, hero_target.z) + Vector2(0, -m(1.15) * iso.ce * k)
+		on_body = true
+	else:
+		tgt = iso.screen(aim, height_at(aim))
+	# el titremesi ve nefes
+	tgt += Vector2(sin(t * 2.3) * 1.6 + sin(t * 7.9) * 0.7, cos(t * 1.7) * 1.2 + sin(t * 6.1) * 0.6)
+	# geri tepme: ışın bir an yukarı sıçrar
+	if hero.shoot_t > 0.0:
+		tgt += Vector2(0, -26.0 * hero.shoot_t / 0.12)
+	# şarjör değişimi: namlu aşağı, kahramanın önündeki yere
+	if reload_t > 0.0:
+		var dn: Vector2 = iso.screen(hero.pos + hero.face * m(3.0), hero.z)
+		var r: float = clampf(reload_t / maxf(0.01, hero_stats.get("reload", 1.0)), 0.0, 1.0)
+		var w := sin(r * PI)
+		tgt = tgt.lerp(dn, clampf(w * 1.6, 0.0, 1.0))
+		on_body = on_body and w < 0.3
+	# ışın hedefe bir anda değil, elle çevrilir gibi kayar
+	if not laser_init:
+		laser_end = tgt
+		laser_init = true
+	laser_end = laser_end.lerp(tgt, clampf(get_process_delta_time() * 22.0, 0.0, 1.0))
+	var e := laser_end
+	var vis := 0.45 + 0.55 * night_amt
+	var beam := e - mp
+	var ln := beam.length()
+	if ln < 2.0:
+		return
+	var red := Color(1.0, 0.08, 0.04)
+	# ışın: dışta geniş hâle, içte sıcak çekirdek; namluya yakın daha yoğun
+	for layer in [[7.0, 0.05], [3.2, 0.14], [1.4, 0.55], [0.7, 0.9]]:
+		var a: float = layer[1] * vis
+		var c0 := Color(red.r, red.g + (0.35 if layer[0] < 1.0 else 0.0), red.b + (0.2 if layer[0] < 1.0 else 0.0), a)
+		var c1 := Color(c0.r, c0.g, c0.b, a * 0.35)
+		laser.draw_polyline_colors(PackedVector2Array([mp, e]), PackedColorArray([c0, c1]), layer[0], true)
+	# havadaki toz zerreleri ışında parlar
+	var dir := beam / ln
+	var nrm := Vector2(-dir.y, dir.x)
+	for i in 14:
+		var ph := fposmod(float(i) * 0.6180339 + t * (0.025 + 0.01 * (i % 3)), 1.0)
+		var flick := 0.5 + 0.5 * sin(t * (3.0 + i) + float(i) * 2.1)
+		var q := mp + beam * ph + nrm * sin(float(i) * 12.9898 + t * 0.7) * 1.2
+		laser.draw_circle(q, 0.9 + flick * 0.8, Color(1.0, 0.25, 0.15, 0.35 * flick * vis * night_amt))
+	# hedef noktası
+	var pul := 0.85 + 0.15 * sin(t * 17.0) + 0.05 * sin(t * 41.0)
+	var sq := 1.0 if on_body else sin(deg_to_rad(35.0))
+	for g in [[15.0, 0.07], [8.0, 0.18], [4.2, 0.5]]:
+		_laser_dot(e, g[0] * pul, sq, Color(1.0, 0.1, 0.05, g[1] * (0.6 + 0.4 * vis)))
+	_laser_dot(e, 2.1, sq, Color(1.0, 0.8, 0.65, 1.0))
+	# namlu ağzındaki lazer modülünün küçük parıltısı
+	laser.draw_circle(mp, 2.2, Color(1.0, 0.12, 0.06, 0.35 * vis))
+
+
+func _laser_dot(c: Vector2, r: float, sq: float, col: Color) -> void:
+	if sq >= 0.99:
+		laser.draw_circle(c, r, col)
+		return
+	laser.draw_set_transform(c, 0.0, Vector2(1.0, sq))
+	laser.draw_circle(Vector2.ZERO, r, col)
+	laser.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
