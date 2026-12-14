@@ -899,12 +899,13 @@ func _portrait(sheet: String) -> Control:
 	var row := 2 if int(meta.get("dirs", 8)) == 16 else 1
 	var at := AtlasTexture.new()
 	at.atlas = game.sheet(sheet)
-	at.region = Rect2(float(meta["idle"]) * fpx + fpx * 0.27, row * fpx + fpx * 0.04, fpx * 0.46, fpx * 0.46)
+	at.region = Rect2(float(meta["idle"]) * fpx + fpx * 0.31, row * fpx + fpx * 0.05, fpx * 0.38, fpx * 0.38)
 	var t := TextureRect.new()
 	t.texture = at
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.custom_minimum_size = Vector2(84, 84)
+	t.modulate = Color(1.3, 1.25, 1.2)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(t)
 	return p
