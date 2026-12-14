@@ -19,10 +19,37 @@ const TIERS := [
 	{"id": "celik", "name": "Çelik levha", "hp": 1400.0, "desc": "Perçinli çelik levhalar, önünde kirpi engeli."},
 ]
 
-const HERO := {"dmg": 24.0, "rate": 5.0, "mag": 30, "reload": 2.2, "hp": 220.0, "range": 26.0}
-const SURVIVOR := {"dmg": 14.0, "rate": 1.4, "acc": 0.55, "hp": 100.0, "range": 20.0}
+const HERO := {"dmg": 24.0, "rate": 5.0, "mag": 30, "reload": 2.2, "hp": 220.0, "range": 26.0, "turn": 420.0}
+const SURVIVOR := {"hp": 100.0}
 const MG := {"dmg": 16.0, "rate": 8.0, "acc": 0.55, "range": 26.0}
 const AGL := {"dmg": 95.0, "rate": 0.55, "radius": 1.9, "range": 24.0}
+
+## Ekip silahları. dmg: mermi/saçma başına; rate: atış/sn; acc: temel isabet; range: m; mag: şarjör;
+## reload: sn; turn: nişancının dönme hızı (°/sn); settle: hedefe döndükten sonra nişanın oturma süresi;
+## pellets/spread: pompalı saçması; burst: seri uzunluğu; pierce: delip geçtiği zombi sayısı.
+const WEAPONS := {
+	"rifle": {"name": "Piyade tüfeği", "short": "TÜFEK", "desc": "Dengeli, her işe yarar. Orta menzilde güvenilir.",
+		"dmg": 15.0, "rate": 1.5, "acc": 0.62, "range": 21.0, "mag": 30, "reload": 2.4, "turn": 230.0, "settle": 0.25, "sound": "rifle2"},
+	"shotgun": {"name": "Pompalı tüfek", "short": "POMPALI", "desc": "Siperin dibinde yıkıcı: 8 saçma. Uzakta etkisiz, yavaş doldurur.",
+		"dmg": 9.0, "rate": 0.95, "acc": 0.85, "range": 11.0, "mag": 7, "reload": 3.6, "turn": 260.0, "settle": 0.12, "pellets": 8, "spread": 9.0, "sound": "shotgun"},
+	"smg": {"name": "Hafif makineli", "short": "H. MAKİNELİ", "desc": "Kısa seriler hâlinde yüksek atış hızı. Kalabalığa karşı iyi, isabet düşük.",
+		"dmg": 8.0, "rate": 7.0, "acc": 0.46, "range": 15.0, "mag": 32, "reload": 2.0, "turn": 320.0, "settle": 0.1, "burst": 5, "sound": "smg"},
+	"sniper": {"name": "Keskin nişancı tüfeği", "short": "KESKİN", "desc": "Dürbünlü sürgülü tüfek. Tek atışta iri zombiyi deler; yavaş, nişan ister.",
+		"dmg": 110.0, "rate": 0.5, "acc": 0.92, "range": 34.0, "mag": 5, "reload": 3.8, "turn": 130.0, "settle": 0.55, "pierce": 2, "sound": "sniper"},
+	"lmg": {"name": "Hafif makineli tüfek", "short": "MAKİNELİ", "desc": "Fişek kutulu ağır silah: uzun seri, ağır döner, uzun doldurur.",
+		"dmg": 13.0, "rate": 8.0, "acc": 0.48, "range": 25.0, "mag": 100, "reload": 6.0, "turn": 105.0, "settle": 0.4, "burst": 10, "sound": "mg"},
+}
+const WEAPON_ORDER := ["rifle", "shotgun", "smg", "sniper", "lmg"]
+
+## Rütbeler: gereken tecrübe (leş + gece), isabet/hasar/doldurma bonusu basamakla artar.
+const RANKS := [
+	{"name": "Er", "xp": 0}, {"name": "Onbaşı", "xp": 40}, {"name": "Çavuş", "xp": 110},
+	{"name": "Başçavuş", "xp": 240}, {"name": "Usta nişancı", "xp": 450},
+]
+const BODIES := ["survivor1", "survivor2", "survivor3", "civilian"]
+const NAMES_M := ["Kemal", "Murat", "Hasan", "Yusuf", "Ahmet", "Rıza", "Cemil", "Osman", "Tayfun", "Selim", "Bekir", "Halil"]
+const NAMES_F := ["Zeynep", "Elif", "Ayşe", "Deniz", "Selin", "Nermin"]
+const TRADES := {"survivor1": "Eski asker", "survivor2": "Demiryolu ustası", "survivor3": "Hemşire", "civilian": "Liman işçisi"}
 
 ## Yükseltmeler: bina, ad, açıklama, en fazla seviye, fiyatlar (her seviye)
 const UPGRADES := {
@@ -49,6 +76,16 @@ const UPGRADES := {
 	"agl_hiz": {"b": "atolye", "g": "Otomatik", "need": "bombaatar", "name": "Bomba atar: hızlı besleme", "desc": "Atış hızı +%18, menzil +2 m.", "max": 2, "cost": [220, 380]},
 	"el_bombasi": {"b": "atolye", "g": "Beceri", "name": "El bombası", "desc": "Gece başına +1 el bombası.", "max": 3, "cost": [60, 120, 200]},
 	"molotof": {"b": "atolye", "g": "Beceri", "name": "Molotof", "desc": "Gece başına +1 molotof: alev halısı.", "max": 3, "cost": [60, 120, 200]},
+	# silahhane: silah türleri ve geliştirmeleri (konteyner)
+	"w_shotgun": {"b": "silahhane", "g": "Silah türü", "w": "shotgun", "name": "Pompalı tüfek", "desc": "Ekibe pompalı verilebilir: 8 saçma, siper dibinde yıkıcı.", "max": 1, "cost": [180], "parts": [1]},
+	"w_smg": {"b": "silahhane", "g": "Silah türü", "w": "smg", "name": "Hafif makineli", "desc": "Ekibe hafif makineli verilebilir: kısa seriler, yüksek atış hızı.", "max": 1, "cost": [240], "parts": [2]},
+	"w_sniper": {"b": "silahhane", "g": "Silah türü", "w": "sniper", "name": "Keskin nişancı tüfeği", "desc": "Dürbünlü sürgülü tüfek: tek atışta iri zombiyi deler.", "max": 1, "cost": [320], "parts": [3]},
+	"w_lmg": {"b": "silahhane", "g": "Silah türü", "w": "lmg", "name": "Hafif makineli tüfek", "desc": "Fişek kutulu ağır silah: 100 mermilik uzun seriler.", "max": 1, "cost": [420], "parts": [4]},
+	"wl_rifle": {"b": "silahhane", "g": "Silah bakımı", "w": "rifle", "name": "Tüfek: namlu ve nişangâh", "desc": "Tüfeklerin hasarı +%15, isabeti +%6, doldurma %8 hızlı.", "max": 3, "cost": [90, 170, 290]},
+	"wl_shotgun": {"b": "silahhane", "g": "Silah bakımı", "w": "shotgun", "need": "w_shotgun", "name": "Pompalı: sık saçma", "desc": "Pompalı hasarı +%15, saçma +1, doldurma %8 hızlı.", "max": 3, "cost": [110, 200, 330]},
+	"wl_smg": {"b": "silahhane", "g": "Silah bakımı", "w": "smg", "need": "w_smg", "name": "H. makineli: dengeleyici", "desc": "Hafif makineli hasarı +%15, isabeti +%6, seri +1.", "max": 3, "cost": [120, 220, 360]},
+	"wl_sniper": {"b": "silahhane", "g": "Silah bakımı", "w": "sniper", "need": "w_sniper", "name": "Keskin: el yapımı fişek", "desc": "Keskin nişancı hasarı +%15, bir zombi daha deler, nişan %10 hızlı oturur.", "max": 3, "cost": [150, 270, 430]},
+	"wl_lmg": {"b": "silahhane", "g": "Silah bakımı", "w": "lmg", "need": "w_lmg", "name": "Makineli: yedek namlu", "desc": "Makineli hasarı +%15, isabeti +%6, namlu değişimi %12 hızlı.", "max": 3, "cost": [170, 300, 470]},
 	# koğuş
 	"kapasite": {"b": "kogus", "g": "Koğuş", "name": "Yatak ve erzak", "desc": "+1 kişi kapasitesi (mevziye bir adam daha).", "max": 6, "cost": [50, 90, 140, 210, 300, 420]},
 	"egitim": {"b": "kogus", "g": "Koğuş", "name": "Atış eğitimi", "desc": "Adamların isabeti ve hasarı +%15.", "max": 4, "cost": [70, 130, 220, 340]},
@@ -59,26 +96,62 @@ const UPGRADES := {
 	# depo
 	"malzeme": {"b": "depo", "g": "Depo", "name": "Ayıklama tezgâhı", "desc": "Toplanan malzeme +%15.", "max": 4, "cost": [70, 140, 240, 380]},
 	"cephane": {"b": "depo", "g": "Depo", "name": "Cephane sandıkları", "desc": "Adamların atış hızı +%12.", "max": 3, "cost": [80, 160, 280]},
-	# lokomotif
-	"lokomotif": {"b": "lokomotif", "g": "Lokomotif", "name": "Lokomotif onarımı", "desc": "Kazan, ocak, biyel, fren, kömür. Beşi bitince son tren kalkar.", "max": 5, "cost": [250, 450, 750, 1100, 1600]},
+	"disiplin": {"b": "kogus", "g": "Koğuş", "name": "Ateş disiplini", "desc": "Adamlar %12 daha hızlı döner ve nişan alır, şarjör %10 hızlı değişir.", "max": 3, "cost": [90, 170, 290]},
+	"hurdaci": {"b": "depo", "g": "Depo", "name": "Hurdacı ekibi", "desc": "Her sabah +1 tren parçası bulma şansı (%35/seviye).", "max": 2, "cost": [160, 320]},
 }
 
 const BUILDINGS := {
-	"atolye": {"name": "Atölye", "desc": "Silah, mermi, siper ve tuzak işleri burada yapılır."},
-	"kogus": {"name": "Koğuş", "desc": "Hayatta kalanların yattığı yolcu vagonu."},
-	"revir": {"name": "Revir", "desc": "Yaralılar ve sahra cerrahisi."},
-	"depo": {"name": "Depo", "desc": "Toplanan hurda, cephane ve erzak."},
-	"lokomotif": {"name": "Lokomotif", "desc": "Tamir edilirse Anadolu'ya son tren kalkacak."},
+	"atolye": {"name": "Atölye", "desc": "Siper, tuzak, otomatik silah yuvaları ve kahramanın tüfeği burada elden geçer.", "icon": "wrench"},
+	"silahhane": {"name": "Silahhane", "desc": "Limandan sürüklenen konteyner: ekip silahları, bakım ve cephane.", "icon": "gun"},
+	"kogus": {"name": "Koğuş", "desc": "Hayatta kalanların yattığı yolcu vagonu. Ekip, rütbe ve eğitim.", "icon": "bed"},
+	"revir": {"name": "Revir", "desc": "Yaralılar ve sahra cerrahisi.", "icon": "cross"},
+	"depo": {"name": "Depo", "desc": "Toplanan hurda, tren parçası, cephane ve erzak.", "icon": "box"},
+	"lokomotif": {"name": "Tren", "desc": "Hurda yığınından zırhlı trene: Anadolu'ya giden son sefer.", "icon": "train"},
 }
 
-const STAGE_NAMES := ["Kazan", "Ocak", "Biyel kolları", "Frenler", "Kömür ve su"]
-
+## Tren: hurda yığınından zırhlı trene uzun yol. Her evre dört iş; her iş hurda + tren parçası ister ve
+## gün alır (aynı anda tek iş yürür, iş sabahları ilerler). Her evre bitince üs görüntüsü değişir.
+const TRAIN_PHASES := [
+	{"name": "Enkaz temizliği", "desc": "Pası sök, molozu at, lokomotifi yeniden raya oturt."},
+	{"name": "Kazan ve ocak", "desc": "Delik kazanı yamala, ocağı ör, bacayı dik."},
+	{"name": "Yürüyen aksam", "desc": "Silindirler, biyel kolları, frenler: tekerlekler yeniden dönsün."},
+	{"name": "Kabin ve tender", "desc": "Makinist kabini, vanalar, kömür ve su vagonu."},
+	{"name": "Zırh", "desc": "Çelik levhalar, kar küreği, mazgallar ve taret."},
+	{"name": "Sefer hazırlığı", "desc": "Vagonları bağla, erzakı yükle, basınç testi: kalkışa hazır."},
+]
+const TRAIN_STEPS := [
+	{"name": "Pas ve moloz", "desc": "Lokomotifin üstündeki moloz ve pas kabuğu sökülür.", "cost": 90, "parts": 0, "days": 1},
+	{"name": "Kriko ve takoz", "desc": "Devrik gövde krikolarla kaldırılıp takozlanır.", "cost": 140, "parts": 0, "days": 1},
+	{"name": "Tekerlek takımları", "desc": "Sökülmüş dingiller yeniden takılır.", "cost": 200, "parts": 1, "days": 2},
+	{"name": "Şasi kaynağı", "desc": "Çatlak şasi kaynakla birleştirilir; gövde raya oturur.", "cost": 260, "parts": 1, "days": 2},
+	{"name": "Kazan boruları", "desc": "Çürümüş alev boruları değiştirilir.", "cost": 320, "parts": 2, "days": 2},
+	{"name": "Kazan sacı yamaları", "desc": "Mermi delikleri perçinli yamalarla kapatılır.", "cost": 380, "parts": 1, "days": 2},
+	{"name": "Ocak tuğlası", "desc": "Ocağın ateş tuğlası yeniden örülür.", "cost": 420, "parts": 2, "days": 2},
+	{"name": "Baca ve duman kutusu", "desc": "Kırık baca yerine yenisi dikilir.", "cost": 460, "parts": 1, "days": 1},
+	{"name": "Silindirler", "desc": "Buhar silindirleri honlanır, segmanlar yenilenir.", "cost": 520, "parts": 2, "days": 2},
+	{"name": "Biyel kolları", "desc": "Eğilmiş biyeller düzeltilir, burçlar dökülür.", "cost": 580, "parts": 2, "days": 2},
+	{"name": "Frenler", "desc": "Buhar freni ve pabuçlar elden geçer.", "cost": 620, "parts": 1, "days": 2},
+	{"name": "Kum sandığı ve yağlama", "desc": "Patinaj kumu ve yağlayıcılar hazırlanır.", "cost": 660, "parts": 1, "days": 1},
+	{"name": "Kabin sacları", "desc": "Makinist kabini yeniden kapatılır.", "cost": 720, "parts": 2, "days": 2},
+	{"name": "Manometre ve vanalar", "desc": "Basınç göstergeleri ve emniyet ventilleri takılır.", "cost": 780, "parts": 3, "days": 2},
+	{"name": "Tender tamiri", "desc": "Kömür ve su vagonunun deliği kapatılır.", "cost": 840, "parts": 2, "days": 2},
+	{"name": "Kömür ve su", "desc": "Tender doldurulur; ocak ilk kez yakılır.", "cost": 900, "parts": 1, "days": 1},
+	{"name": "Kar küreği", "desc": "Öne çelik kırıcı: raydaki enkazı ve sürüyü yarar.", "cost": 980, "parts": 3, "days": 2},
+	{"name": "Zırh levhaları", "desc": "Kazan ve kabine çelik levhalar kaynatılır.", "cost": 1080, "parts": 3, "days": 3},
+	{"name": "Mazgallar ve projektör", "desc": "Atış delikleri ve gece projektörü.", "cost": 1160, "parts": 2, "days": 2},
+	{"name": "Tender tareti", "desc": "Tenderin üstüne kum torbalı makineli yuvası.", "cost": 1240, "parts": 3, "days": 2},
+	{"name": "Vagon bağlantıları", "desc": "Koğuş ve depo vagonları trene bağlanır.", "cost": 1320, "parts": 2, "days": 2},
+	{"name": "Vagon zırhı", "desc": "Yolcu vagonlarının pencereleri sacla kapatılır.", "cost": 1420, "parts": 3, "days": 2},
+	{"name": "Erzak ve cephane", "desc": "Yolculuk için erzak, su ve cephane yüklenir.", "cost": 1500, "parts": 2, "days": 1},
+	{"name": "Basınç testi", "desc": "Kazan tam basınçta denenir. Düdük çalınca son gece başlar.", "cost": 1600, "parts": 4, "days": 2},
+]
+const STEPS_PER_PHASE := 4
 
 ## Gecenin düşman listesi: [tip, gecikme] çiftleri (dalga dalga).
 static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 	var plan := []
-	var waves := 3 if n < 4 else 4
-	var total := 16 + n * 7
+	var waves := 3 if n < 4 else (4 if n < 12 else 5)
+	var total := mini(150, 16 + n * 6)
 	var t := 2.0
 	for w in waves:
 		var cnt := int(total / waves * (0.8 + 0.2 * w))
@@ -86,16 +159,33 @@ static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 		for i in cnt:
 			var kind := "walker"
 			var r := rng.randf()
-			if n >= 2 and r < minf(0.32, 0.1 + n * 0.025):
+			if n >= 2 and r < minf(0.34, 0.1 + n * 0.02):
 				kind = "runner"
-			elif n >= 3 and r > 1.0 - minf(0.14, 0.03 + n * 0.012):
+			elif n >= 3 and r > 1.0 - minf(0.2, 0.03 + n * 0.008):
 				kind = "brute"
 			plan.append([kind, t])
 			t += gap * rng.randf_range(0.5, 1.5)
 		if n % 5 == 0 and w == waves - 1:
 			plan.append(["boss", t + 2.0])
+			if n >= 20:
+				plan.append(["boss", t + 8.0])
 		t += 9.0
 	return plan
+
+
+static func parts_of(id: String, level: int) -> int:
+	var u: Dictionary = UPGRADES[id]
+	if not u.has("parts") or level >= u["max"]:
+		return 0
+	return int(u["parts"][level])
+
+
+static func rank_of(xp: int) -> int:
+	var r := 0
+	for i in RANKS.size():
+		if xp >= int(RANKS[i]["xp"]):
+			r = i
+	return r
 
 
 static func cost_of(id: String, level: int) -> int:

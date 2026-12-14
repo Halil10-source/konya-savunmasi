@@ -10,6 +10,7 @@ const Hud = preload("res://scripts/hud.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
+const BACK_STAGES := 6
 
 var data
 var iso_front
@@ -58,13 +59,10 @@ func _ready() -> void:
 	iso_back.load_dict(back_layout["iso"])
 	for k in ["day", "dusk", "night", "depth", "ground"]:
 		tex["front_" + k] = load("res://assets/scenes/front/%s.png" % k)
-	for k in ["day", "depth", "ground"]:
-		tex["back_" + k] = load("res://assets/scenes/back/%s.png" % k)
+	_load_back_stage(0)
 	tex["barricade"] = load("res://assets/barricade/barricade.png")
 	tex["props"] = load("res://assets/props/props.png")
 	tex["turrets"] = load("res://assets/props/turrets.png")
-	for s in char_meta:
-		sheets[s] = load("res://assets/characters/%s.png" % s)
 	# arka plan sisi
 	var bl := CanvasLayer.new()
 	bl.layer = -1
@@ -114,6 +112,45 @@ func _ready() -> void:
 	sfx.ambience(true, -24.0)
 
 
+## Karakter sayfaları büyük: yalnız sahnede kullanılan sayfa, ilk istendiğinde yüklenir.
+func sheet(name: String) -> Texture2D:
+	if not sheets.has(name):
+		if not char_meta.has(name):
+			name = "survivor1_rifle" if char_meta.has("survivor1_rifle") else "survivor1"
+		if not sheets.has(name):
+			sheets[name] = load("res://assets/characters/%s.png" % name)
+	return sheets[name]
+
+
+func sheet_name(body: String, weapon: String) -> String:
+	var n := "%s_%s" % [body, weapon]
+	if char_meta.has(n):
+		return n
+	return body if char_meta.has(body) else "survivor1"
+
+
+## Üs görüntüsü trenin evresine göre değişir (her evre ayrı render).
+var back_stage_loaded := -1
+
+
+func back_stage() -> int:
+	var st: int = int(state.get("train", {}).get("step", 0)) if not state.is_empty() else 0
+	return clampi(st / data.STEPS_PER_PHASE, 0, BACK_STAGES - 1)
+
+
+func _load_back_stage(k: int) -> void:
+	if k == back_stage_loaded:
+		return
+	var dir := "res://assets/scenes/back/s%d" % k
+	if not ResourceLoader.exists(dir + "/day.png"):
+		dir = "res://assets/scenes/back"
+	for nm in ["day", "depth", "ground"]:
+		tex["back_" + nm] = load("%s/%s.png" % [dir, nm])
+	back_stage_loaded = k
+	if back and back.map_spr:
+		back.map_spr.texture = tex["back_day"]
+
+
 func _json(p: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(p))
 
@@ -140,6 +177,122 @@ func capacity() -> int:
 	return 1 + lv("kapasite")
 
 
+# ------------------------------------------------------------------ ekip
+func _new_member(i: int) -> Dictionary:
+	var used := {}
+	for c in state.get("crew", []):
+		used[c["name"]] = true
+	var body: String = MEN[i % MEN.size()]
+	var pool: Array = data.NAMES_F if body == "survivor3" else data.NAMES_M
+	var nm: String = pool[0]
+	for k in pool.size():
+		var cand: String = pool[(i * 5 + k * 7 + int(state.get("night", 1))) % pool.size()]
+		if not used.has(cand):
+			nm = cand
+			break
+	var cid: int = int(state.get("crew_seq", 0)) + 1
+	state["crew_seq"] = cid
+	return {"id": cid, "name": nm, "body": body, "weapon": "rifle", "xp": 0, "kills": 0, "nights": 0}
+
+
+func crew() -> Array:
+	return state.get("crew", [])
+
+
+func weapon_unlocked(w: String) -> bool:
+	return w == "rifle" or lv("w_" + w) > 0
+
+
+func set_weapon(cid: int, w: String) -> void:
+	if not weapon_unlocked(w):
+		return
+	for c in crew():
+		if int(c["id"]) == cid:
+			c["weapon"] = w
+	sfx.play("reload_done", -6.0)
+	back.enter_day()
+	save()
+
+
+## Bir ekip üyesinin silah ve rütbeyle birlikte hesaplanmış değerleri (gece ve ekip ekranı aynı formülü kullanır).
+func member_stats(c: Dictionary) -> Dictionary:
+	var w: String = c.get("weapon", "rifle")
+	var W: Dictionary = data.WEAPONS[w]
+	var rk: int = data.rank_of(int(c.get("xp", 0)))
+	var wl := lv("wl_" + w)
+	var tr := 1.0 + 0.15 * lv("egitim")
+	var s := {
+		"weapon": w,
+		"rank": rk,
+		"dmg": W["dmg"] * tr * (1.0 + 0.15 * wl) * (1.0 + 0.06 * rk),
+		"acc": minf(0.97, W["acc"] * (1.0 + 0.1 * lv("egitim")) * (1.0 + 0.06 * wl) * (1.0 + 0.04 * rk)),
+		"rate": W["rate"] * (1.0 + 0.12 * lv("cephane")),
+		"range": W["range"],
+		"mag": int(W["mag"]),
+		"reload": W["reload"] * (1.0 - 0.08 * wl) * (1.0 - 0.1 * lv("disiplin")) * (1.0 - 0.04 * rk),
+		"turn": W["turn"] * (1.0 + 0.12 * lv("disiplin")),
+		"settle": W["settle"] * (1.0 - 0.1 * lv("disiplin")) * (1.0 - (0.1 * wl if w == "sniper" else 0.0)),
+		"pellets": int(W.get("pellets", 1)) + (wl if w == "shotgun" else 0),
+		"spread": W.get("spread", 0.0),
+		"burst": int(W.get("burst", 1)) + (wl if w == "smg" else 0),
+		"pierce": int(W.get("pierce", 0)) + (wl if w == "sniper" else 0),
+		"hp": data.SURVIVOR["hp"] * (1.0 + 0.25 * lv("zirh")),
+	}
+	if w == "lmg":
+		s["reload"] *= 1.0 - 0.04 * wl
+	return s
+
+
+# ------------------------------------------------------------------ tren
+func train() -> Dictionary:
+	if not state.has("train"):
+		state["train"] = {"step": 0, "work": -1, "days": 0}
+	return state["train"]
+
+
+func train_done() -> bool:
+	return int(train()["step"]) >= data.TRAIN_STEPS.size()
+
+
+func start_train_work() -> void:
+	var tr := train()
+	var i: int = tr["step"]
+	if i >= data.TRAIN_STEPS.size() or int(tr["work"]) >= 0:
+		return
+	var st: Dictionary = data.TRAIN_STEPS[i]
+	if int(state["scrap"]) < int(st["cost"]) or int(state.get("parts", 0)) < int(st["parts"]):
+		return
+	state["scrap"] -= int(st["cost"])
+	state["parts"] = int(state.get("parts", 0)) - int(st["parts"])
+	tr["work"] = i
+	tr["days"] = int(st["days"])
+	sfx.play("build", -4.0)
+	hud.toast("Tren: %s başladı (%d gün)" % [st["name"], st["days"]], Color(1, 0.85, 0.5), 3.0)
+	back.refresh_labels()
+	hud.refresh_day()
+	save()
+
+
+## Sabah: süren tren işi bir gün ilerler; biterse adım tamamlanır, evre bittiyse üs görüntüsü değişir.
+func _train_morning(extra: Array) -> void:
+	var tr := train()
+	if int(tr["work"]) < 0:
+		return
+	tr["days"] = int(tr["days"]) - 1
+	if int(tr["days"]) > 0:
+		extra.append("Tren: %s sürüyor (%d gün kaldı)." % [data.TRAIN_STEPS[int(tr["work"])]["name"], tr["days"]])
+		return
+	var done: Dictionary = data.TRAIN_STEPS[int(tr["work"])]
+	tr["step"] = int(tr["step"]) + 1
+	tr["work"] = -1
+	extra.append("Tren: %s tamamlandı." % done["name"])
+	if int(tr["step"]) % data.STEPS_PER_PHASE == 0:
+		var ph: Dictionary = data.TRAIN_PHASES[int(tr["step"]) / data.STEPS_PER_PHASE - 1]
+		extra.append("EVRE BİTTİ: %s. Tren artık başka görünüyor." % ph["name"])
+	if train_done():
+		extra.append("Tren hazır! Son gece Anadolu'ya kalkış.")
+
+
 func bar_frac() -> float:
 	var a: Array = state.get("bar_hp", [])
 	if a.is_empty():
@@ -158,18 +311,51 @@ func repair_cost() -> int:
 	return int(ceil(miss * (5.0 + 4.0 * lv("siper"))))
 
 
+func can_buy(uid: String) -> bool:
+	var u: Dictionary = data.UPGRADES[uid]
+	var k: int = data.cost_of(uid, lv(uid))
+	if k < 0 or k > int(state["scrap"]):
+		return false
+	if data.parts_of(uid, lv(uid)) > int(state.get("parts", 0)):
+		return false
+	return not (u.has("need") and lv(u["need"]) <= 0)
+
+
 func affordable_in(b: String) -> int:
 	var c := 0
 	for uid in data.UPGRADES:
-		if data.UPGRADES[uid]["b"] == b:
-			var k: int = data.cost_of(uid, lv(uid))
-			if k >= 0 and k <= state["scrap"]:
-				c += 1
+		if data.UPGRADES[uid]["b"] == b and can_buy(uid):
+			c += 1
+	if b == "lokomotif" and not train_done() and int(train()["work"]) < 0:
+		var st: Dictionary = data.TRAIN_STEPS[int(train()["step"])]
+		if int(state["scrap"]) >= int(st["cost"]) and int(state.get("parts", 0)) >= int(st["parts"]):
+			c += 1
 	return c
 
 
 func _default_state() -> Dictionary:
-	return {"night": 1, "scrap": 70, "lv": {}, "men": ["survivor1"], "bar_hp": [], "wire_hp": [], "final": false, "kills": 0}
+	return {"night": 1, "scrap": 70, "parts": 0, "lv": {}, "crew": [], "crew_seq": 0, "bar_hp": [], "wire_hp": [], "final": false, "kills": 0,
+		"train": {"step": 0, "work": -1, "days": 0}}
+
+
+## Eski kayıtlar: "men" (sayfa adları) -> "crew" (isimli üyeler); "lokomotif" seviyesi -> tren adımı.
+func _migrate() -> void:
+	if state.has("men"):
+		if state["crew"].is_empty():
+			for i in state["men"].size():
+				var c := _new_member(i)
+				var sh: String = state["men"][i]
+				for b in MEN:
+					if sh.begins_with(b):
+						c["body"] = b
+				state["crew"].append(c)
+		state.erase("men")
+	if state["lv"].has("lokomotif"):
+		var l: int = int(state["lv"]["lokomotif"])
+		train()["step"] = maxi(int(train()["step"]), l * 4)
+		state["lv"].erase("lokomotif")
+	if state["crew"].is_empty():
+		state["crew"].append(_new_member(0))
 
 
 func save() -> void:
@@ -180,10 +366,11 @@ func save() -> void:
 
 func new_game() -> void:
 	state = _default_state()
+	_migrate()
 	hud.fade_through(Color(0, 0, 0), func():
 		_enter_day()
 		hud.toast("Haydarpaşa Garı. Gece gelmeden siperi güçlendir.", Color(1, 0.85, 0.6), 4.0)
-		hud.toast("Vagonlara dokun: atölye, koğuş, revir, depo, lokomotif.", Color(0.9, 0.9, 0.85), 4.5))
+		hud.toast("Vagonlara ya da alttaki düğmelere dokun: atölye, silahhane, ekip, tren.", Color(0.9, 0.9, 0.85), 4.5))
 
 
 func continue_game() -> void:
@@ -194,6 +381,7 @@ func continue_game() -> void:
 	state = _default_state()
 	if d is Dictionary:
 		state.merge(d, true)
+	_migrate()
 	hud.fade_through(Color(0, 0, 0), _enter_day)
 
 
@@ -207,6 +395,8 @@ func _enter_day() -> void:
 	front.visible = false
 	front.set_process(false)
 	back.visible = true
+	_load_back_stage(back_stage())
+	back.apply_globals()
 	back.enter_day()
 	set_night_look(0.0)
 	_fit()
@@ -218,7 +408,7 @@ func _enter_day() -> void:
 func start_night() -> void:
 	if mode != "day":
 		return
-	if lv("lokomotif") >= 5:
+	if train_done():
 		state["final"] = true
 	save()
 	hud.close_panel()
@@ -248,25 +438,34 @@ func _on_night_end(won: bool) -> void:
 	state["bar_hp"] = front.bar.hp_fracs()
 	state["wire_hp"] = front.bar.wire_fracs()
 	var extra := []
-	# düşen adamlar
-	var alive_men := []
-	var lost := 0
+	# düşen adamlar; sağ kalanlar tecrübe kazanır
+	var alive := []
 	for d in front.defenders:
-		if d.is_hero:
+		if d.is_hero or d.member.is_empty():
 			continue
+		var c: Dictionary = d.member
+		c["kills"] = int(c.get("kills", 0)) + d.kills
 		if d.alive():
-			alive_men.append(d.sheet)
+			c["xp"] = int(c.get("xp", 0)) + d.kills + 5
+			c["nights"] = int(c.get("nights", 0)) + 1
+			var r0: int = data.rank_of(int(c["xp"]) - d.kills - 5)
+			var r1: int = data.rank_of(int(c["xp"]))
+			if r1 > r0:
+				extra.append("%s terfi etti: %s." % [c["name"], data.RANKS[r1]["name"]])
+			alive.append(c)
+		elif randf() < 0.3 * lv("tedavi"):
+			alive.append(c)
+			extra.append("Revir %s'i kurtardı." % c["name"])
 		else:
-			lost += 1
-			if randf() < 0.3 * lv("tedavi"):
-				alive_men.append(d.sheet)
-				extra.append("Revir bir yaralıyı kurtardı.")
-			else:
-				extra.append("Bir adamımızı kaybettik.")
-	if front.defenders.size() - 1 < state["men"].size():
-		for i in range(front.defenders.size() - 1, state["men"].size()):
-			alive_men.append(state["men"][i])
-	state["men"] = alive_men
+			extra.append("%s düştü. Toprağı bol olsun." % c["name"])
+	var fought := {}
+	for d in front.defenders:
+		if not d.is_hero and not d.member.is_empty():
+			fought[int(d.member["id"])] = true
+	for c in crew():
+		if not fought.has(int(c["id"])):
+			alive.append(c)
+	state["crew"] = alive
 	if state.get("final", false):
 		mode = "win"
 		sfx.play("horn", -4.0)
@@ -277,9 +476,18 @@ func _on_night_end(won: bool) -> void:
 	# sabah: yarı onarım bedava, yeni gelen
 	for i in state["bar_hp"].size():
 		state["bar_hp"][i] = minf(1.0, float(state["bar_hp"][i]) + 0.25)
-	if state["men"].size() < capacity():
-		state["men"].append(MEN[state["men"].size() % MEN.size()])
-		extra.append("Sabah bir sağ kalan garın kapısına geldi.")
+	if crew().size() < capacity():
+		var nc := _new_member(int(state.get("crew_seq", 0)))
+		state["crew"].append(nc)
+		extra.append("Sabah %s garın kapısına geldi (%s)." % [nc["name"], data.TRADES.get(nc["body"], "")])
+	# tren parçası: her sabah 1, hurdacı ekibi şansı, gece düşen parçalar
+	var pg: int = 1 + int(front.stats.get("parts", 0))
+	for k in lv("hurdaci"):
+		if randf() < 0.35:
+			pg += 1
+	state["parts"] = int(state.get("parts", 0)) + pg
+	extra.append("Tren parçası +%d (elde %d)." % [pg, state["parts"]])
+	_train_morning(extra)
 	mode = "results"
 	hud.show_results(n, st, extra)
 	save()
@@ -288,11 +496,10 @@ func _on_night_end(won: bool) -> void:
 func buy(uid: String) -> void:
 	var l := lv(uid)
 	var c: int = data.cost_of(uid, l)
-	if c < 0 or c > state["scrap"]:
-		return
-	if data.UPGRADES[uid].has("need") and lv(data.UPGRADES[uid]["need"]) <= 0:
+	if not can_buy(uid):
 		return
 	state["scrap"] -= c
+	state["parts"] = int(state.get("parts", 0)) - data.parts_of(uid, l)
 	state["lv"][uid] = l + 1
 	sfx.play("build", -6.0)
 	var u: Dictionary = data.UPGRADES[uid]
@@ -303,10 +510,12 @@ func buy(uid: String) -> void:
 	elif uid == "tel":
 		state["wire_hp"] = []
 	elif uid == "kapasite":
-		state["men"].append(MEN[state["men"].size() % MEN.size()])
+		var nc := _new_member(int(state.get("crew_seq", 0)))
+		state["crew"].append(nc)
+		hud.toast("%s ekibe katıldı." % nc["name"], Color(0.9, 0.95, 1.0))
 		back.enter_day()
-	elif uid == "lokomotif" and l + 1 >= 5:
-		hud.toast("Lokomotif hazır! Son gece yaklaşıyor.", Color(1, 0.8, 0.4), 4.0)
+	elif u.has("w") and uid.begins_with("w_"):
+		hud.toast("Yeni silah: %s. Koğuştan ekibe dağıt." % data.WEAPONS[u["w"]]["name"], Color(1, 0.85, 0.5), 3.0)
 	back.refresh_labels()
 	hud.refresh_day()
 	save()
@@ -349,6 +558,9 @@ func _process(delta: float) -> void:
 	]
 	if OS.get_environment("ST_LONG") != "":
 		plan = plan.slice(0, plan.size() - 1) + [[46.0, "n4b"], [58.0, "n5"], [70.0, "n6"], [82.0, "n7"], [95.0, "n8"]]
+	if OS.get_environment("ST_PANELS") != "":
+		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "panel"], [7.0, "panel_shot"], [7.2, "p_ekip"], [8.0, "s_ekip"],
+			[8.2, "p_silah"], [9.0, "s_silah"], [9.2, "p_tren"], [10.0, "s_tren"], [10.5, "quit"]]
 	if test_step < plan.size() and test_t >= plan[test_step][0]:
 		var what: String = plan[test_step][1]
 		test_step += 1
@@ -359,12 +571,28 @@ func _process(delta: float) -> void:
 				state["scrap"] = 2000
 				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 2, "mg_hiz": 1, "agl_hasar": 1, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
 				var nm := int(OS.get_environment("ST_MEN")) if OS.get_environment("ST_MEN") != "" else 5
-				state["men"] = ["survivor1", "survivor2", "survivor3", "civilian", "survivor1", "survivor2", "survivor3"].slice(0, nm)
+				state["lv"].merge({"w_shotgun": 1, "w_smg": 1, "w_sniper": 1, "w_lmg": 1})
+				state["crew"] = []
+				var ws := ["rifle", "shotgun", "lmg", "sniper", "smg", "rifle", "shotgun"]
+				for i in nm:
+					var c := _new_member(i)
+					c["weapon"] = ws[i]
+					c["xp"] = i * 60
+					state["crew"].append(c)
+				state["parts"] = 6
+				state["train"] = {"step": int(OS.get_environment("ST_TRAIN")) if OS.get_environment("ST_TRAIN") != "" else 5, "work": -1, "days": 0}
 				state["night"] = int(OS.get_environment("ST_NIGHT") if OS.get_environment("ST_NIGHT") != "" else "3")
 				_enter_day()
 			"day": _shot("02_day")
 			"panel": hud.open_building("atolye")
 			"panel_shot": _shot("03_panel")
+			"p_ekip": hud.open_building("ekip")
+			"s_ekip": _shot("03b_ekip")
+			"p_silah": hud.open_building("silahhane")
+			"s_silah": _shot("03c_silahhane")
+			"p_tren": hud.open_building("lokomotif")
+			"s_tren": _shot("03d_tren")
+			"quit": get_tree().quit()
 			"night": start_night()
 			"n1": _shot("04_night_a")
 			"n2": _shot("05_night_b")

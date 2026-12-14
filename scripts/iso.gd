@@ -90,11 +90,11 @@ func sort_z(p: Vector2, z := 0.0) -> int:
 
 
 ## Yerel yön → sprite sayfası satırı (sayfalar dünya eksenine göre render edildi).
-func dir_index(v: Vector2) -> int:
+func dir_index(v: Vector2, n := 8) -> int:
 	if v.length_squared() < 0.0001:
-		return 1
+		return 1 if n == 8 else 2
 	var w := to_world(v)
-	return posmod(roundi(atan2(w.y, w.x) / (PI / 4.0)), 8)
+	return posmod(roundi(atan2(w.y, w.x) / (TAU / n)), n)
 
 
 func map_rect() -> Rect2:

@@ -170,7 +170,7 @@ func lvl(id: String) -> int:
 func _new_view(sheet: String, xray := true) -> Sprite2D:
 	var v := ActorView.new()
 	actor_layer.add_child(v)
-	v.setup(sheets[sheet], char_meta[sheet], false, xray)
+	v.setup(game.sheet(sheet), char_meta[sheet], false, xray)
 	return v
 
 
@@ -203,7 +203,7 @@ func start_night(n: int) -> void:
 	running = true
 	ending = false
 	gameover_t = -1.0
-	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0}
+	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0}
 	combo = 0
 	best_combo = 0
 	night_amt = 0.0
@@ -250,24 +250,28 @@ func start_night(n: int) -> void:
 	}
 	ammo = hero_stats["mag"]
 	reload_t = 0.0
+	hero.ws = {"turn": data.HERO["turn"], "settle": 0.05, "sound": "rifle"}
 	_spawn_defender(hero, 0.0)
 	# adamlar mevzilere
 	var posts: Array = L["posts"]
-	var men: Array = game.state["men"]
+	var men: Array = game.crew()
 	for i in mini(men.size(), posts.size()):
 		var d := Defender.new()
-		d.sheet = men[i]
+		var c: Dictionary = men[i]
+		d.member = c
+		d.ws = game.member_stats(c)
+		d.sheet = game.sheet_name(c["body"], d.ws["weapon"])
 		var pp: Array = posts[i]["p"]
 		d.post = Vector2(pp[0], pp[1])
 		d.post_z = pp[2]
 		d.post_i = i
-		d.max_hp = data.SURVIVOR["hp"] * (1.0 + 0.25 * lvl("zirh"))
+		d.max_hp = d.ws["hp"]
 		d.hp = d.max_hp
-		var tr := 1.0 + 0.15 * lvl("egitim")
-		d.dmg = data.SURVIVOR["dmg"] * tr
-		d.acc = minf(0.9, data.SURVIVOR["acc"] * tr)
-		d.rate = data.SURVIVOR["rate"] * (1.0 + 0.12 * lvl("cephane"))
-		d.rng_px = m(data.SURVIVOR["range"])
+		d.dmg = d.ws["dmg"]
+		d.acc = d.ws["acc"]
+		d.rate = d.ws["rate"]
+		d.rng_px = m(d.ws["range"])
+		d.ammo = int(d.ws["mag"])
 		_spawn_defender(d, 0.35 + i * 0.35)
 	# otomatik silah yuvaları (yuvalar haritada hazır; satın alınan silah yerine konur)
 	var nmg := lvl("mg")
@@ -763,6 +767,10 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 		fx.shake(4.0 if z.kind == "brute" else 10.0)
 		fx.dust(sp, z.view.z_index, Color(0.4, 0.36, 0.3), 2.0, 1.5)
 	var gain := int(round(z.reward * (1.0 + 0.15 * lvl("malzeme"))))
+	if z.kind == "boss" or (z.kind == "brute" and rng.randf() < 0.25):
+		var pc := 2 if z.kind == "boss" else 1
+		stats["parts"] += pc
+		fx.popup(sp + Vector2(0, -60), "+%d TREN PARÇASI" % pc, Color(0.75, 0.9, 1.0), 16)
 	stats["kills"] += 1
 	stats["scrap"] += gain
 	game.sfx.play("die", -14.0, 0.2)
@@ -779,7 +787,7 @@ func _hurt_def(d, amount: float, z) -> void:
 		game.hud.hurt_flash()
 	if d.hp <= 0.0:
 		d.state = "dead"
-		d.view.show_frame(int(d.view.meta["dead"]), iso.dir_index(d.face))
+		d.view.show_frame(int(d.view.meta["dead"]), iso.dir_index(d.face, d.view.dirs))
 		d.view.set_flash(Color(0, 0, 0, 0))
 		fx.decal(d.pos, d.z, 0.4, 0.9)
 		if d.is_hero:
@@ -809,6 +817,7 @@ func _update_defender(d, delta: float) -> void:
 			d.pos = d.post
 			d.z = d.post_z
 			d.face = Vector2(1, 0)
+			d.ang = 0.0
 		else:
 			var tgt: Vector2 = d.path[0]
 			var to: Vector2 = tgt - d.pos
@@ -819,31 +828,152 @@ func _update_defender(d, delta: float) -> void:
 			else:
 				d.pos += to.normalized() * step
 				d.face = to.normalized()
+				d.ang = d.face.angle()
 			d.z = height_at(d.pos)
 			d.anim = fmod(d.anim + step / m(1.5) * 8.0, 8.0)
-			d.view.show_frame(int(d.anim), iso.dir_index(d.face))
+			d.view.show_frame(int(d.anim), iso.dir_index(d.face, d.view.dirs))
 		d.view.place(iso, d.pos, d.z)
 		return
 	d.shoot_t = maxf(0.0, d.shoot_t - delta)
 	d.cd -= delta
+	var dirs: int = d.view.dirs
 	if d.is_hero:
 		_hero_fire(d, delta)
+		_turn_to(d, d.face, delta)
+		if reload_t > 0.0 and meta.has("reload"):
+			var k: float = 1.0 - reload_t / maxf(0.01, hero_stats["reload"])
+			d.view.show_face(int(meta["reload"]) + mini(int(meta["reload_n"]) - 1, int(k * int(meta["reload_n"]))), iso, _vface(d))
+			d.view.place(iso, d.pos, d.z)
+			return
+	elif d.reload_t > 0.0:
+		# şarjör değiştiriyor: kareler doldurma süresine yayılır
+		d.reload_t -= delta
+		if meta.has("reload"):
+			var k: float = 1.0 - d.reload_t / maxf(0.01, float(d.ws["reload"]))
+			d.view.show_face(int(meta["reload"]) + mini(int(meta["reload_n"]) - 1, int(k * int(meta["reload_n"]))), iso, _vface(d))
+		else:
+			d.view.show_face(int(meta["idle"]), iso, _vface(d))
+		if d.reload_t <= 0.0:
+			d.ammo = int(d.ws["mag"])
+			game.sfx.play("reload_done", -16.0)
+		d.view.place(iso, d.pos, d.z)
+		return
 	else:
 		d.retarget -= delta
 		if d.retarget <= 0.0 or d.target == null or not d.target.alive():
-			d.target = _pick_target(d)
+			var nt = _pick_target(d)
+			if nt != d.target:
+				d.settle = 0.0
+				d.burst_left = 0
+			d.target = nt
 			d.retarget = 0.4
 		if d.target != null:
-			d.face = (d.target.pos - d.pos).normalized()
-			if d.cd <= 0.0:
-				d.cd = 1.0 / d.rate * rng.randf_range(0.85, 1.2)
-				_fire(d, d.target, d.dmg, d.acc, false)
+			var want: Vector2 = (d.target.pos - d.pos).normalized()
+			var diff := _turn_to(d, want, delta)
+			# hedefe dönünce nişan oturur; oturmadan ateş etmez
+			if diff < deg_to_rad(7.0):
+				d.settle += delta
+			else:
+				d.settle = 0.0
+			if d.cd <= 0.0 and d.settle >= float(d.ws["settle"]) and d.ammo > 0:
+				_crew_shot(d)
 	var act := int(meta["act"])
+	var aiming: bool = (hero_target != null) if d.is_hero else (d.target != null)
 	if d.shoot_t > 0.0:
-		d.view.show_frame(int(meta["walk"]) + mini(act - 1, int((1.0 - d.shoot_t / 0.12) * act)), iso.dir_index(d.face))
+		d.view.show_face(int(meta["walk"]) + mini(act - 1, int((1.0 - d.shoot_t / 0.12) * act)), iso, _vface(d))
+	elif aiming:
+		# hedef varken silah omuzda, nişan hâlinde bekler (geri tepmesiz nişan karesi)
+		d.view.show_face(int(meta["walk"]) + 2, iso, _vface(d))
 	else:
-		d.view.show_frame(int(meta["idle"]), iso.dir_index(d.face))
+		d.view.show_face(int(meta["idle"]), iso, _vface(d))
 	d.view.place(iso, d.pos, d.z)
+
+
+## Nişancının gövdesini hedefe sınırlı hızla çevirir (silahın ağırlığı). Kalan açı farkını döndürür.
+func _turn_to(d, want: Vector2, delta: float) -> float:
+	if want.length_squared() < 0.0001:
+		return PI
+	var target_ang := want.angle()
+	var diff := angle_difference(d.ang, target_ang)
+	var step := deg_to_rad(float(d.ws.get("turn", 240.0))) * delta
+	d.ang += clampf(diff, -step, step)
+	return absf(angle_difference(d.ang, target_ang))
+
+
+func _vface(d) -> Vector2:
+	return Vector2.from_angle(d.ang)
+
+
+## Ekipten bir atış: silah türüne göre tek atış, seri, saçma ya da delici mermi.
+func _crew_shot(d) -> void:
+	var ws: Dictionary = d.ws
+	var burst := int(ws["burst"])
+	d.ammo -= 1
+	if burst > 1:
+		if d.burst_left <= 0:
+			d.burst_left = burst
+		d.burst_left -= 1
+		d.cd = 1.0 / d.rate * rng.randf_range(0.9, 1.1)
+		if d.burst_left <= 0:
+			d.cd += rng.randf_range(0.35, 0.7)
+	else:
+		d.cd = 1.0 / d.rate * rng.randf_range(0.88, 1.15)
+	# nişan yeni oturduysa isabet düşük; zamanla tam isabet
+	var steady := clampf(d.settle / maxf(0.05, float(ws["settle"]) * 2.0), 0.6, 1.0)
+	if int(ws["pellets"]) > 1:
+		_shotgun(d, steady)
+		get_tree().create_timer(0.38).timeout.connect(func(): game.sfx.play("pump", -14.0, 0.1))
+	else:
+		_fire(d, d.target, d.dmg, d.acc * steady, false)
+		if ws["weapon"] == "sniper":
+			get_tree().create_timer(0.5).timeout.connect(func(): game.sfx.play("bolt", -13.0, 0.1))
+	if d.ammo <= 0:
+		d.reload_t = float(ws["reload"])
+		d.burst_left = 0
+		game.sfx.play("reload", -14.0, 0.1)
+
+
+## Pompalı: saçmalar koni içinde dağılır; her saçma yolundaki ilk zombiye çarpar, mesafe arttıkça zayıflar.
+func _shotgun(d, steady: float) -> void:
+	d.shoot_t = 0.12
+	stats["shots"] += 1
+	var mp := _muzzle_point(d)
+	var mz: int = d.view.z_index + 1
+	var base: float = (d.target.pos - d.pos).angle()
+	var rng_m := m(float(d.ws["range"]))
+	fx.muzzle(mp, (iso.screen(d.target.pos, d.target.z) - iso.screen(d.pos, d.z)).normalized(), mz, true)
+	game.sfx.play("shotgun", -8.0, 0.1)
+	var spread := deg_to_rad(float(d.ws["spread"])) * (2.0 - steady)
+	var any_hit := false
+	for i in int(d.ws["pellets"]):
+		var a: float = base + rng.randf_range(-spread, spread)
+		var dirw := Vector2.from_angle(a)
+		var best = null
+		var bd := rng_m
+		for z in zombies:
+			if not z.alive() or (z.state == "enter" and z.z < -m(0.5)):
+				continue
+			var rel: Vector2 = z.pos - d.pos
+			var along := rel.dot(dirw)
+			if along <= 0.0 or along > bd:
+				continue
+			if absf(rel.cross(dirw)) < z.r + m(0.1):
+				bd = along
+				best = z
+		var endw: Vector2 = d.pos + dirw * (bd if best != null else rng_m * rng.randf_range(0.5, 1.0))
+		var endp: Vector2 = iso.screen(endw, height_at(endw)) + Vector2(0, -m(rng.randf_range(0.6, 1.3)) * iso.ce)
+		if i % 2 == 0:
+			fx.tracer(mp, endp, mz, Color(1.0, 0.8, 0.45, 0.55))
+		if best != null:
+			any_hit = true
+			var fall := 1.0 - 0.6 * clampf(bd / rng_m, 0.0, 1.0)
+			fx.blood_hit(endp, Vector2(dirw.x, -0.3).normalized(), best.view.z_index, 0.6, best.pos + dirw * m(0.5), best.z)
+			if _hurt(best, d.dmg * fall, dirw):
+				d.kills += 1
+		else:
+			fx.dust(endp + Vector2(0, m(0.8) * iso.ce), mz - 2, Color(0.5, 0.47, 0.42), 0.25, 0.35)
+	if any_hit:
+		stats["hits"] += 1
 
 
 func _pick_target(d):
@@ -902,7 +1032,7 @@ func _hero_fire(d, delta: float) -> void:
 		return
 	hero_target = best
 	d.face = (best.pos - d.pos).normalized()
-	if d.cd <= 0.0 and ammo > 0:
+	if d.cd <= 0.0 and ammo > 0 and absf(angle_difference(d.ang, d.face.angle())) < deg_to_rad(12.0):
 		d.cd = 1.0 / hero_stats["rate"]
 		ammo -= 1
 		shot_count += 1
@@ -915,6 +1045,12 @@ func _hero_fire(d, delta: float) -> void:
 
 
 func _muzzle_point(d) -> Vector2:
+	# sayfadaki gerçek namlu ucu (nişan karesi, şu anki yön)
+	if d.view and d.view.meta.has("mz"):
+		d.view.dir = iso.dir_index(_vface(d), d.view.dirs)
+		var mp = d.view.gun_point("mz", int(d.view.meta["walk"]) + 1)
+		if mp != null:
+			return mp
 	var sp: Vector2 = iso.screen(d.pos, d.z)
 	var tip: Vector2 = iso.screen(d.pos + d.face * m(0.75), d.z) - sp
 	return sp + tip + Vector2(0, -m(1.3) * iso.ce)
@@ -926,8 +1062,9 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	var mp := _muzzle_point(d)
 	var mz: int = d.view.z_index + 1
 	var sdir: Vector2 = (iso.screen(z.pos, z.z) - iso.screen(d.pos, d.z)).normalized()
-	fx.muzzle(mp, sdir, mz, d.mg)
-	game.sfx.play("mg" if d.mg else ("rifle" if is_hero else "rifle2"), -6.0 if is_hero else -11.0, 0.12)
+	var snd: String = d.ws.get("sound", "rifle2")
+	fx.muzzle(mp, sdir, mz, snd == "mg" or snd == "sniper")
+	game.sfx.play(snd, -6.0 if is_hero else (-9.0 if snd == "sniper" else -11.0), 0.12)
 	var k: float = 1.0 if z.kind != "boss" else 2.0
 	var body: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.8, 1.4)) * iso.ce * k)
 	var dist: float = d.pos.distance_to(z.pos)
@@ -940,7 +1077,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			combo = 0
 		return
 	stats["hits"] += 1
-	fx.tracer(mp, body, mz)
+	fx.tracer(mp, body, mz, Color(1.0, 0.92, 0.7, 1.0) if snd == "sniper" else Color(1.0, 0.85, 0.5, 0.9))
 	var dirw: Vector2 = (z.pos - d.pos).normalized()
 	var amount := dmg
 	var crit := false
@@ -962,7 +1099,23 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		if lvl("patlayici") > 0 and shot_count % 10 == 0:
 			_explode(z.pos, m(1.0 + 0.3 * lvl("patlayici")), 30.0 + 20.0 * lvl("patlayici"), false)
 	fx.blood_hit(body, Vector2(sdir.x, -0.3).normalized(), z.view.z_index, 1.4 if crit else 0.9, z.pos + dirw * m(0.6), z.z)
-	_hurt(z, amount, dirw)
+	if _hurt(z, amount, dirw) and not is_hero:
+		d.kills += 1
+	# keskin nişancı mermisi arkadakileri de deler
+	if not is_hero and int(d.ws.get("pierce", 0)) > 0:
+		var left2: int = d.ws["pierce"]
+		for o in zombies:
+			if left2 <= 0:
+				break
+			if o == z or not o.alive():
+				continue
+			var rel2: Vector2 = o.pos - z.pos
+			var along2 := rel2.dot(dirw)
+			if along2 > 0.0 and along2 < m(10) and absf(rel2.cross(dirw)) < o.r + m(0.2):
+				fx.blood_hit(iso.screen(o.pos, o.z) + Vector2(0, -m(1.1) * iso.ce), Vector2(sdir.x, -0.3).normalized(), o.view.z_index, 1.0)
+				if _hurt(o, amount * 0.8, dirw):
+					d.kills += 1
+				left2 -= 1
 	if is_hero and lvl("delici") > 0:
 		var left := lvl("delici")
 		for o in zombies:
@@ -1302,7 +1455,8 @@ func _draw_laser() -> void:
 	if not running or not aim_active or skill_mode != "" or hero == null or not hero.alive() or hero.state != "ready":
 		laser_init = false
 		return
-	var mp := _muzzle_point(hero)
+	var lp = hero.view.gun_point("lz")
+	var mp: Vector2 = lp if lp != null else _muzzle_point(hero)
 	# hedef noktası: kilitli zombinin göğsü ya da yerdeki nişan noktası
 	var tgt: Vector2
 	var on_body := false

@@ -307,6 +307,102 @@ CALF = {"calf_l", "calf_r"}
 FOOT = {"foot_l", "foot_r", "ball_l", "ball_r"}
 
 
+# ---------------------------------------------------------------- silahlar
+# parça: (b=kutu boyut | c=silindir (yarıçap, uzunluk)), konum (namlu -Y), malzeme, {rx: eğim°, ax, rt: uç daralma, tag}
+# butt: dipçik sonu (omza dayanır), kick: geri tepme, well: şarjör yuvası, rack: kurma kolu, grip/fore: el hedefleri
+GUNS = {
+    "rifle": {"butt": 0.31, "kick": 0.035, "muzzle": (0, -0.765, 0.012), "grip": (0.0, 0.06, -0.07), "fore": (0.0, -0.25, -0.035),
+              "well": (0, -0.12, -0.035), "rack": (0.045, -0.04, 0.03), "parts": [
+        ("b", (0.05, 0.3, 0.075), (0, -0.05, 0), "steel"),
+        ("b", (0.045, 0.08, 0.03), (0, -0.08, 0.05), "steel"),
+        ("b", (0.05, 0.2, 0.065), (0, -0.3, -0.005), "wood"),
+        ("b", (0.04, 0.22, 0.085), (0, 0.2, -0.035), "wood", {"rx": -6}),
+        ("b", (0.035, 0.04, 0.1), (0, 0.06, -0.07), "wood", {"rx": 18}),
+        ("b", (0.032, 0.06, 0.17), (0, -0.13, -0.11), "steel", {"rx": 14, "tag": "mag"}),
+        ("b", (0.012, 0.02, 0.035), (0, -0.6, 0.035), "steel"),
+        ("b", (0.012, 0.05, 0.012), (0.03, -0.04, 0.03), "steel"),
+        ("c", (0.011, 0.36), (0, -0.55, 0.012), "steel"),
+        ("c", (0.0085, 0.3), (0, -0.48, 0.045), "steel"),
+        ("c", (0.016, 0.05), (0, -0.74, 0.012), "steel"),
+    ]},
+    "shotgun": {"butt": 0.39, "kick": 0.05, "muzzle": (0, -0.66, 0.022), "grip": (0.0, 0.09, -0.075), "fore": (0.0, -0.32, -0.042),
+                "well": (0, -0.05, -0.045), "rack": (0.0, -0.32, -0.042), "parts": [
+        ("b", (0.05, 0.22, 0.07), (0, -0.02, 0), "steel"),
+        ("c", (0.012, 0.52), (0, -0.39, 0.022), "steel"),
+        ("c", (0.011, 0.4), (0, -0.33, -0.012), "steel"),
+        ("b", (0.054, 0.17, 0.052), (0, -0.32, -0.016), "wood", {"tag": "slide"}),
+        ("b", (0.042, 0.3, 0.085), (0, 0.25, -0.05), "wood", {"rx": -9}),
+        ("b", (0.036, 0.07, 0.085), (0, 0.1, -0.06), "wood", {"rx": 22}),
+        ("b", (0.012, 0.055, 0.022), (0, 0.04, -0.048), "steel"),
+        ("b", (0.008, 0.008, 0.012), (0, -0.64, 0.038), "brass"),
+        ("c", (0.0095, 0.068), (0, -0.05, -0.06), "red", {"tag": "shell"}),
+        ("c", (0.0095, 0.06), (-0.032, -0.08, 0.005), "red", {"ax": "z"}),
+        ("c", (0.0095, 0.06), (-0.032, -0.055, 0.005), "red", {"ax": "z"}),
+        ("c", (0.0095, 0.06), (-0.032, -0.03, 0.005), "red", {"ax": "z"}),
+        ("c", (0.0095, 0.06), (-0.032, -0.005, 0.005), "red", {"ax": "z"}),
+    ]},
+    "smg": {"butt": 0.35, "kick": 0.022, "muzzle": (0, -0.36, 0.01), "grip": (0.0, 0.06, -0.08), "fore": (0.0, -0.17, -0.045),
+            "well": (0, -0.08, -0.04), "rack": (0.0, -0.24, 0.05), "parts": [
+        ("b", (0.045, 0.27, 0.065), (0, -0.04, 0), "steel"),
+        ("c", (0.017, 0.14), (0, -0.245, 0.01), "steel"),
+        ("c", (0.011, 0.05), (0, -0.335, 0.01), "steel"),
+        ("b", (0.052, 0.12, 0.05), (0, -0.17, -0.022), "poly"),
+        ("b", (0.028, 0.034, 0.2), (0, -0.08, -0.12), "steel", {"rx": 8, "tag": "mag"}),
+        ("b", (0.035, 0.045, 0.1), (0, 0.06, -0.075), "poly", {"rx": 16}),
+        ("b", (0.008, 0.25, 0.01), (0.019, 0.22, -0.005), "steel"),
+        ("b", (0.008, 0.25, 0.01), (-0.019, 0.22, -0.005), "steel"),
+        ("b", (0.05, 0.016, 0.095), (0, 0.345, -0.04), "poly"),
+        ("b", (0.02, 0.02, 0.03), (0, 0.06, 0.045), "steel"),
+        ("b", (0.008, 0.012, 0.03), (0, -0.2, 0.045), "steel"),
+        ("c", (0.009, 0.13), (0, -0.2, 0.042), "steel"),
+        ("b", (0.012, 0.05, 0.02), (0, 0.035, -0.045), "steel"),
+    ]},
+    "sniper": {"butt": 0.46, "kick": 0.045, "dz": 0.01, "muzzle": (0, -0.84, 0.012), "grip": (0.0, 0.1, -0.07), "fore": (0.0, -0.3, -0.052),
+               "well": (0, -0.03, -0.04), "rack": (0.065, 0.05, 0.02), "bolt_piv": (0, 0.05, 0.02), "bolt_knob": (0.065, 0.05, 0.02), "parts": [
+        ("b", (0.045, 0.24, 0.06), (0, -0.02, 0), "steel"),
+        ("c", (0.012, 0.64), (0, -0.46, 0.012), "steel"),
+        ("c", (0.016, 0.06), (0, -0.8, 0.012), "steel"),
+        ("b", (0.052, 0.42, 0.06), (0, -0.32, -0.022), "wood"),
+        ("b", (0.045, 0.36, 0.11), (0, 0.28, -0.05), "wood", {"rx": -6}),
+        ("b", (0.04, 0.14, 0.03), (0, 0.24, 0.022), "wood"),
+        ("b", (0.035, 0.06, 0.09), (0, 0.1, -0.06), "wood", {"rx": 20}),
+        ("c", (0.017, 0.3), (0, -0.04, 0.075), "steel"),
+        ("c", (0.025, 0.07), (0, -0.22, 0.075), "steel", {"rt": 0.75}),
+        ("c", (0.021, 0.05), (0, 0.13, 0.075), "steel"),
+        ("c", (0.022, 0.004), (0, -0.257, 0.075), "glass"),
+        ("b", (0.03, 0.02, 0.04), (0, -0.1, 0.048), "steel"),
+        ("b", (0.03, 0.02, 0.04), (0, 0.04, 0.048), "steel"),
+        ("c", (0.01, 0.026), (0, -0.04, 0.1), "steel", {"ax": "z"}),
+        ("c", (0.006, 0.05), (0.035, 0.05, 0.02), "steel", {"ax": "x", "tag": "bolt"}),
+        ("b", (0.03, 0.06, 0.05), (0, -0.03, -0.055), "steel", {"tag": "mag"}),
+        ("b", (0.01, 0.2, 0.012), (0.012, -0.5, -0.06), "steel"),
+        ("b", (0.01, 0.2, 0.012), (-0.012, -0.5, -0.06), "steel"),
+        ("c", (0.006, 0.05), (0, -0.04, -0.02), "brass", {"tag": "shell"}),
+    ]},
+    "lmg": {"butt": 0.49, "kick": 0.03, "muzzle": (0, -0.88, 0.02), "grip": (0.0, 0.13, -0.085), "fore": (0.0, -0.2, -0.065),
+            "well": (-0.02, -0.04, -0.06), "rack": (0.045, -0.08, 0.0), "parts": [
+        ("b", (0.06, 0.38, 0.09), (0, -0.02, 0), "steel"),
+        ("b", (0.055, 0.18, 0.025), (0, 0.0, 0.055), "steel"),
+        ("c", (0.014, 0.6), (0, -0.5, 0.02), "steel"),
+        ("c", (0.021, 0.08), (0, -0.84, 0.02), "steel", {"rt": 0.7}),
+        ("c", (0.008, 0.42), (0, -0.4, -0.012), "steel"),
+        ("b", (0.012, 0.14, 0.012), (0, -0.3, 0.075), "steel"),
+        ("b", (0.012, 0.012, 0.05), (0, -0.36, 0.05), "steel"),
+        ("b", (0.012, 0.012, 0.05), (0, -0.24, 0.05), "steel"),
+        ("b", (0.012, 0.32, 0.014), (0.016, -0.56, -0.02), "steel"),
+        ("b", (0.012, 0.32, 0.014), (-0.016, -0.56, -0.02), "steel"),
+        ("b", (0.09, 0.12, 0.13), (-0.02, -0.04, -0.115), "olive", {"tag": "mag"}),
+        ("b", (0.022, 0.016, 0.03), (0.04, -0.03, -0.04), "brass"),
+        ("b", (0.022, 0.016, 0.03), (0.045, -0.03, -0.012), "brass"),
+        ("b", (0.035, 0.045, 0.11), (0, 0.13, -0.08), "poly", {"rx": 15}),
+        ("b", (0.04, 0.3, 0.03), (0, 0.33, 0.0), "steel"),
+        ("b", (0.045, 0.03, 0.12), (0, 0.48, -0.045), "poly"),
+        ("b", (0.012, 0.3, 0.012), (0, 0.33, -0.075), "steel", {"rx": -12}),
+    ]},
+}
+WEAPONS = list(GUNS.keys())
+
+
 class Char:
     def __init__(self, name, s):
         self.name = name; self.s = s
@@ -626,77 +722,188 @@ class Char:
             self._rifle()
 
     def _rifle(self):
+        """Silah: tür tablosundan parça parça kurulur. Şarjör (ya da elde taşınan fişek), pompa kundağı, sürgü kolu
+        ayrı nesnedir; şarjör değiştirme ve atış karelerinde hareket ederler. Namlu ucu ve lazer çıkışı boş nesnedir
+        (oyun, namlu alevini her yön/karede tam bu noktadan çıkarır)."""
         h = self.h; J = h.joints
-        steel = plain_mat("gunsteel", (0.03, 0.03, 0.032), 0.38, 0.85, nz=0.25, scale=60, bumpv=0.05)
-        wood = plain_mat("gunwood", (0.22, 0.1, 0.04), 0.45, nz=0.45, scale=25, bumpv=0.08, coat=0.3)
+        kind = self.s.get("gun", "rifle")
+        if kind is True:
+            kind = "rifle"
+        self.gkind = kind
+        M = {
+            "steel": plain_mat("gunsteel", (0.03, 0.03, 0.032), 0.38, 0.85, nz=0.25, scale=60, bumpv=0.05),
+            "wood": plain_mat("gunwood", (0.22, 0.1, 0.04), 0.45, nz=0.45, scale=25, bumpv=0.08, coat=0.3),
+            "poly": plain_mat("gunpoly", (0.022, 0.022, 0.024), 0.62, 0.0, nz=0.2, scale=80, bumpv=0.04),
+            "olive": plain_mat("gunolive", (0.11, 0.12, 0.07), 0.6, 0.2, nz=0.35, scale=40, bumpv=0.06),
+            "red": plain_mat("shellred", (0.38, 0.035, 0.025), 0.42, nz=0.15),
+            "brass": plain_mat("gunbrass", (0.55, 0.38, 0.12), 0.28, 0.95, nz=0.2),
+            "glass": plain_mat("scopeglass", (0.01, 0.02, 0.03), 0.05, 0.5, nz=0.0, bumpv=0),
+        }
+        D = GUNS[kind]
         root = bpy.data.objects.new(self.name + "_gun", None); sc.collection.objects.link(root)
-        parts = [
-            # (boyut x,y,z), konum (y ileri namlu yönü -Y), malzeme
-            ((0.05, 0.3, 0.075), (0, -0.05, 0), steel),          # gövde
-            ((0.045, 0.08, 0.03), (0, -0.08, 0.05), steel),        # kapak
-            ((0.05, 0.2, 0.065), (0, -0.3, -0.005), wood),         # el kundağı
-            ((0.04, 0.22, 0.085), (0, 0.2, -0.035), wood),         # dipçik
-            ((0.035, 0.04, 0.1), (0, 0.06, -0.07), wood),          # kabza
-            ((0.032, 0.06, 0.17), (0, -0.13, -0.1), steel),        # şarjör
-            ((0.012, 0.02, 0.035), (0, -0.6, 0.035), steel),       # arpacık
-        ]
-        for dims, loc, mt in parts:
-            bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
-            ob = bpy.context.object; ob.scale = dims
-            bpy.ops.object.transform_apply(scale=True, location=False)
-            bv = ob.modifiers.new("bv", "BEVEL"); bv.width = min(dims) * 0.25; bv.segments = 2
-            ob.data.materials.append(mt); ob.parent = root
-            if mt is wood:
-                for p in ob.data.polygons:
-                    p.use_smooth = True
-            self.objs.append(ob)
-        # dipçik eğimi, şarjör kavisi
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.011, depth=0.36, location=(0, -0.55, 0.012), rotation=(math.pi / 2, 0, 0))
-        ob = bpy.context.object; ob.data.materials.append(steel); ob.parent = root; self.objs.append(ob)
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.016, depth=0.05, location=(0, -0.74, 0.012), rotation=(math.pi / 2, 0, 0))
-        ob = bpy.context.object; ob.data.materials.append(steel); ob.parent = root; self.objs.append(ob)
-        # askı kayışı
         self.gun = root
-        # el hedefleri (IK)
-        self.grip = bpy.data.objects.new("grip", None); self.grip.parent = root; self.grip.location = (0.0, 0.06, -0.07)
-        self.fore = bpy.data.objects.new("fore", None); self.fore.parent = root; self.fore.location = (0.0, -0.25, -0.035)
-        sc.collection.objects.link(self.grip); sc.collection.objects.link(self.fore)
+        self.mag = None; self.slide = None; self.bolt = None; self.shell = None
+        self.rest = {}
+        for part in D["parts"]:
+            shape, dims, loc, mk = part[:4]
+            opt = part[4] if len(part) > 4 else {}
+            rx = math.radians(opt.get("rx", 0.0))
+            if shape == "b":
+                bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+                ob = bpy.context.object; ob.scale = dims
+                bpy.ops.object.transform_apply(scale=True, location=False)
+                bv = ob.modifiers.new("bv", "BEVEL"); bv.width = min(dims) * 0.25; bv.segments = 2
+                ob.rotation_euler = (rx, 0, 0)
+            else:   # c: silindir (r, uzunluk), varsayılan namlu yönünde (Y); ax="x" ya da "z"
+                ax = opt.get("ax", "y")
+                rot = {"y": (math.pi / 2, 0, 0), "x": (0, math.pi / 2, 0), "z": (0, 0, 0)}[ax]
+                bpy.ops.mesh.primitive_cylinder_add(vertices=opt.get("v", 14), radius=dims[0], depth=dims[1], location=loc, rotation=rot)
+                ob = bpy.context.object
+                if opt.get("rt") is not None:
+                    bm = bmesh.new(); bm.from_mesh(ob.data)
+                    for v in bm.verts:
+                        if v.co.z > 0:
+                            v.co.x *= opt["rt"]; v.co.y *= opt["rt"]
+                    bm.to_mesh(ob.data); bm.free()
+                for pg in ob.data.polygons:
+                    pg.use_smooth = True
+            ob.data.materials.append(M[mk]); ob.parent = root
+            if mk == "wood":
+                for pg in ob.data.polygons:
+                    pg.use_smooth = True
+            tag = opt.get("tag")
+            if tag:
+                setattr(self, tag, ob)
+                self.rest[tag] = ob.matrix_basis.copy()
+            if tag == "shell":
+                ob.hide_render = True
+            self.objs.append(ob)
+        if self.s.get("laser"):
+            # tüfeğin altındaki lazer modülü: gövde ve kırmızı mercek
+            for dims, loc, mk in (((0.026, 0.06, 0.026), (0.0, -0.43, -0.04), "poly"), ((0.012, 0.004, 0.012), (0.0, -0.462, -0.04), "glass")):
+                bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+                ob = bpy.context.object; ob.scale = dims
+                bpy.ops.object.transform_apply(scale=True, location=False)
+                ob.data.materials.append(M[mk]); ob.parent = root; self.objs.append(ob)
+        def empty(nm, loc):
+            e = bpy.data.objects.new(nm, None); e.parent = root; e.location = loc; sc.collection.objects.link(e)
+            return e
+        self.muzzle = empty("muzzle", D["muzzle"])
+        self.laser_pt = empty("laser", (0.0, -0.466, -0.04))
+        self.grip = empty("grip", D["grip"])
+        self.fore = empty("fore", D["fore"])
+        self.grip_rest = Vector(D["grip"]); self.fore_rest = Vector(D["fore"])
+        # şarjör değiştirirken sol elin izlediği serbest hedef
+        self.lhand = bpy.data.objects.new("lhand", None); sc.collection.objects.link(self.lhand)
         arm = h.arm
         self.poles = {}
+        self.ikc = {}
         for side, tgt in (("r", self.grip), ("l", self.fore)):
             pole = bpy.data.objects.new("pole_" + side, None); sc.collection.objects.link(pole)
             pole.parent = arm
             self.poles[side] = pole
             pb = arm.pose.bones["lowerarm_" + side]
             c = pb.constraints.new("IK"); c.target = tgt; c.chain_count = 2; c.pole_target = pole
-            c.pole_angle = math.radians(-90 if side == "r" else -90)
+            c.pole_angle = math.radians(-90)
             c.use_tail = True
             self.ik = getattr(self, "ik", []) + [c]
-        # hedeflere doğru bilek: el kemiği el kundağına/ kabzaya hizalı kalsın
+            self.ikc[side] = c
         self.objs.append(self.grip)
 
-    # -- konum: tüfeği göğüs kemiğine göre yerleştir
+    def _reset_parts(self):
+        for tag in self.rest:
+            getattr(self, tag).matrix_basis = self.rest[tag].copy()
+        if self.shell is not None:
+            self.shell.hide_render = True
+        self.grip.location = self.grip_rest; self.fore.location = self.fore_rest
+        self.ikc["l"].target = self.fore
+
+    # -- konum: silahı göğüs kemiğine göre yerleştir
     def place_gun(self, mode, t=0.0):
         if self.gun is None:
             return
         h = self.h; J = h.joints
+        D = GUNS[self.gkind]
+        self._reset_parts()
         bpy.context.view_layer.update()
         pb = h.arm.pose.bones["spine_03"]
         Mb = h.arm.matrix_world @ pb.matrix @ pb.bone.matrix_local.inverted()   # dinlenme->pozlu
         sh = J["joint-r-shoulder"]
+        butt = D["butt"]
         if mode == "aim":
-            kick = 0.035 * max(0.0, math.cos(2 * math.pi * t)) if t is not None else 0.0
-            L = Matrix.Translation(Vector((sh.x + 0.07, sh.y - 0.31 + kick, sh.z + 0.0))) @ Euler((math.radians(-1 - 5 * kick / 0.035), 0, 0)).to_matrix().to_4x4()
+            kick = D["kick"] * max(0.0, math.cos(2 * math.pi * t)) if t is not None else 0.0
+            L = Matrix.Translation(Vector((sh.x + 0.07, sh.y - butt + kick, sh.z + D.get("dz", 0.0)))) @ Euler((math.radians(-1 - 5 * kick / 0.035), 0, 0)).to_matrix().to_4x4()
             self.poles["r"].location = (sh.x - 0.35, sh.y - 0.1, sh.z - 0.5)
             self.poles["l"].location = (-sh.x * 0.3, sh.y - 0.3, sh.z - 0.7)
+        elif mode == "reload":
+            # silah göğüs önünde, namlu hafif aşağı, şarjör yuvası sola-yukarı dönük
+            L = (Matrix.Translation(Vector((sh.x * 0.2, sh.y - butt * 0.45 - 0.06, sh.z - 0.24))) @
+                 Euler((math.radians(-32), math.radians(-38), math.radians(-18))).to_matrix().to_4x4())
+            self.poles["r"].location = (sh.x - 0.4, sh.y + 0.05, sh.z - 0.6)
+            self.poles["l"].location = (-sh.x * 0.6, sh.y + 0.1, sh.z - 0.7)
         else:   # alçak hazır: namlu aşağı-ileri, göğüs önünde çapraz
-            L = (Matrix.Translation(Vector((-0.02, sh.y - 0.22, sh.z - 0.3))) @ Euler((math.radians(-25), 0, math.radians(-40))).to_matrix().to_4x4())
+            L = (Matrix.Translation(Vector((-0.02, sh.y - butt * 0.7, sh.z - 0.3))) @ Euler((math.radians(-25), 0, math.radians(-40))).to_matrix().to_4x4())
             self.poles["r"].location = (sh.x - 0.4, sh.y + 0.1, sh.z - 0.6)
             self.poles["l"].location = (-sh.x + 0.3, sh.y - 0.1, sh.z - 0.6)
         self.gun.matrix_world = Mb @ L
-        # direkleri de gövdeyle döndür
         for p in self.poles.values():
             p.matrix_world = Mb @ Matrix.Translation(Vector(p.location))
+        bpy.context.view_layer.update()
+        G = self.gun.matrix_world
+        Rg = G.to_3x3().normalized().to_4x4()
+        if mode == "aim" and t is not None:
+            # pompalı: kundak geri-ileri; sürgülü: kol kalkar, geri çekilir
+            if self.slide is not None:
+                st = max(0.0, math.sin(math.pi * min(1.0, max(0.0, (t - 0.3) / 0.5))))
+                self.slide.matrix_basis = Matrix.Translation((0, 0.075 * st, 0)) @ self.rest["slide"]
+                self.fore.location = self.fore_rest + Vector((0, 0.075 * st, 0))
+            if self.bolt is not None:
+                st = max(0.0, math.sin(math.pi * min(1.0, max(0.0, (t - 0.3) / 0.55))))
+                piv = Vector(D["bolt_piv"])
+                self.bolt.matrix_basis = (Matrix.Translation(piv + Vector((0, 0.06 * st, 0))) @ Matrix.Rotation(math.radians(-70 * min(1.0, st * 2)), 4, "Y")
+                                          @ Matrix.Translation(-piv) @ self.rest["bolt"])
+                if st > 0.05:
+                    self.grip.location = Vector(D["bolt_knob"]) + Vector((0, 0.06 * st, 0.02))
+        if mode == "reload":
+            ph = t
+            well = G @ Vector(D["well"])
+            pouch = Mb @ Vector((-sh.x * 0.55, sh.y - 0.12, sh.z - 0.5))
+            rack = G @ Vector(D["rack"])
+            fore = G @ self.fore_rest
+            carry = None
+            if ph < 0.15:
+                hp = fore.lerp(well, ph / 0.15)
+            elif ph < 0.42:
+                hp = well.lerp(pouch, (ph - 0.15) / 0.27); carry = "out"
+            elif ph < 0.7:
+                hp = pouch.lerp(well, (ph - 0.42) / 0.28); carry = "in"
+            elif ph < 0.85:
+                hp = well.lerp(rack, (ph - 0.7) / 0.15)
+            else:
+                hp = rack + (G.to_3x3() @ Vector((0, 0.07, 0)))
+            self.lhand.matrix_world = Matrix.Translation(hp)
+            self.ikc["l"].target = self.lhand
+            htag = "shell" if self.shell is not None else ("mag" if self.mag is not None else None)
+            held = getattr(self, htag) if htag else None
+            if held is not None and carry:
+                rest = self.rest[htag]
+                off = rest.to_translation() - Vector(D["well"])
+                held.hide_render = False
+                held.matrix_world = Matrix.Translation(hp) @ Rg @ Matrix.Translation(off) @ rest.to_3x3().to_4x4()
+            if self.slide is not None and ph >= 0.85:
+                self.slide.matrix_basis = Matrix.Translation((0, 0.075, 0)) @ self.rest["slide"]
+
+    def muzzle_px(self, fpx, world_px):
+        """Namlu ucu ve lazer çıkışının kare içindeki konumu, çapa noktasına göre oyun pikseli olarak."""
+        bpy.context.view_layer.update()
+        out = []
+        for e in (self.muzzle, self.laser_pt):
+            p = e.matrix_world.to_translation()
+            u = p.dot(cam_x) - CAM_C.dot(cam_x); v = p.dot(cam_y) - CAM_C.dot(cam_y)
+            ortho = world_px / PX
+            px = fpx / 2 + u * fpx / ortho; py = fpx / 2 - v * fpx / ortho
+            out.append([round((px - ANCHOR[0] * fpx) / args.ss, 1), round((py - ANCHOR[1] * fpx) / args.ss, 1)])
+        return out
 
     def set_ik(self, on):
         for c in getattr(self, "ik", []):
@@ -755,6 +962,15 @@ def pose(ch, kind, t):
         h.rot("spine_03", x=-kick * 2.5)
         ch.set_ik(True)
         ch.place_gun("aim", t)
+    elif kind == "reload":
+        # şarjör değiştirme: ağırlık iki ayakta, gövde hafif öne, baş silaha eğik
+        h.rot("thigh_l", x=-10, y=4); h.rot("calf_l", x=9)
+        h.rot("thigh_r", x=8, y=-4); h.rot("calf_r", x=7); h.rot("foot_r", x=-8)
+        h.move("pelvis", dz=-0.025)
+        h.rot("spine_01", x=6); h.rot("spine_02", x=6, z=-4)
+        h.rot("neck_01", x=12); h.rot("head", x=14, z=-6)
+        ch.set_ik(True)
+        ch.place_gun("reload", t)
     elif kind == "idle":
         h.rot("thigh_l", y=3); h.rot("thigh_r", y=-3)
         h.rot("spine_02", x=2)
@@ -912,6 +1128,13 @@ SPECS = {
                        ("stomach/stomach-pregnant-incr.target.gz", 0.4)], "scale": 1.75},
 }
 FRAME_MUL = {"brute": 1.3, "boss": 2.2}
+SPECS["hero"]["laser"] = True
+# mevzideki adamlar: her beden her silahla ayrı sayfa (aynı yüz/giysi, farklı silah)
+import zlib
+for _body in ("survivor1", "survivor2", "survivor3", "civilian"):
+    for _w in WEAPONS:
+        SPECS["%s_%s" % (_body, _w)] = dict(SPECS[_body], gun=_w, seed=zlib.crc32(_body.encode()) & 0xffff)
+RELOAD = 6
 
 # ---------------------------------------------------------------- ışık, kamera
 
@@ -929,6 +1152,7 @@ cam_x = Vector((A, A, 0)); cam_z = Vector((CE * A, -CE * A, SE)); cam_y = cam_z.
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam)
 cam.data.type = "ORTHO"; sc.camera = cam
 ANCHOR = (0.5, 0.78)
+CAM_C = Vector((0, 0, 0))
 
 # normal geçişi: kamera uzayı normali -> renk (Godot: x sağ, y aşağı? -> standart OpenGL: y yukarı)
 nmat = bpy.data.materials.new("normal_pass"); nmat.use_nodes = True
@@ -999,6 +1223,7 @@ for name, spec in SPECS.items():
     off_y = (ANCHOR[1] - 0.5) * world_px / PX
     rot = Matrix((cam_x, cam_y, cam_z)).transposed()
     center = cam_x * off_x + cam_y * off_y
+    CAM_C = center
     cam.matrix_world = Matrix.Translation(center + cam_z * 30.0) @ rot.to_4x4()
     zombie = spec.get("zombie", 0.0)
     frames = []
@@ -1009,18 +1234,25 @@ for name, spec in SPECS.items():
         frames.append(("attack" if zombie else ("shoot" if ch.gun is not None else "idle"), i / ACT))
     frames.append(("idle", 0.0))
     frames.append(("dead", 0.0))
-    dirs = [args.dir] if args.preview else range(8)
+    armed = ch.gun is not None and not zombie
+    if armed:
+        for i in range(RELOAD):
+            frames.append(("reload", i / RELOAD))
+    ndir = 16 if armed else 8
+    nf = len(frames)
+    dirs = [args.dir] if args.preview else range(ndir)
+    mz = [[None] * nf for _ in range(ndir)]
     tmp = os.path.join(args.out, "_tmp"); os.makedirs(tmp, exist_ok=True)
     rows = len(dirs)
-    buf = np.zeros((rows * fpx, NF * fpx, 4), np.float32)
-    nbuf = np.zeros((rows * fpx, NF * fpx, 4), np.float32) if not args.nonormals else None
+    buf = np.zeros((rows * fpx, nf * fpx, 4), np.float32)
+    nbuf = np.zeros((rows * fpx, nf * fpx, 4), np.float32) if not args.nonormals else None
     sel = [int(x) for x in args.frames.split(",") if x] if args.preview else []
     for fi, (kind, t) in enumerate(frames):
         if sel and fi not in sel:
             continue
         pose(ch, kind, t)
         for ri, d in enumerate(dirs):
-            yaw = -math.radians(d * 45.0)
+            yaw = -math.radians(d * 360.0 / ndir)
             face = yaw + math.pi / 2          # gövde -Y'ye bakar -> oyunda 0 = +X
             if kind == "dead":
                 Rm = Euler((0, 0, face)).to_matrix().to_4x4() @ Euler((math.radians(88), 0, 0)).to_matrix().to_4x4()
@@ -1029,7 +1261,8 @@ for name, spec in SPECS.items():
             else:
                 arm.matrix_world = Euler((0, 0, face)).to_matrix().to_4x4() @ Matrix.Diagonal((k, k, k, 1))
             if ch.gun is not None and kind != "dead":
-                ch.place_gun("aim" if kind == "shoot" else "low", t)
+                ch.place_gun({"shoot": "aim", "reload": "reload"}.get(kind, "low"), t)
+                mz[d][fi] = ch.muzzle_px(fpx, world_px)
             elif ch.gun is not None:
                 ch.gun.matrix_world = arm.matrix_world @ Matrix.Translation((0.45, -0.55, 0.05)) @ Euler((0, math.radians(90), math.radians(20))).to_matrix().to_4x4()
             p = os.path.join(tmp, "%s_%d_%02d.png" % (name, d, fi))
@@ -1050,7 +1283,15 @@ for name, spec in SPECS.items():
         save_sheet(nbuf, os.path.join(args.out, name + tag + "_n.png"))
     if not args.preview:
         meta[name] = {"frame": fpx, "scale": 1.0 / args.ss, "anchor": [ANCHOR[0] * fpx, ANCHOR[1] * fpx],
-                      "walk": WALK, "act": ACT, "idle": WALK + ACT, "dead": WALK + ACT + IDLE, "cols": NF}
+                      "walk": WALK, "act": ACT, "idle": WALK + ACT, "dead": WALK + ACT + IDLE, "cols": nf, "dirs": ndir}
+        if armed:
+            meta[name]["reload"] = WALK + ACT + IDLE + DEAD
+            meta[name]["reload_n"] = RELOAD
+            meta[name]["weapon"] = ch.gkind
+            # namlu ucu (ve kahramanda lazer çıkışı): [yön][kare] = [dx, dy] çapaya göre oyun pikseli
+            meta[name]["mz"] = [[(m_[0] if m_ else None) for m_ in row] for row in mz]
+            if spec.get("laser"):
+                meta[name]["lz"] = [[(m_[1] if m_ else None) for m_ in row] for row in mz]
     print("SHEET", name, "%.0fs" % (time.time() - t0), flush=True)
 
 if meta:

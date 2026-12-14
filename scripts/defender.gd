@@ -25,6 +25,15 @@ var path: Array = []
 var target = null
 var retarget := 0.0
 var flash := 0.0
+# ekip üyesi (kayıt sözlüğü), silah değerleri, şarjör ve nişan durumu
+var member := {}
+var kills := 0
+var ws := {}
+var ammo := 0
+var reload_t := 0.0
+var burst_left := 0
+var settle := 0.0
+var ang := 0.0
 
 
 func alive() -> bool:

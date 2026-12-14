@@ -106,7 +106,7 @@ func refresh_labels() -> void:
 		var l: Label = lb.get_meta("label")
 		var txt: String = game.data.BUILDINGS[id]["name"].to_upper()
 		if id == "lokomotif":
-			txt += "  %d/5" % game.lv("lokomotif")
+			txt += "  %d/%d" % [int(game.train()["step"]), game.data.TRAIN_STEPS.size()]
 		elif game.affordable_in(id) > 0:
 			txt += "  •"
 		l.text = txt
@@ -132,7 +132,9 @@ func enter_day() -> void:
 		p["view"].queue_free()
 	people.clear()
 	# adamlar: atölyede iki usta, kalanlar ateş başında; yaralı varsa revirde
-	var sheets: Array = ["hero"] + game.state["men"]
+	var sheets: Array = ["hero"]
+	for c in game.crew():
+		sheets.append(game.sheet_name(c["body"], c.get("weapon", "rifle")))
 	var order := ["lokomotif", "atolye", "kogus", "depo", "kogus", "revir", "kogus", "atolye", "kogus", "depo"]
 	var used := {}
 	for i in sheets.size():
@@ -148,7 +150,7 @@ func enter_day() -> void:
 		var z: float = L["spot_z"][b]
 		var v := ActorView.new()
 		actor_layer.add_child(v)
-		v.setup(game.sheets[sheets[i]], game.char_meta[sheets[i]], false, true)
+		v.setup(game.sheet(sheets[i]), game.char_meta[sheets[i]], false, true)
 		v.set_xray_color(Color(0.6, 0.85, 1.0, 0.45))
 		var face := Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
 		var work := b == "atolye" or b == "lokomotif"
@@ -175,13 +177,13 @@ func _process(delta: float) -> void:
 		if p["work"]:
 			p["ph"] += delta * 3.0
 			var act := int(meta["act"])
-			v.show_frame(int(meta["walk"]) + int(p["ph"]) % act, iso.dir_index(p["face"]))
+			v.show_frame(int(meta["walk"]) + int(p["ph"]) % act, iso.dir_index(p["face"], v.dirs))
 		else:
 			p["turn"] -= delta
 			if p["turn"] <= 0.0:
 				p["turn"] = rng.randf_range(4, 10)
 				p["face"] = p["face"].rotated(rng.randf_range(-1.2, 1.2))
-			v.show_frame(int(meta["idle"]), iso.dir_index(p["face"]))
+			v.show_frame(int(meta["idle"]), iso.dir_index(p["face"], v.dirs))
 	for id in labels:
 		var lb: Control = labels[id]
 		var target := 1.12 if id == hover else 1.0

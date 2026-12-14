@@ -10,6 +10,7 @@ var meta: Dictionary
 var fpx := 150
 var cur_z := -99999.0
 var dir := 0
+var dirs := 8
 var frame_i := 0
 var shadow_spr: Sprite2D
 
@@ -18,6 +19,7 @@ func setup(tex: Texture2D, m: Dictionary, decal := false, xray := true, with_sha
 	texture = tex
 	meta = m
 	fpx = int(m["frame"])
+	dirs = int(m.get("dirs", 8))
 	region_enabled = true
 	centered = false
 	offset = -Vector2(m["anchor"][0], m["anchor"][1])
@@ -56,6 +58,23 @@ func set_xray_color(c: Color) -> void:
 
 func set_flash(c: Color) -> void:
 	material.set_shader_parameter("flash", c)
+
+
+## Yöne göre (dünya vektörü) kare: sayfanın yön sayısını kendisi bilir.
+func show_face(f: int, iso, face: Vector2) -> void:
+	show_frame(f, iso.dir_index(face, dirs))
+
+
+## Namlu ucu (ya da lazer çıkışı) ekran noktası: Blender'da her yön/kare için ölçülmüş ofset.
+func gun_point(key: String, f := -1) -> Variant:
+	var tab = meta.get(key)
+	if tab == null:
+		return null
+	var row: Array = tab[clampi(dir, 0, tab.size() - 1)]
+	var p = row[frame_i if f < 0 else f]
+	if p == null:
+		return null
+	return position + Vector2(p[0], p[1])
 
 
 func show_frame(f: int, d: int) -> void:
