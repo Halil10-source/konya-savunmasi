@@ -2,29 +2,29 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b5mpo84td5t0j"
-path="res://.godot/imported/depth.png-3a57daff8554124e1b889c67c664e342.ctex"
+uid="uid://cfpc0b0d7pd6"
+path="res://.godot/imported/day.png-3a97f144ad839349e1200d037f1f72fa.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/scenes/back/depth.png"
-dest_files=["res://.godot/imported/depth.png-3a57daff8554124e1b889c67c664e342.ctex"]
+source_file="res://assets/scenes/back/s2/day.png"
+dest_files=["res://.godot/imported/day.png-3a97f144ad839349e1200d037f1f72fa.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.9
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
@@ -34,7 +34,7 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
-process/fix_alpha_border=false
+process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false

@@ -143,7 +143,7 @@ func _load_back_stage(k: int) -> void:
 		return
 	var dir := "res://assets/scenes/back/s%d" % k
 	if not ResourceLoader.exists(dir + "/day.png"):
-		dir = "res://assets/scenes/back"
+		dir = "res://assets/scenes/back/s0"
 	for nm in ["day", "depth", "ground"]:
 		tex["back_" + nm] = load("%s/%s.png" % [dir, nm])
 	back_stage_loaded = k

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://riv8bswlgv5g"
-path="res://.godot/imported/day.png-b91c3083c93df566c441c762e518d502.ctex"
+uid="uid://dmmpfy46cb8h1"
+path="res://.godot/imported/day.png-5f14703243228c77cf3d573d6b3328c8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/scenes/back/day.png"
-dest_files=["res://.godot/imported/day.png-b91c3083c93df566c441c762e518d502.ctex"]
+source_file="res://assets/scenes/back/s5/day.png"
+dest_files=["res://.godot/imported/day.png-5f14703243228c77cf3d573d6b3328c8.ctex"]
 
 [params]
 

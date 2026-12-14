@@ -533,7 +533,7 @@ if os.environ.get("RUIN", "1") == "1":
     import ruins
     SPOTS_HINT = [[[m(-8.0), m(8.0)], [m(-5.6), m(8.6)], [m(-7.4), m(8.9)], [m(-6.0), m(7.8)], [m(-10.5), m(8.6)], [m(-9.0), m(8.9)]],
                   [[m(6.6), m(8.4)], [m(10.6), m(8.5)]], [[m(-8.6), P2 + m(0.8)], [m(-6.8), P2 + m(0.9)]],
-                  [[m(5.0), P2 + m(1.0)], [m(8.4), P2 + m(1.0)]], [[m(-1.0), TRACKS[2] + m(2.1)], [m(1.5), m(8.0)]], [[m(-7.0), m(7.7)], [m(-6.9), m(5.4)]]]
+                  [[m(5.0), P2 + m(1.0)], [m(8.4), P2 + m(1.0)]], [[m(-1.0), TRACKS[2] + m(2.1)], [m(1.5), m(8.0)]], [[m(-7.0), m(7.7)], [m(-6.4), m(8.7)]]]
     ruins.dress_back(globals())
 
 # ------------------------------------------------------------------ ışık ve render
@@ -555,7 +555,7 @@ spots = {
     "atolye": [[m(-8.6), P2 + m(0.8)], [m(-6.8), P2 + m(0.9)]],
     "depo": [[m(5.0), P2 + m(1.0)], [m(8.4), P2 + m(1.0)]],
     "lokomotif": [[m(-1.0), TRACKS[2] + m(2.1)], [m(1.5), m(8.0)]],
-    "silahhane": [[m(-7.0), m(7.7)], [m(-6.9), m(5.4)]],
+    "silahhane": [[m(-7.0), m(7.7)], [m(-6.4), m(8.7)]],
 }
 layout = {"iso": info, "platform_z": PZ, "platforms": [list(p) for p in PLATS], "block": [X0, X1, Y0, Y1],
           "wagons": [], "spots": spots, "obstacles": OBST, "fx": FXP, "spot_z": {"kogus": 0.0, "revir": 0.0, "atolye": PZ, "depo": PZ, "lokomotif": 0.0, "silahhane": 0.0}, "stage": ST}
