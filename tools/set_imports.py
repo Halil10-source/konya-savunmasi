@@ -21,9 +21,10 @@ for f in maps:
         setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
-# karakter sayfaları büyük (16 yön x 20 kare): bellekte sıkıştırılmış (VRAM: ETC2/ASTC, S3TC/BPTC) dursun
+# karakter sayfaları büyük (16 yön x 20 kare): diskte kayıplı WebP (~1 MB); ekranda ~1:1 çizildiği için mipmap yok
+# (bellek %33 az). Normal sayfaları (_n) oyunda kullanılmıyor, dışa aktarımdan çıkarılır.
 for f in glob.glob("assets/characters/*.png.import"):
-    setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "true"})
+    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
 for f in glob.glob("assets/props/*.png.import") + glob.glob("assets/barricade/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
 print("ok")

@@ -116,7 +116,7 @@ func _ready() -> void:
 func sheet(name: String) -> Texture2D:
 	if not sheets.has(name):
 		if not char_meta.has(name):
-			name = "survivor1_rifle" if char_meta.has("survivor1_rifle") else "survivor1"
+			name = "survivor1_rifle"
 		if not sheets.has(name):
 			sheets[name] = load("res://assets/characters/%s.png" % name)
 	return sheets[name]
@@ -126,7 +126,7 @@ func sheet_name(body: String, weapon: String) -> String:
 	var n := "%s_%s" % [body, weapon]
 	if char_meta.has(n):
 		return n
-	return body if char_meta.has(body) else "survivor1"
+	return body + "_rifle" if char_meta.has(body + "_rifle") else "survivor1_rifle"
 
 
 ## Üs görüntüsü trenin evresine göre değişir (her evre ayrı render).

@@ -2,7 +2,7 @@
 extends RefCounted
 
 var is_hero := false
-var sheet := "survivor1"
+var sheet := "survivor1_rifle"
 var pos := Vector2.ZERO
 var z := 0.0
 var post := Vector2.ZERO
