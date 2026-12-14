@@ -56,7 +56,7 @@ func setup(p_game) -> void:
 	for w in L["wagons"]:
 		var hy: float = 1.5 * iso.px_per_m
 		var z0 := 0.0
-		var z1: float = 4.2 * iso.px_per_m if w["id"] != "lokomotif" else 4.8 * iso.px_per_m
+		var z1: float = {"lokomotif": 4.8, "silahhane": 2.8}.get(w["id"], 4.2) * iso.px_per_m
 		var pts := PackedVector2Array()
 		for x in [w["x0"], w["x1"]]:
 			for y in [w["y"] - hy, w["y"] + hy]:
@@ -135,10 +135,12 @@ func enter_day() -> void:
 	var sheets: Array = ["hero"]
 	for c in game.crew():
 		sheets.append(game.sheet_name(c["body"], c.get("weapon", "rifle")))
-	var order := ["lokomotif", "atolye", "kogus", "depo", "kogus", "revir", "kogus", "atolye", "kogus", "depo"]
+	var order := ["lokomotif", "atolye", "silahhane", "kogus", "depo", "kogus", "revir", "silahhane", "atolye", "kogus", "depo"]
 	var used := {}
 	for i in sheets.size():
 		var b: String = order[i % order.size()]
+		if not L["spots"].has(b):
+			b = "kogus"
 		var list: Array = L["spots"][b]
 		var k: int = used.get(b, 0)
 		if k >= list.size():
@@ -147,14 +149,14 @@ func enter_day() -> void:
 			k = used.get(b, 0) % list.size()
 		used[b] = k + 1
 		var p := Vector2(list[k][0], list[k][1])
-		var z: float = L["spot_z"][b]
+		var z: float = L["spot_z"].get(b, 0.0)
 		var v := ActorView.new()
 		actor_layer.add_child(v)
 		v.setup(game.sheet(sheets[i]), game.char_meta[sheets[i]], false, true)
 		v.set_xray_color(Color(0.6, 0.85, 1.0, 0.45))
 		var face := Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
-		var work := b == "atolye" or b == "lokomotif"
-		if b == "atolye" or b == "lokomotif":
+		var work := b == "atolye" or b == "lokomotif" or b == "silahhane"
+		if work:
 			face = Vector2(0, -1)
 		v.place(iso, p, z)
 		people.append({"view": v, "pos": p, "z": z, "face": face, "work": work, "ph": rng.randf() * 4.0, "turn": rng.randf_range(3, 9)})
