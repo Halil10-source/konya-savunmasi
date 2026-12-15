@@ -33,6 +33,7 @@ ELEV = math.radians(35.0)
 CE, SE = math.cos(ELEV), math.sin(ELEV)
 A = 1.0 / math.sqrt(2.0)
 WALK, ACT, IDLE, DEAD = 8, 4, 1, 1
+Z_ACT, Z_IDLE, Z_HIT, Z_DIE = 5, 3, 3, 4    # zombi: saldırı, nefesli bekleme, isabet sarsılması, iki yığılma (geri/öne)
 NF = WALK + ACT + IDLE + DEAD
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -930,6 +931,9 @@ def pose(ch, kind, t):
     if kind == "dead":
         dead_pose(ch)
         return
+    if kind in ("die_b", "die_f"):
+        die_pose(ch, kind, t)
+        return
     if ze:
         zombie_pose(ch, kind, t)
         return
@@ -1055,13 +1059,59 @@ def zombie_pose(ch, kind, t):
             h.rot("hand_" + side, x=25)
         h.rot("neck_01", x=18 * lunge); h.rot("head", x=-8, y=s.get("tilt", 10) * 0.4)
     elif kind == "idle":
-        h.rot("spine_02", x=12, y=s.get("tilt", 10) * 0.5); h.rot("head", x=18, y=s.get("tilt", 10))
-        h.move("pelvis", dz=-0.03)
+        # ayakta sallanma: gövde nefesle iner kalkar, baş yana düşer, kollar sarkar
+        br = math.sin(ph)
+        h.rot("spine_02", x=12 + 3 * br, y=s.get("tilt", 10) * 0.5 + 4 * cs); h.rot("spine_03", x=3 + 2 * br)
+        h.rot("neck_01", x=6 + 3 * br); h.rot("head", x=18 - 4 * br, y=s.get("tilt", 10) + 6 * cs, z=4 * sn)
+        h.move("pelvis", dz=-0.03 - 0.008 * br, dx=0.015 * cs)
         h.rot("thigh_l", x=-6); h.rot("calf_l", x=10); h.rot("calf_r", x=6)
-        h.rot("upperarm_r", x=-10); h.rot("lowerarm_r", x=-20)
+        h.rot("upperarm_r", x=-10 + 4 * cs, y=4); h.rot("lowerarm_r", x=-20 - 5 * br)
+        h.rot("upperarm_l", x=4 - 4 * cs, y=-4); h.rot("lowerarm_l", x=-14)
+        if "jaw" in h.arm.pose.bones:
+            h.rot("jaw", x=10 + 8 * max(0.0, br))
+    elif kind == "hit":
+        # isabet: gövde geri savrulur, baş arkaya kopar, kollar açılır; sonra toparlanır
+        k = math.sin(min(1.0, t * 1.4) * math.pi) if t < 0.72 else 0.35
+        sg = 1 if s.get("seed", 0) % 2 else -1
+        h.rot("spine_01", x=-10 * k + 4); h.rot("spine_02", x=-16 * k + 6, y=sg * 14 * k); h.rot("spine_03", x=-8 * k)
+        h.rot("neck_01", x=-14 * k); h.rot("head", x=-22 * k, y=sg * 10 * k, z=-sg * 12 * k)
+        h.move("pelvis", dz=-0.03 - 0.04 * k, dy=0.05 * k)
+        h.rot("thigh_l", x=14 * k); h.rot("calf_l", x=18 * k + 4); h.rot("thigh_r", x=-18 * k); h.rot("calf_r", x=26 * k)
+        h.rot("foot_r", x=-10 * k)
+        for side, sgn in (("l", 1), ("r", -1)):
+            h.rot("upperarm_" + side, x=-30 * k, y=-sgn * (10 + 40 * k)); h.rot("lowerarm_" + side, x=-20 - 20 * k)
+            h.rot("hand_" + side, x=-20 * k)
 
 
-def dead_pose(ch):
+def die_pose(ch, kind, t):
+    """Yığılma: dizler boşalır, gövde düşüş yönüne bükülür; son kare dead_pose (cesedin kendisi)."""
+    h = ch.h; s = ch.s
+    ch.set_ik(False)
+    if t >= 0.999:
+        dead_pose(ch, kind == "die_b")
+        return
+    e = t
+    sg = 1 if s.get("seed", 0) % 2 else -1
+    if kind == "die_f":
+        # öne: dizler bükülür, gövde öne katlanır, kollar düşüşü karşılamak için öne uzanır
+        h.rot("spine_01", x=18 * e); h.rot("spine_02", x=22 * e); h.rot("spine_03", x=10 * e)
+        h.rot("thigh_l", x=-40 * e); h.rot("calf_l", x=70 * e); h.rot("thigh_r", x=-25 * e); h.rot("calf_r", x=60 * e)
+        h.rot("foot_l", x=20 * e); h.rot("foot_r", x=25 * e)
+        h.move("pelvis", dz=-0.25 * e)
+        for side, sgn in (("l", 1), ("r", -1)):
+            h.rot("upperarm_" + side, x=-50 * e - 10, y=-sgn * 18); h.rot("lowerarm_" + side, x=-25 * e)
+        h.rot("head", x=-10 * e, y=sg * 15 * e)
+    else:
+        # geriye: diz kırılır, gövde geri yay çizer, kollar savrulur, baş geri düşer
+        h.rot("spine_01", x=-14 * e); h.rot("spine_02", x=-18 * e, y=sg * 10 * e); h.rot("spine_03", x=-8 * e)
+        h.rot("thigh_l", x=-30 * e); h.rot("calf_l", x=55 * e); h.rot("thigh_r", x=10 * e); h.rot("calf_r", x=30 * e)
+        h.move("pelvis", dz=-0.18 * e)
+        for side, sgn in (("l", 1), ("r", -1)):
+            h.rot("upperarm_" + side, x=-40 * e - (40 * e if side == "r" else 0), y=-sgn * (20 + 50 * e)); h.rot("lowerarm_" + side, x=-30 * e)
+        h.rot("neck_01", x=-15 * e); h.rot("head", x=-25 * e, z=sg * 18 * e)
+
+
+def dead_pose(ch, back=False):
     h = ch.h
     ch.set_ik(False)
     h.rot("upperarm_l", y=-60, x=-30); h.rot("lowerarm_l", x=-40)
@@ -1069,6 +1119,9 @@ def dead_pose(ch):
     h.rot("thigh_l", x=-6, y=10); h.rot("calf_l", x=30)
     h.rot("thigh_r", x=4, y=-6); h.rot("calf_r", x=5); h.rot("foot_r", x=40); h.rot("foot_l", x=40)
     h.rot("head", z=70, x=-10)
+    if back:
+        h.rot("upperarm_l", y=-75, x=-10); h.rot("upperarm_r", y=75, x=-20); h.rot("lowerarm_r", x=-35)
+        h.rot("thigh_l", x=-15, y=14); h.rot("calf_l", x=45); h.rot("head", z=-45, x=15)
     if ch.gun is not None:
         ch.gun.matrix_world = Matrix.Translation((0.35, -0.5, 1.6)) @ Euler((0, math.radians(90), math.radians(30))).to_matrix().to_4x4()
 
@@ -1230,15 +1283,25 @@ for name, spec in SPECS.items():
     walk_kind = "run" if spec.get("gait") == "run" else ("rescue" if name == "civilian" else "walk")
     for i in range(WALK):
         frames.append((walk_kind, i / WALK))
-    for i in range(ACT):
-        frames.append(("attack" if zombie else ("shoot" if ch.gun is not None else "idle"), i / ACT))
-    frames.append(("idle", 0.0))
-    frames.append(("dead", 0.0))
+    zact = Z_ACT if zombie else ACT
+    for i in range(zact):
+        frames.append(("attack" if zombie else ("shoot" if ch.gun is not None else "idle"), i / zact))
+    if zombie:
+        for i in range(Z_IDLE):
+            frames.append(("idle", i / Z_IDLE))
+        for i in range(Z_HIT):
+            frames.append(("hit", (i + 1) / (Z_HIT + 1)))
+        for kd in ("die_b", "die_f"):
+            for i in range(Z_DIE):
+                frames.append((kd, (i + 1) / Z_DIE))
+    else:
+        frames.append(("idle", 0.0))
+        frames.append(("dead", 0.0))
     armed = ch.gun is not None and not zombie
     if armed:
         for i in range(RELOAD):
             frames.append(("reload", i / RELOAD))
-    ndir = 16 if armed else 8
+    ndir = 16 if (armed or (zombie and name != "boss")) else 8
     nf = len(frames)
     dirs = [args.dir] if args.preview else range(ndir)
     mz = [[None] * nf for _ in range(ndir)]
@@ -1254,13 +1317,17 @@ for name, spec in SPECS.items():
         for ri, d in enumerate(dirs):
             yaw = -math.radians(d * 360.0 / ndir)
             face = yaw + math.pi / 2          # gövde -Y'ye bakar -> oyunda 0 = +X
-            if kind == "dead":
-                Rm = Euler((0, 0, face)).to_matrix().to_4x4() @ Euler((math.radians(88), 0, 0)).to_matrix().to_4x4()
+            if kind == "dead" or kind in ("die_b", "die_f"):
+                # düşüş: gövde orta noktası etrafında döner ve yere iner (ceset kare ortasında kalır)
+                e = 1.0 if kind == "dead" else t ** 1.7
+                ang = math.radians(88) * e * (-1 if kind == "die_b" else 1)
+                Rm = Euler((0, 0, face)).to_matrix().to_4x4() @ Euler((ang, 0, 0)).to_matrix().to_4x4()
                 mid = Vector((0, 0, 1.05 * k))
-                arm.matrix_world = Matrix.Translation(-(Rm.to_3x3() @ mid) + Vector((0, 0, 0.11 * k))) @ Rm @ Matrix.Diagonal((k, k, k, 1))
+                zt = (1.05 + (0.11 - 1.05) * e) * k
+                arm.matrix_world = Matrix.Translation(-(Rm.to_3x3() @ mid) + Vector((0, 0, zt))) @ Rm @ Matrix.Diagonal((k, k, k, 1))
             else:
                 arm.matrix_world = Euler((0, 0, face)).to_matrix().to_4x4() @ Matrix.Diagonal((k, k, k, 1))
-            if ch.gun is not None and kind != "dead":
+            if ch.gun is not None and kind not in ("dead", "die_b", "die_f"):
                 ch.place_gun({"shoot": "aim", "reload": "reload"}.get(kind, "low"), t)
                 mz[d][fi] = ch.muzzle_px(fpx, world_px)
             elif ch.gun is not None:
@@ -1284,6 +1351,12 @@ for name, spec in SPECS.items():
     if not args.preview:
         meta[name] = {"frame": fpx, "scale": 1.0 / args.ss, "anchor": [ANCHOR[0] * fpx, ANCHOR[1] * fpx],
                       "walk": WALK, "act": ACT, "idle": WALK + ACT, "dead": WALK + ACT + IDLE, "cols": nf, "dirs": ndir}
+        if zombie:
+            b0 = WALK + Z_ACT
+            meta[name].update({"act": Z_ACT, "idle": b0, "idle_n": Z_IDLE, "hit": b0 + Z_IDLE, "hit_n": Z_HIT,
+                               "die": [b0 + Z_IDLE + Z_HIT, b0 + Z_IDLE + Z_HIT + Z_DIE], "die_n": Z_DIE,
+                               "dead": b0 + Z_IDLE + Z_HIT + Z_DIE - 1,
+                               "corpse": [b0 + Z_IDLE + Z_HIT + Z_DIE - 1, b0 + Z_IDLE + Z_HIT + 2 * Z_DIE - 1]})
         if armed:
             meta[name]["reload"] = WALK + ACT + IDLE + DEAD
             meta[name]["reload_n"] = RELOAD

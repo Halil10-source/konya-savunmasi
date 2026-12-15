@@ -326,7 +326,7 @@ func _spawn_defender(d, delay: float) -> void:
 	d.view = _new_view(d.sheet, true)
 	d.view.set_xray_color(Color(0.55, 0.85, 1.0, 0.55))
 	d.view.material.set_shader_parameter("rim", 0.25)
-	d.view.material.set_shader_parameter("min_light", 0.5)
+	d.view.material.set_shader_parameter("min_light", 0.62)
 	d.view.visible = false
 	defenders.append(d)
 
@@ -398,6 +398,11 @@ func _process(delta: float) -> void:
 		var z = zombies[i]
 		if z.state == "dead":
 			z.dead_t += delta
+			if z.die_col >= 0:
+				var n: int = z.view.meta["die_n"]
+				var fi: int = mini(n - 1, int(z.dead_t / DIE_FT))
+				if z.view.frame_i != z.die_col + fi:
+					z.view.show_frame(z.die_col + fi, z.die_dir)
 			if z.dead_t > 9.0:
 				z.view.modulate.a = maxf(0.0, 1.0 - (z.dead_t - 9.0))
 				if z.dead_t > 10.0:
@@ -477,11 +482,12 @@ func _spawn_one(kind: String) -> void:
 	z.z = -m(1.4) if z.enter_kind == "climb" else 0.0
 	z.lane_y = clampf(p.y + rng.randf_range(-m(3), m(3)), blk[2] + m(0.5), blk[3] - m(0.5))
 	z.wobble = rng.randf() * TAU
+	z.idle_ph = rng.randf() * 3.0
 	z.anim = rng.randf() * 8.0
 	z.view = _new_view(sheet, true)
 	z.view.set_xray_color(Color(1.0, 0.35, 0.25, 0.45))
 	z.view.material.set_shader_parameter("rim", 0.38)
-	z.view.material.set_shader_parameter("min_light", 0.58)
+	z.view.material.set_shader_parameter("min_light", 0.68)
 	z.view.modulate.a = 0.0
 	zombies.append(z)
 
@@ -520,6 +526,8 @@ func _update_zombie(z, delta: float) -> void:
 			return
 	if z.stagger > 0.0:
 		z.stagger -= delta
+	if z.hit_t > 0.0:
+		z.hit_t -= delta
 	var spd: float = z.speed * (0.0 if z.stagger > 0.0 else 1.0)
 	if z.slow > 0.0:
 		z.slow -= delta
@@ -726,8 +734,18 @@ func _constrain(z) -> void:
 		z.pos.x = L["facade_x"] + m(0.5)
 
 
+const HIT_T := 0.3
+const DIE_FT := 0.085
+
+
 func _show(z, f: int, _delta: float) -> void:
-	z.view.show_frame(f, iso.dir_index(z.face))
+	var meta: Dictionary = z.view.meta
+	if z.hit_t > 0.0 and meta.has("hit"):
+		var n: int = meta["hit_n"]
+		f = int(meta["hit"]) + mini(n - 1, int((1.0 - z.hit_t / HIT_T) * n))
+	elif f == int(meta["idle"]) and meta.has("idle_n"):
+		f += int(t * 2.2 + z.idle_ph) % int(meta["idle_n"])
+	z.view.show_frame(f, iso.dir_index(z.face, z.view.dirs))
 
 
 func _place(z) -> void:
@@ -743,6 +761,10 @@ func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) 
 		z.flash = 0.09
 		var st: float = 0.1 / z.spec["mass"]
 		z.stagger = maxf(z.stagger, st)
+		# büyük isabet (canın %12'si) ya da hafif zombi: gövde geri savrulur
+		if z.kind != "boss" and (amount > z.max_hp * 0.12 or z.spec["mass"] < 1.5) and z.hit_t <= 0.0 and z.state != "attack":
+			z.hit_t = HIT_T
+			z.stagger = maxf(z.stagger, HIT_T * 0.7)
 		z.pos += dir * m(0.12) / z.spec["mass"]
 	if z.hp <= 0.0:
 		_kill(z, dir, silent)
@@ -756,8 +778,17 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 	if z.burn_fx:
 		z.burn_fx.queue_free()
 		z.burn_fx = null
-	var d: int = iso.dir_index(z.face if dir == Vector2.ZERO else -dir)
-	z.view.show_frame(int(z.view.meta["dead"]), d)
+	var meta: Dictionary = z.view.meta
+	var d: int = iso.dir_index(z.face if dir == Vector2.ZERO else -dir, z.view.dirs)
+	z.hit_t = 0.0
+	if meta.has("die"):
+		# vurulan geriye yığılır (yüzü atıcıya dönük); yanarak ya da patlamayla ölen, ya da şansına, öne kapaklanır
+		var fwd: bool = dir == Vector2.ZERO or rng.randf() < 0.3
+		z.die_col = int(meta["die"][1 if fwd else 0])
+		z.die_dir = d
+		z.view.show_frame(z.die_col, d)
+	else:
+		z.view.show_frame(int(meta["dead"]), d)
 	z.view.set_flash(Color(0, 0, 0, 0))
 	z.view.z_index = iso.sort_z(z.pos, z.z) - 30
 	var sp: Vector2 = iso.screen(z.pos, z.z)

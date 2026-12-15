@@ -17,10 +17,10 @@ void fragment() {
 	float vig = smoothstep(0.35, 0.85, length(c * vec2(1.0, 1.25)));
 	float f = fbm(uv * vec2(4.0, 6.0) + vec2(TIME * 0.025, sin(TIME * 0.05) * 0.2));
 	float edge = clamp(vig * 1.2 + smoothstep(0.75, 1.0, uv.y) * 0.6, 0.0, 1.0);
-	vec3 fogc = mix(vec3(0.6, 0.62, 0.64), vec3(0.09, 0.11, 0.15), night);
+	vec3 fogc = mix(vec3(0.6, 0.62, 0.64), vec3(0.12, 0.14, 0.19), night);
 	float a = edge * (0.35 + 0.5 * f) * strength;
 	// gece: hafif genel yer sisi
 	a += night * 0.06 * f * strength;
-	vec3 col = mix(fogc, vec3(0.0), vig * 0.5 * night);
+	vec3 col = mix(fogc, vec3(0.0), vig * 0.3 * night);
 	COLOR = vec4(col, clamp(a, 0.0, 0.85));
 }

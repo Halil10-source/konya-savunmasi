@@ -29,6 +29,10 @@ var wobble := 0.0
 var lane_y := 0.0
 var id := 0
 var reward := 3
+var hit_t := 0.0         # isabet sarsılması (kalan süre)
+var die_col := -1        # yığılma animasyonunun ilk sütunu
+var die_dir := 0
+var idle_ph := 0.0
 
 
 func alive() -> bool:

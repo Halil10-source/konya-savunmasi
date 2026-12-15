@@ -84,7 +84,7 @@ func show_frame(f: int, d: int) -> void:
 	if shadow_spr:
 		shadow_spr.region_rect = region_rect
 		# ölü kare zaten yerde yatıyor: gölgesi altında küçük leke
-		var dead := f == int(meta.get("dead", 13))
+		var dead: bool = f == int(meta.get("dead", 13)) or f in meta.get("corpse", [])
 		shadow_spr.rotation = 0.0 if dead else SHADOW_ROT
 		shadow_spr.scale = scale * (Vector2(1.0, 0.25) if dead else SHADOW_SCALE)
 
