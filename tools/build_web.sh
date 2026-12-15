@@ -17,14 +17,25 @@ meta = ('<meta name="claude:search" content="Son Tren: Haydarpaşa. İstanbul\'d
 if 'claude:search' not in s:
     s = s.replace('</title>', '</title>\n\t\t' + meta, 1)
 # .pck dosyasını .js içine göm: bazı barındırma servisleri .pck uzantısını sunmuyor.
-import base64
+import base64, os
 pck = open("build/web/index.pck", "rb").read()
-open("build/web/index.pck.js", "w").write("window.__ST_PCK=\"" + base64.b64encode(pck).decode() + "\";")
+# Tek dosya en çok 32 MiB olabilsin diye base64 metni parçalara bölünür (index.pck.js, index.pck2.js, ...).
+b64 = base64.b64encode(pck).decode()
+CH = 30 * 1024 * 1024
+parts = [b64[i:i + CH] for i in range(0, len(b64), CH)]
+import glob as _g
+for old in _g.glob("build/web/index.pck*.js"):
+    os.remove(old)
+names = []
+for i, part in enumerate(parts):
+    nm = "index.pck.js" if i == 0 else "index.pck%d.js" % (i + 1)
+    names.append(nm)
+    open("build/web/" + nm, "w").write("(window.__ST_PCKP=window.__ST_PCKP||[]).push(\"" + part + "\");")
 import os
 os.remove("build/web/index.pck")
 hook = (
-    '<script src="index.pck.js"></script>\n'
-    '<script>(function(){const f=window.fetch.bind(window);window.fetch=function(u,o){'
+    "".join('<script src="%s"></script>\n' % nm for nm in names) +
+    '<script>window.__ST_PCK=(window.__ST_PCKP||[]).join("");(function(){const f=window.fetch.bind(window);window.fetch=function(u,o){'
     'const s=typeof u==="string"?u:(u&&u.url)||"";'
     'if(s.split("?")[0].endsWith("index.pck")&&window.__ST_PCK){'
     'const b=atob(window.__ST_PCK),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);'
