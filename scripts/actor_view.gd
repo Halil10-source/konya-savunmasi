@@ -80,7 +80,12 @@ func gun_point(key: String, f := -1) -> Variant:
 func show_frame(f: int, d: int) -> void:
 	frame_i = f
 	dir = d
-	region_rect = Rect2(f * fpx, d * fpx, fpx, fpx)
+	var wrap: int = int(meta.get("wrap", 0))
+	if wrap > 0:   # çok geniş sayfalar (dev zombi): her yön birkaç satıra sarılır, doku 8192 px sınırının altında kalır
+		var rows: int = int(ceil(float(meta["cols"]) / wrap))
+		region_rect = Rect2((f % wrap) * fpx, (d * rows + f / wrap) * fpx, fpx, fpx)
+	else:
+		region_rect = Rect2(f * fpx, d * fpx, fpx, fpx)
 	if shadow_spr:
 		shadow_spr.region_rect = region_rect
 		# ölü kare zaten yerde yatıyor: gölgesi altında küçük leke

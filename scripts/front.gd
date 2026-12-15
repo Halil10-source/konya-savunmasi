@@ -487,7 +487,7 @@ func _spawn_one(kind: String) -> void:
 	z.view = _new_view(sheet, true)
 	z.view.set_xray_color(Color(1.0, 0.35, 0.25, 0.45))
 	z.view.material.set_shader_parameter("rim", 0.38)
-	z.view.material.set_shader_parameter("min_light", 0.68)
+	z.view.material.set_shader_parameter("min_light", 0.62)
 	z.view.modulate.a = 0.0
 	zombies.append(z)
 
