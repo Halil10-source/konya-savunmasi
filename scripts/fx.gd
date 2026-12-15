@@ -10,6 +10,14 @@ var soft_tex: Texture2D
 var chip_tex: Texture2D
 var streak_tex: Texture2D
 var splat_texs: Array[Texture2D] = []
+var casing_tex: Texture2D
+var flash_texs: Array[Texture2D] = []
+var hole_tex: Texture2D
+var spray_tex: Texture2D
+var bone_tex: Texture2D
+var gib_cache := {}
+var casings: Array = []
+var MAX_CASINGS := 60
 var decal_layer: Node2D
 var top_layer: Node2D
 var add_mat: CanvasItemMaterial
@@ -32,6 +40,14 @@ func _init() -> void:
 	streak_tex = _streak()
 	for i in 5:
 		splat_texs.append(_splat(64, i))
+	casing_tex = _casing()
+	for i in 3:
+		flash_texs.append(_flash(i))
+	hole_tex = _radial(16, [Color(0.02, 0.02, 0.02, 0.95), Color(0.05, 0.045, 0.04, 0.7), Color(0.1, 0.09, 0.08, 0)], [0.0, 0.35, 1.0])
+	spray_tex = _spray()
+	bone_tex = _radial(8, [Color(0.92, 0.88, 0.78, 1), Color(0.8, 0.74, 0.62, 1), Color(0.6, 0.5, 0.4, 0)], [0.0, 0.55, 1.0])
+	if q < 1.0:
+		MAX_CASINGS = 24
 	add_mat = CanvasItemMaterial.new()
 	add_mat.blend_mode = ADD
 
@@ -82,6 +98,122 @@ func _streak() -> Texture2D:
 			var a := (1.0 - absf(y - 2.5) / 3.0) * (x / 32.0)
 			img.set_pixel(x, y, Color(1, 1, 1, clampf(a, 0, 1)))
 	return ImageTexture.create_from_image(img)
+
+
+func _casing() -> Texture2D:
+	# pirinç kovan: 7x3, uzunlamasına parlak şerit
+	var img := Image.create(7, 3, false, Image.FORMAT_RGBA8)
+	for y in 3:
+		for x in 7:
+			var hl := 1.0 if y == 0 else (0.75 if y == 1 else 0.5)
+			var c := Color(0.95, 0.72, 0.3).darkened(0.0) * hl
+			if x == 0:
+				c = Color(0.6, 0.45, 0.2)
+			c.a = 1.0
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+func _flash(seed_: int) -> Texture2D:
+	# namlu alevi: ileri uzayan çekirdek + yanlara açılan yıldız dilleri (her atışta farklı biri)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 501 + seed_
+	var w := 64
+	var h := 32
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var petals := []
+	for i in 5:
+		petals.append([rng.randf_range(-1.2, 1.2), rng.randf_range(0.35, 0.8), rng.randf_range(0.05, 0.12)])
+	for y in h:
+		for x in w:
+			var u := float(x) / w          # 0 namlu, 1 uç
+			var v := (float(y) - h / 2.0) / (h / 2.0)
+			# ana koni
+			var core := clampf(1.0 - absf(v) / (0.12 + 0.55 * u * (1.0 - u) * 2.0), 0.0, 1.0) * clampf(1.0 - u * 1.05, 0.0, 1.0)
+			var a := core * core
+			# yan diller
+			for pt in petals:
+				var ang: float = pt[0]
+				var dx := u
+				var dy := v * 0.5
+				var along := dx * cos(ang) + dy * sin(ang)
+				var perp := -dx * sin(ang) + dy * cos(ang)
+				if along > 0.0 and along < pt[1]:
+					a = maxf(a, clampf(1.0 - absf(perp) / (pt[2] * (1.0 - along / pt[1])), 0.0, 1.0) * (1.0 - along / pt[1]) * 0.8)
+			var hot := clampf(a * 1.4, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, 0.75 + 0.25 * hot, 0.35 + 0.6 * hot * hot, clampf(a, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+
+func _spray() -> Texture2D:
+	# yön verilmiş kan sıçraması (kafadan vuruş): bir uçtan genişleyen damla yelpazesi
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 909
+	var w := 96
+	var h := 48
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var drops := []
+	for i in 40:
+		var u := pow(rng.randf(), 0.7)
+		drops.append([Vector2(u * w * 0.95, h / 2.0 + rng.randf_range(-1, 1) * h * 0.45 * u), 1.0 + rng.randf() * 3.5 * (1.0 - u * 0.6)])
+	for y in h:
+		for x in w:
+			var vv := 0.0
+			var pp := Vector2(x, y)
+			for d in drops:
+				var dd: float = pp.distance_to(d[0]) / d[1]
+				vv += 1.0 / (1.0 + dd * dd * dd * dd)
+			var core := clampf(1.0 - pp.distance_to(Vector2(4, h / 2.0)) / 12.0, 0.0, 1.0)
+			var a := clampf((vv + core) * 2.0 - 0.6, 0.0, 1.0)
+			img.set_pixel(x, y, Color(0.3, 0.02, 0.015, a * 0.9))
+	return ImageTexture.create_from_image(img)
+
+
+## Kopan uzuv dokusu: deri silindiri (gölgeli), giysi kısmı, uçta el/ayakkabı, kopuk uçta kemik ve et.
+func gib_tex(kind: String, skin: Color, cloth: Color) -> Texture2D:
+	var key := "%s_%s_%s" % [kind, skin.to_html(), cloth.to_html()]
+	if gib_cache.has(key):
+		return gib_cache[key]
+	var w := 34 if kind == "arm" else 40
+	var h := 10 if kind == "arm" else 12
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key)
+	for y in h:
+		for x in w:
+			var u := float(x) / (w - 1)
+			var rad := 0.5
+			if kind == "arm":
+				rad = 0.36 if u < 0.78 else 0.46     # el biraz daha geniş
+			else:
+				rad = 0.46 - 0.12 * u if u < 0.82 else 0.5   # ayakkabı
+			var v := (float(y) - (h - 1) / 2.0) / ((h - 1) / 2.0)
+			if absf(v) > rad * 2.0:
+				continue
+			var nv := v / (rad * 2.0)
+			var shade := 0.55 + 0.45 * sqrt(maxf(0.0, 1.0 - nv * nv)) - 0.25 * maxf(0.0, nv)
+			var c: Color
+			if u < 0.08:
+				# kopuk uç: et ve ortada kemik
+				c = Color(0.92, 0.88, 0.78) if absf(nv) < 0.35 else Color(0.45, 0.03, 0.02)
+			elif kind == "arm" and u < 0.55:
+				c = cloth * shade     # kol yeni
+			elif kind == "leg" and u < 0.82:
+				c = cloth * shade     # pantolon
+			elif kind == "leg":
+				c = Color(0.08, 0.07, 0.06) * shade   # ayakkabı
+			else:
+				c = skin * shade
+				if u > 0.9 and absf(nv) > 0.3:
+					continue          # parmak araları
+			# kan lekeleri
+			if u < 0.3 and rng.randf() < (0.3 - u) * 2.5:
+				c = c.lerp(Color(0.35, 0.02, 0.01), 0.7)
+			c.a = 1.0
+			img.set_pixel(x, y, c)
+	var tex := ImageTexture.create_from_image(img)
+	gib_cache[key] = tex
+	return tex
 
 
 func _splat(sz: int, seed_: int) -> Texture2D:
@@ -183,38 +315,227 @@ func _nightc(c: Color) -> Color:
 
 
 # ------------------------------------------------------------------ silah
-func muzzle(pos: Vector2, dir: Vector2, z: int, big := false) -> void:
+func muzzle(pos: Vector2, dir: Vector2, z: int, big := false, eject := true, hero := false) -> void:
 	var a := dir.angle()
-	var k := 1.6 if big else 1.0
-	var f := _sprite(streak_tex, pos + dir * 10 * k, z + 2, true, Color(1.0, 0.85, 0.5, 1), Vector2(1.1, 1.6) * k, a)
-	_fade_free(f, 0.06)
-	var g := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.7, 0.35, 0.9), Vector2(0.5, 0.5) * k)
-	_fade_free(g, 0.07)
-	# zemine düşen ışık
-	var lg := _sprite(glow_tex, pos + Vector2(0, 26), -4090, true, Color(1.0, 0.6, 0.3, 0.25 + night * 0.35), Vector2(2.2, 1.1) * k)
-	_fade_free(lg, 0.08)
-	if randf() < 0.5:   # boş kovan
-		_particles(pos + Vector2(0, 4), z + 1, 1, 0.45, chip_tex, _grad([Color(0.9, 0.7, 0.3), Color(0.6, 0.45, 0.2, 0)]),
-			Vector2(60, 110), Vector2(-dir.x, -1).normalized(), 30, Vector2(0, 520), Vector2(0.25, 0.35))
+	var k := 1.5 if big else (1.15 if hero else 1.0)
+	# alev: rastgele yıldız biçimi, ölçeği ve açısı her atışta biraz farklı
+	var ft: Texture2D = flash_texs[randi() % flash_texs.size()]
+	var f := _sprite(ft, pos + dir * 11 * k, z + 2, true, Color(1.0, 0.9, 0.7, 1), Vector2(0.55, 0.5 * randf_range(0.8, 1.2)) * k, a + randf_range(-0.12, 0.12))
+	_fade_free(f, 0.05)
+	# yanlara kaçan gaz (namlu freni / alev gizleyici)
+	for sgn in [-1.0, 1.0]:
+		var sd := dir.rotated(sgn * randf_range(1.2, 1.6))
+		var sf := _sprite(streak_tex, pos + sd * 4, z + 2, true, Color(1.0, 0.7, 0.35, 0.7), Vector2(0.35, 0.8) * k, sd.angle())
+		_fade_free(sf, 0.04)
+	var g := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.72, 0.38, 0.95), Vector2(0.6, 0.6) * k)
+	_fade_free(g, 0.07, Vector2(0.3, 0.3))
+	# zemine ve çevreye düşen ışık (geceleri çok daha belirgin)
+	var lg := _sprite(glow_tex, pos + Vector2(0, 26), -4090, true, Color(1.0, 0.6, 0.3, 0.25 + night * 0.45), Vector2(2.6, 1.3) * k)
+	_fade_free(lg, 0.07)
+	# barut dumanı: namludan ileri çıkıp yavaşça yükselen gri bulut
+	var sc := _nightc(Color(0.62, 0.6, 0.57))
+	_particles(pos + dir * 6, z + 1, 4 if not big else 7, 1.3, soft_tex, _grad([Color(sc.r, sc.g, sc.b, 0.0), Color(sc.r, sc.g, sc.b, 0.32), Color(sc.r, sc.g, sc.b, 0)], [0.0, 0.1, 1.0]),
+		Vector2(20, 60), dir, 22, Vector2(4, -22), Vector2(0.12, 0.3) * k, false, 45.0)
+	# kıvılcım taneleri (yanmamış barut)
+	_particles(pos + dir * 4, z + 2, 3, 0.18, chip_tex, _grad([Color(1, 0.85, 0.5), Color(1, 0.4, 0.1, 0)]),
+		Vector2(150, 320), dir, 12, Vector2.ZERO, Vector2(0.12, 0.22), true)
+	if eject:
+		casing(pos - dir * 9 + Vector2(0, 2), dir, z)
 
 
-func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9)) -> void:
+## Boş kovan: sağa-yukarı fırlar, dönerek düşer, yerde iki kez seker, bir süre parlayıp söner.
+func casing(pos: Vector2, dir: Vector2, z: int) -> void:
+	var side := Vector2(-dir.y, dir.x)
+	if side.y > 0.0:
+		side = -side
+	var c := Sprite2D.new()
+	c.texture = casing_tex
+	c.position = pos
+	c.z_index = z + 1
+	c.z_as_relative = false
+	c.scale = Vector2(0.85, 0.85)
+	c.modulate = _nightc(Color(1, 1, 1)).lightened(0.0)
+	top_layer.add_child(c)
+	casings.append(c)
+	if casings.size() > MAX_CASINGS:
+		var old = casings.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+	var v0 := (side * randf_range(45, 70) + Vector2(-dir.x * 20, -randf_range(70, 110)))
+	var drop := randf_range(14, 22)
+	var t1 := randf_range(0.32, 0.42)
+	var land := pos + Vector2(v0.x * t1, drop)
+	var spin := randf_range(18, 30) * (1.0 if randf() < 0.5 else -1.0)
+	var tw := c.create_tween()
+	var p_air := pos
+	var p_land := land
+	var arc := -v0.y * t1 * 0.5
+	var fly := func(tt: float) -> void:
+		if is_instance_valid(c):
+			c.position = p_air.lerp(p_land, tt) + Vector2(0, -arc * 4.0 * tt * (1.0 - tt))
+			c.rotation = spin * tt * t1
+	tw.tween_method(fly, 0.0, 1.0, t1)
+	# sekme 1 ve 2
+	for bnc in [[0.16, 9.0, 0.45], [0.09, 3.5, 0.2]]:
+		var p0 := land
+		var p1 := land + Vector2(v0.x * float(bnc[2]) * 0.3 + randf_range(-3, 3), randf_range(-1, 2))
+		land = p1
+		var hgt: float = bnc[1]
+		var hop := func(tt: float) -> void:
+			if is_instance_valid(c):
+				c.position = p0.lerp(p1, tt) + Vector2(0, -hgt * 4.0 * tt * (1.0 - tt))
+				c.rotation += spin * 0.016
+		tw.tween_method(hop, 0.0, 1.0, float(bnc[0]))
+	var settle := func() -> void:
+		if is_instance_valid(c):
+			c.z_index = -4080
+			c.modulate = c.modulate.darkened(0.25)
+	tw.tween_callback(settle)
+	tw.tween_interval(randf_range(3.0, 5.0))
+	tw.tween_property(c, "modulate:a", 0.0, 1.0)
+	var gone := func() -> void:
+		casings.erase(c)
+		c.queue_free()
+	tw.tween_callback(gone)
+
+
+func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), wide := 1.0) -> void:
+	# iz mermisi: sıcak beyaz baş + sönen turuncu kuyruk, mermi hızıyla akar
 	var l := Line2D.new()
 	var d := b - a
-	var s := a + d * randf_range(0.1, 0.3)
-	l.points = PackedVector2Array([s, s + d * 0.45])
-	l.width = 1.6
+	var s := a + d * randf_range(0.05, 0.15)
+	l.points = PackedVector2Array([s, s + d * 0.35])
+	l.width = 1.7 * wide
 	l.default_color = col
 	l.z_index = z + 3
 	l.z_as_relative = false
 	l.material = add_mat
+	l.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	l.end_cap_mode = Line2D.LINE_CAP_ROUND
 	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(col.r, col.g, col.b, 0), col])
+	g.colors = PackedColorArray([Color(col.r, col.g * 0.7, col.b * 0.5, 0), Color(col.r, col.g, col.b, col.a * 0.6), Color(1, 0.97, 0.9, 1)])
+	g.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
 	l.gradient = g
 	top_layer.add_child(l)
+	var tl := clampf(d.length() / 1400.0, 0.03, 0.08)
 	var tw := l.create_tween()
-	tw.tween_method(func(t): l.points = PackedVector2Array([s + d * t * 0.6, s + d * minf(1.0, 0.45 + t * 0.55)]), 0.0, 1.0, 0.05)
+	tw.tween_method(func(tt: float): l.points = PackedVector2Array([s + d * tt * 0.75, s + d * minf(1.0, 0.35 + tt * 0.65)]), 0.0, 1.0, tl)
 	tw.tween_callback(l.queue_free)
+
+
+## Iskalayan mermi yere çarpar: toprak fışkırması, taş kırıntısı, sert zeminde kıvılcım, sekerek uzaklaşan iz, kurşun deliği.
+func ricochet(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0) -> void:
+	var dc := _nightc(Color(0.46, 0.42, 0.36))
+	# toprak fışkırması: dar, yukarı ve mermi yönüne eğik
+	_particles(pos, z + 1, 9, 0.55, chip_tex, _grad([dc, Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)]),
+		Vector2(80, 220), Vector2(dir.x * 0.5, -1).normalized(), 18, Vector2(0, 700), Vector2(0.2, 0.45))
+	_particles(pos, z + 1, 3, 0.9, soft_tex, _grad([Color(dc.r, dc.g, dc.b, 0), Color(dc.r, dc.g, dc.b, 0.5), Color(dc.r, dc.g, dc.b, 0)], [0.0, 0.1, 1.0]),
+		Vector2(10, 40), Vector2(dir.x * 0.3, -1).normalized(), 30, Vector2(0, -10), Vector2(0.2, 0.45), false, 25.0)
+	if randf() < 0.55:
+		# sekme: kıvılcım ve kısa, yükselen ikinci iz
+		_particles(pos, z + 2, 6, 0.25, streak_tex, _grad([Color(1, 0.95, 0.7), Color(1, 0.5, 0.15, 0)]),
+			Vector2(160, 380), Vector2(dir.x, -0.5).normalized(), 30, Vector2(0, 500), Vector2(0.12, 0.25), true)
+		var rd := Vector2(dir.x * randf_range(0.7, 1.0), -randf_range(0.25, 0.6)).normalized()
+		rd = rd.rotated(randf_range(-0.35, 0.35))
+		tracer(pos, pos + rd * randf_range(60, 140), z, Color(1.0, 0.8, 0.45, 0.7), 0.8)
+	var fl := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.75, 0.45, 0.5), Vector2(0.18, 0.18))
+	_fade_free(fl, 0.06)
+	if wpos != Vector2.INF:
+		var s := Sprite2D.new()
+		s.texture = hole_tex
+		s.position = iso.screen(wpos, gz)
+		s.scale = Vector2(0.55, 0.34) * randf_range(0.8, 1.2)
+		s.material = decal_mat
+		decal_layer.add_child(s)
+		decals.append(s)
+		if decals.size() > MAX_DECALS:
+			var old: Sprite2D = decals.pop_front()
+			if is_instance_valid(old):
+				old.queue_free()
+
+
+## Kafadan vuruş: kan bulutu, kafatası ve beyin parçaları, arkaya yön verilmiş sıçrama izi.
+func headshot(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0, wdir := Vector2.ZERO) -> void:
+	var c1 := _nightc(Color(0.6, 0.04, 0.03))
+	var c2 := _nightc(Color(0.35, 0.02, 0.02))
+	# kan bulutu (pembe-kırmızı sis)
+	_particles(pos, z + 3, 10, 0.7, soft_tex, _grad([Color(c1.r, c1.g, c1.b, 0.75), Color(c2.r, c2.g, c2.b, 0.35), Color(c2.r, c2.g, c2.b, 0)], [0.0, 0.3, 1.0]),
+		Vector2(30, 120), dir, 55, Vector2(0, 40), Vector2(0.2, 0.5), false, 60.0)
+	# kalın damlalar
+	_particles(pos, z + 3, 22, 0.6, chip_tex, _grad([c1, Color(c2.r, c2.g, c2.b, 0)], [0.0, 1.0]),
+		Vector2(120, 380), dir, 40, Vector2(0, 760), Vector2(0.3, 0.75))
+	# kafatası parçaları ve beyin topakları
+	_particles(pos, z + 3, 7, 0.75, bone_tex, _grad([_nightc(Color(0.95, 0.9, 0.8)), _nightc(Color(0.7, 0.6, 0.5))]),
+		Vector2(100, 300), Vector2(dir.x, -0.8).normalized(), 50, Vector2(0, 820), Vector2(0.35, 0.7))
+	_particles(pos, z + 3, 6, 0.75, chip_tex, _grad([_nightc(Color(0.55, 0.25, 0.25)), _nightc(Color(0.4, 0.12, 0.1))]),
+		Vector2(80, 260), Vector2(dir.x, -0.7).normalized(), 45, Vector2(0, 820), Vector2(0.5, 0.9))
+	var fl := _sprite(soft_tex, pos, z + 4, false, Color(c1.r, c1.g, c1.b, 0.85), Vector2(0.35, 0.35))
+	_fade_free(fl, 0.35, Vector2(0.6, 0.6))
+	if wpos != Vector2.INF:
+		# yerde mermi yönünde uzanan sıçrama izi
+		var s := Sprite2D.new()
+		s.texture = spray_tex
+		var sd: Vector2 = iso.screen(wpos + wdir * 30.0, gz) - iso.screen(wpos, gz)
+		s.position = iso.screen(wpos, gz)
+		s.offset = Vector2(48 - 6, 0)
+		s.rotation = sd.angle()
+		s.scale = Vector2(0.75, 0.55)
+		s.material = decal_mat
+		decal_layer.add_child(s)
+		decals.append(s)
+		s.modulate.a = 0.0
+		s.create_tween().tween_property(s, "modulate:a", 1.0, 0.25).set_delay(0.12)
+		decal(wpos + wdir * 14.0, gz, 0.3, 0.5)
+
+
+## Kopan uzuv: dönerek uçar, yere düşer, seker, kan izi bırakıp yerde kalır (gece sonunda temizlenir).
+func gib(pos: Vector2, dir: Vector2, z: int, kind: String, skin: Color, cloth: Color, wpos: Vector2, gz: float) -> void:
+	var tex := gib_tex(kind, skin, cloth)
+	var s := Sprite2D.new()
+	s.texture = tex
+	s.position = pos
+	s.z_index = z + 3
+	s.z_as_relative = false
+	s.scale = Vector2(0.75, 0.75)
+	s.modulate = _nightc(Color(1, 1, 1))
+	top_layer.add_child(s)
+	var land: Vector2 = iso.screen(wpos, gz)
+	var hgt := randf_range(40, 90)
+	var ft := randf_range(0.45, 0.65)
+	var spin := randf_range(10, 22) * (1.0 if randf() < 0.5 else -1.0)
+	var r0 := randf() * TAU
+	var tw := s.create_tween()
+	var fly := func(tt: float) -> void:
+		if is_instance_valid(s):
+			s.position = pos.lerp(land, tt) + Vector2(0, -hgt * 4.0 * tt * (1.0 - tt))
+			s.rotation = r0 + spin * tt * ft
+	tw.tween_method(fly, 0.0, 1.0, ft)
+	var p1 := land + Vector2(dir.x * randf_range(6, 14), randf_range(-2, 3))
+	var hop := func(tt: float) -> void:
+		if is_instance_valid(s):
+			s.position = land.lerp(p1, tt) + Vector2(0, -8.0 * 4.0 * tt * (1.0 - tt))
+			s.rotation += spin * 0.01
+	tw.tween_method(hop, 0.0, 1.0, 0.16)
+	# kan damlası izi uçuş boyunca
+	_particles(pos, z + 2, 6, 0.5, chip_tex, _grad([_nightc(Color(0.5, 0.03, 0.02)), Color(0.3, 0.0, 0.0, 0)]),
+		Vector2(40, 140), Vector2(dir.x, -0.6).normalized(), 40, Vector2(0, 700), Vector2(0.25, 0.5))
+	var rest := func() -> void:
+		if not is_instance_valid(s):
+			return
+		# yerde kalan parça: çıkartma katmanına taşı (karakterlerin altında)
+		decal(wpos + Vector2(randf_range(-6, 6), randf_range(-4, 4)), gz, randf_range(0.2, 0.32), 0.6)
+		var rot := s.rotation
+		var gp := s.position
+		s.get_parent().remove_child(s)
+		s.material = decal_mat
+		s.position = gp
+		s.rotation = rot
+		s.scale = Vector2(0.75, 0.6)
+		s.z_index = 0
+		s.z_as_relative = true
+		decal_layer.add_child(s)
+		decals.append(s)
+	tw.tween_callback(rest)
 
 
 # ------------------------------------------------------------------ kan ve isabet
@@ -254,6 +575,10 @@ func clear_decals() -> void:
 		if is_instance_valid(d):
 			d.queue_free()
 	decals.clear()
+	for c in casings:
+		if is_instance_valid(c):
+			c.queue_free()
+	casings.clear()
 
 
 func dust(pos: Vector2, z: int, col: Color, amount := 1.0, size := 1.0) -> void:
@@ -298,8 +623,36 @@ func explosion(wpos: Vector2, z: float, radius_px: float, scorch := true) -> voi
 		Vector2(40, 160) * radius_px / 60.0, Vector2(0, -1), 180, Vector2(0, -60), Vector2(0.5, 1.2) * radius_px / 50.0, true, 80.0)
 	_particles(p + Vector2(0, -12), zz + 3, 16, 2.4, soft_tex, _grad([Color(0.2, 0.18, 0.16, 0), Color(0.18, 0.16, 0.15, 0.75), Color(0.1, 0.1, 0.1, 0)], [0.0, 0.12, 1.0]),
 		Vector2(20, 90) * radius_px / 60.0, Vector2(0, -1), 140, Vector2(0, -35), Vector2(0.8, 1.8) * radius_px / 50.0, false, 25.0)
+	# uzun süre asılı kalan, yere yayılan toz halkası
+	var dc := _nightc(Color(0.42, 0.38, 0.32))
+	_particles(p + Vector2(0, -2), zz + 2, 14, 3.2, soft_tex, _grad([Color(dc.r, dc.g, dc.b, 0), Color(dc.r, dc.g, dc.b, 0.55), Color(dc.r, dc.g, dc.b, 0)], [0.0, 0.08, 1.0]),
+		Vector2(80, 200) * radius_px / 60.0, Vector2(0, 0.2), 180, Vector2(0, -8), Vector2(0.6, 1.4) * radius_px / 50.0, false, 70.0)
+	# şarapnel: her yöne çok hızlı, kızgın metal çizgileri
+	_particles(p + Vector2(0, -6), zz + 6, 34, 0.32, streak_tex, _grad([Color(1, 0.97, 0.8), Color(1, 0.6, 0.2, 0.9), Color(0.5, 0.2, 0.05, 0)], [0.0, 0.4, 1.0]),
+		Vector2(420, 900) * radius_px / 60.0, Vector2(0, -0.3), 180, Vector2(0, 260), Vector2(0.25, 0.5), true, 0.0)
+	# havaya savrulan toprak ve taş topakları (yüksek, yavaş düşen)
+	_particles(p + Vector2(0, -6), zz + 5, 18, 1.1, chip_tex, _grad([dc.lightened(0.1), dc.darkened(0.15), Color(dc.r * 0.7, dc.g * 0.7, dc.b * 0.7, 0)], [0.0, 0.8, 1.0]),
+		Vector2(180, 460) * radius_px / 60.0, Vector2(0, -1), 65, Vector2(0, 900), Vector2(0.2, 0.5))
 	debris(p, zz, "concrete", 1.6)
 	sparks(p, zz, 2.0)
+	# yere saplanan şarapnel izleri: merkezden dışa küçük delikler ve sıyrıklar
+	for i in int(14 * q) + 4:
+		var ang := randf() * TAU
+		var rr := randf_range(0.25, 1.15) * radius_px
+		var wp: Vector2 = wpos + Vector2(cos(ang), sin(ang)) * rr
+		var hs := Sprite2D.new()
+		hs.texture = hole_tex if randf() < 0.6 else streak_tex
+		hs.position = iso.screen(wp, z)
+		hs.rotation = (iso.screen(wp, z) - p).angle()
+		hs.scale = Vector2(0.45, 0.3) if hs.texture == hole_tex else Vector2(0.4, 0.5)
+		hs.modulate = Color(0.05, 0.045, 0.04, 0.8)
+		hs.material = decal_mat
+		decal_layer.add_child(hs)
+		decals.append(hs)
+		if decals.size() > MAX_DECALS:
+			var old: Sprite2D = decals.pop_front()
+			if is_instance_valid(old):
+				old.queue_free()
 	# şok halkası
 	var ring := Line2D.new()
 	ring.points = iso.ground_circle(wpos, 6.0, z, 40)

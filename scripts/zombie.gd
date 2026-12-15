@@ -33,6 +33,8 @@ var hit_t := 0.0         # isabet sarsılması (kalan süre)
 var die_col := -1        # yığılma animasyonunun ilk sütunu
 var die_dir := 0
 var idle_ph := 0.0
+var sheet := ""          # çizim sayfası (kol kopunca "_noarm" sürümüne geçer)
+var maimed := false
 
 
 func alive() -> bool:

@@ -561,6 +561,8 @@ func _process(delta: float) -> void:
 	if OS.get_environment("ST_PANELS") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "panel"], [7.0, "panel_shot"], [7.2, "p_ekip"], [8.0, "s_ekip"],
 			[8.2, "p_silah"], [9.0, "s_silah"], [9.2, "p_tren"], [10.0, "s_tren"], [10.5, "quit"]]
+	if OS.get_environment("ST_FX") != "":
+		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "night"], [26.0, "fx"], [26.06, "fs1"], [26.35, "fs2"], [27.2, "fs3"], [29.5, "fs4"], [30.0, "quit"]]
 	if test_step < plan.size() and test_t >= plan[test_step][0]:
 		var what: String = plan[test_step][1]
 		test_step += 1
@@ -593,6 +595,11 @@ func _process(delta: float) -> void:
 			"p_tren": hud.open_building("lokomotif")
 			"s_tren": _shot("03d_tren")
 			"quit": get_tree().quit()
+			"fx": front.debug_fx()
+			"fs1": _shot("12_fx_a")
+			"fs2": _shot("13_fx_b")
+			"fs3": _shot("14_fx_c")
+			"fs4": _shot("15_fx_d")
 			"night": start_night()
 			"n1": _shot("04_night_a")
 			"n2": _shot("05_night_b")

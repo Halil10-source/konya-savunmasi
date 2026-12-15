@@ -915,6 +915,36 @@ class Char:
 
 
 def pose(ch, kind, t):
+    _pose(ch, kind, t)
+    side = ch.s.get("maim")
+    if side:
+        # kopuk kol: önkol ve el dirsekte sıfıra büzülür (çocuk kemikler de), güdük nesnesi dirseği kapatır
+        ch.h.arm.pose.bones["lowerarm_" + side].scale = (0.01, 0.01, 0.01)
+
+
+def add_stump(ch, side):
+    """Dirsekteki kopuk uç: ıslak kan, yırtık et halkası, ortada beyaz kemik ucu (üst kol kemiğinin ucuna bağlı)."""
+    def sphere(name, r, mat, loc, sc_):
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=r)
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+        for pl in me.polygons:
+            pl.use_smooth = True
+        me.materials.append(mat)
+        o = bpy.data.objects.new(name, me); sc.collection.objects.link(o)
+        o.parent = ch.h.arm; o.parent_type = "BONE"; o.parent_bone = "upperarm_" + side
+        o.location = loc; o.scale = sc_
+        return o
+    flesh, _, b = new_mat("stump_flesh")
+    b.inputs["Base Color"].default_value = (0.2, 0.012, 0.01, 1); b.inputs["Roughness"].default_value = 0.22
+    b.inputs["Subsurface Weight"].default_value = 0.2
+    bone, _, b2 = new_mat("stump_bone")
+    b2.inputs["Base Color"].default_value = (0.75, 0.7, 0.6, 1); b2.inputs["Roughness"].default_value = 0.5
+    sphere("stump", 0.047, flesh, (0, -0.035, 0), (1.0, 0.75, 1.0))
+    sphere("stump_rag", 0.055, flesh, (0, -0.06, 0), (1.05, 0.35, 1.05))
+    sphere("stump_bone", 0.014, bone, (0, 0.0, 0), (1, 1.6, 1))
+
+
+def _pose(ch, kind, t):
     h = ch.h; s = ch.s
     h.reset_pose()
     ze = s.get("zombie", 0.0)
@@ -1188,6 +1218,9 @@ for _body in ("survivor1", "survivor2", "survivor3", "civilian"):
     for _w in WEAPONS:
         SPECS["%s_%s" % (_body, _w)] = dict(SPECS[_body], gun=_w, seed=zlib.crc32(_body.encode()) & 0xffff)
 RELOAD = 6
+# kolu kopmuş zombiler (oyunda isabetle kol koptuğunda bu sayfaya geçilir; kare düzeni aynı)
+for _z, _side in (("walker", "r"), ("walker2", "l"), ("walker4", "r"), ("runner", "r")):
+    SPECS[_z + "_noarm"] = dict(SPECS[_z], maim=_side, splats=SPECS[_z].get("splats", 4) + 3)
 
 # ---------------------------------------------------------------- ışık, kamera
 
@@ -1265,6 +1298,8 @@ for name, spec in SPECS.items():
                 coll.remove(d)
     ch = Char(name, spec)
     arm = ch.h.arm
+    if spec.get("maim"):
+        add_stump(ch, spec["maim"])
     k = spec.get("scale", 1.0)
     arm.scale = (k, k, k)
     fm = FRAME_MUL.get(name, 1.0)

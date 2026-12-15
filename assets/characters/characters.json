@@ -28390,5 +28390,109 @@
     ]
    ]
   ]
+ },
+ "walker_noarm": {
+  "frame": 150,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   75.0,
+   117.0
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
+ },
+ "walker2_noarm": {
+  "frame": 150,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   75.0,
+   117.0
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
+ },
+ "walker4_noarm": {
+  "frame": 150,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   75.0,
+   117.0
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
+ },
+ "runner_noarm": {
+  "frame": 150,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   75.0,
+   117.0
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
  }
 }

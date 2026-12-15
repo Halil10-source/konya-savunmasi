@@ -52,6 +52,15 @@ func setup(tex: Texture2D, m: Dictionary, decal := false, xray := true, with_sha
 	show_frame(int(m.get("idle", 12)), 0)
 
 
+## Aynı kare düzenindeki başka bir sayfaya geç (ör. kolu kopmuş zombi).
+func swap_sheet(tex: Texture2D, m: Dictionary) -> void:
+	texture = tex
+	meta = m
+	if shadow_spr:
+		shadow_spr.texture = tex
+	show_frame(frame_i, dir)
+
+
 func set_xray_color(c: Color) -> void:
 	material.set_shader_parameter("xray_color", c)
 

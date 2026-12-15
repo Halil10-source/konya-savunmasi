@@ -32,12 +32,29 @@ func setup(p_iso, p_fx, p_data, line_x: float, y0: float, y1: float, tex: Textur
 	wire_x = x + 1.7 * iso.px_per_m
 	var n := int(round((y1 - y0) / seg_px))
 	var start := (y0 + y1) / 2.0 - n * seg_px / 2.0
+	# çeşitler: sabit tohumla karışık, komşu segmentler asla aynı çeşidi almaz (tekrar deseni görünmesin)
+	var nv: int = int(m.get("variants", 2))
+	var nwv: int = int(m.get("wire_variants", 2))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7741
+	var prev := -1
+	var prev2 := -1
+	var wprev := -1
 	for i in n:
 		var cy := start + (i + 0.5) * seg_px
-		var s := {"cy": cy, "y0": cy - seg_px / 2.0, "y1": cy + seg_px / 2.0, "hp": 1.0, "max": 1.0, "stage": 0, "var": i % 2, "shake": 0.0}
+		var v := rng.randi_range(0, nv - 1)
+		while nv > 2 and (v == prev or v == prev2):
+			v = rng.randi_range(0, nv - 1)
+		prev2 = prev
+		prev = v
+		var wv := rng.randi_range(0, nwv - 1)
+		while nwv > 1 and wv == wprev:
+			wv = rng.randi_range(0, nwv - 1)
+		wprev = wv
+		var s := {"cy": cy, "y0": cy - seg_px / 2.0, "y1": cy + seg_px / 2.0, "hp": 1.0, "max": 1.0, "stage": 0, "var": v, "shake": 0.0}
 		s["spr"] = _make_sprite(Vector2(x, cy))
 		segs.append(s)
-		var w := {"cy": cy, "hp": 0.0, "max": 1.0, "stage": 3, "var": (i + 1) % 2}
+		var w := {"cy": cy, "hp": 0.0, "max": 1.0, "stage": 3, "var": wv}
 		w["spr"] = _make_sprite(Vector2(wire_x, cy))
 		wires.append(w)
 	# hattın iki ucu blok kenarına kadar kapalı sayılır
@@ -65,6 +82,16 @@ func _make_sprite(p: Vector2) -> Sprite2D:
 	s.set_meta("base", s.position)
 	add_child(s)
 	return s
+
+
+## Kareyi uygula: sıkıştırılmış atlasta her kare kırpılmıştır, [x, y, w, h, ox, oy] -> kaydırma çapaya eklenir.
+func _set_frame(spr: Sprite2D, name: String) -> void:
+	var f: Array = meta["frames"].get(name, [0, 0, 1, 1])
+	spr.region_rect = Rect2(f[0], f[1], f[2], f[3])
+	var o := Vector2.ZERO
+	if f.size() >= 6:
+		o = Vector2(f[4], f[5])
+	spr.offset = -Vector2(meta["anchor"][0], meta["anchor"][1]) + o
 
 
 func _frame(name: String) -> Rect2:
@@ -133,7 +160,7 @@ func _update_stage(s: Dictionary, effects: bool) -> void:
 	var st := _stage_for(s["hp"] / s["max"])
 	var tid: String = data.TIERS[tier]["id"]
 	var spr: Sprite2D = s["spr"]
-	spr.region_rect = _frame("%s_%d_%d" % [tid, st, s["var"]])
+	_set_frame(spr, "%s_%d_%d" % [tid, st, s["var"]])
 	if effects and st != s["stage"]:
 		var p: Vector2 = iso.screen(Vector2(x, s["cy"]), 30.0)
 		var z: int = spr.z_index
@@ -155,7 +182,7 @@ func _update_wire(w: Dictionary) -> void:
 	spr.visible = true
 	var st := _stage_for(w["hp"] / maxf(1.0, w["max"]))
 	w["stage"] = st
-	spr.region_rect = _frame("wire_%d_%d" % [st, w["var"]])
+	_set_frame(spr, "wire_%d_%d" % [st, w["var"]])
 
 
 func seg_at(y: float) -> int:

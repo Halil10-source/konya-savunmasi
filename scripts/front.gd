@@ -38,6 +38,21 @@ var aim_active := false
 var cross: Node2D
 var laser: Node2D
 var hero_target = null
+## nişan oturması: aynı hedefte kaldıkça artar (lazer göğüsten başa kayar, isabet ve kafadan vuruş şansı yükselir),
+## her atışın geri tepmesi bozar
+var aim_settle := 0.0
+var settle_target = null
+var recoil := Vector2.ZERO
+## kopan uzuv renkleri: [deri, üst giysi, alt giysi] (sayfadaki renklerle uyumlu)
+const GIB_COL := {
+	"walker": [Color(0.6, 0.58, 0.52), Color(0.55, 0.62, 0.72), Color(0.2, 0.22, 0.28)],
+	"walker2": [Color(0.64, 0.6, 0.46), Color(0.5, 0.42, 0.33), Color(0.26, 0.23, 0.2)],
+	"walker3": [Color(0.55, 0.58, 0.46), Color(0.18, 0.18, 0.19), Color(0.22, 0.2, 0.2)],
+	"walker4": [Color(0.52, 0.54, 0.56), Color(0.33, 0.35, 0.22), Color(0.27, 0.28, 0.19)],
+	"runner": [Color(0.6, 0.58, 0.52), Color(0.55, 0.14, 0.11), Color(0.15, 0.15, 0.17)],
+	"brute": [Color(0.55, 0.58, 0.46), Color(0.55, 0.58, 0.46), Color(0.2, 0.21, 0.25)],
+}
+const MAIM_SHEETS := ["walker_noarm", "walker2_noarm", "walker4_noarm", "runner_noarm"]
 var laser_end := Vector2.ZERO
 var laser_init := false
 var skill_mode := ""
@@ -208,6 +223,9 @@ func start_night(n: int) -> void:
 	best_combo = 0
 	night_amt = 0.0
 	fx.clear_decals()
+	_preload_maim()
+	aim_settle = 0.0
+	settle_target = null
 	plan = data.night_plan(n, rng)
 	if game.state.get("final", false):
 		plan.append(["boss", plan[-1][1] + 4.0])
@@ -484,6 +502,7 @@ func _spawn_one(kind: String) -> void:
 	z.wobble = rng.randf() * TAU
 	z.idle_ph = rng.randf() * 3.0
 	z.anim = rng.randf() * 8.0
+	z.sheet = sheet
 	z.view = _new_view(sheet, true)
 	z.view.set_xray_color(Color(1.0, 0.35, 0.25, 0.45))
 	z.view.material.set_shader_parameter("rim", 0.38)
@@ -807,6 +826,79 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 	game.sfx.play("die", -14.0, 0.2)
 
 
+## Uzuv kopması: parça dönerek uçar ve yerde kalır; canlı zombi kolsuz sayfaya geçer (yüklüyse).
+func _dismember(z, dirw: Vector2, kind: String) -> void:
+	if kind == "arm" and z.maimed:
+		return
+	var base: String = z.sheet.trim_suffix("_noarm")
+	var cols: Array = GIB_COL.get(base, GIB_COL["walker"])
+	var hgt := m(1.25) if kind == "arm" else m(0.5)
+	var sp: Vector2 = iso.screen(z.pos, z.z) + Vector2(0, -hgt * iso.ce)
+	var lw: Vector2 = z.pos + dirw * m(rng.randf_range(0.7, 1.8)) + Vector2(-dirw.y, dirw.x) * m(rng.randf_range(-0.6, 0.6))
+	var sdir: Vector2 = (iso.screen(lw, z.z) - iso.screen(z.pos, z.z)).normalized()
+	fx.gib(sp, sdir, z.view.z_index + 2, kind, cols[0], cols[1] if kind == "arm" else cols[2], lw, height_at(lw))
+	fx.blood_hit(sp, Vector2(sdir.x, -0.5).normalized(), z.view.z_index + 3, 1.3, z.pos + dirw * m(0.4), z.z)
+	if kind == "arm" and z.alive():
+		z.maimed = true
+		var mn: String = z.sheet + "_noarm"
+		var tex := _maim_tex(mn)
+		if tex != null:
+			z.sheet = mn
+			z.view.swap_sheet(tex, char_meta[mn])
+
+
+## Test: efekt vitrini (ST_FX) — kafadan vuruş, kol/bacak kopması, yerden seken mermi, patlama, namlu.
+func debug_fx() -> void:
+	var zs := []
+	for z in zombies:
+		if z.alive() and z.state != "enter" and z.kind != "boss":
+			zs.append(z)
+	zs.sort_custom(func(a, b): return a.pos.x < b.pos.x)
+	if hero:
+		var mp := _muzzle_point(hero)
+		fx.muzzle(mp, Vector2(1, 0.3).normalized(), hero.view.z_index + 1, false, true, true)
+	if zs.size() > 0:
+		var z = zs[0]
+		var head: Vector2 = iso.screen(z.pos, z.z) + Vector2(0, -m(1.6) * iso.ce)
+		fx.headshot(head, Vector2(1, -0.35).normalized(), z.view.z_index + 2, z.pos + Vector2(m(0.7), 0), z.z, Vector2(1, 0))
+		fx.popup(head + Vector2(0, -22), "KAFADAN!", Color(1.0, 0.82, 0.35), 17, 34)
+	if zs.size() > 1:
+		_dismember(zs[1], Vector2(1, 0.2).normalized(), "arm")
+	if zs.size() > 2:
+		_dismember(zs[2], Vector2(1, -0.3).normalized(), "leg")
+		_dismember(zs[2], Vector2(1, 0.4).normalized(), "arm")
+	for i in 6:
+		var w := Vector2(bar.x + m(3.0 + i * 0.8), bar.segs[0]["cy"] + m(2.0 + i * 1.3))
+		var gz := height_at(w)
+		fx.ricochet(iso.screen(w, gz), Vector2(1, 0), iso.sort_z(w, gz), w, gz)
+	if zs.size() > 3:
+		fx.explosion(zs[3].pos + Vector2(m(1.5), 0), zs[3].z, m(2.5), true)
+
+
+func _maim_path(n: String) -> String:
+	return "res://assets/characters/%s.png" % n
+
+
+## Kolsuz sayfalar gece başında arka planda yüklenir; hazır değilse yalnız uçan kol gösterilir (takılma olmaz).
+func _preload_maim() -> void:
+	for n in MAIM_SHEETS:
+		if char_meta.has(n) and not game.sheets.has(n):
+			ResourceLoader.load_threaded_request(_maim_path(n))
+
+
+func _maim_tex(n: String) -> Texture2D:
+	if not char_meta.has(n):
+		return null
+	if game.sheets.has(n):
+		return game.sheets[n]
+	var pth := _maim_path(n)
+	if ResourceLoader.load_threaded_get_status(pth) == ResourceLoader.THREAD_LOAD_LOADED:
+		var tex: Texture2D = ResourceLoader.load_threaded_get(pth)
+		game.sheets[n] = tex
+		return tex
+	return null
+
+
 func _hurt_def(d, amount: float, z) -> void:
 	d.hp -= amount
 	d.flash = 0.12
@@ -972,8 +1064,11 @@ func _shotgun(d, steady: float) -> void:
 	var mz: int = d.view.z_index + 1
 	var base: float = (d.target.pos - d.pos).angle()
 	var rng_m := m(float(d.ws["range"]))
-	fx.muzzle(mp, (iso.screen(d.target.pos, d.target.z) - iso.screen(d.pos, d.z)).normalized(), mz, true)
+	var sgd: Vector2 = (iso.screen(d.target.pos, d.target.z) - iso.screen(d.pos, d.z)).normalized()
+	fx.muzzle(mp, sgd, mz, true, false)
 	game.sfx.play("shotgun", -8.0, 0.1)
+	# pompa çekilince kırmızı fişek kovanı atılır
+	get_tree().create_timer(0.4).timeout.connect(func(): fx.casing(mp - sgd * 6, sgd, mz))
 	var spread := deg_to_rad(float(d.ws["spread"])) * (2.0 - steady)
 	var any_hit := false
 	for i in int(d.ws["pellets"]):
@@ -999,10 +1094,18 @@ func _shotgun(d, steady: float) -> void:
 			any_hit = true
 			var fall := 1.0 - 0.6 * clampf(bd / rng_m, 0.0, 1.0)
 			fx.blood_hit(endp, Vector2(dirw.x, -0.3).normalized(), best.view.z_index, 0.6, best.pos + dirw * m(0.5), best.z)
+			if not best.maimed and bd < m(5.0) and rng.randf() < 0.18:
+				_dismember(best, dirw, "arm")
 			if _hurt(best, d.dmg * fall, dirw):
 				d.kills += 1
+				if bd < m(4.0) and rng.randf() < 0.35:
+					_dismember(best, dirw, "leg")
 		else:
-			fx.dust(endp + Vector2(0, m(0.8) * iso.ce), mz - 2, Color(0.5, 0.47, 0.42), 0.25, 0.35)
+			var gz := height_at(endw)
+			if i % 2 == 0:
+				fx.ricochet(iso.screen(endw, gz), Vector2(dirw.x, 0).normalized(), iso.sort_z(endw, gz), endw, gz)
+			else:
+				fx.dust(endp + Vector2(0, m(0.8) * iso.ce), mz - 2, Color(0.5, 0.47, 0.42), 0.25, 0.35)
 	if any_hit:
 		stats["hits"] += 1
 
@@ -1063,12 +1166,22 @@ func _hero_fire(d, delta: float) -> void:
 		return
 	hero_target = best
 	d.face = (best.pos - d.pos).normalized()
-	if d.cd <= 0.0 and ammo > 0 and absf(angle_difference(d.ang, d.face.angle())) < deg_to_rad(12.0):
+	var on_line := absf(angle_difference(d.ang, d.face.angle())) < deg_to_rad(12.0)
+	if best != settle_target:
+		settle_target = best
+		aim_settle = 0.0
+	elif on_line:
+		aim_settle = minf(1.0, aim_settle + delta * 1.7)
+	if d.cd <= 0.0 and ammo > 0 and on_line:
 		d.cd = 1.0 / hero_stats["rate"]
 		ammo -= 1
 		shot_count += 1
 		var dmg: float = hero_stats["dmg"]
-		_fire(d, best, dmg, 0.94, true)
+		_fire(d, best, dmg, 0.84 + 0.14 * aim_settle, true)
+		# geri tepme: nişan bozulur, ışın yukarı-yana sıçrar, ekran hafif titrer
+		aim_settle *= 0.55
+		recoil = Vector2(rng.randf_range(-9.0, 9.0), -rng.randf_range(20.0, 28.0))
+		fx.shake(0.8)
 		if ammo <= 0:
 			reload_t = hero_stats["reload"]
 			game.sfx.play("reload", -8.0)
@@ -1094,19 +1207,34 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	var mz: int = d.view.z_index + 1
 	var sdir: Vector2 = (iso.screen(z.pos, z.z) - iso.screen(d.pos, d.z)).normalized()
 	var snd: String = d.ws.get("sound", "rifle2")
-	fx.muzzle(mp, sdir, mz, snd == "mg" or snd == "sniper")
+	fx.muzzle(mp, sdir, mz, snd == "mg" or snd == "sniper", true, is_hero)
 	game.sfx.play(snd, -6.0 if is_hero else (-9.0 if snd == "sniper" else -11.0), 0.12)
 	var k: float = 1.0 if z.kind != "boss" else 2.0
 	var body: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.8, 1.4)) * iso.ce * k)
 	var dist: float = d.pos.distance_to(z.pos)
 	var hit_p := acc * (1.0 - clampf(dist / m(40.0), 0.0, 0.35))
+	var dir0: Vector2 = (z.pos - d.pos).normalized()
 	if rng.randf() > hit_p:
-		var miss := body + Vector2(rng.randf_range(-24, 24), rng.randf_range(4, 30))
+		# ıska: mermi hedefin arkasında yere çarpar, toz kaldırır, çoğu zaman seker
+		var mw: Vector2 = z.pos + dir0 * m(rng.randf_range(0.4, 2.2)) + Vector2(-dir0.y, dir0.x) * m(rng.randf_range(-0.7, 0.7))
+		var mgz := height_at(mw)
+		var miss: Vector2 = iso.screen(mw, mgz)
 		fx.tracer(mp, miss, mz)
-		fx.dust(miss, z.view.z_index - 2, Color(0.5, 0.47, 0.42), 0.4, 0.5)
+		fx.ricochet(miss, sdir, iso.sort_z(mw, mgz), mw, mgz)
 		if is_hero:
 			combo = 0
 		return
+	# kafadan vuruş: kahramanda nişan oturmasına bağlı; keskin nişancıda yüksek
+	var hs_ch := 0.0
+	if is_hero:
+		hs_ch = 0.05 + 0.3 * aim_settle * aim_settle + 0.03 * lvl("kritik")
+	else:
+		hs_ch = 0.22 if snd == "sniper" else 0.05
+	if z.kind == "brute" or z.kind == "boss":
+		hs_ch *= 0.5
+	var headshot := rng.randf() < hs_ch
+	if headshot:
+		body = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-2, 2), -m(1.6) * iso.ce * k * (1.3 if z.kind == "brute" else 1.0))
 	stats["hits"] += 1
 	fx.tracer(mp, body, mz, Color(1.0, 0.92, 0.7, 1.0) if snd == "sniper" else Color(1.0, 0.85, 0.5, 0.9))
 	var dirw: Vector2 = (z.pos - d.pos).normalized()
@@ -1129,7 +1257,18 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			_ignite(z, 4.0)
 		if lvl("patlayici") > 0 and shot_count % 10 == 0:
 			_explode(z.pos, m(1.0 + 0.3 * lvl("patlayici")), 30.0 + 20.0 * lvl("patlayici"), false)
-	fx.blood_hit(body, Vector2(sdir.x, -0.3).normalized(), z.view.z_index, 1.4 if crit else 0.9, z.pos + dirw * m(0.6), z.z)
+	if headshot:
+		amount *= 1.8 if z.kind == "boss" else 3.2
+		fx.headshot(body, Vector2(sdir.x, -0.35).normalized(), z.view.z_index + 2, z.pos + dirw * m(0.7), z.z, dirw)
+		if is_hero:
+			fx.popup(body + Vector2(0, -22), "KAFADAN!", Color(1.0, 0.82, 0.35), 17, 34)
+			fx.shake(1.6)
+		game.sfx.play("hit_flesh", -6.0, 0.2)
+	else:
+		fx.blood_hit(body, Vector2(sdir.x, -0.3).normalized(), z.view.z_index, 1.4 if crit else 0.9, z.pos + dirw * m(0.6), z.z)
+		# ağır isabet kolu koparabilir
+		if not z.maimed and (crit or snd == "sniper" or amount >= z.max_hp * 0.45) and rng.randf() < 0.5 and z.hp > amount:
+			_dismember(z, dirw, "arm")
 	if _hurt(z, amount, dirw) and not is_hero:
 		d.kills += 1
 	# keskin nişancı mermisi arkadakileri de deler
@@ -1215,7 +1354,10 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> void:
 			var f := 1.0 - clampf(dd / (radius + z.r), 0.0, 1.0) * 0.6
 			var dirv: Vector2 = (z.pos - p).normalized()
 			z.pos += dirv * m(0.6) * f / z.spec["mass"]
-			_hurt(z, dmg * f, dirv)
+			if _hurt(z, dmg * f, dirv) and z.kind != "boss" and f > 0.55:
+				# yakın patlama: uzuvlar savrulur
+				for g in rng.randi_range(1, 3 if big else 2):
+					_dismember(z, dirv.rotated(rng.randf_range(-0.8, 0.8)), "leg" if rng.randf() < 0.5 else "arm")
 	# yakındaki siper de hasar alır
 	if absf(p.x - bar.x) < radius:
 		var i: int = bar.seg_at(p.y)
@@ -1388,7 +1530,7 @@ func _update_turrets(delta: float) -> void:
 			else:
 				var miss: Vector2 = tgt + Vector2(rng.randf_range(-26, 26), rng.randf_range(6, 30))
 				fx.tracer(mp, miss, zi)
-				fx.dust(miss, z.view.z_index - 2, Color(0.5, 0.47, 0.42), 0.4, 0.5)
+				fx.ricochet(miss, (miss - mp).normalized(), z.view.z_index - 2)
 		else:
 			tu["cd"] = 1.0 / (data.AGL["rate"] * (1.0 + 0.18 * lvl("agl_hiz"))) * rng.randf_range(0.9, 1.1)
 			fx.muzzle(mp, Vector2(tu["face"].x, -0.6).normalized(), zi, true)
@@ -1493,15 +1635,17 @@ func _draw_laser() -> void:
 	var on_body := false
 	if hero_target != null and hero_target.alive():
 		var k: float = 2.0 if hero_target.kind == "boss" else (1.3 if hero_target.kind == "brute" else 1.0)
-		tgt = iso.screen(hero_target.pos, hero_target.z) + Vector2(0, -m(1.15) * iso.ce * k)
+		# nişan oturdukça göğüsten kafaya
+		var hh := lerpf(1.15, 1.58, aim_settle * aim_settle)
+		tgt = iso.screen(hero_target.pos, hero_target.z) + Vector2(0, -m(hh) * iso.ce * k)
 		on_body = true
 	else:
 		tgt = iso.screen(aim, height_at(aim))
 	# el titremesi ve nefes
 	tgt += Vector2(sin(t * 2.3) * 1.6 + sin(t * 7.9) * 0.7, cos(t * 1.7) * 1.2 + sin(t * 6.1) * 0.6)
 	# geri tepme: ışın bir an yukarı sıçrar
-	if hero.shoot_t > 0.0:
-		tgt += Vector2(0, -26.0 * hero.shoot_t / 0.12)
+	recoil = recoil.lerp(Vector2.ZERO, clampf(get_process_delta_time() * 9.0, 0.0, 1.0))
+	tgt += recoil
 	# şarjör değişimi: namlu aşağı, kahramanın önündeki yere
 	if reload_t > 0.0:
 		var dn: Vector2 = iso.screen(hero.pos + hero.face * m(3.0), hero.z)
