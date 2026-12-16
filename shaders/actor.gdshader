@@ -10,6 +10,7 @@ global uniform sampler2D map_night;
 global uniform vec4 map_rect;         // görüntünün tuvaldeki sol üstü ve boyu
 global uniform vec4 iso_params;       // cos e, sin e, dmin, drange
 global uniform float night_amount;
+#include "res://shaders/weather.gdshaderinc"
 
 uniform float foot_z = 0.0;           // ayağın bastığı zemin yüksekliği (px)
 uniform float decal = 0.0;            // 1: yere çizilen işaret (kan, ceset)
@@ -70,6 +71,7 @@ void fragment() {
 		vec3 dc = texture(map_day, fuv).rgb;
 		vec3 nc = texture(map_night, fuv).rgb;
 		nc = mix(nc, nc * 1.55 + vec3(0.075, 0.09, 0.13) * (1.0 - nc), 0.9);
+		nc = wx_night(nc, dc);
 		float ld = dot(dc, vec3(0.3, 0.59, 0.11));
 		float ln = dot(nc, vec3(0.3, 0.59, 0.11));
 		float f = clamp(ln / max(ld, 0.04) * 1.3, min_light, 1.3);

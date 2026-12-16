@@ -51,8 +51,15 @@ const GIB_COL := {
 	"walker4": [Color(0.52, 0.54, 0.56), Color(0.33, 0.35, 0.22), Color(0.27, 0.28, 0.19)],
 	"runner": [Color(0.6, 0.58, 0.52), Color(0.55, 0.14, 0.11), Color(0.15, 0.15, 0.17)],
 	"brute": [Color(0.55, 0.58, 0.46), Color(0.55, 0.58, 0.46), Color(0.2, 0.21, 0.25)],
+	"runner2": [Color(0.62, 0.6, 0.48), Color(0.42, 0.36, 0.44), Color(0.15, 0.18, 0.26)],
+	"soldier": [Color(0.5, 0.5, 0.46), Color(0.19, 0.22, 0.14), Color(0.17, 0.19, 0.12)],
+	"bloater": [Color(0.55, 0.56, 0.42), Color(0.5, 0.48, 0.4), Color(0.2, 0.18, 0.16)],
+	"climber": [Color(0.45, 0.47, 0.5), Color(0.45, 0.47, 0.5), Color(0.12, 0.12, 0.13)],
+	"crawler": [Color(0.5, 0.5, 0.46), Color(0.42, 0.5, 0.6), Color(0.14, 0.16, 0.21)],
 }
-const MAIM_SHEETS := ["walker_noarm", "walker2_noarm", "walker4_noarm", "runner_noarm"]
+const MAIM_SHEETS := ["walker_noarm", "walker2_noarm", "walker4_noarm", "runner_noarm", "crawler"]
+## Gövde yüksekliği çarpanı (göğüs/kafa nişanı ve isabet noktası için).
+const BODY_K := {"boss": 2.0, "brute": 1.3, "bloater": 1.08, "crawler": 0.27}
 var laser_end := Vector2.ZERO
 var laser_init := false
 var skill_mode := ""
@@ -87,6 +94,16 @@ var char_meta := {}
 var total_enemies := 0
 var gameover_t := -1.0
 var voice_budget := 2.0
+# hava
+var weather := "clear"
+var wx := Vector4.ZERO
+var wx_layer: CanvasLayer
+var precip: ColorRect
+var splash: CPUParticles2D
+var torch: Sprite2D
+var thunder_t := 0.0
+var flash_t := -1.0
+var power_t := 0.0
 
 
 func setup(p_game) -> void:
@@ -142,6 +159,7 @@ func setup(p_game) -> void:
 	laser.material = lm
 	laser.draw.connect(_draw_laser)
 	add_child(laser)
+	_setup_weather()
 	# sahnedeki sürekli efektler: yanan variller, araba, fener ışıltısı
 	for f in L.get("fx", []):
 		var p := Vector2(f["p"][0], f["p"][1])
@@ -226,6 +244,8 @@ func start_night(n: int) -> void:
 	night_amt = 0.0
 	fx.clear_decals()
 	_preload_maim()
+	var wk: String = OS.get_environment("ST_WX")
+	set_weather(wk if wk != "" else data.weather_of(n, game.state.get("final", false)))
 	aim_settle = 0.0
 	settle_target = null
 	plan = data.night_plan(n, rng)
@@ -290,7 +310,7 @@ func start_night(n: int) -> void:
 		d.dmg = d.ws["dmg"]
 		d.acc = d.ws["acc"]
 		d.rate = d.ws["rate"]
-		d.rng_px = m(d.ws["range"])
+		d.rng_px = m(d.ws["range"]) * (0.72 if weather == "fog" else 1.0)
 		d.ammo = int(d.ws["mag"])
 		_spawn_defender(d, 0.35 + i * 0.35)
 	# otomatik silah yuvaları (yuvalar haritada hazır; satın alınan silah yerine konur)
@@ -397,7 +417,8 @@ func _process(delta: float) -> void:
 	fx.night = night_amt
 	game.set_night_look(night_amt)
 	for g in lamp_glows:
-		g.modulate.a = 0.55 * night_amt
+		g.modulate.a = 0.55 * night_amt * (1.0 - wx.z)
+	_update_weather(delta)
 	voice_budget = minf(3.0, voice_budget + delta * 1.4)
 	_music_tension(delta)
 	_spawn(delta)
@@ -469,6 +490,176 @@ func _music_tension(delta: float) -> void:
 	game.sfx.music_intensity(clampf(x, 0.0, 1.0), boss)
 
 
+# ------------------------------------------------------------------ hava
+## Ekran üstü yağış katmanı, yere düşen damla sıçramaları ve kesinti gecesi için kahramanın el feneri.
+func _setup_weather() -> void:
+	wx_layer = CanvasLayer.new()
+	wx_layer.layer = 1
+	wx_layer.visible = false
+	add_child(wx_layer)
+	precip = ColorRect.new()
+	precip.set_anchors_preset(Control.PRESET_FULL_RECT)
+	precip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := ShaderMaterial.new()
+	pm.shader = load("res://shaders/precip.gdshader")
+	precip.material = pm
+	wx_layer.add_child(precip)
+	splash = CPUParticles2D.new()
+	splash.emitting = false
+	splash.amount = 140
+	splash.lifetime = 0.25
+	splash.texture = fx.soft_tex
+	splash.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	var r: Rect2 = iso.map_rect()
+	splash.position = r.get_center()
+	splash.emission_rect_extents = r.size * 0.5
+	splash.direction = Vector2(0, -1)
+	splash.spread = 70.0
+	splash.initial_velocity_min = 15.0
+	splash.initial_velocity_max = 45.0
+	splash.gravity = Vector2(0, 260)
+	splash.scale_amount_min = 0.03
+	splash.scale_amount_max = 0.07
+	splash.color = Color(0.75, 0.82, 0.95, 0.45)
+	splash.z_index = -4090
+	splash.z_as_relative = false
+	top_layer.add_child(splash)
+	torch = Sprite2D.new()
+	torch.texture = _cone_tex()
+	torch.centered = false
+	torch.offset = Vector2(0, -64)
+	torch.material = fx.add_mat
+	torch.z_index = 3985
+	torch.z_as_relative = false
+	torch.visible = false
+	top_layer.add_child(torch)
+
+
+func _cone_tex() -> Texture2D:
+	var w := 320
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var dx := float(x) + 6.0
+			var dy := float(y) - h * 0.5
+			var ang := absf(atan2(dy, dx))
+			var edge := clampf((0.3 - ang) / 0.1, 0.0, 1.0)
+			var fall := pow(clampf(1.0 - float(x) / w, 0.0, 1.0), 1.3) * minf(1.0, dx / 30.0)
+			var hot := clampf((0.12 - ang) / 0.12, 0.0, 1.0) * 0.35
+			var a := clampf(edge * fall * (0.65 + hot), 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, 0.95, 0.82, a))
+	return ImageTexture.create_from_image(img)
+
+
+func set_weather(kind: String) -> void:
+	weather = kind
+	wx = Vector4.ZERO
+	flash_t = -1.0
+	power_t = 0.0
+	var pm := precip.material as ShaderMaterial
+	var fogm := game.fog.material as ShaderMaterial
+	fogm.set_shader_parameter("thick", 0.0)
+	wx_layer.visible = false
+	splash.emitting = false
+	torch.visible = false
+	game.sfx.weather("")
+	match kind:
+		"rain", "storm":
+			wx.x = 1.0
+			wx_layer.visible = true
+			pm.set_shader_parameter("mode", 0.0)
+			pm.set_shader_parameter("amount", 0.8 if kind == "rain" else 1.0)
+			pm.set_shader_parameter("slant", 0.16 if kind == "rain" else 0.34)
+			splash.emitting = true
+			splash.amount = 140 if kind == "rain" else 200
+			game.sfx.weather("rain", -9.0 if kind == "rain" else -5.0)
+			thunder_t = rng.randf_range(6.0, 14.0) if kind == "storm" else rng.randf_range(14.0, 30.0)
+		"snow":
+			wx.y = 0.3
+			wx_layer.visible = true
+			pm.set_shader_parameter("mode", 1.0)
+			pm.set_shader_parameter("amount", 0.85)
+			pm.set_shader_parameter("slant", 0.3)
+			game.sfx.weather("storm", -14.0)
+		"fog":
+			fogm.set_shader_parameter("thick", 0.78)
+		"blackout":
+			power_t = 0.01
+	RenderingServer.global_shader_parameter_set("weather", wx)
+
+
+func clear_weather() -> void:
+	set_weather("clear")
+
+
+## Hava çarpanı: ekibin isabeti (yağmurda, karda, karanlıkta düşer).
+func wx_acc() -> float:
+	match weather:
+		"rain":
+			return 0.92
+		"storm":
+			return 0.86
+		"snow":
+			return 0.93
+		"blackout":
+			return 0.84
+		"fog":
+			return 0.95
+	return 1.0
+
+
+func _update_weather(delta: float) -> void:
+	if weather == "clear" or weather == "fog":
+		return
+	var pm := precip.material as ShaderMaterial
+	pm.set_shader_parameter("night", night_amt)
+	if weather == "snow":
+		wx.y = lerpf(0.3, 0.95, clampf(t / 150.0, 0.0, 1.0))
+	if weather == "rain" or weather == "storm":
+		thunder_t -= delta
+		if thunder_t <= 0.0:
+			thunder_t = rng.randf_range(6.0, 15.0) if weather == "storm" else rng.randf_range(16.0, 34.0)
+			flash_t = 0.0
+			var dl := rng.randf_range(0.3, 2.8)
+			var vol := -2.0 - dl * 4.0
+			get_tree().create_timer(dl).timeout.connect(func(): game.sfx.play("thunder", vol, 0.08, 500))
+		if flash_t >= 0.0:
+			flash_t += delta
+			var f := 0.85 * exp(-flash_t * 14.0)
+			if flash_t > 0.13:
+				f += 0.65 * exp(-(flash_t - 0.13) * 9.0)
+			wx.w = f * night_amt
+			pm.set_shader_parameter("flash", clampf(f, 0.0, 1.0))
+			if flash_t > 0.9:
+				flash_t = -1.0
+				wx.w = 0.0
+	if weather == "blackout":
+		# gece başında elektrik gider: lambalar titrer, sonra sönük kalır
+		if power_t > 0.0:
+			power_t += delta
+			if power_t > 2.0 and power_t < 3.6:
+				wx.z = 0.0 if rng.randf() < 0.45 else 0.85
+			elif power_t >= 3.6:
+				wx.z = 1.0
+				power_t = -1.0
+				game.sfx.play("power_down", -6.0)
+				fx.popup(iso.screen(hero.pos, hero.z) + Vector2(0, -110), "ELEKTRİK GİTTİ", Color(0.8, 0.85, 1.0), 16, 30)
+		var on: bool = wx.z > 0.5 and hero != null and hero.alive() and night_amt > 0.3
+		if on and not torch.visible:
+			game.sfx.play("flashlight", -12.0)
+		torch.visible = on
+		if on:
+			var mp := _muzzle_point(hero)
+			var tg: Vector2 = iso.screen(aim, height_at(aim)) if hero_target == null or not hero_target.alive() else iso.screen(hero_target.pos, hero_target.z)
+			torch.position = mp
+			torch.rotation = lerp_angle(torch.rotation, (tg - mp).angle(), clampf(delta * 10.0, 0.0, 1.0))
+			torch.modulate = Color(1, 1, 1, 0.55 * night_amt * (0.95 + 0.05 * sin(t * 37.0)))
+			var dist: float = (tg - mp).length()
+			torch.scale = Vector2(clampf(dist / 260.0, 1.2, 2.6), 1.4)
+	RenderingServer.global_shader_parameter_set("weather", wx)
+
+
 func _alive_count() -> int:
 	var c := 0
 	for z in zombies:
@@ -520,7 +711,7 @@ func _spawn_one(kind: String) -> void:
 	var sheet: String = sheet_list[rng.randi() % sheet_list.size()]
 	z.max_hp = z.spec["hp"] * (1.0 + 0.09 * (night_n - 1))
 	z.hp = z.max_hp
-	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15)
+	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15) * (0.88 if weather == "snow" else 1.0)
 	z.r = m(z.spec["r"])
 	z.reward = z.spec["reward"]
 	z.pos = p
@@ -584,6 +775,13 @@ func _update_zombie(z, delta: float) -> void:
 	if z.slow > 0.0:
 		z.slow -= delta
 		spd *= 0.45
+	if z.frenzy > 0.0:
+		z.frenzy -= delta
+		spd *= 1.45
+	if z.kind == "boss":
+		_boss_phase(z)
+		if z.phase >= 2:
+			spd *= 1.4
 	var target: Vector2 = z.pos
 	var bx: float = L["barricade_x"]
 	var blk: Array = L["block"]
@@ -619,9 +817,39 @@ func _update_zombie(z, delta: float) -> void:
 					var ty := clampf(z.lane_y, maxf(s["y0"], blk[2]) + z.r, minf(s["y1"], blk[3]) - z.r)
 					target = Vector2(bx + m(0.55) + z.r, ty)
 					if z.pos.distance_to(target) < m(0.5) or (z.pos.x < bx + m(0.75) + z.r and absf(z.pos.y - ty) < m(1.0)):
-						z.state = "siege"
 						z.target_seg = si
 						z.atk_cd = rng.randf_range(0.2, 0.8)
+						if z.spec.get("climb", false):
+							# tırmanıcı: siperi dövmez, tutunup üstünden aşar (o sırada açıkta kalır)
+							z.state = "climb"
+							z.t = 0.0
+							z.climb_x0 = z.pos.x
+						else:
+							z.state = "siege"
+		"climb":
+			z.t += delta * (1.45 if z.frenzy > 0.0 else 1.0)
+			z.face = Vector2(-1, 0)
+			var ct := 1.7
+			var e: float = clampf(z.t / ct, 0.0, 1.0)
+			var top := m(1.25 + 0.15 * bar.tier)
+			# yukarı tırman (kollar tutunur), üstte bir an dur, öbür yana atla
+			if e < 0.55:
+				z.z = height_at(z.pos) + top * smoothstep(0.0, 0.55, e)
+				_show(z, int(sheet_meta["walk"]) + int(z.t * 9.0) % int(sheet_meta["act"]), 0.0)
+			else:
+				var k2: float = (e - 0.55) / 0.45
+				z.pos.x = lerpf(z.climb_x0, bx - m(0.9), k2)
+				z.z = height_at(z.pos) + top * (1.0 - k2 * k2)
+				_show(z, int(z.anim + z.t * 10.0) % 8, 0.0)
+			if e >= 1.0:
+				z.z = height_at(z.pos)
+				z.state = "breach"
+				fx.dust(iso.screen(z.pos, z.z), z.view.z_index, Color(0.4, 0.37, 0.32), 0.6, 0.8)
+				_snd("thump", z.pos, z.z, -16.0, 0.2, 80)
+			elif rng.randf() < delta * 2.5:
+				_snd("climb", z.pos, z.z, -14.0, 0.1, 200)
+			_place(z)
+			return
 		"siege":
 			var s: Dictionary = bar.segs[z.target_seg]
 			if s["stage"] == 3:
@@ -633,8 +861,12 @@ func _update_zombie(z, delta: float) -> void:
 				var ph := 1.0 - clampf(z.atk_cd / z.spec["rate"], 0.0, 1.0)
 				_show(z, int(sheet_meta["walk"]) + mini(act - 1, int(ph * act)), 0.0)
 				if z.atk_cd <= 0.0:
-					z.atk_cd = z.spec["rate"] * rng.randf_range(0.85, 1.15)
-					bar.damage(z.target_seg, z.spec["dmg"], z.pos.y)
+					z.atk_cd = z.spec["rate"] * rng.randf_range(0.85, 1.15) * (0.7 if z.frenzy > 0.0 else 1.0)
+					var bdmg: float = z.spec["dmg"] * (2.6 if z.phase >= 2 else 1.0)
+					bar.damage(z.target_seg, bdmg, z.pos.y)
+					if z.kind == "boss":
+						fx.shake(3.0 if z.phase >= 2 else 1.5)
+						fx.dust(iso.screen(z.pos + Vector2(-m(0.6), 0), z.z), z.view.z_index + 2, Color(0.42, 0.38, 0.33), 1.4, 1.3)
 					_snd("impact_" + str(data.TIERS[bar.tier]["id"]), z.pos, z.z, -9.0, 0.15, 40)
 				_separate(z, delta)
 				_place(z)
@@ -694,10 +926,22 @@ func _zombie_voice(z) -> void:
 			n = "roar" if rng.randf() < 0.6 else "growl"
 			db = -8.0
 			cd = rng.randf_range(4.0, 8.0)
-		"runner":
+		"runner", "climber":
 			n = "scream" if not busy or rng.randf() < 0.3 else "attack"
 			db = -12.0
 			cd = rng.randf_range(2.5, 5.5)
+		"bloater":
+			n = "die" if rng.randf() < 0.5 else "growl"   # ıslak, köpüklü hırıltı
+			db = -13.0
+			cd = rng.randf_range(3.0, 6.0)
+		"crawler":
+			n = "growl" if busy or rng.randf() < 0.4 else "moan"
+			db = -16.0
+			cd = rng.randf_range(3.5, 7.0)
+		"soldier":
+			n = "growl" if busy else "moan"
+			db = -13.0
+			cd = rng.randf_range(3.0, 7.0)
 		_:
 			if busy:
 				n = "growl" if rng.randf() < 0.6 else "attack"
@@ -752,8 +996,8 @@ func _move(z, target: Vector2, spd: float, delta: float) -> void:
 	var dirv: Vector2 = to / dist if dist > 0.5 else Vector2.ZERO
 	# zombi sallantısı
 	z.wobble += delta * 1.7
-	if z.kind != "runner":
-		dirv = dirv.rotated(sin(z.wobble) * 0.18)
+	if z.kind != "runner" and z.kind != "climber":
+		dirv = dirv.rotated(sin(z.wobble) * (0.18 if z.kind != "crawler" else 0.08))
 	var steer: Vector2 = dirv
 	# engellerden sıyrıl
 	for o in L["obstacles"]:
@@ -780,7 +1024,9 @@ func _move(z, target: Vector2, spd: float, delta: float) -> void:
 	if moved > 0.01:
 		z.face = z.vel.normalized()
 	var meta: Dictionary = z.view.meta
-	var stride := m(1.35 if z.kind != "runner" else 1.9) * (1.0 if z.kind != "boss" else 1.8)
+	var stride := m(1.35 if z.kind != "runner" and z.kind != "climber" else 1.9) * (1.0 if z.kind != "boss" else 1.8)
+	if z.kind == "crawler":
+		stride = m(0.7)
 	z.anim = fmod(z.anim + moved / stride * 8.0, 8.0)
 	if z.vel.length() < 4.0:
 		_show(z, int(meta["idle"]), 0.0)
@@ -814,7 +1060,7 @@ func _constrain(z) -> void:
 	z.pos.x = minf(z.pos.x, L["quay_x"] - m(0.2))
 	var bx: float = L["barricade_x"]
 	if z.pos.x < bx + m(0.45) + z.r * 0.5 and z.pos.x > bx - m(0.6) and not bar.passable(z.pos.y):
-		if z.state != "breach" and z.state != "attack":
+		if z.state != "breach" and z.state != "attack" and z.state != "climb":
 			z.pos.x = bx + m(0.45) + z.r * 0.5
 	# teras duvarı ve merdiven yanakları
 	var xt: float = L["terrace_x"]
@@ -900,6 +1146,10 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 		fx.popup(sp + Vector2(0, -60), "+%d TREN PARÇASI" % pc, Color(0.75, 0.9, 1.0), 16)
 	stats["kills"] += 1
 	stats["scrap"] += gain
+	if z.spec.get("burst", false):
+		var bp: Vector2 = z.pos
+		var bz: float = z.z
+		get_tree().create_timer(0.18).timeout.connect(func(): _bloat_burst(bp, bz))
 	_snd("roar_boss" if z.kind == "boss" else "die", z.pos, z.z, -2.0 if z.kind == "boss" else -11.0, 0.12 if z.kind == "walker" else 0.05, 60)
 
 
@@ -953,6 +1203,86 @@ func debug_fx() -> void:
 		fx.explosion(zs[3].pos + Vector2(m(1.5), 0), zs[3].z, m(2.5), true)
 
 
+## Zırhlı gövdeye isabet: kıvılcım, metalik çınlama, kan yok. Gerçekleşirse true (hasar azaltılır).
+func _armored(z, sp: Vector2, sdir: Vector2, ch := 0.85) -> bool:
+	if not z.spec.has("armor") or rng.randf() > ch:
+		return false
+	fx.sparks(sp, z.view.z_index + 3, 0.6)
+	fx.dust(sp, z.view.z_index + 2, Color(0.35, 0.36, 0.3), 0.25, 0.4)
+	_snd("armor", z.pos, z.z, -12.0, 0.12, 60)
+	if rng.randf() < 0.25:
+		fx.popup(sp + Vector2(0, -14), "ZIRH", Color(0.75, 0.8, 0.85), 12, 22)
+	return true
+
+
+## Patlama ya da yakın saçma bacakları koparır: yürüyen zombi sürünene döner (yalnız aynı giysili sayfa varsa).
+func _legs_off(z, dirw: Vector2) -> void:
+	if z.legless or not z.alive() or z.sheet.trim_suffix("_noarm") != "walker":
+		return
+	var tex := _maim_tex("crawler")
+	if tex == null:
+		return
+	_dismember(z, dirw, "leg")
+	_dismember(z, dirw.rotated(0.6), "leg")
+	z.legless = true
+	z.maimed = true
+	z.sheet = "crawler"
+	z.view.swap_sheet(tex, char_meta["crawler"])
+	z.kind = "crawler"
+	z.spec = data.ZOMBIES["crawler"]
+	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15)
+	z.r = m(z.spec["r"])
+	z.hit_t = 0.0
+	z.stagger = 0.6
+	if z.state == "siege":
+		z.atk_cd = 1.0
+	fx.decal(z.pos, z.z, 0.32, 0.8)
+
+
+## Şişko patlar: safra ve et yağmuru; yakındaki zombileri ve adamları yaralar, siperin dibindeyse siperi oyar.
+func _bloat_burst(p: Vector2, pz: float) -> void:
+	var sp: Vector2 = iso.screen(p, pz) + Vector2(0, -m(0.9) * iso.ce)
+	fx.gore_burst(sp, iso.sort_z(p, pz) + 40, p, pz)
+	_snd("bloat", p, pz, -3.0, 0.06, 80)
+	fx.shake(3.0)
+	var r := m(2.4)
+	for z in zombies:
+		if z.alive() and z.pos.distance_to(p) < r + z.r:
+			var dv: Vector2 = (z.pos - p).normalized()
+			_hurt(z, 45.0 * (1.0 - z.pos.distance_to(p) / (r + z.r) * 0.5), dv)
+	for d in defenders:
+		if d.alive() and d.pos.distance_to(p) < r and absf(d.z - pz) < m(1.2):
+			_hurt_def(d, 22.0, null)
+	if absf(p.x - bar.x) < m(1.8):
+		bar.damage(bar.seg_at(p.y), 140.0, p.y)
+		fx.popup(iso.screen(Vector2(bar.x, p.y), pz) + Vector2(0, -60), "SİPER OYULDU", Color(0.85, 0.75, 0.35), 14, 30)
+
+
+## Dev: canının üçte ikisinde kükreyip çevresindekileri kışkırtır, üçte birinde kudurur (hızlanır, siperi yıkar).
+func _boss_phase(z) -> void:
+	var f: float = z.hp / z.max_hp
+	if z.phase == 0 and f < 0.66:
+		z.phase = 1
+		_boss_roar(z, "ÖFKE: ÇEVRESİNİ KIŞKIRTTI")
+	elif z.phase == 1 and f < 0.33:
+		z.phase = 2
+		z.stagger = 0.0
+		_boss_roar(z, "KUDURDU: SİPERİ YIKIYOR")
+
+
+func _boss_roar(z, txt: String) -> void:
+	_snd("roar_boss", z.pos, z.z, 0.0, 0.03, 10)
+	z.voice_cd = 8.0
+	fx.shake(7.0)
+	var sp: Vector2 = iso.screen(z.pos, z.z)
+	fx.dust(sp, z.view.z_index, Color(0.4, 0.36, 0.3), 2.5, 2.0)
+	fx.popup(sp + Vector2(0, -m(4.2) * iso.ce), txt, Color(1.0, 0.45, 0.3), 16, 40)
+	for o in zombies:
+		if o.alive() and o != z and o.pos.distance_to(z.pos) < m(14.0):
+			o.frenzy = 9.0
+			o.voice_cd = rng.randf_range(0.1, 1.2)
+
+
 func _maim_path(n: String) -> String:
 	return "res://assets/characters/%s.png" % n
 
@@ -981,7 +1311,8 @@ func _hurt_def(d, amount: float, z) -> void:
 	d.hp -= amount
 	d.flash = 0.12
 	var sp: Vector2 = iso.screen(d.pos, d.z)
-	fx.blood_hit(sp + Vector2(0, -36), (d.pos - z.pos).normalized(), d.view.z_index + 5, 0.8, d.pos, d.z)
+	var hd: Vector2 = (d.pos - z.pos).normalized() if z != null else Vector2(0, -1)
+	fx.blood_hit(sp + Vector2(0, -36), hd, d.view.z_index + 5, 0.8, d.pos, d.z)
 	game.sfx.play("hit_flesh", -8.0, 0.2)
 	if d.is_hero:
 		fx.shake(3.0)
@@ -1125,7 +1456,7 @@ func _crew_shot(d) -> void:
 		_shotgun(d, steady)
 		get_tree().create_timer(0.38).timeout.connect(func(): game.sfx.play("pump", -14.0, 0.1))
 	else:
-		_fire(d, d.target, d.dmg, d.acc * steady, false)
+		_fire(d, d.target, d.dmg, d.acc * steady * wx_acc(), false)
 		if ws["weapon"] == "sniper":
 			get_tree().create_timer(0.5).timeout.connect(func(): game.sfx.play("bolt", -13.0, 0.1))
 	if d.ammo <= 0:
@@ -1171,13 +1502,18 @@ func _shotgun(d, steady: float) -> void:
 		if best != null:
 			any_hit = true
 			var fall := 1.0 - 0.6 * clampf(bd / rng_m, 0.0, 1.0)
-			fx.blood_hit(endp, Vector2(dirw.x, -0.3).normalized(), best.view.z_index, 0.6, best.pos + dirw * m(0.5), best.z)
-			if not best.maimed and bd < m(5.0) and rng.randf() < 0.18:
-				_dismember(best, dirw, "arm")
+			if _armored(best, endp, sgd, 0.5):
+				fall *= 1.0 - float(best.spec["armor"]) * 0.7
+			else:
+				fx.blood_hit(endp, Vector2(dirw.x, -0.3).normalized(), best.view.z_index, 0.6, best.pos + dirw * m(0.5), best.z)
+				if not best.maimed and bd < m(5.0) and rng.randf() < 0.18:
+					_dismember(best, dirw, "arm")
 			if _hurt(best, d.dmg * fall, dirw):
 				d.kills += 1
 				if bd < m(4.0) and rng.randf() < 0.35:
 					_dismember(best, dirw, "leg")
+			elif bd < m(3.5) and rng.randf() < 0.05:
+				_legs_off(best, dirw)
 		else:
 			var gz := height_at(endw)
 			if i % 2 == 0:
@@ -1290,7 +1626,9 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		game.sfx.play(snd, -6.0, 0.06, 20)
 	else:
 		_snd(snd, d.pos, d.z, -8.0 if snd == "sniper" else -10.0, 0.06, 20)
-	var k: float = 1.0 if z.kind != "boss" else 2.0
+	var k: float = BODY_K.get(z.kind, 1.0)
+	if z.legless:
+		k = BODY_K["crawler"]
 	var body: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.8, 1.4)) * iso.ce * k)
 	var dist: float = d.pos.distance_to(z.pos)
 	var hit_p := acc * (1.0 - clampf(dist / m(40.0), 0.0, 0.35))
@@ -1315,7 +1653,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		hs_ch *= 0.5
 	var headshot := rng.randf() < hs_ch
 	if headshot:
-		body = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-2, 2), -m(1.6) * iso.ce * k * (1.3 if z.kind == "brute" else 1.0))
+		body = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-2, 2), -m(1.6) * iso.ce * k)
 	stats["hits"] += 1
 	fx.tracer(mp, body, mz, Color(1.0, 0.92, 0.7, 1.0) if snd == "sniper" else Color(1.0, 0.85, 0.5, 0.9))
 	var dirw: Vector2 = (z.pos - d.pos).normalized()
@@ -1345,6 +1683,8 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			fx.popup(body + Vector2(0, -22), "KAFADAN!", Color(1.0, 0.82, 0.35), 17, 34)
 			fx.shake(1.6)
 		_snd("headshot", z.pos, z.z, -4.0, 0.08, 50)
+	elif _armored(z, body, sdir):
+		amount *= 1.0 - float(z.spec["armor"])
 	else:
 		fx.blood_hit(body, Vector2(sdir.x, -0.3).normalized(), z.view.z_index, 1.4 if crit else 0.9, z.pos + dirw * m(0.6), z.z)
 		# ağır isabet kolu koparabilir
@@ -1435,10 +1775,13 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> void:
 			var f := 1.0 - clampf(dd / (radius + z.r), 0.0, 1.0) * 0.6
 			var dirv: Vector2 = (z.pos - p).normalized()
 			z.pos += dirv * m(0.6) * f / z.spec["mass"]
-			if _hurt(z, dmg * f, dirv) and z.kind != "boss" and f > 0.55:
-				# yakın patlama: uzuvlar savrulur
-				for g in rng.randi_range(1, 3 if big else 2):
-					_dismember(z, dirv.rotated(rng.randf_range(-0.8, 0.8)), "leg" if rng.randf() < 0.5 else "arm")
+			if _hurt(z, dmg * f, dirv):
+				if z.kind != "boss" and f > 0.55:
+					# yakın patlama: uzuvlar savrulur
+					for g in rng.randi_range(1, 3 if big else 2):
+						_dismember(z, dirv.rotated(rng.randf_range(-0.8, 0.8)), "leg" if rng.randf() < 0.5 else "arm")
+			elif f > 0.4 and rng.randf() < 0.45:
+				_legs_off(z, dirv)
 	# yakındaki siper de hasar alır
 	if absf(p.x - bar.x) < radius:
 		var i: int = bar.seg_at(p.y)
@@ -1606,8 +1949,12 @@ func _update_turrets(delta: float) -> void:
 				stats["hits"] += 1
 				fx.tracer(mp, tgt, zi)
 				var dirw: Vector2 = (z.pos - tu["pos"]).normalized()
-				fx.blood_hit(tgt, Vector2(dirw.x, -0.3).normalized(), z.view.z_index, 0.8, z.pos + dirw * m(0.5), z.z)
-				_hurt(z, data.MG["dmg"] * (1.0 + 0.2 * lvl("mg_hasar")), dirw)
+				var arm_k := 1.0
+				if _armored(z, tgt, (tgt - mp).normalized(), 0.35):
+					arm_k = 1.0 - float(z.spec["armor"])
+				else:
+					fx.blood_hit(tgt, Vector2(dirw.x, -0.3).normalized(), z.view.z_index, 0.8, z.pos + dirw * m(0.5), z.z)
+				_hurt(z, data.MG["dmg"] * (1.0 + 0.2 * lvl("mg_hasar")) * arm_k, dirw)
 			else:
 				var miss: Vector2 = tgt + Vector2(rng.randf_range(-26, 26), rng.randf_range(6, 30))
 				fx.tracer(mp, miss, zi)
@@ -1715,7 +2062,7 @@ func _draw_laser() -> void:
 	var tgt: Vector2
 	var on_body := false
 	if hero_target != null and hero_target.alive():
-		var k: float = 2.0 if hero_target.kind == "boss" else (1.3 if hero_target.kind == "brute" else 1.0)
+		var k: float = BODY_K.get(hero_target.kind, 1.0) if not hero_target.legless else BODY_K["crawler"]
 		# nişan oturdukça göğüsten kafaya
 		var hh := lerpf(1.15, 1.58, aim_settle * aim_settle)
 		tgt = iso.screen(hero_target.pos, hero_target.z) + Vector2(0, -m(hh) * iso.ce * k)

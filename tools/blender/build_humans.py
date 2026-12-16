@@ -915,15 +915,79 @@ class Char:
 
 
 def pose(ch, kind, t):
-    _pose(ch, kind, t)
+    if ch.s.get("gait") == "crawl":
+        ch.h.reset_pose()
+        crawl_pose(ch, kind, t)
+    else:
+        _pose(ch, kind, t)
     side = ch.s.get("maim")
     if side:
         # kopuk kol: önkol ve el dirsekte sıfıra büzülür (çocuk kemikler de), güdük nesnesi dirseği kapatır
         ch.h.arm.pose.bones["lowerarm_" + side].scale = (0.01, 0.01, 0.01)
+    if ch.s.get("legless"):
+        # patlamada kopmuş bacaklar: baldır ve ayak dizde büzülür, dizde parçalı güdük
+        for sd in ("l", "r"):
+            ch.h.arm.pose.bones["calf_" + sd].scale = (0.01, 0.01, 0.01)
 
 
-def add_stump(ch, side):
-    """Dirsekteki kopuk uç: ıslak kan, yırtık et halkası, ortada beyaz kemik ucu (üst kol kemiğinin ucuna bağlı)."""
+def crawl_pose(ch, kind, t):
+    """Bacaksız sürünen: gövde yüzüstü (çerçeve dönüşü render döngüsünde), göğüs ve baş kalkık, kollar sırayla öne
+    uzanıp yere tutunur ve gövdeyi çeker; diz güdükleri sürtünerek gelir."""
+    h = ch.h; s = ch.s
+    ch.set_ik(False)
+    ph = 2 * math.pi * t
+    sn, cs = math.sin(ph), math.cos(ph)
+    for side, sg in (("l", 1), ("r", -1)):
+        for f in ("index", "middle", "ring", "pinky"):
+            for k in ("01", "02", "03"):
+                h.rot("%s_%s_%s" % (f, k, side), x=-35)
+    h.rot("thigh_l", x=8, y=8); h.rot("thigh_r", x=8, y=-8)
+    if kind == "walk":
+        h.rot("spine_01", x=-6); h.rot("spine_02", x=-12, z=sn * 7); h.rot("spine_03", x=-10, z=sn * 4)
+        h.rot("neck_01", x=-22); h.rot("head", x=-26, y=sn * 6)
+        h.rot("pelvis", z=-sn * 6)
+        for side, sg in (("l", 1), ("r", -1)):
+            p = ph + (0 if side == "l" else math.pi)
+            reach = 0.5 + 0.5 * math.sin(p)          # 1: tam öne uzanmış, 0: çekip göğüs altına almış
+            lift = max(0.0, math.cos(p)) * 0.6       # öne giderken el yerden kalkar
+            CT = [float(v) for v in os.environ.get("CRAWL_T", "-150,-55,-40,20,5,75,0").split(",")]
+            h.rot("upperarm_" + side, x=CT[0] * reach + CT[1] * (1 - reach) - 15 * lift, y=-sg * (CT[2] + CT[3] * (1 - reach)), z=sg * CT[6] * reach)
+            h.rot("lowerarm_" + side, x=-(CT[4] + CT[5] * (1 - reach) + 20 * lift))
+            h.rot("hand_" + side, x=18 * reach - 10)
+            h.rot("thigh_" + side, x=8 + 6 * math.sin(p), y=sg * 8)
+    elif kind == "attack":
+        # kollarla doğrulur, bir eliyle pençe atar, ağzı açık öne uzanır
+        k = math.sin(ph) * 0.5 + 0.5
+        h.rot("spine_01", x=-12 - 10 * k); h.rot("spine_02", x=-18 - 8 * k); h.rot("spine_03", x=-10)
+        h.rot("neck_01", x=-20); h.rot("head", x=-18 + 10 * k)
+        h.rot("upperarm_l", x=-80, y=-30); h.rot("lowerarm_l", x=-70)
+        h.rot("upperarm_r", x=-110 - 60 * k, y=20 + 20 * k); h.rot("lowerarm_r", x=-20 - 40 * (1 - k)); h.rot("hand_r", x=30)
+        if "jaw" in h.arm.pose.bones:
+            h.rot("jaw", x=12 + 12 * k)
+    elif kind == "idle":
+        br = math.sin(ph)
+        h.rot("spine_02", x=-8 - 3 * br); h.rot("spine_03", x=-6)
+        h.rot("neck_01", x=-16 - 4 * br); h.rot("head", x=-18, y=10 * cs, z=5 * sn)
+        h.rot("upperarm_l", x=-110, y=-24); h.rot("lowerarm_l", x=-50 - 6 * br)
+        h.rot("upperarm_r", x=-95, y=24); h.rot("lowerarm_r", x=-62 + 6 * br)
+        if "jaw" in h.arm.pose.bones:
+            h.rot("jaw", x=8 + 8 * max(0.0, br))
+    elif kind == "hit":
+        k = math.sin(min(1.0, t * 1.4) * math.pi) if t < 0.72 else 0.35
+        h.rot("spine_02", x=-4 + 12 * k, z=10 * k); h.rot("neck_01", x=-10 + 20 * k); h.rot("head", x=-10 + 25 * k, z=-14 * k)
+        h.rot("upperarm_l", x=-100 + 30 * k, y=-30 - 20 * k); h.rot("lowerarm_l", x=-40)
+        h.rot("upperarm_r", x=-90 + 30 * k, y=30 + 20 * k); h.rot("lowerarm_r", x=-45)
+    else:   # die_b / die_f: kollar boşalır, göğüs ve yüz yere iner
+        e = t
+        h.rot("spine_02", x=-10 * (1 - e)); h.rot("neck_01", x=-18 * (1 - e)); h.rot("head", x=-20 * (1 - e), z=(50 if kind == "die_b" else -40) * e)
+        h.rot("upperarm_l", x=-110 * (1 - e) - 20, y=-30 - 40 * e); h.rot("lowerarm_l", x=-50 * (1 - e))
+        h.rot("upperarm_r", x=-100 * (1 - e) - 30 * e, y=30 + 50 * e); h.rot("lowerarm_r", x=-55 * (1 - e) - 20 * e)
+
+
+def add_stump(ch, side, bone_name=None, r=0.047):
+    """Dirsekteki (ya da dizdeki) kopuk uç: ıslak kan, yırtık et halkası, ortada beyaz kemik ucu (kemiğin ucuna bağlı)."""
+    bone_name = bone_name or ("upperarm_" + side)
+    k = r / 0.047
     def sphere(name, r, mat, loc, sc_):
         bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=r)
         me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
@@ -931,7 +995,7 @@ def add_stump(ch, side):
             pl.use_smooth = True
         me.materials.append(mat)
         o = bpy.data.objects.new(name, me); sc.collection.objects.link(o)
-        o.parent = ch.h.arm; o.parent_type = "BONE"; o.parent_bone = "upperarm_" + side
+        o.parent = ch.h.arm; o.parent_type = "BONE"; o.parent_bone = bone_name
         o.location = loc; o.scale = sc_
         return o
     flesh, _, b = new_mat("stump_flesh")
@@ -939,9 +1003,9 @@ def add_stump(ch, side):
     b.inputs["Subsurface Weight"].default_value = 0.2
     bone, _, b2 = new_mat("stump_bone")
     b2.inputs["Base Color"].default_value = (0.75, 0.7, 0.6, 1); b2.inputs["Roughness"].default_value = 0.5
-    sphere("stump", 0.047, flesh, (0, -0.035, 0), (1.0, 0.75, 1.0))
-    sphere("stump_rag", 0.055, flesh, (0, -0.06, 0), (1.05, 0.35, 1.05))
-    sphere("stump_bone", 0.014, bone, (0, 0.0, 0), (1, 1.6, 1))
+    sphere("stump", 0.047 * k, flesh, (0, -0.035 * k, 0), (1.0, 0.75, 1.0))
+    sphere("stump_rag", 0.055 * k, flesh, (0, -0.06 * k, 0), (1.05, 0.35, 1.05))
+    sphere("stump_bone", 0.014 * k, bone, (0, 0.0, 0), (1, 1.6, 1))
 
 
 def _pose(ch, kind, t):
@@ -1210,7 +1274,27 @@ SPECS = {
              "extra": [("torso/torso-scale-horiz-incr.target.gz", 1.0), ("torso/torso-vshape-incr.target.gz", 1.0),
                        ("stomach/stomach-pregnant-incr.target.gz", 0.4)], "scale": 1.75},
 }
-FRAME_MUL = {"brute": 1.3, "boss": 2.2}
+# --- yeni türler
+SPECS["runner2"] = {"zombie": 1.0, "gender": 0, "muscle": 0.4, "weight": 0.25, "height": 0.42, "skin": ZSK_YELL,
+                    "shirt": ("knitted_fleece", (0.42, 0.36, 0.44)), "pants": ("denim_fabric", (0.15, 0.18, 0.26)), "boots": (0.36, 0.34, 0.34),
+                    "boot_top": 0.1, "sleeve": "short", "hair": ((0.08, 0.05, 0.04), "long"), "hairloss": 0.25, "tear": 0.45,
+                    "cloth_blood": 1.2, "splats": 7, "wounds": 4, "blood": 0.8, "gait": "run", "tilt": -8, "seed": 101}
+SPECS["soldier"] = {"zombie": 1.0, "gender": 1, "muscle": 0.75, "weight": 0.5, "height": 0.6, "skin": ZSK_GREY,
+                    "shirt": ("rough_linen", (0.19, 0.22, 0.14)), "pants": ("ribbed_corduroy", (0.17, 0.19, 0.12)), "boots": (0.05, 0.045, 0.04),
+                    "boot_top": 0.32, "belt": True, "gloves": (0.05, 0.05, 0.045), "vest": ("caban", (0.09, 0.1, 0.07)), "pouches": True,
+                    "helmet": (0.13, 0.15, 0.09), "sleeve": "long", "tear": 0.25, "cloth_blood": 0.9, "splats": 5, "wounds": 4,
+                    "neckbite": True, "blood": 0.6, "reach": "one", "limp": 0.3, "tilt": 9, "seed": 91}
+SPECS["bloater"] = {"zombie": 1.0, "gender": 1, "muscle": 0.15, "weight": 1.0, "height": 0.55, "age": 0.6, "skin": (0.5, 0.5, 0.36), "rot": 1.0,
+                    "shirt": ("jersey_melange", (0.5, 0.48, 0.4)), "pants": ("poly_wool_herringbone", (0.2, 0.18, 0.16)), "boots": (0.08, 0.07, 0.06),
+                    "boot_top": 0.12, "sleeve": "short", "hair": ((0.1, 0.09, 0.08), "short"), "hairloss": 0.6, "tear": 0.75,
+                    "cloth_blood": 0.9, "splats": 6, "wounds": 12, "blood": 0.7, "gait": "stomp", "tilt": 8, "seed": 131,
+                    "extra": [("stomach/stomach-pregnant-incr.target.gz", 1.0), ("torso/torso-scale-horiz-incr.target.gz", 0.7),
+                              ("stomach/stomach-pregnant-incr.target.gz", 0.6)], "scale": 1.06}
+SPECS["climber"] = {"zombie": 1.0, "gender": 1, "muscle": 0.5, "weight": 0.1, "height": 0.95, "skin": ZSK_BLUE,
+                    "pants": ("cotton_jersey", (0.12, 0.12, 0.13)), "hair": ((0.03, 0.03, 0.03), "short"), "hairloss": 0.6, "tear": 0.6,
+                    "cloth_blood": 1.3, "splats": 9, "wounds": 7, "blood": 1.0, "gait": "run", "tilt": 14, "seed": 113, "mouthblood": 1.5}
+SPECS["crawler"] = dict(SPECS["walker"], legless=True, gait="crawl", splats=10, seed=12)
+FRAME_MUL = {"brute": 1.3, "boss": 2.2, "bloater": 1.15}
 SPECS["hero"]["laser"] = True
 # mevzideki adamlar: her beden her silahla ayrı sayfa (aynı yüz/giysi, farklı silah)
 import zlib
@@ -1300,6 +1384,9 @@ for name, spec in SPECS.items():
     arm = ch.h.arm
     if spec.get("maim"):
         add_stump(ch, spec["maim"])
+    if spec.get("legless"):
+        add_stump(ch, "l", "thigh_l", 0.075)
+        add_stump(ch, "r", "thigh_r", 0.075)
     k = spec.get("scale", 1.0)
     arm.scale = (k, k, k)
     fm = FRAME_MUL.get(name, 1.0)
@@ -1352,7 +1439,15 @@ for name, spec in SPECS.items():
         for ri, d in enumerate(dirs):
             yaw = -math.radians(d * 360.0 / ndir)
             face = yaw + math.pi / 2          # gövde -Y'ye bakar -> oyunda 0 = +X
-            if kind == "dead" or kind in ("die_b", "die_f"):
+            if spec.get("gait") == "crawl":
+                # yüzüstü: göğüs hizası kare merkezinde, leğen yere değer; ölürken tam yere yapışır
+                e = t if kind in ("die_b", "die_f") else 0.0
+                ang = math.radians(80 + 9 * e)
+                Rm = Euler((0, 0, face)).to_matrix().to_4x4() @ Euler((ang, 0, 0)).to_matrix().to_4x4()
+                mid = Vector((0, 0, 1.2 * k))
+                zt = (0.24 - 0.11 * e) * k
+                arm.matrix_world = Matrix.Translation(-(Rm.to_3x3() @ mid) + Vector((0, 0, zt))) @ Rm @ Matrix.Diagonal((k, k, k, 1))
+            elif kind == "dead" or kind in ("die_b", "die_f"):
                 # düşüş: gövde orta noktası etrafında döner ve yere iner (ceset kare ortasında kalır)
                 e = 1.0 if kind == "dead" else t ** 1.7
                 ang = math.radians(88) * e * (-1 if kind == "die_b" else 1)

@@ -28494,5 +28494,135 @@
    22,
    26
   ]
+ },
+ "runner2": {
+  "frame": 150,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   75.0,
+   117.0
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
+ },
+ "soldier": {
+  "frame": 150,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   75.0,
+   117.0
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
+ },
+ "bloater": {
+  "frame": 172,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   86.0,
+   134.16
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
+ },
+ "climber": {
+  "frame": 150,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   75.0,
+   117.0
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
+ },
+ "crawler": {
+  "frame": 150,
+  "scale": 0.6666666666666666,
+  "anchor": [
+   75.0,
+   117.0
+  ],
+  "walk": 8,
+  "act": 5,
+  "idle": 13,
+  "dead": 22,
+  "cols": 27,
+  "dirs": 16,
+  "idle_n": 3,
+  "hit": 16,
+  "hit_n": 3,
+  "die": [
+   19,
+   23
+  ],
+  "die_n": 4,
+  "corpse": [
+   22,
+   26
+  ]
  }
 }

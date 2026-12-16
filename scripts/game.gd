@@ -401,6 +401,7 @@ func _enter_day() -> void:
 	set_night_look(0.0)
 	_fit()
 	hud.show_day()
+	front.clear_weather()
 	sfx.ambience(true, -11.0, "day")
 	sfx.music_stop()
 	sfx.weather("")

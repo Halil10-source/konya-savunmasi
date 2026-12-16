@@ -550,6 +550,26 @@ func gib(pos: Vector2, dir: Vector2, z: int, kind: String, skin: Color, cloth: C
 	tw.tween_callback(func(): _sound("splat", land, -16.0, 0.1, 60))
 
 
+## Şişko patlaması: sarı-yeşil safra bulutu, et ve kan yağmuru, geniş ıslak leke.
+func gore_burst(pos: Vector2, z: int, wpos: Vector2, gz: float) -> void:
+	var bile := _nightc(Color(0.55, 0.55, 0.2))
+	var c1 := _nightc(Color(0.5, 0.05, 0.03))
+	_particles(pos, z + 3, 16, 1.1, soft_tex, _grad([Color(bile.r, bile.g, bile.b, 0.7), Color(bile.r * 0.7, bile.g * 0.7, bile.b * 0.5, 0.35), Color(bile.r * 0.5, bile.g * 0.5, bile.b * 0.4, 0)], [0.0, 0.35, 1.0]),
+		Vector2(40, 170), Vector2(0, -1), 180, Vector2(0, 30), Vector2(0.4, 0.9), false, 70.0)
+	_particles(pos, z + 3, 40, 0.8, chip_tex, _grad([c1, Color(c1.r * 0.6, 0.01, 0.01, 0)]),
+		Vector2(150, 460), Vector2(0, -1), 160, Vector2(0, 800), Vector2(0.35, 0.8))
+	_particles(pos, z + 3, 24, 0.8, chip_tex, _grad([bile, Color(bile.r * 0.6, bile.g * 0.6, bile.b * 0.4, 0)]),
+		Vector2(120, 380), Vector2(0, -1), 170, Vector2(0, 760), Vector2(0.3, 0.7))
+	var fl := _sprite(soft_tex, pos, z + 4, false, Color(bile.r, bile.g, bile.b, 0.8), Vector2(0.6, 0.6))
+	_fade_free(fl, 0.5, Vector2(1.2, 1.2))
+	decal(wpos, gz, 0.75, 1.2, Color(0.75, 0.8, 0.45, 1))
+	for i in 6:
+		decal(wpos + Vector2(randf_range(-60, 60), randf_range(-40, 40)), gz, randf_range(0.15, 0.3), 0.6)
+	for i in 3:
+		gib(pos, Vector2(randf_range(-1, 1), -0.6).normalized(), z, "arm" if i == 0 else "leg", _nightc(Color(0.55, 0.56, 0.42)), _nightc(Color(0.5, 0.48, 0.4)),
+			wpos + Vector2(randf_range(-70, 70), randf_range(-45, 45)), gz)
+
+
 # ------------------------------------------------------------------ kan ve isabet
 func blood_hit(pos: Vector2, dir: Vector2, z: int, amount := 1.0, ground_pos := Vector2.INF, ground_z := 0.0) -> void:
 	var c1 := _nightc(Color(0.55, 0.03, 0.02))

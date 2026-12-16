@@ -36,6 +36,10 @@ var idle_ph := 0.0
 var sheet := ""          # çizim sayfası (kol kopunca "_noarm" sürümüne geçer)
 var maimed := false
 var voice_cd := 1.0
+var phase := 0           # dev: 0 normal, 1 öfke (çevresini kışkırtır), 2 kudurma (siperi yıkar)
+var frenzy := 0.0        # dev kükremesiyle kışkırmış: hızlı ve sık vurur (kalan süre)
+var legless := false     # patlamada bacakları kopmuş, sürünüyor
+var climb_x0 := 0.0
 
 
 func alive() -> bool:

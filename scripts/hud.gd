@@ -460,7 +460,24 @@ func show_night(n: int) -> void:
 	var title := "GECE %d" % n
 	if game.state.get("final", false):
 		title = "SON GECE"
-	_banner(title, "Nişangâhı sürükle: kahraman çemberdekilere ateş eder." if n == 1 else "Siperi tut. Sabaha az kaldı.")
+	var sub := "Nişangâhı sürükle: kahraman çemberdekilere ateş eder." if n == 1 else "Siperi tut. Sabaha az kaldı."
+	var THREAT := {"runner": "Koşucular geliyor: hızlılar, erken vur.", "crawler": "Sürünenler: bacaksız, yerden gelir; alçağa nişan al.",
+		"bloater": "Şişkolar: ölünce patlar. Siperin dibine varmadan indir.", "brute": "İriler: siperi döver, ağır kurşun ister.",
+		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar."}
+	var news: Array = []
+	for k in data_types_from():
+		if int(data_types_from()[k]) == n:
+			news.append(THREAT.get(k, ""))
+	if news.size() > 0:
+		sub = "YENİ TEHDİT\n" + "\n".join(news)
+	var wtxt: String = game.data.WEATHER_TEXT.get(game.front.weather, "")
+	if wtxt != "":
+		sub = wtxt + "\n" + sub
+	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" else 2.2)
+
+
+func data_types_from() -> Dictionary:
+	return game.data.TYPE_FROM
 
 
 # ------------------------------------------------------------------ gündüz
@@ -1361,7 +1378,7 @@ func toast(text: String, col := PAPER, dur := 2.2) -> void:
 		toasts.get_child(0).free()
 
 
-func _banner(title: String, sub: String) -> void:
+func _banner(title: String, sub: String, hold := 2.2) -> void:
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_CENTER)
 	v.position = Vector2(-420, -130)
@@ -1377,7 +1394,7 @@ func _banner(title: String, sub: String) -> void:
 	v.modulate.a = 0.0
 	var tw := v.create_tween()
 	tw.tween_property(v, "modulate:a", 1.0, 0.6)
-	tw.tween_interval(2.2)
+	tw.tween_interval(hold)
 	tw.tween_property(v, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(v.queue_free)
 

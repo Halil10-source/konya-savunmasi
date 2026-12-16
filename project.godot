@@ -59,3 +59,7 @@ night_amount={
 "type": "float",
 "value": 0.0
 }
+weather={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

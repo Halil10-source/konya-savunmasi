@@ -5,8 +5,15 @@ const M := 40.0   # metre başına piksel (sahne json'u ile aynı)
 
 const ZOMBIES := {
 	"walker": {"sheets": ["walker", "walker2", "walker3", "walker4"], "hp": 70.0, "speed": 0.8, "dmg": 9.0, "rate": 1.25, "reward": 3, "r": 0.32, "mass": 1.0},
-	"runner": {"sheets": ["runner"], "hp": 45.0, "speed": 2.3, "dmg": 6.0, "rate": 0.8, "reward": 4, "r": 0.3, "mass": 0.8},
+	"runner": {"sheets": ["runner", "runner2"], "hp": 45.0, "speed": 2.3, "dmg": 6.0, "rate": 0.8, "reward": 4, "r": 0.3, "mass": 0.8},
 	"brute": {"sheets": ["brute"], "hp": 420.0, "speed": 0.6, "dmg": 34.0, "rate": 1.7, "reward": 16, "r": 0.5, "mass": 3.0},
+	# sürünen: bacakları kopmuş, yavaş ama alçakta (iskalaması kolay); asker: yelek ve miğfer gövde atışını
+	# büyük ölçüde emer, kafaya nişan iste; şişko: ölünce safra ve et parçasıyla patlar (siperin dibinde öldürme);
+	# tırmanıcı: siperi dövmez, üstünden aşar
+	"crawler": {"sheets": ["crawler"], "hp": 38.0, "speed": 0.38, "dmg": 5.0, "rate": 1.4, "reward": 2, "r": 0.3, "mass": 0.7, "low": true},
+	"soldier": {"sheets": ["soldier"], "hp": 115.0, "speed": 0.7, "dmg": 12.0, "rate": 1.3, "reward": 8, "r": 0.33, "mass": 1.3, "armor": 0.65},
+	"bloater": {"sheets": ["bloater"], "hp": 90.0, "speed": 0.5, "dmg": 7.0, "rate": 1.6, "reward": 7, "r": 0.45, "mass": 2.0, "burst": true},
+	"climber": {"sheets": ["climber"], "hp": 55.0, "speed": 1.45, "dmg": 8.0, "rate": 0.9, "reward": 6, "r": 0.3, "mass": 0.8, "climb": true},
 	"boss": {"sheets": ["boss"], "hp": 3000.0, "speed": 0.55, "dmg": 80.0, "rate": 2.0, "reward": 140, "r": 0.85, "mass": 12.0},
 }
 
@@ -157,12 +164,7 @@ static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 		var cnt := int(total / waves * (0.8 + 0.2 * w))
 		var gap := maxf(0.35, 1.6 - n * 0.09 - w * 0.12)
 		for i in cnt:
-			var kind := "walker"
-			var r := rng.randf()
-			if n >= 2 and r < minf(0.34, 0.1 + n * 0.02):
-				kind = "runner"
-			elif n >= 3 and r > 1.0 - minf(0.2, 0.03 + n * 0.008):
-				kind = "brute"
+			var kind := _pick_kind(n, rng)
 			plan.append([kind, t])
 			t += gap * rng.randf_range(0.5, 1.5)
 		if n % 5 == 0 and w == waves - 1:
@@ -171,6 +173,65 @@ static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 				plan.append(["boss", t + 8.0])
 		t += 9.0
 	return plan
+
+
+## Gecenin zombi karışımı: ilk gecelerde yalnız yürüyenler, sonra türler sırayla katılır (TYPE_FROM).
+const TYPE_FROM := {"runner": 2, "crawler": 2, "bloater": 3, "brute": 3, "soldier": 4, "climber": 5}
+
+
+## Gecenin havası (gece numarasına bağlı, her oyunda aynı): ilk gece açık, son gece fırtına.
+static func weather_of(n: int, final: bool) -> String:
+	if final:
+		return "storm"
+	if n <= 1:
+		return "clear"
+	var r := RandomNumberGenerator.new()
+	r.seed = n * 7919 + 17
+	var x := r.randf()
+	if x < 0.36:
+		return "clear"
+	if x < 0.56:
+		return "rain"
+	if x < 0.7:
+		return "fog"
+	if x < 0.82:
+		return "snow"
+	if x < 0.9 and n >= 4:
+		return "storm"
+	return "blackout"
+
+
+const WEATHER_TEXT := {"rain": "Yağmurlu gece: zemin kaygan, ekip daha az isabet ettirir.", "storm": "Fırtına: sağanak, şimşek; ekip zor nişan alır.",
+	"fog": "Yoğun sis: ekip uzağı göremez, menzil kısalır.", "snow": "Kar yağıyor: zombiler yavaş ama nişan zor.",
+	"blackout": "Elektrik kesik: lambalar söner, fenerle nişan al."}
+
+
+static func kind_weights(n: int) -> Dictionary:
+	var w := {"walker": 1.0}
+	if n >= 2:
+		w["runner"] = minf(0.5, 0.12 + n * 0.03)
+		w["crawler"] = minf(0.14, 0.06 + n * 0.006)
+	if n >= 3:
+		w["brute"] = minf(0.25, 0.03 + n * 0.01)
+		w["bloater"] = minf(0.12, 0.05 + n * 0.005)
+	if n >= 4:
+		w["soldier"] = minf(0.18, 0.05 + n * 0.008)
+	if n >= 5:
+		w["climber"] = minf(0.16, 0.05 + n * 0.007)
+	return w
+
+
+static func _pick_kind(n: int, rng: RandomNumberGenerator) -> String:
+	var w := kind_weights(n)
+	var tot := 0.0
+	for k in w:
+		tot += float(w[k])
+	var r := rng.randf() * tot
+	for k in w:
+		r -= float(w[k])
+		if r <= 0.0:
+			return k
+	return "walker"
 
 
 static func parts_of(id: String, level: int) -> int:
