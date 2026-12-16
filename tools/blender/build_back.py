@@ -224,6 +224,7 @@ def wheel(name, x, y, z, r, w, mat, verts=24, flat=False):
     return c
 
 
+_pre_loco = set(bpy.data.objects)
 box("loco_frame", (lx0 + lx1) / 2, ly, m(0.45) + dz, lx1 - lx0, m(2.2), m(0.4), 0.0, MAT["rust"] if ST <= 1 else MAT["iron"])
 if ST == 0:
     for xx in (lx0 + m(1.0), lx0 + m(4.5), lx1 - m(1.5)):
@@ -359,6 +360,7 @@ else:
             a = k * 0.8
             box("bag", tx + m(0.6) + math.cos(a) * m(1.0), ly + math.sin(a) * m(1.0), m(2.85), m(0.55), m(0.3), m(0.22), a + math.pi / 2, MAT["sand"], bevel=0.12)
 OBST.append({"kind": "rect", "x0": lx0 - m(0.6), "x1": lx1 + m(5.0), "y0": ly - m(1.4), "y1": ly + m(1.4)})
+LOCO = set(bpy.data.objects) - _pre_loco
 # enkaz: lokomotifin üstünde ve çevresinde moloz, kırık kalaslar
 if ST == 0:
     for i in range(40):
@@ -457,8 +459,10 @@ def container(x0, x1, yc, z0, col, open_side=False, seed=0, ribs_mat=None):
 
 container(CON["x0"], CON["x1"], CON["y"], 0.0, (0.1, 0.2, 0.3), open_side=True, seed=3)
 # sağ uç: üst üste çevre duvarı konteynerleri (10'luk), paslı
+_pre_rc = set(bpy.data.objects)
 container(m(10.75), m(13.8), TRACKS[2], 0.0, (0.42, 0.14, 0.08), seed=5)
 container(m(10.9), m(13.95), TRACKS[2], m(2.59), (0.25, 0.3, 0.22), seed=6)
+RAIL_CON = set(bpy.data.objects) - _pre_rc   # final sahnesinde yol açılır (ray boşaltılır)
 
 # ------------------------------------------------------------------ vagon yanlarındaki işlev eşyaları (peronlarda, vagonun kameraya bakan yanında)
 rr = random.Random(11)
@@ -537,6 +541,20 @@ if os.environ.get("RUIN", "1") == "1":
     ruins.dress_back(globals())
 
 # ------------------------------------------------------------------ ışık ve render
+# final sahnesi: tren ayrı katman (gölge yakalayıcı zeminle), boş raylar ayrı görüntü
+_only0 = args.only.split(",")
+if "loco" in _only0:
+    for ob in list(bpy.data.objects):
+        if ob not in LOCO and ob.type in ("MESH", "CURVE"):
+            ob.hide_render = True
+    bpy.ops.mesh.primitive_plane_add(size=1.0)
+    sh = bpy.context.active_object
+    sh.scale = ((lx1 - lx0 + m(30)) * M, m(9) * M, 1)
+    sh.location = g2b((lx0 + lx1) / 2, ly, 0.0)
+    sh.is_shadow_catcher = True
+if "noloco" in _only0:
+    for ob in LOCO | RAIL_CON:
+        ob.hide_render = True
 apply_rotation()
 setup_day_light(energy=4.4, elev_deg=42, du=-0.15, dv=1.0, exposure=-1.3)
 sc.render.film_transparent = True
@@ -568,6 +586,13 @@ layout["wagons"].append({"id": "silahhane", "y": CON["y"], "x0": CON["x0"], "x1"
 json.dump(layout, open(os.path.join(args.out, "back.json"), "w"), indent=1)
 only = args.only.split(",")
 sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"
+if "loco" in only:
+    json.dump({"dir": [a - b for a, b in zip(project(lx0 + m(1), ly, 0), project(lx0, ly, 0))],
+               "chimney": project(lx0 + m(0.6), ly, m(4.3)), "front": project(lx0 - m(0.4), ly, m(1.0)),
+               "rear": project(lx1 + m(5.0), ly, m(1.0))}, open(os.path.join(args.out, "loco.json"), "w"))
+    render(os.path.join(args.out, "loco.png"), args.samples)
+if "noloco" in only:
+    render(os.path.join(args.out, "noloco.png"), args.samples)
 if "day" in only:
     render(os.path.join(args.out, "day.png"), args.samples)
 if "depth" in only:

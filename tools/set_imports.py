@@ -15,7 +15,7 @@ maps = []
 for d in ["front", "back"]:
     for k in ["day", "dusk", "night"]:
         maps.append("assets/scenes/%s/%s.png.import" % (d, k))
-maps += glob.glob("assets/scenes/back/s*/day.png.import")
+maps += glob.glob("assets/scenes/back/s*/day.png.import") + glob.glob("assets/scenes/back/s*/noloco.png.import") + glob.glob("assets/scenes/back/s*/loco.png.import")
 for f in maps:
     if os.path.exists(f):
         setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "true"})

@@ -60,8 +60,8 @@ const DIM := Color(0.66, 0.63, 0.56)
 const RED := Color(0.95, 0.38, 0.3)
 const GREEN := Color(0.62, 0.85, 0.45)
 const STEEL := Color(0.72, 0.8, 0.88)
-const TABS := ["atolye", "silahhane", "ekip", "kogus", "revir", "depo", "lokomotif"]
-const TAB_ICON := {"atolye": "wrench", "silahhane": "gun", "ekip": "crew", "kogus": "bed", "revir": "cross", "depo": "box", "lokomotif": "train"}
+const TABS := ["atolye", "silahhane", "ekip", "sefer", "kogus", "revir", "depo", "lokomotif"]
+const TAB_ICON := {"atolye": "wrench", "silahhane": "gun", "ekip": "crew", "sefer": "target", "kogus": "bed", "revir": "cross", "depo": "box", "lokomotif": "train"}
 const GROUP_ICON := {"Silah": "gun", "Vuruş": "target", "Savunma": "shield", "Tuzak": "skull", "Otomatik": "ammo", "Beceri": "target",
 	"Koğuş": "bed", "Revir": "cross", "Depo": "box", "Silah türü": "gun", "Silah bakımı": "wrench"}
 
@@ -533,7 +533,7 @@ func _build_day() -> void:
 	dock = HBoxContainer.new()
 	dock.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	dock.add_theme_constant_override("separation", 6)
-	for id in ["atolye", "silahhane", "ekip", "lokomotif"]:
+	for id in ["atolye", "silahhane", "ekip", "sefer", "lokomotif"]:
 		var b := _dock_button(id)
 		dock.add_child(b)
 	day_box.add_child(dock)
@@ -571,6 +571,8 @@ func _dock_button(id: String) -> Control:
 func _tab_name(id: String) -> String:
 	if id == "ekip":
 		return "Ekip"
+	if id == "sefer":
+		return "Sefer"
 	return game.data.BUILDINGS[id]["name"]
 
 
@@ -760,6 +762,9 @@ func _fill_panel(id: String) -> void:
 	if id == "ekip":
 		panel_title.text = "EKİP"
 		panel_desc.text = "Mevzideki adamlar: silah ver, rütbe ve tecrübelerini izle. Silahlar silahhanede açılır."
+	elif id == "sefer":
+		panel_title.text = "YAĞMA SEFERİ"
+		panel_desc.text = "Bir ekip gece şehre iner: o gece siperde olmazlar, sabah ganimetle döner. Ya da yaralı döner. Ya da hiç dönmez."
 	else:
 		panel_title.text = D.BUILDINGS[id]["name"].to_upper()
 		panel_desc.text = D.BUILDINGS[id]["desc"]
@@ -768,6 +773,8 @@ func _fill_panel(id: String) -> void:
 	match id:
 		"ekip":
 			_fill_crew()
+		"sefer":
+			_fill_expedition()
 		"lokomotif":
 			_fill_train()
 		"silahhane":
@@ -967,6 +974,10 @@ func _fill_crew() -> void:
 		rh.add_child(rl)
 		idv.add_child(rh)
 		idv.add_child(_label("%s · %d leş · %d gece" % [D.TRADES.get(c["body"], ""), int(c.get("kills", 0)), int(c.get("nights", 0))], 14, DIM))
+		if int(c.get("injured", 0)) > 0:
+			idv.add_child(_label("YARALI · %d gün revirde" % int(c["injured"]), 15, RED, "headm"))
+		elif game.away_ids().has(int(c["id"])):
+			idv.add_child(_label("GECE SEFERDE", 15, STEEL, "headm"))
 		var xp := int(c.get("xp", 0))
 		var nxt: int = int(D.RANKS[mini(rk + 1, D.RANKS.size() - 1)]["xp"])
 		var cur: int = int(D.RANKS[rk]["xp"])
@@ -1016,6 +1027,147 @@ func _fill_crew() -> void:
 	kb.custom_minimum_size = Vector2(0, 52)
 	kb.pressed.connect(func(): open_building("kogus", false))
 	panel_body.add_child(kb)
+
+
+# ------------------------------------------------------------------ yağma seferi
+var sefer_dest := ""
+var sefer_sel: Array = []
+
+
+func _fill_expedition() -> void:
+	var D = game.data
+	var ex: Dictionary = game.expedition()
+	var nmeds: int = int(game.state.get("meds", 0))
+	var ngr: int = int(game.state.get("bonus_gren", 0))
+	panel_body.add_child(_info_line("cross", "Elde ilaç %d (yaralı başına sabah bir gün kazandırır), sefer bombası %d. Yaralılar seferde ve siperde olmaz; revir iyileşmeyi hızlandırır." % [nmeds, ngr]))
+	if game.train_done():
+		panel_body.add_child(_info_line("train", "Tren hazır. Bu gece kimse şehre inmiyor: herkes siperde."))
+		return
+	if not ex.is_empty():
+		var E: Dictionary = D.EXPEDITIONS[ex["dest"]]
+		var card := _plate("card_hi", 12)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		card.add_child(h)
+		h.add_child(_icon("target", 34, AMBER))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(_label("BU GECE: " + E["name"].to_upper(), 22, AMBER, "head"))
+		var nm := []
+		for c in game.crew():
+			if ex["men"].has(int(c["id"])):
+				nm.append(c["name"])
+		v.add_child(_label("Yola çıkanlar: " + ", ".join(nm), 16, PAPER))
+		v.add_child(_label("Kişi başı yaralanma %%%d · ölüm %%%d" % [int(game.expedition_odds(ex["dest"], ex["men"]) * 100), int(game.expedition_odds(ex["dest"], ex["men"]) * 25)], 15, DIM))
+		h.add_child(v)
+		var cb := _button("İPTAL", 17, "normal", "")
+		cb.custom_minimum_size = Vector2(130, 52)
+		cb.pressed.connect(func():
+			game.cancel_expedition()
+			_fill_panel("sefer"))
+		h.add_child(cb)
+		panel_body.add_child(card)
+		return
+	var night: int = int(game.state["night"])
+	for id in D.EXPEDITION_ORDER:
+		var E: Dictionary = D.EXPEDITIONS[id]
+		var locked: bool = night < int(E["from"])
+		var eid: String = id
+		var on: bool = sefer_dest == id and not locked
+		var card := _plate("card_hi" if on else "card", 12)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 4)
+		card.add_child(v)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		h.add_child(_icon("lock" if locked else "target", 26, DIM if locked else AMBER))
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_theme_constant_override("separation", 0)
+		tv.add_child(_label(E["name"].to_upper(), 21, DIM if locked else PAPER, "headm"))
+		var dl := _label(("%d. geceden sonra yol açılır." % int(E["from"])) if locked else E["desc"], 15, DIM)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD
+		tv.add_child(dl)
+		h.add_child(tv)
+		var rv := VBoxContainer.new()
+		rv.custom_minimum_size = Vector2(250, 0)
+		rv.add_theme_constant_override("separation", 1)
+		var rk: float = float(E["risk"])
+		rv.add_child(_stat_row("Tehlike", rk, 0.6, ["Düşük", "Orta", "Yüksek", "Ölümcül"][clampi(int(rk / 0.15), 0, 3)], RED if rk > 0.35 else AMBER))
+		var loot := "Hurda %d-%d" % [E["scrap"][0], E["scrap"][1]]
+		if int(E["parts"][1]) > 0:
+			loot += " · parça %d-%d" % [E["parts"][0], E["parts"][1]]
+		if int(E["gren"][1]) > 0:
+			loot += " · bomba"
+		if int(E["meds"][1]) > 0:
+			loot += " · ilaç"
+		rv.add_child(_label(loot, 14, STEEL))
+		rv.add_child(_label("Ekip: %d-%d kişi" % [E["min"], E["max"]], 14, DIM))
+		h.add_child(rv)
+		v.add_child(h)
+		if not locked:
+			var pick := Button.new()
+			pick.flat = true
+			pick.focus_mode = Control.FOCUS_NONE
+			pick.set_anchors_preset(Control.PRESET_FULL_RECT)
+			pick.mouse_filter = Control.MOUSE_FILTER_PASS
+			if not on:
+				pick.pressed.connect(func():
+					game.sfx.play("click", -10.0)
+					sefer_dest = eid
+					sefer_sel = []
+					_fill_panel("sefer"))
+				card.add_child(pick)
+		if on:
+			v.add_child(_hazard(4))
+			var mg := GridContainer.new()
+			mg.columns = 4
+			mg.add_theme_constant_override("h_separation", 6)
+			mg.add_theme_constant_override("v_separation", 6)
+			var n_ok := 0
+			for c in game.crew():
+				var cid: int = int(c["id"])
+				var inj: bool = not game.member_ready(c)
+				var sel: bool = sefer_sel.has(cid)
+				var b := _button(("%s (yaralı)" % c["name"]) if inj else String(c["name"]), 15, "green" if sel else "normal", "check" if sel else "")
+				b.custom_minimum_size = Vector2(0, 46)
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.disabled = inj or (not sel and sefer_sel.size() >= int(E["max"]))
+				if not inj:
+					n_ok += 1
+				b.pressed.connect(func():
+					if sefer_sel.has(cid):
+						sefer_sel.erase(cid)
+					else:
+						sefer_sel.append(cid)
+					game.sfx.play("click", -10.0)
+					_fill_panel("sefer"))
+				mg.add_child(b)
+			v.add_child(mg)
+			var fh := HBoxContainer.new()
+			fh.add_theme_constant_override("separation", 10)
+			var n: int = sefer_sel.size()
+			var info := "Kimi göndereceğini seç."
+			if n > 0:
+				var r: float = game.expedition_odds(id, sefer_sel)
+				info = "%d kişi · kişi başı yaralanma %%%d, ölüm %%%d. Bu gece siperde %d adam kalır." % [n, int(r * 100), int(r * 25), game.defenders_tonight().size() - n]
+			if n_ok < int(E["min"]):
+				info = "Sağlam adam yetmiyor: en az %d kişi gerek." % int(E["min"])
+			var il := _label(info, 15, PAPER)
+			il.autowrap_mode = TextServer.AUTOWRAP_WORD
+			il.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			fh.add_child(il)
+			var go := _button("YOLA ÇIKAR", 18, "primary", "target")
+			go.custom_minimum_size = Vector2(210, 54)
+			go.disabled = n < int(E["min"]) or n > int(E["max"])
+			go.pressed.connect(func():
+				game.plan_expedition(eid, sefer_sel)
+				sefer_dest = ""
+				sefer_sel = []
+				_fill_panel("sefer"))
+			fh.add_child(go)
+			v.add_child(fh)
+		panel_body.add_child(card)
 
 
 # ------------------------------------------------------------------ silahhane
@@ -1305,8 +1457,12 @@ func show_results(n: int, st: Dictionary, extra: Array) -> void:
 	for e in extra:
 		var col := PAPER
 		var es: String = e
-		if es.contains("düştü") or es.contains("kaybettik"):
+		if es.contains("düştü") or es.contains("kaybettik") or es.contains("dönmedi"):
 			col = RED
+		elif es.contains("yaralı") or es.contains("yatacak"):
+			col = AMBER
+		elif es.begins_with("Sefer"):
+			col = STEEL
 		elif es.contains("terfi") or es.contains("tamamlandı") or es.contains("EVRE"):
 			col = GREEN
 		elif es.begins_with("Tren"):
@@ -1340,12 +1496,61 @@ func show_gameover(n: int) -> void:
 	v.add_child(h)
 
 
+## Final sinematiği: üst/alt sinema şeritleri; arayüz gizli.
+func show_ending() -> void:
+	_hide_all()
+	top.visible = false
+	chip_parts.visible = false
+	chip_crew.visible = false
+	btn_sound.visible = false
+	screen.visible = true
+	for side in [0, 1]:
+		var bar := ColorRect.new()
+		bar.color = Color(0, 0, 0, 1)
+		bar.set_anchors_preset(Control.PRESET_TOP_WIDE if side == 0 else Control.PRESET_BOTTOM_WIDE)
+		bar.custom_minimum_size = Vector2(0, 0)
+		bar.offset_top = 0.0 if side == 0 else -0.0
+		bar.offset_bottom = 0.0
+		screen.add_child(bar)
+		var tw := bar.create_tween()
+		if side == 0:
+			tw.tween_property(bar, "offset_bottom", 64.0, 1.2).set_trans(Tween.TRANS_SINE)
+		else:
+			tw.tween_property(bar, "offset_top", -64.0, 1.2).set_trans(Tween.TRANS_SINE)
+
+
+func ending_caption(title: String, sub: String) -> void:
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	v.offset_left = -500
+	v.offset_right = 500
+	v.offset_top = -150
+	v.offset_bottom = -70
+	v.alignment = BoxContainer.ALIGNMENT_END
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_center(_label(title, 40, AMBER, "logo")))
+	v.add_child(_center(_label(sub, 19, PAPER, "bold")))
+	screen.add_child(v)
+	v.modulate.a = 0.0
+	var tw := v.create_tween()
+	tw.tween_interval(0.8)
+	tw.tween_property(v, "modulate:a", 1.0, 1.0)
+	tw.tween_interval(3.2)
+	tw.tween_property(v, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(v.queue_free)
+
+
 func show_win(n: int, kills: int) -> void:
 	_hide_all()
-	var v := _screen_box(0.6)
+	var v := _screen_box(0.82)
 	v.add_child(_center(_label("SON TREN KALKTI", 56, AMBER, "logo")))
 	v.add_child(_hazard(8))
-	v.add_child(_center(_label("Lokomotif düdük çaldı; zırhlı vagonlar sarsılarak Haydarpaşa'dan ayrıldı.\n%d gece, %d leş. Anadolu'ya giden yol açık." % [n, kills], 20, PAPER)))
+	var ep := _label("Lokomotif düdük çaldı; zırhlı vagonlar sarsılarak Haydarpaşa'dan ayrıldı.\nArkada yanan bir gar, önde Anadolu'nun karanlık ovası. Raylar hâlâ sağlam.\n\n%d gece · %d leş · trende %d kişi" % [n, kills, game.crew().size() + 1], 20, PAPER)
+	ep.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ep.custom_minimum_size = Vector2(820, 0)
+	ep.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(ep)
 	var b := _button("YENİ OYUN", 22, "primary", "train")
 	b.custom_minimum_size = Vector2(260, 66)
 	b.pressed.connect(func(): game.new_game())

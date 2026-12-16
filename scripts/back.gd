@@ -127,18 +127,28 @@ func apply_globals() -> void:
 
 func enter_day() -> void:
 	active = true
+	if depart_spr:
+		depart_spr.queue_free()
+		depart_spr = null
+	sel.visible = true
+	for id in labels:
+		(labels[id] as Control).visible = true
 	apply_globals()
 	for p in people:
 		p["view"].queue_free()
 	people.clear()
 	# adamlar: atölyede iki usta, kalanlar ateş başında; yaralı varsa revirde
 	var sheets: Array = ["hero"]
+	var force: Array = [""]
 	for c in game.crew():
 		sheets.append(game.sheet_name(c["body"], c.get("weapon", "rifle")))
+		force.append("revir" if int(c.get("injured", 0)) > 0 else "")
 	var order := ["lokomotif", "atolye", "silahhane", "kogus", "depo", "kogus", "revir", "silahhane", "atolye", "kogus", "depo"]
 	var used := {}
 	for i in sheets.size():
 		var b: String = order[i % order.size()]
+		if force[i] != "":
+			b = force[i]
 		if not L["spots"].has(b):
 			b = "kogus"
 		var list: Array = L["spots"][b]
@@ -224,3 +234,92 @@ func _draw_sel() -> void:
 	var a := 0.35 + 0.15 * sin(t * 4.0)
 	sel.draw_colored_polygon(h, Color(1.0, 0.8, 0.4, 0.06))
 	sel.draw_polyline(h, Color(1.0, 0.8, 0.4, a), 2.0, true)
+
+
+# ------------------------------------------------------------------ final: son tren kalkıyor
+## Boş raylar görüntüsünün üstünde ayrı render edilmiş tren katmanı raylar boyunca kayar;
+## bacadan buhar, düdük, kalkış sesi. Bitince done çağrılır.
+var depart_spr: Sprite2D
+
+
+func play_departure(done: Callable) -> void:
+	active = false
+	game.back_stage_loaded = -1
+	for p in people:
+		p["view"].visible = false
+	for id in labels:
+		(labels[id] as Control).visible = false
+	sel.visible = false
+	var dir := "res://assets/scenes/back/s5/"
+	if not ResourceLoader.exists(dir + "loco.png"):
+		done.call()
+		return
+	map_spr.texture = load(dir + "noloco.png")
+	var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "loco.json"))
+	var pm: float = iso.px_per_m
+	var ly: float = 6.2 * pm
+	var face0: Vector2 = iso.screen(Vector2(0, ly + 1.15 * pm))
+	var dxv: Vector2 = iso.screen(Vector2(pm, ly + 1.15 * pm)) - face0
+	var spr := Sprite2D.new()
+	spr.texture = load(dir + "loco.png")
+	spr.centered = false
+	var base: Vector2 = Vector2(iso.sx0, iso.sy0) + Vector2(J["crop"][0], J["crop"][1]) / iso.img_scale
+	spr.position = base
+	spr.scale = Vector2.ONE / iso.img_scale
+	spr.z_index = 10
+	spr.z_as_relative = false
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/loco.gdshader")
+	mat.set_shader_parameter("face0", face0)
+	mat.set_shader_parameter("dx", dxv)
+	mat.set_shader_parameter("cut_m", 13.9)
+	spr.material = mat
+	add_child(spr)
+	depart_spr = spr
+	# buhar: bacadan, dünya koordinatında kalır (tren ilerledikçe arkada iz bırakır)
+	var ch := Vector2(J["chimney"][0], J["chimney"][1])
+	var steam := CPUParticles2D.new()
+	steam.z_index = 12
+	steam.z_as_relative = false
+	steam.local_coords = false
+	steam.amount = 70
+	steam.lifetime = 4.5
+	steam.texture = fx.soft_tex
+	steam.direction = Vector2(-0.2, -1)
+	steam.spread = 14
+	steam.initial_velocity_min = 22
+	steam.initial_velocity_max = 40
+	steam.gravity = Vector2(-5, -8)
+	steam.damping_min = 4
+	steam.damping_max = 7
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.35)); sc.add_point(Vector2(1, 2.6))
+	steam.scale_amount_curve = sc
+	steam.scale_amount_min = 0.7
+	steam.scale_amount_max = 1.2
+	steam.color_ramp = fx._grad([Color(0.9, 0.9, 0.88, 0), Color(0.86, 0.86, 0.84, 0.55), Color(0.7, 0.7, 0.7, 0)], [0.0, 0.12, 1.0])
+	steam.position = (ch - base) * iso.img_scale
+	steam.speed_scale = 0.6
+	spr.add_child(steam)
+	game.sfx.weather("train_idle", -15.0)
+	var moved := {"m": 0.0}
+	var travel := 22.0
+	var tw := create_tween()
+	tw.tween_interval(1.4)
+	tw.tween_callback(func(): game.sfx.play("horn", -3.0))
+	tw.tween_interval(1.6)
+	tw.tween_callback(func():
+		game.sfx.play("train_depart", -2.0)
+		steam.speed_scale = 1.0
+		steam.amount = 110)
+	tw.tween_method(func(x: float):
+		moved["m"] = x
+		var o: Vector2 = dxv * x
+		spr.position = base + o
+		mat.set_shader_parameter("off", o)
+		mat.set_shader_parameter("moved_m", x)
+		steam.speed_scale = 1.0 + x * 0.08, 0.0, travel, 12.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func(): steam.emitting = false)
+	tw.tween_interval(1.2)
+	tw.tween_callback(func(): game.sfx.weather(""))
+	tw.tween_callback(done)

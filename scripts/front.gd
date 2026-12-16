@@ -294,7 +294,7 @@ func start_night(n: int) -> void:
 	_spawn_defender(hero, 0.0)
 	# adamlar mevzilere
 	var posts: Array = L["posts"]
-	var men: Array = game.crew()
+	var men: Array = game.defenders_tonight()
 	for i in mini(men.size(), posts.size()):
 		var d := Defender.new()
 		var c: Dictionary = men[i]
@@ -343,7 +343,7 @@ func start_night(n: int) -> void:
 		elif nb > 0:
 			nb -= 1
 			barrels.append({"p": p, "spr": _prop("barrel", p, height_at(p)), "hp": 2})
-	grenades = lvl("el_bombasi")
+	grenades = lvl("el_bombasi") + int(game.state.get("bonus_gren", 0))
 	molotovs = lvl("molotof")
 	aim = Vector2(m(6.0), 0)
 	aim_active = true

@@ -243,6 +243,131 @@ func member_stats(c: Dictionary) -> Dictionary:
 	return s
 
 
+# ------------------------------------------------------------------ yağma seferi ve yaralılar
+func expedition() -> Dictionary:
+	return state.get("expedition", {})
+
+
+func away_ids() -> Dictionary:
+	var r := {}
+	for i in expedition().get("men", []):
+		r[int(i)] = true
+	return r
+
+
+func member_ready(c: Dictionary) -> bool:
+	return int(c.get("injured", 0)) <= 0
+
+
+## Bu gece siperde duracak adamlar: yaralılar ve seferdekiler hariç.
+func defenders_tonight() -> Array:
+	var aw := away_ids()
+	var r := []
+	for c in crew():
+		if member_ready(c) and not aw.has(int(c["id"])):
+			r.append(c)
+	return r
+
+
+func plan_expedition(dest: String, ids: Array) -> void:
+	var E: Dictionary = data.EXPEDITIONS[dest]
+	if ids.size() < int(E["min"]) or ids.size() > int(E["max"]) or train_done():
+		return
+	state["expedition"] = {"dest": dest, "men": ids.duplicate()}
+	sfx.play("reload_done", -6.0)
+	hud.toast("%d kişi gece %s yoluna çıkacak." % [ids.size(), E["name"]], Color(1, 0.85, 0.5), 3.0)
+	hud.refresh_day()
+	save()
+
+
+func cancel_expedition() -> void:
+	state.erase("expedition")
+	sfx.play("click", -8.0)
+	hud.refresh_day()
+	save()
+
+
+func expedition_odds(dest: String, ids: Array) -> float:
+	var rk := 0.0
+	for c in crew():
+		if ids.has(int(c["id"])):
+			rk += data.rank_of(int(c.get("xp", 0)))
+	return data.expedition_risk(dest, ids.size(), rk / maxf(1.0, ids.size()))
+
+
+## Sabah: seferdekiler döner. Her adam için yara/ölüm zarı; ganimet dönenlerin sayısıyla ölçeklenir.
+func _expedition_morning(extra: Array) -> void:
+	var ex := expedition()
+	state.erase("expedition")
+	if ex.is_empty() or not data.EXPEDITIONS.has(ex.get("dest", "")):
+		return
+	var E: Dictionary = data.EXPEDITIONS[ex["dest"]]
+	var ids: Array = ex["men"]
+	var risk := expedition_odds(ex["dest"], ids)
+	var back_n := 0
+	var keep := []
+	var names := []
+	for c in crew():
+		if not ids.has(int(c["id"])):
+			keep.append(c)
+			continue
+		var r := randf()
+		if r < risk * 0.25:
+			extra.append("%s seferden dönmedi (%s)." % [c["name"], E["name"]])
+			continue
+		back_n += 1
+		c["xp"] = int(c.get("xp", 0)) + 6
+		if r < risk:
+			var days := randi_range(2, 3)
+			c["injured"] = days
+			extra.append("%s yaralı döndü: %d gün revirde." % [c["name"], days])
+		names.append(c["name"])
+		keep.append(c)
+	state["crew"] = keep
+	if back_n == 0:
+		extra.append("%s seferinden kimse dönmedi." % E["name"])
+		return
+	var k := (0.55 + 0.2 * back_n) * float(back_n) / float(ids.size())
+	var sc := int(round(randi_range(E["scrap"][0], E["scrap"][1]) * k))
+	var pa := int(round(randi_range(E["parts"][0], E["parts"][1]) * minf(1.0, k)))
+	var gr := randi_range(E["gren"][0], E["gren"][1])
+	var md := randi_range(E["meds"][0], E["meds"][1])
+	state["scrap"] += sc
+	state["parts"] = int(state.get("parts", 0)) + pa
+	state["bonus_gren"] = int(state.get("bonus_gren", 0)) + gr
+	state["meds"] = int(state.get("meds", 0)) + md
+	var loot := ["hurda +%d" % sc]
+	if pa > 0:
+		loot.append("tren parçası +%d" % pa)
+	if gr > 0:
+		loot.append("el bombası +%d" % gr)
+	if md > 0:
+		loot.append("ilaç +%d" % md)
+	extra.append("Sefer döndü (%s): %s." % [E["name"], ", ".join(loot)])
+	if randf() < float(E["recruit"]) and crew().size() < capacity():
+		var nc := _new_member(int(state.get("crew_seq", 0)))
+		state["crew"].append(nc)
+		extra.append("Seferciler yolda bir sağ kalan buldu: %s garda." % nc["name"])
+
+
+## Sabah: yaralılar bir gün iyileşir; revir ve ilaç süreyi kısaltır.
+func _heal_morning(extra: Array) -> void:
+	for c in crew():
+		var d: int = int(c.get("injured", 0))
+		if d <= 0:
+			continue
+		d -= 1
+		if d > 0 and randf() < 0.35 * lv("tedavi"):
+			d -= 1
+		if d > 0 and int(state.get("meds", 0)) > 0:
+			state["meds"] = int(state["meds"]) - 1
+			d -= 1
+		c["injured"] = d
+		if d <= 0:
+			c.erase("injured")
+			extra.append("%s ayağa kalktı, siperde yerini aldı." % c["name"])
+
+
 # ------------------------------------------------------------------ tren
 func train() -> Dictionary:
 	if not state.has("train"):
@@ -459,9 +584,10 @@ func _on_night_end(won: bool) -> void:
 			if r1 > r0:
 				extra.append("%s terfi etti: %s." % [c["name"], data.RANKS[r1]["name"]])
 			alive.append(c)
-		elif randf() < 0.3 * lv("tedavi"):
+		elif randf() < 0.3 * lv("tedavi") + 0.06 * int(state.get("meds", 0)):
+			c["injured"] = 3
 			alive.append(c)
-			extra.append("Revir %s'i kurtardı." % c["name"])
+			extra.append("Revir kurtardı: %s 3 gün yatacak." % c["name"])
 		else:
 			extra.append("%s düştü. Toprağı bol olsun." % c["name"])
 	var fought := {}
@@ -472,13 +598,15 @@ func _on_night_end(won: bool) -> void:
 		if not fought.has(int(c["id"])):
 			alive.append(c)
 	state["crew"] = alive
+	state["bonus_gren"] = mini(int(state.get("bonus_gren", 0)), front.grenades)
 	if state.get("final", false):
-		mode = "win"
-		sfx.play("horn", -4.0)
-		hud.show_win(n, int(state["kills"]))
+		mode = "ending"
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+		_departure(n)
 		return
 	state["night"] = n + 1
+	_expedition_morning(extra)
+	_heal_morning(extra)
 	# sabah: yarı onarım bedava, yeni gelen
 	for i in state["bar_hp"].size():
 		state["bar_hp"][i] = minf(1.0, float(state["bar_hp"][i]) + 0.25)
@@ -497,6 +625,29 @@ func _on_night_end(won: bool) -> void:
 	mode = "results"
 	hud.show_results(n, st, extra)
 	save()
+
+
+## Final: son gece kazanıldı. Şafakta üsse dönülür; ekip trene biner, tren raylardan kayıp gider.
+func _departure(n: int) -> void:
+	var kills: int = int(state.get("kills", 0))
+	var men: int = crew().size()
+	hud.fade_through(Color(0, 0, 0), func():
+		front.running = false
+		front.visible = false
+		front.set_process(false)
+		back.visible = true
+		_load_back_stage(BACK_STAGES - 1)
+		back.apply_globals()
+		set_night_look(0.0)
+		_fit()
+		hud.show_ending()
+		sfx.ambience(true, -16.0, "day")
+		hud.ending_caption("ŞAFAK", "Son gece bitti. %d kişi trene bindi." % (men + 1))
+		back.play_departure(func():
+			hud.fade_through(Color(0, 0, 0), func():
+				mode = "win"
+				sfx.ambience(false)
+				hud.show_win(n, kills), 1.6)), 2.0)
 
 
 func buy(uid: String) -> void:
@@ -569,6 +720,10 @@ func _process(delta: float) -> void:
 			[8.2, "p_silah"], [9.0, "s_silah"], [9.2, "p_tren"], [10.0, "s_tren"], [10.5, "quit"]]
 	if OS.get_environment("ST_FX") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "night"], [26.0, "fx"], [26.06, "fs1"], [26.35, "fs2"], [27.2, "fs3"], [29.5, "fs4"], [30.0, "quit"]]
+	if OS.get_environment("ST_END") != "":
+		plan = [[2.0, "title"], [2.5, "new"], [5.0, "end"], [8.0, "e1"], [12.0, "e2"], [14.5, "e3"], [16.5, "e4"], [24.0, "e5"], [25.0, "quit"]]
+	if OS.get_environment("ST_SEFER") != "":
+		plan = [[2.0, "title"], [2.5, "new"], [5.0, "p_sefer"], [5.3, "sel"], [6.0, "s_sefer"], [6.3, "go"], [7.0, "s_sefer2"], [7.2, "morning"], [8.0, "p_ekip"], [8.8, "s_ekip"], [9.0, "quit"]]
 	if test_step < plan.size() and test_t >= plan[test_step][0]:
 		var what: String = plan[test_step][1]
 		test_step += 1
@@ -601,6 +756,35 @@ func _process(delta: float) -> void:
 			"p_tren": hud.open_building("lokomotif")
 			"s_tren": _shot("03d_tren")
 			"quit": get_tree().quit()
+			"end":
+				state["train"] = {"step": data.TRAIN_STEPS.size(), "work": -1, "days": 0}
+				_departure(int(state["night"]))
+			"e1": _shot("20_end_a")
+			"e2": _shot("21_end_b")
+			"e3": _shot("22_end_c")
+			"e4": _shot("23_end_d")
+			"e5": _shot("24_win")
+			"p_sefer":
+				state["train"] = {"step": 3, "work": -1, "days": 0}
+				state["night"] = 5
+				state["crew"][1]["injured"] = 2
+				hud.open_building("sefer")
+			"sel":
+				hud.sefer_dest = "karakol"
+				hud.sefer_sel = [int(state["crew"][0]["id"]), int(state["crew"][2]["id"])]
+				hud.open_building("sefer", false)
+			"s_sefer": _shot("30_sefer")
+			"go":
+				plan_expedition("karakol", hud.sefer_sel)
+				hud.open_building("sefer", false)
+			"s_sefer2":
+				_shot("31_sefer_plan")
+				print("DEFENDERS ", defenders_tonight().size(), " / ", crew().size())
+			"morning":
+				var ex := []
+				_expedition_morning(ex)
+				_heal_morning(ex)
+				print("MORNING ", ex)
 			"fx": front.debug_fx()
 			"fs1": _shot("12_fx_a")
 			"fs2": _shot("13_fx_b")

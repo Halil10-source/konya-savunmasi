@@ -254,3 +254,26 @@ static func cost_of(id: String, level: int) -> int:
 	if level >= u["max"]:
 		return -1
 	return int(u["cost"][level])
+
+
+## Yağma seferleri: gündüz seçilir, ekip o gece siperde olmaz, sabah ganimetle (ya da yarayla) döner.
+## risk: kişi başı yaralanma olasılığı (kalabalık ekip ve rütbe düşürür); ölüm bunun dörtte biri kadar.
+const EXPEDITIONS := {
+	"kadikoy": {"name": "Kadıköy çarşısı", "desc": "Yağmalanmış dükkânlar, devrik tezgâhlar: hurda, konserve, belki bir el bombası.",
+		"risk": 0.16, "min": 1, "max": 2, "scrap": [55, 110], "parts": [0, 1], "gren": [0, 1], "meds": [0, 1], "recruit": 0.12, "from": 1},
+	"liman": {"name": "Liman depoları", "desc": "Haydarpaşa rıhtımındaki konteyner yığınları: tren parçası ve makine yağı.",
+		"risk": 0.26, "min": 1, "max": 3, "scrap": [35, 80], "parts": [1, 3], "gren": [0, 0], "meds": [0, 0], "recruit": 0.1, "from": 2},
+	"numune": {"name": "Numune Hastanesi", "desc": "Koridorlar sedyelerle tıkalı. İlaç ve sargı bezi: yaralılar daha çabuk kalkar.",
+		"risk": 0.3, "min": 2, "max": 3, "scrap": [15, 50], "parts": [0, 1], "gren": [0, 0], "meds": [2, 4], "recruit": 0.3, "from": 3},
+	"karakol": {"name": "Askerî karakol", "desc": "Kum torbalı bir nokta, sandıklarla mühimmat. Zırhlı ölüler hâlâ nöbette.",
+		"risk": 0.4, "min": 2, "max": 3, "scrap": [70, 140], "parts": [1, 2], "gren": [1, 3], "meds": [0, 1], "recruit": 0.2, "from": 4},
+	"selimiye": {"name": "Selimiye Kışlası", "desc": "Dev avlu, çökmüş kuleler. Ağır tren parçası ve büyük ganimet; dönmeyen de olur.",
+		"risk": 0.52, "min": 3, "max": 4, "scrap": [140, 240], "parts": [3, 5], "gren": [1, 2], "meds": [1, 2], "recruit": 0.35, "from": 6},
+}
+const EXPEDITION_ORDER := ["kadikoy", "liman", "numune", "karakol", "selimiye"]
+
+
+## Ekip büyüklüğü ve rütbelere göre kişi başı yaralanma olasılığı.
+static func expedition_risk(id: String, n: int, avg_rank: float) -> float:
+	var e: Dictionary = EXPEDITIONS[id]
+	return clampf(float(e["risk"]) * (1.2 - 0.12 * n) * (1.0 - 0.08 * avg_rank), 0.03, 0.9)
