@@ -86,6 +86,7 @@ var sheets := {}
 var char_meta := {}
 var total_enemies := 0
 var gameover_t := -1.0
+var voice_budget := 2.0
 
 
 func setup(p_game) -> void:
@@ -118,6 +119,7 @@ func setup(p_game) -> void:
 	fx = FXScript.new()
 	add_child(fx)
 	fx.setup(iso, decal_layer, top_layer, ACTOR_SHADER)
+	fx.snd = Callable(self, "_snd_screen")
 	bar = Barricade.new()
 	actor_layer.add_child(bar)
 	var blk: Array = L["block"]
@@ -396,6 +398,8 @@ func _process(delta: float) -> void:
 	game.set_night_look(night_amt)
 	for g in lamp_glows:
 		g.modulate.a = 0.55 * night_amt
+	voice_budget = minf(3.0, voice_budget + delta * 1.4)
+	_music_tension(delta)
 	_spawn(delta)
 	_build_grid()
 	for z in zombies:
@@ -438,6 +442,31 @@ func _process(delta: float) -> void:
 		ending = true
 		running = false
 		finished.emit(true)
+
+
+var mus_t := 0.0
+
+
+## Müzik gerginliği: sahadaki zombi sayısı, siperin ne kadar dayandığı, gediği geçenler ve dev.
+func _music_tension(delta: float) -> void:
+	mus_t -= delta
+	if mus_t > 0.0:
+		return
+	mus_t = 0.5
+	var n := 0
+	var inside := 0
+	var boss := false
+	for z in zombies:
+		if z.alive() and z.state != "enter":
+			n += 1
+			if z.state == "breach" or z.state == "attack":
+				inside += 1
+			if z.kind == "boss":
+				boss = true
+	var x: float = clampf(n / 22.0, 0.0, 0.7) + 0.35 * (1.0 - float(bar.total_frac())) + 0.15 * minf(inside, 3)
+	if hero != null and hero.hp < hero.max_hp * 0.4:
+		x += 0.2
+	game.sfx.music_intensity(clampf(x, 0.0, 1.0), boss)
 
 
 func _alive_count() -> int:
@@ -503,6 +532,7 @@ func _spawn_one(kind: String) -> void:
 	z.idle_ph = rng.randf() * 3.0
 	z.anim = rng.randf() * 8.0
 	z.sheet = sheet
+	z.voice_cd = 0.8 if kind == "boss" else rng.randf_range(1.0, 6.0)
 	z.view = _new_view(sheet, true)
 	z.view.set_xray_color(Color(1.0, 0.35, 0.25, 0.45))
 	z.view.material.set_shader_parameter("rim", 0.38)
@@ -526,6 +556,9 @@ func _update_zombie(z, delta: float) -> void:
 	if z.state == "dead":
 		return
 	var sheet_meta: Dictionary = z.view.meta
+	z.voice_cd -= delta
+	if z.voice_cd <= 0.0:
+		_zombie_voice(z)
 	if z.flash > 0.0:
 		z.flash -= delta
 		z.view.set_flash(Color(1, 0.95, 0.9, clampf(z.flash * 8.0, 0.0, 0.7)))
@@ -602,7 +635,7 @@ func _update_zombie(z, delta: float) -> void:
 				if z.atk_cd <= 0.0:
 					z.atk_cd = z.spec["rate"] * rng.randf_range(0.85, 1.15)
 					bar.damage(z.target_seg, z.spec["dmg"], z.pos.y)
-					game.sfx.play("impact_" + str(data.TIERS[bar.tier]["id"]), -10.0, 0.15)
+					_snd("impact_" + str(data.TIERS[bar.tier]["id"]), z.pos, z.z, -9.0, 0.15, 40)
 				_separate(z, delta)
 				_place(z)
 				return
@@ -643,6 +676,50 @@ func _update_zombie(z, delta: float) -> void:
 		return
 	_move(z, target, spd, delta)
 	_place(z)
+
+
+## Zombiler sürekli inlemez: her birinin kendi aralığı var, hepsi için saniyede sınırlı ses hakkı (kalabalıkta
+## uğultu olur ama boğmaz). Yürürken inilti, siperde/saldırıda hırıltı, koşucu çığlık, iri olanlar kükrer.
+func _zombie_voice(z) -> void:
+	var n := "moan"
+	var db := -15.0
+	var cd := rng.randf_range(4.0, 9.0)
+	var busy: bool = z.state == "siege" or z.state == "attack"
+	match z.kind:
+		"boss":
+			n = "roar_boss"
+			db = -3.0
+			cd = rng.randf_range(7.0, 11.0)
+		"brute":
+			n = "roar" if rng.randf() < 0.6 else "growl"
+			db = -8.0
+			cd = rng.randf_range(4.0, 8.0)
+		"runner":
+			n = "scream" if not busy or rng.randf() < 0.3 else "attack"
+			db = -12.0
+			cd = rng.randf_range(2.5, 5.5)
+		_:
+			if busy:
+				n = "growl" if rng.randf() < 0.6 else "attack"
+				db = -13.0
+				cd = rng.randf_range(1.8, 4.0)
+	z.voice_cd = cd
+	if z.state == "enter" or voice_budget < 1.0:
+		return
+	voice_budget -= 1.0
+	_snd(n, z.pos, z.z, db, 0.07, 150)
+
+
+## Dünyadaki bir noktadan ses: kahramana uzaklığa göre kısılır, ekrandaki yerine göre sağdan/soldan gelir.
+func _snd(n: String, wp: Vector2, zh: float, db := 0.0, pv := 0.1, gap := 28) -> void:
+	var hp_: Vector2 = hero.pos if hero != null else wp
+	game.sfx.play_at(n, to_global(iso.screen(wp, zh)), wp.distance_to(hp_) / PM, db, pv, gap)
+
+
+## fx katmanındaki ekran noktası için (kovan, sekme): uzaklık ekrandaki mesafeden kestirilir.
+func _snd_screen(n: String, sp: Vector2, db: float, pv: float, gap: int) -> void:
+	var hs: Vector2 = iso.screen(hero.pos, hero.z) if hero != null else sp
+	game.sfx.play_at(n, to_global(sp), sp.distance_to(hs) / PM * 1.3, db, pv, gap)
 
 
 func _path_to(z, tp: Vector2, tz: float) -> Vector2:
@@ -823,7 +900,7 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 		fx.popup(sp + Vector2(0, -60), "+%d TREN PARÇASI" % pc, Color(0.75, 0.9, 1.0), 16)
 	stats["kills"] += 1
 	stats["scrap"] += gain
-	game.sfx.play("die", -14.0, 0.2)
+	_snd("roar_boss" if z.kind == "boss" else "die", z.pos, z.z, -2.0 if z.kind == "boss" else -11.0, 0.12 if z.kind == "walker" else 0.05, 60)
 
 
 ## Uzuv kopması: parça dönerek uçar ve yerde kalır; canlı zombi kolsuz sayfaya geçer (yüklüyse).
@@ -837,6 +914,7 @@ func _dismember(z, dirw: Vector2, kind: String) -> void:
 	var lw: Vector2 = z.pos + dirw * m(rng.randf_range(0.7, 1.8)) + Vector2(-dirw.y, dirw.x) * m(rng.randf_range(-0.6, 0.6))
 	var sdir: Vector2 = (iso.screen(lw, z.z) - iso.screen(z.pos, z.z)).normalized()
 	fx.gib(sp, sdir, z.view.z_index + 2, kind, cols[0], cols[1] if kind == "arm" else cols[2], lw, height_at(lw))
+	_snd("dismember", z.pos, z.z, -7.0, 0.1, 80)
 	fx.blood_hit(sp, Vector2(sdir.x, -0.5).normalized(), z.view.z_index + 3, 1.3, z.pos + dirw * m(0.4), z.z)
 	if kind == "arm" and z.alive():
 		z.maimed = true
@@ -1068,7 +1146,7 @@ func _shotgun(d, steady: float) -> void:
 	fx.muzzle(mp, sgd, mz, true, false)
 	game.sfx.play("shotgun", -8.0, 0.1)
 	# pompa çekilince kırmızı fişek kovanı atılır
-	get_tree().create_timer(0.4).timeout.connect(func(): fx.casing(mp - sgd * 6, sgd, mz))
+	get_tree().create_timer(0.4).timeout.connect(func(): fx.casing(mp - sgd * 6, sgd, mz, "shell"))
 	var spread := deg_to_rad(float(d.ws["spread"])) * (2.0 - steady)
 	var any_hit := false
 	for i in int(d.ws["pellets"]):
@@ -1208,7 +1286,10 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	var sdir: Vector2 = (iso.screen(z.pos, z.z) - iso.screen(d.pos, d.z)).normalized()
 	var snd: String = d.ws.get("sound", "rifle2")
 	fx.muzzle(mp, sdir, mz, snd == "mg" or snd == "sniper", true, is_hero)
-	game.sfx.play(snd, -6.0 if is_hero else (-9.0 if snd == "sniper" else -11.0), 0.12)
+	if is_hero:
+		game.sfx.play(snd, -6.0, 0.06, 20)
+	else:
+		_snd(snd, d.pos, d.z, -8.0 if snd == "sniper" else -10.0, 0.06, 20)
 	var k: float = 1.0 if z.kind != "boss" else 2.0
 	var body: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.8, 1.4)) * iso.ce * k)
 	var dist: float = d.pos.distance_to(z.pos)
@@ -1263,7 +1344,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		if is_hero:
 			fx.popup(body + Vector2(0, -22), "KAFADAN!", Color(1.0, 0.82, 0.35), 17, 34)
 			fx.shake(1.6)
-		game.sfx.play("hit_flesh", -6.0, 0.2)
+		_snd("headshot", z.pos, z.z, -4.0, 0.08, 50)
 	else:
 		fx.blood_hit(body, Vector2(sdir.x, -0.3).normalized(), z.view.z_index, 1.4 if crit else 0.9, z.pos + dirw * m(0.6), z.z)
 		# ağır isabet kolu koparabilir
@@ -1345,7 +1426,7 @@ func _explode_barrel(b: Dictionary) -> void:
 func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> void:
 	var z0 := height_at(p)
 	fx.explosion(p, z0, radius, big)
-	game.sfx.play("explosion" if big else "explosion_small", -3.0 if big else -9.0, 0.1)
+	game.sfx.play("explosion" if big else "explosion_small", -2.0 if big else -7.0, 0.08, 60)
 	for z in zombies:
 		if not z.alive():
 			continue

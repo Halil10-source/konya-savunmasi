@@ -325,8 +325,7 @@ func _build_top() -> void:
 	btn_sound.position = Vector2(-74, 10)
 	btn_sound.custom_minimum_size = Vector2(62, 50)
 	btn_sound.pressed.connect(func():
-		game.sfx.muted = not game.sfx.muted
-		game.sfx.ambience(not game.sfx.muted, -24.0)
+		game.sfx.set_muted(not game.sfx.muted)
 		btn_sound.modulate = Color(0.5, 0.5, 0.5) if game.sfx.muted else Color.WHITE)
 	root.add_child(btn_sound)
 	top.visible = false

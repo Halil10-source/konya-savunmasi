@@ -24,6 +24,7 @@ var add_mat: CanvasItemMaterial
 var decal_mat: ShaderMaterial
 var shake_amt := 0.0
 var night := 0.0
+var snd := Callable()   # (ad, ekran noktası, dB, perde oynaması, ara ms): konumlu ses
 var decals: Array = []
 var MAX_DECALS := 260
 ## Mobilde daha az parçacık ve iz (akıcılık için)
@@ -344,7 +345,12 @@ func muzzle(pos: Vector2, dir: Vector2, z: int, big := false, eject := true, her
 
 
 ## Boş kovan: sağa-yukarı fırlar, dönerek düşer, yerde iki kez seker, bir süre parlayıp söner.
-func casing(pos: Vector2, dir: Vector2, z: int) -> void:
+func _sound(n: String, p: Vector2, db: float, pv := 0.1, gap := 28) -> void:
+	if snd.is_valid():
+		snd.call(n, p, db, pv, gap)
+
+
+func casing(pos: Vector2, dir: Vector2, z: int, snd_name := "casing") -> void:
 	var side := Vector2(-dir.y, dir.x)
 	if side.y > 0.0:
 		side = -side
@@ -375,6 +381,8 @@ func casing(pos: Vector2, dir: Vector2, z: int) -> void:
 			c.position = p_air.lerp(p_land, tt) + Vector2(0, -arc * 4.0 * tt * (1.0 - tt))
 			c.rotation = spin * tt * t1
 	tw.tween_method(fly, 0.0, 1.0, t1)
+	var lp_ := land
+	tw.tween_callback(func(): _sound(snd_name, lp_, -21.0 if snd_name == "casing" else -17.0, 0.08, 45))
 	# sekme 1 ve 2
 	for bnc in [[0.16, 9.0, 0.45], [0.09, 3.5, 0.2]]:
 		var p0 := land
@@ -426,6 +434,7 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 ## Iskalayan mermi yere çarpar: toprak fışkırması, taş kırıntısı, sert zeminde kıvılcım, sekerek uzaklaşan iz, kurşun deliği.
 func ricochet(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0) -> void:
 	var dc := _nightc(Color(0.46, 0.42, 0.36))
+	_sound("impact_dirt", pos, -17.0, 0.1, 40)
 	# toprak fışkırması: dar, yukarı ve mermi yönüne eğik
 	_particles(pos, z + 1, 9, 0.55, chip_tex, _grad([dc, Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)]),
 		Vector2(80, 220), Vector2(dir.x * 0.5, -1).normalized(), 18, Vector2(0, 700), Vector2(0.2, 0.45))
@@ -438,6 +447,8 @@ func ricochet(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0
 		var rd := Vector2(dir.x * randf_range(0.7, 1.0), -randf_range(0.25, 0.6)).normalized()
 		rd = rd.rotated(randf_range(-0.35, 0.35))
 		tracer(pos, pos + rd * randf_range(60, 140), z, Color(1.0, 0.8, 0.45, 0.7), 0.8)
+		if randf() < 0.45:
+			_sound("ricochet", pos, -15.0, 0.12, 90)
 	var fl := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.75, 0.45, 0.5), Vector2(0.18, 0.18))
 	_fade_free(fl, 0.06)
 	if wpos != Vector2.INF:
@@ -536,6 +547,7 @@ func gib(pos: Vector2, dir: Vector2, z: int, kind: String, skin: Color, cloth: C
 		decal_layer.add_child(s)
 		decals.append(s)
 	tw.tween_callback(rest)
+	tw.tween_callback(func(): _sound("splat", land, -16.0, 0.1, 60))
 
 
 # ------------------------------------------------------------------ kan ve isabet

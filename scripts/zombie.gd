@@ -35,6 +35,7 @@ var die_dir := 0
 var idle_ph := 0.0
 var sheet := ""          # çizim sayfası (kol kopunca "_noarm" sürümüne geçer)
 var maimed := false
+var voice_cd := 1.0
 
 
 func alive() -> bool:

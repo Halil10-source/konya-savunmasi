@@ -27,4 +27,10 @@ for f in glob.glob("assets/characters/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
 for f in glob.glob("assets/props/*.png.import") + glob.glob("assets/barricade/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
+
+# sesler: kısa sesler QOA sıkıştırmalı WAV, döngüler/müzik döngülü OGG
+for f in glob.glob("assets/sfx/*.wav.import"):
+    setp(f, **{"compress/mode": 2})
+for f in glob.glob("assets/sfx/*.ogg.import"):
+    setp(f, **{"loop": "true"})
 print("ok")

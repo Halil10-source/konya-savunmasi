@@ -109,7 +109,7 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("night_amount", 0.75)
 	_fit()
 	hud.show_title(FileAccess.file_exists(SAVE))
-	sfx.ambience(true, -24.0)
+	sfx.ambience(true, -13.0, "night")
 
 
 ## Karakter sayfaları büyük: yalnız sahnede kullanılan sayfa, ilk istendiğinde yüklenir.
@@ -401,7 +401,9 @@ func _enter_day() -> void:
 	set_night_look(0.0)
 	_fit()
 	hud.show_day()
-	sfx.ambience(not sfx.muted, -26.0)
+	sfx.ambience(true, -11.0, "day")
+	sfx.music_stop()
+	sfx.weather("")
 	save()
 
 
@@ -421,10 +423,13 @@ func start_night() -> void:
 		_fit()
 		front.start_night(int(state["night"]))
 		hud.show_night(int(state["night"]))
-		sfx.ambience(not sfx.muted, -20.0), 1.4)
+		sfx.ambience(true, -12.0, "night")
+		sfx.music_start(), 1.4)
 
 
 func _on_night_end(won: bool) -> void:
+	sfx.music_stop()
+	sfx.weather("")
 	var n: int = state["night"]
 	if not won:
 		mode = "over"
