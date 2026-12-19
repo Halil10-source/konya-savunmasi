@@ -24,6 +24,7 @@ ap.add_argument("--nonormals", action="store_true")
 ap.add_argument("--pmul", type=float, default=2.0)
 ap.add_argument("--frames", default="", help="önizlemede yalnız bu kareler (ör. 0,4,8,13)")
 ap.add_argument("--dir", type=int, default=1)
+ap.add_argument("--metaonly", action="store_true", help="render yok: yalnız kare/namlu bilgisi (json)")
 ap.add_argument("--turrets", action="store_true", help="karakter yerine silah yuvası sayfalarını üret")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -1678,6 +1679,8 @@ for name, spec in SPECS.items():
             elif ch.gun is not None:
                 ch.gun.matrix_world = arm.matrix_world @ Matrix.Translation((0.45, -0.55, 0.05)) @ Euler((0, math.radians(90), math.radians(20))).to_matrix().to_4x4()
             p = os.path.join(tmp, "%s_%d_%02d.png" % (name, d, fi))
+            if args.metaonly:
+                continue
             render_to(p)
             buf[cell(ri, fi)] = load_px(p, fpx)
             if nbuf is not None:
@@ -1690,9 +1693,10 @@ for name, spec in SPECS.items():
                 vl.material_override = None
                 view_color(); sc.cycles.samples = smp; sc.cycles.use_denoising = True
     tag = "_preview" if args.preview else ""
-    save_sheet(buf, os.path.join(args.out, name + tag + ".png"))
-    if nbuf is not None:
-        save_sheet(nbuf, os.path.join(args.out, name + tag + "_n.png"))
+    if not args.metaonly:
+        save_sheet(buf, os.path.join(args.out, name + tag + ".png"))
+        if nbuf is not None:
+            save_sheet(nbuf, os.path.join(args.out, name + tag + "_n.png"))
     if not args.preview:
         meta[name] = {"frame": fpx, "scale": 1.0 / args.ss, "anchor": [ANCHOR[0] * fpx, ANCHOR[1] * fpx],
                       "walk": WALK, "act": ACT, "idle": WALK + ACT, "dead": WALK + ACT + IDLE, "cols": nf, "dirs": ndir}
@@ -1718,6 +1722,12 @@ for name, spec in SPECS.items():
             if spec.get("laser"):
                 meta[name]["lz"] = [[(m_[1] if m_ else None) for m_ in row] for row in mz]
     print("SHEET", name, "%.0fs" % (time.time() - t0), flush=True)
+    if meta:
+        # her sayfadan sonra yaz: süreç yarıda kesilirse biten sayfaların bilgisi kaybolmasın
+        mp_ = os.path.join(args.out, "characters.json")
+        old_ = json.load(open(mp_)) if os.path.exists(mp_) else {}
+        old_.update(meta)
+        json.dump(old_, open(mp_, "w"), indent=1)
 
 if meta:
     mp_ = os.path.join(args.out, "characters.json")
