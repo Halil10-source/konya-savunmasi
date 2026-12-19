@@ -2,6 +2,7 @@
 extends RefCounted
 
 var is_hero := false
+var perch := false      # binada sabit nişancı: zombiler ulaşamaz
 var sheet := "survivor1_rifle"
 var pos := Vector2.ZERO
 var z := 0.0

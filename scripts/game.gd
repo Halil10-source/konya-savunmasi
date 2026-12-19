@@ -170,7 +170,7 @@ func _fit() -> void:
 
 
 ## Gece görünen alan (oyun pikseli): istasyon terası soldan, deniz kenarı sağdan sığar.
-const FRONT_VIEW := Rect2(-395.0, -318.0, 1295.0, 598.0)
+const FRONT_VIEW := Rect2(-420.0, -318.0, 1320.0, 610.0)
 
 
 func set_night_look(n: float) -> void:

@@ -318,17 +318,17 @@ func _nightc(c: Color) -> Color:
 # ------------------------------------------------------------------ silah
 func muzzle(pos: Vector2, dir: Vector2, z: int, big := false, eject := true, hero := false) -> void:
 	var a := dir.angle()
-	var k := 1.5 if big else (1.15 if hero else 1.0)
+	var k := 1.2 if big else (0.9 if hero else 0.8)
 	# alev: rastgele yıldız biçimi, ölçeği ve açısı her atışta biraz farklı
 	var ft: Texture2D = flash_texs[randi() % flash_texs.size()]
-	var f := _sprite(ft, pos + dir * 11 * k, z + 2, true, Color(1.0, 0.9, 0.7, 1), Vector2(0.55, 0.5 * randf_range(0.8, 1.2)) * k, a + randf_range(-0.12, 0.12))
+	var f := _sprite(ft, pos + dir * 10 * k, z + 2, true, Color(1.0, 0.9, 0.7, 1), Vector2(0.5, 0.42 * randf_range(0.8, 1.2)) * k, a + randf_range(-0.12, 0.12))
 	_fade_free(f, 0.05)
 	# yanlara kaçan gaz (namlu freni / alev gizleyici)
 	for sgn in [-1.0, 1.0]:
 		var sd := dir.rotated(sgn * randf_range(1.2, 1.6))
 		var sf := _sprite(streak_tex, pos + sd * 4, z + 2, true, Color(1.0, 0.7, 0.35, 0.7), Vector2(0.35, 0.8) * k, sd.angle())
 		_fade_free(sf, 0.04)
-	var g := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.72, 0.38, 0.95), Vector2(0.6, 0.6) * k)
+	var g := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.72, 0.38, 0.8), Vector2(0.5, 0.5) * k)
 	_fade_free(g, 0.07, Vector2(0.3, 0.3))
 	# zemine ve çevreye düşen ışık (geceleri çok daha belirgin)
 	var lg := _sprite(glow_tex, pos + Vector2(0, 26), -4090, true, Color(1.0, 0.6, 0.3, 0.25 + night * 0.45), Vector2(2.6, 1.3) * k)
@@ -407,43 +407,49 @@ func casing(pos: Vector2, dir: Vector2, z: int, snd_name := "casing") -> void:
 	tw.tween_callback(gone)
 
 
-func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), wide := 1.0) -> void:
-	# iz mermisi: sıcak beyaz baş + sönen turuncu kuyruk, mermi hızıyla akar
+func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), wide := 1.0, chance := 1.0) -> void:
+	# iz mermisi: gerçek fişek izi gibi ince, kısa bir ışık çizgisi; hızla akar, kuyruğu söner
+	if chance < 1.0 and randf() > chance:
+		return
 	var l := Line2D.new()
 	var d := b - a
-	var s := a + d * randf_range(0.05, 0.15)
-	l.points = PackedVector2Array([s, s + d * 0.35])
-	l.width = 1.7 * wide
+	var dl := d.length()
+	if dl < 4.0:
+		return
+	var dn := d / dl
+	var seg := minf(dl * 0.22, 95.0)		# görünen iz boyu (piksel)
+	var s := a + d * randf_range(0.04, 0.1)
+	l.width = 0.85 * wide
 	l.default_color = col
 	l.z_index = z + 3
 	l.z_as_relative = false
 	l.material = add_mat
-	l.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	l.begin_cap_mode = Line2D.LINE_CAP_NONE
 	l.end_cap_mode = Line2D.LINE_CAP_ROUND
 	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(col.r, col.g * 0.7, col.b * 0.5, 0), Color(col.r, col.g, col.b, col.a * 0.6), Color(1, 0.97, 0.9, 1)])
-	g.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	g.colors = PackedColorArray([Color(col.r, col.g * 0.6, col.b * 0.4, 0), Color(col.r, col.g, col.b, col.a * 0.5), Color(1, 0.97, 0.9, 0.95)])
+	g.offsets = PackedFloat32Array([0.0, 0.75, 1.0])
 	l.gradient = g
 	top_layer.add_child(l)
-	# sıcak hava parıltısı: çekirdeğin çevresinde geniş, soluk ışık (telefonda incecik çizgi kaybolmasın)
+	# çok hafif sıcak hale (yalnız gece belirgin)
 	var gl := Line2D.new()
-	gl.width = 6.0 * wide
-	gl.default_color = Color(1.0, 0.62, 0.3, 0.16 + 0.12 * night)
+	gl.width = 2.6 * wide
+	gl.default_color = Color(1.0, 0.6, 0.3, 0.05 + 0.1 * night)
 	gl.z_index = z + 2
 	gl.z_as_relative = false
 	gl.material = add_mat
-	gl.begin_cap_mode = Line2D.LINE_CAP_ROUND
-	gl.end_cap_mode = Line2D.LINE_CAP_ROUND
 	var gg := Gradient.new()
 	gg.colors = PackedColorArray([Color(1, 0.5, 0.2, 0), Color(1, 0.65, 0.3, 1)])
 	gl.gradient = gg
 	top_layer.add_child(gl)
-	var tl := clampf(d.length() / 1100.0, 0.045, 0.1)
+	var tl := clampf(dl / 1600.0, 0.035, 0.075)
 	var tw := l.create_tween()
 	tw.tween_method(func(tt: float):
-		var pts := PackedVector2Array([s + d * tt * 0.75, s + d * minf(1.0, 0.35 + tt * 0.65)])
+		var head := s + (b - s) * tt
+		var tail := head - dn * minf(seg, (head - s).length() + 6.0)
+		var pts := PackedVector2Array([tail, head])
 		l.points = pts
-		gl.points = pts, 0.0, 1.0, tl)
+		gl.points = pts, 0.12, 1.0, tl)
 	tw.tween_callback(l.queue_free)
 	tw.tween_callback(gl.queue_free)
 

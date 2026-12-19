@@ -463,7 +463,7 @@ func show_night(n: int) -> void:
 	var sub := "Nişangâhı sürükle: kahraman çemberdekilere ateş eder." if n == 1 else "Siperi tut. Sabaha az kaldı."
 	var THREAT := {"runner": "Koşucular geliyor: hızlılar, erken vur.", "crawler": "Sürünenler: bacaksız, yerden gelir; alçağa nişan al.",
 		"bloater": "Şişkolar: ölünce patlar. Siperin dibine varmadan indir.", "brute": "İriler: siperi döver, ağır kurşun ister.",
-		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar."}
+		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar.", "charred": "Yanıklar: kömürleşmiş deri ateş tutmaz; molotof işlemez, kurşunla indir."}
 	var news: Array = []
 	for k in data_types_from():
 		if int(data_types_from()[k]) == n:

@@ -161,7 +161,7 @@ def add_blood(nb, col, rough, mask, amount=1.0, wet=True):
     return col, rough, m
 
 
-def skin_mat(name, tone, zombie=0.0, blood=0.0, rot=0.0):
+def skin_mat(name, tone, zombie=0.0, blood=0.0, rot=0.0, burnt=False):
     """Deri: ton + benek + SSS; zombi: solgunluk, damarlar, morluklar, göz çukuru, ağız/el kanı, yaralar."""
     m, nb, b = new_mat(name)
     r = nb.rest()
@@ -206,6 +206,18 @@ def skin_mat(name, tone, zombie=0.0, blood=0.0, rot=0.0):
         h = nb.math("ADD", nb.math("MULTIPLY", nb.attr("m_wcore"), -0.6), nb.math("MULTIPLY", nb.noise(r, 120.0, 2.0), 0.3))
     else:
         h = nb.math("MULTIPLY", nb.noise(r, 140.0, 2.0), 0.3)
+    if burnt:
+        # kömürleşmiş deri: kabuk çatlaklarından çiğ kırmızı et, kabarmış kabuk lekeleri
+        cv = nb.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", i_Scale=34.0)
+        nb.link(r, cv.inputs["Vector"])
+        crack = nb.ramp(cv.outputs["Distance"], 0.0, 0.05, (1, 1, 1), (0, 0, 0))
+        cbw = nb.node("ShaderNodeRGBToBW"); nb.link(crack, cbw.inputs[0])
+        col = nb.mix(nb.math("MULTIPLY", cbw.outputs[0], 0.9), col, (0.32, 0.05, 0.035))
+        blis = nb.ramp(nb.noise(r, 18.0, 4.0), 0.58, 0.66)
+        bb = nb.node("ShaderNodeRGBToBW"); nb.link(blis, bb.inputs[0])
+        col = nb.mix(nb.math("MULTIPLY", bb.outputs[0], 0.7), col, (0.42, 0.24, 0.17))
+        rough = nb.math("ADD", rough, 0.25)
+        h = nb.math("ADD", h, nb.math("MULTIPLY", cv.outputs["Distance"], 6.0))
     nb.link(col, b.inputs["Base Color"])
     nb.link(rough, b.inputs["Roughness"])
     b.inputs["Subsurface Weight"].default_value = 0.12 if zombie == 0 else 0.05
@@ -424,7 +436,7 @@ class Char:
         self._wounds()
         zombie = s.get("zombie", 0.0)
         tone = s.get("skin", (0.6, 0.42, 0.32))
-        self.skin = skin_mat(name + "_skin", tone, zombie, s.get("blood", 0.0), s.get("rot", 0.3))
+        self.skin = skin_mat(name + "_skin", tone, zombie, s.get("blood", 0.0), s.get("rot", 0.3), s.get("burnt", False))
         self.body = h.make_mesh("body", ["body"], mats=[self.skin])
         self._masks(self.body)
         self.objs.append(self.body)
@@ -915,6 +927,8 @@ class Char:
 
 
 def pose(ch, kind, t):
+    if hasattr(ch, "wprops"):
+        show_props(ch, kind)
     if ch.s.get("gait") == "crawl":
         ch.h.reset_pose()
         crawl_pose(ch, kind, t)
@@ -1032,6 +1046,9 @@ def _pose(ch, kind, t):
         zombie_pose(ch, kind, t)
         return
     armed = ch.gun is not None and kind != "rescue"
+    if kind in WORK_KINDS:
+        work_pose(ch, kind, t)
+        return
     if kind in ("walk", "run", "rescue"):
         run = kind in ("run", "rescue")
         amp = 40 if run else 26
@@ -1050,30 +1067,182 @@ def _pose(ch, kind, t):
         ch.set_ik(armed)
         ch.place_gun("low")
     elif kind == "shoot":
-        # ağırlık ön ayakta, sol ayak önde
-        h.rot("thigh_l", x=-14, y=4); h.rot("calf_l", x=10)
-        h.rot("thigh_r", x=12, y=-4); h.rot("calf_r", x=8); h.rot("foot_r", x=-12)
-        h.move("pelvis", dz=-0.03)
-        h.rot("spine_01", x=4); h.rot("spine_02", x=4, z=-8)
-        h.rot("neck_01", x=6, z=4); h.rot("head", x=4, z=5)
+        # diz çökmüş nişan: sağ diz yerde, sol ayak önde; gövde öne eğik, yanak kundağa
+        kneel(h)
+        h.rot("spine_01", x=8); h.rot("spine_02", x=6, z=-10)
+        h.rot("neck_01", x=4, z=5); h.rot("head", x=6, z=6)
         kick = max(0.0, math.cos(ph))
         h.rot("spine_03", x=-kick * 2.5)
         ch.set_ik(True)
         ch.place_gun("aim", t)
     elif kind == "reload":
-        # şarjör değiştirme: ağırlık iki ayakta, gövde hafif öne, baş silaha eğik
-        h.rot("thigh_l", x=-10, y=4); h.rot("calf_l", x=9)
-        h.rot("thigh_r", x=8, y=-4); h.rot("calf_r", x=7); h.rot("foot_r", x=-8)
-        h.move("pelvis", dz=-0.025)
-        h.rot("spine_01", x=6); h.rot("spine_02", x=6, z=-4)
-        h.rot("neck_01", x=12); h.rot("head", x=14, z=-6)
+        # çömelmiş şarjör değiştirme: gövde öne, baş silaha eğik
+        kneel(h, 0.92)
+        h.rot("spine_01", x=12); h.rot("spine_02", x=8, z=-4)
+        h.rot("neck_01", x=14); h.rot("head", x=16, z=-6)
         ch.set_ik(True)
         ch.place_gun("reload", t)
     elif kind == "idle":
-        h.rot("thigh_l", y=3); h.rot("thigh_r", y=-3)
-        h.rot("spine_02", x=2)
+        if armed:
+            # siperde çömelmiş bekleyiş, silah alçak hazırda
+            kneel(h, 0.95)
+            h.rot("spine_01", x=10); h.rot("spine_02", x=4)
+            h.rot("head", x=4)
+        else:
+            h.rot("thigh_l", y=3); h.rot("thigh_r", y=-3)
+            h.rot("spine_02", x=2)
         ch.set_ik(armed)
         ch.place_gun("low")
+
+
+WORK_KINDS = ("carry", "hammer", "weld", "wrench", "talk", "sit")
+# iş sayfası düzeni: (tür, kare sayısı)
+WORK_LAYOUT = [("walk", 8), ("carry", 8), ("hammer", 6), ("weld", 2), ("wrench", 4), ("talk", 4), ("sit", 2), ("idle", 1)]
+
+
+def work_props(ch):
+    """Cephe arkası işçileri için el aletleri ve taşınan/oturulan sandık (kemiğe bağlı)."""
+    h = ch.h; J = h.joints; arm = h.arm
+    steel = plain_mat(ch.name + "_tool", (0.05, 0.05, 0.055), 0.35, 0.9, nz=0.3, scale=60, bumpv=0.06)
+    rust = plain_mat(ch.name + "_rust", (0.24, 0.11, 0.05), 0.8, 0.3, nz=0.6, scale=30, bumpv=0.2)
+    wood = plain_mat(ch.name + "_wood", (0.3, 0.18, 0.08), 0.6, nz=0.5, scale=20, bumpv=0.15)
+    crate_m = cloth_mat(ch.name + "_crate", "rough_wood" if os.path.isdir(os.path.join(TEX, "rough_wood")) else "hessian_230",
+                        (0.42, 0.32, 0.2), 0.3, dirt=0.5, wear=0.4)
+    pb = arm.pose.bones["hand_r"]
+    Mr = arm.matrix_world @ pb.bone.matrix_local
+    by = (Mr.to_3x3() @ Vector((0, 1, 0))).normalized()
+    hc = Mr.to_translation() + by * 0.085
+    fwd = by.cross(Vector((1, 0, 0)))
+    if fwd.length < 0.1:
+        fwd = Vector((0, -1, 0))
+    fwd.normalize()
+    if fwd.y > 0:
+        fwd = -fwd
+
+    def mk(kind, dims, loc, mat, rot_to=None):
+        if kind == "box":
+            bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+            ob = bpy.context.object; ob.scale = dims
+        else:
+            bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=dims[0], depth=dims[1], location=loc)
+            ob = bpy.context.object
+        if rot_to is not None:
+            ob.rotation_euler = rot_to.to_track_quat("Z", "Y").to_euler()
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        ob.data.materials.append(mat)
+        for p_ in ob.data.polygons:
+            p_.use_smooth = kind != "box"
+        return ob
+
+    def attach(ob, bone):
+        wm = ob.matrix_world.copy()
+        ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = bone
+        bpy.context.view_layer.update()
+        ob.matrix_world = wm
+        ch.objs.append(ob)
+        return ob
+
+    P = {}
+    # çekiç: sap avuçtan öne, baş uçta
+    hm = mk("cyl", (0.014, 0.36), hc + fwd * 0.13, wood, fwd)
+    hh = mk("box", (0.05, 0.05, 0.13), hc + fwd * 0.3, steel)
+    hh.rotation_euler = (0, 0, 0)
+    P["hammer"] = [attach(hm, "hand_r"), attach(hh, "hand_r")]
+    # kaynak hamlacı: kısa gövde ve bakır uç, hortum ağırlığı
+    tb = mk("cyl", (0.016, 0.22), hc + fwd * 0.08, steel, fwd)
+    tn = mk("cyl", (0.007, 0.08), hc + fwd * 0.22 + Vector((0, 0, -0.02)), plain_mat(ch.name + "_cu", (0.5, 0.25, 0.1), 0.3, 0.9), fwd)
+    P["weld"] = [attach(tb, "hand_r"), attach(tn, "hand_r")]
+    # İngiliz anahtarı
+    wr = mk("box", (0.025, 0.012, 0.3), hc + fwd * 0.12, steel, fwd)
+    wj = mk("box", (0.06, 0.016, 0.05), hc + fwd * 0.27, steel)
+    P["wrench"] = [attach(wr, "hand_r"), attach(wj, "hand_r")]
+    # taşınan sandık: göğüs önünde, iki kolun arasında
+    sp = J["joint-spine-1"] if "joint-spine-1" in J else J["joint-neck"]
+    cr = mk("box", (0.36, 0.28, 0.28), Vector((0, sp.y - 0.27, J["joint-pelvis"].z + 0.12)), crate_m)
+    bv = cr.modifiers.new("bv", "BEVEL"); bv.width = 0.01; bv.segments = 2
+    P["carry"] = [attach(cr, "spine_02")]
+    # oturulan sandık / bidon: leğenin altında
+    pz = J["joint-pelvis"]
+    st = mk("box", (0.46, 0.42, 0.42), Vector((0, pz.y + 0.06, pz.z - 0.32)), crate_m)
+    P["sit"] = [attach(st, "pelvis")]
+    ch.wprops = P
+
+
+def show_props(ch, kind):
+    for k, obs in getattr(ch, "wprops", {}).items():
+        for ob in obs:
+            ob.hide_render = k != kind
+
+
+def work_pose(ch, kind, t):
+    h = ch.h
+    ph = 2 * math.pi * t
+    sn = math.sin(ph)
+    show_props(ch, kind)
+    if kind == "carry":
+        # sandık karın önünde, kollar iki yandan sarar; gövde yük yüzünden hafif geride
+        h.rot("spine_01", x=-5); h.rot("spine_02", x=-3)
+        h.move("pelvis", dz=-0.02 * abs(math.cos(ph)))
+        legs(h, ph, 20, False)
+        for side, sg in (("l", 1), ("r", -1)):
+            h.rot("upperarm_" + side, x=-14, z=sg * 10)
+            h.rot("lowerarm_" + side, x=-22)
+        h.rot("head", x=-3)
+    elif kind == "hammer":
+        # kaldır (0-0.6) -> hızla indir (0.6-0.8) -> darbe ve geri sekme
+        if t < 0.6:
+            k = t / 0.6
+        elif t < 0.8:
+            k = 1.0 - (t - 0.6) / 0.2
+        else:
+            k = 0.06 * (1.0 - (t - 0.8) / 0.2)
+        k = k * k * (3 - 2 * k)
+        h.rot("thigh_l", x=-14, y=6); h.rot("calf_l", x=12)
+        h.rot("thigh_r", x=10, y=-6); h.rot("calf_r", x=6)
+        h.move("pelvis", dz=-0.04)
+        h.rot("spine_01", x=18 - 10 * k); h.rot("spine_02", x=10 - 8 * k, z=-8 * k)
+        h.rot("upperarm_r", x=-12 - 112 * k)
+        h.rot("lowerarm_r", x=-8 - 52 * k)
+        h.rot("hand_r", x=10 - 40 * k)
+        h.rot("upperarm_l", x=-12, z=8); h.rot("lowerarm_l", x=-25)
+        h.rot("head", x=20 - 6 * k)
+    elif kind == "weld":
+        kneel(h, 0.95)
+        h.rot("spine_01", x=24); h.rot("spine_02", x=14)
+        h.rot("upperarm_r", x=-22 - 3 * sn); h.rot("lowerarm_r", x=-12); h.rot("hand_r", x=-10)
+        h.rot("upperarm_l", x=-18, z=8); h.rot("lowerarm_l", x=-20)
+        h.rot("neck_01", x=14); h.rot("head", x=18, z=3 * sn)
+    elif kind == "wrench":
+        h.rot("thigh_l", x=-14, y=8); h.rot("calf_l", x=14)
+        h.rot("thigh_r", x=8, y=-8); h.rot("calf_r", x=10)
+        h.move("pelvis", dz=-0.05)
+        h.rot("spine_01", x=28); h.rot("spine_02", x=16)
+        h.rot("upperarm_r", x=-30); h.rot("lowerarm_r", x=-12 - 26 * (0.5 + 0.5 * sn))
+        h.rot("hand_r", z=20 * sn)
+        h.rot("upperarm_l", x=-26, z=6); h.rot("lowerarm_l", x=-20)
+        h.rot("head", x=8)
+    elif kind == "talk":
+        h.rot("thigh_l", y=5); h.rot("thigh_r", y=-4, x=4)
+        h.rot("pelvis", z=4)
+        h.rot("spine_02", x=2, z=4 * sn)
+        h.rot("upperarm_r", x=-8 - 8 * sn); h.rot("lowerarm_r", x=-30 - 22 * (0.5 + 0.5 * sn)); h.rot("hand_r", y=25 * sn)
+        h.rot("upperarm_l", x=6, z=-14); h.rot("lowerarm_l", x=-35)
+        h.rot("head", x=-2 + 4 * math.cos(ph), z=7 * sn)
+    elif kind == "sit":
+        h.move("pelvis", dz=-0.47, dy=0.06)
+        h.rot("thigh_l", x=-86, y=8); h.rot("calf_l", x=82)
+        h.rot("thigh_r", x=-84, y=-10); h.rot("calf_r", x=78)
+        h.rot("spine_01", x=16); h.rot("spine_02", x=10)
+        for side, sg in (("l", 1), ("r", -1)):
+            h.rot("upperarm_" + side, x=-12, z=sg * 6); h.rot("lowerarm_" + side, x=-10)
+        h.rot("head", x=4, z=(-14 if t < 0.5 else 18))
+
+
+def kneel(h, k=1.0):
+    """Sağ diz yerde, sol ayak önde yere basan nişancı çömelmesi."""
+    h.rot("thigh_l", x=-82 * k, y=6); h.rot("calf_l", x=88 * k); h.rot("foot_l", x=-4)
+    h.rot("thigh_r", x=8, y=-6); h.rot("calf_r", x=98 * k); h.rot("foot_r", x=-38)
+    h.move("pelvis", dz=-0.47 * k, dy=0.04)
 
 
 def legs(h, ph, amp, run, limp=0.0, drag=0.0):
@@ -1294,6 +1463,30 @@ SPECS["climber"] = {"zombie": 1.0, "gender": 1, "muscle": 0.5, "weight": 0.1, "h
                     "pants": ("cotton_jersey", (0.12, 0.12, 0.13)), "hair": ((0.03, 0.03, 0.03), "short"), "hairloss": 0.6, "tear": 0.6,
                     "cloth_blood": 1.3, "splats": 9, "wounds": 7, "blood": 1.0, "gait": "run", "tilt": 14, "seed": 113, "mouthblood": 1.5}
 SPECS["crawler"] = dict(SPECS["walker"], legless=True, gait="crawl", splats=10, seed=12)
+# --- şehir halkından yeni yürüyenler: polis, hastane hastası, demiryolu işçisi; eşofmanlı koşucu; yanık
+SPECS["walker5"] = {"zombie": 1.0, "gender": 1, "muscle": 0.6, "weight": 0.55, "height": 0.55, "skin": ZSK_GREY,
+                    "shirt": ("stretch_poplin", (0.12, 0.15, 0.27)), "pants": ("poly_wool_herringbone", (0.08, 0.09, 0.15)),
+                    "boots": (0.03, 0.03, 0.03), "boot_top": 0.18, "belt": True, "vest": ("caban", (0.07, 0.08, 0.1)),
+                    "hair": ((0.04, 0.035, 0.03), "short"), "tear": 0.3, "cloth_blood": 1.1, "splats": 6, "wounds": 5,
+                    "neckbite": True, "blood": 0.7, "reach": "both", "limp": 0.4, "tilt": -14, "seed": 141}
+SPECS["walker6"] = {"zombie": 1.0, "gender": 0, "muscle": 0.3, "weight": 0.3, "age": 0.65, "skin": (0.55, 0.53, 0.47), "rot": 0.7,
+                    "shirt": ("cotton_jersey", (0.55, 0.66, 0.72)), "coat": True, "sleeve": "short",
+                    "hair": ((0.3, 0.28, 0.26), "long"), "grey": 0.7, "hairloss": 0.35, "tear": 0.4, "cloth_blood": 1.4,
+                    "splats": 8, "wounds": 6, "blood": 0.8, "reach": "both", "limp": 0.55, "tilt": 18, "seed": 151, "mouthblood": 1.3}
+SPECS["walker7"] = {"zombie": 1.0, "gender": 1, "muscle": 0.7, "weight": 0.6, "age": 0.55, "skin": ZSK_GREEN,
+                    "shirt": ("cotton_jersey", (0.1, 0.13, 0.22)), "pants": ("cotton_jersey", (0.1, 0.13, 0.22)),
+                    "boots": (0.06, 0.05, 0.04), "boot_top": 0.22, "gloves": (0.25, 0.2, 0.08), "belt": True,
+                    "vest": ("cotton_jersey", (0.8, 0.3, 0.03)), "helmet": (0.5, 0.36, 0.04), "beard": (0.06, 0.05, 0.04),
+                    "tear": 0.35, "cloth_blood": 1.0, "splats": 6, "wounds": 4, "blood": 0.6, "reach": "one", "limp": 0.25,
+                    "tilt": 7, "seed": 161}
+SPECS["runner3"] = {"zombie": 1.0, "gender": 1, "muscle": 0.5, "weight": 0.25, "height": 0.6, "age": 0.3, "skin": ZSK_BLUE,
+                    "shirt": ("knitted_fleece", (0.15, 0.16, 0.18)), "pants": ("cotton_jersey", (0.12, 0.12, 0.14)),
+                    "boots": (0.8, 0.8, 0.82), "boot_top": 0.09, "hair": ((0.03, 0.025, 0.02), "short"), "tear": 0.45,
+                    "cloth_blood": 1.3, "splats": 8, "wounds": 5, "blood": 0.9, "gait": "run", "tilt": 11, "seed": 171, "mouthblood": 1.2}
+SPECS["charred"] = {"zombie": 1.0, "gender": 1, "muscle": 0.45, "weight": 0.15, "height": 0.6, "skin": (0.11, 0.075, 0.055), "rot": 1.0,
+                    "pants": ("denim_fabric", (0.05, 0.045, 0.04)), "boots": (0.03, 0.025, 0.02), "boot_top": 0.1,
+                    "hair": ((0.02, 0.02, 0.02), "short"), "hairloss": 0.85, "tear": 0.8, "cloth_blood": 0.4, "splats": 3,
+                    "wounds": 10, "blood": 0.5, "reach": "both", "limp": 0.2, "tilt": 6, "seed": 181, "burnt": True}
 FRAME_MUL = {"brute": 1.3, "boss": 2.2, "bloater": 1.15}
 SPECS["hero"]["laser"] = True
 # mevzideki adamlar: her beden her silahla ayrı sayfa (aynı yüz/giysi, farklı silah)
@@ -1302,6 +1495,11 @@ for _body in ("survivor1", "survivor2", "survivor3", "civilian"):
     for _w in WEAPONS:
         SPECS["%s_%s" % (_body, _w)] = dict(SPECS[_body], gun=_w, seed=zlib.crc32(_body.encode()) & 0xffff)
 RELOAD = 6
+# cephe arkası: silahsız iş sayfaları (8 yön, sarılı düzen)
+for _body in ("hero", "survivor1", "survivor2", "survivor3", "civilian"):
+    _sp = dict(SPECS[_body], work=True)
+    _sp.pop("gun", None); _sp.pop("laser", None)
+    SPECS[_body + "_work"] = _sp
 # kolu kopmuş zombiler (oyunda isabetle kol koptuğunda bu sayfaya geçilir; kare düzeni aynı)
 for _z, _side in (("walker", "r"), ("walker2", "l"), ("walker4", "r"), ("runner", "r")):
     SPECS[_z + "_noarm"] = dict(SPECS[_z], maim=_side, splats=SPECS[_z].get("splats", 4) + 3)
@@ -1401,6 +1599,8 @@ for name, spec in SPECS.items():
     CAM_C = center
     cam.matrix_world = Matrix.Translation(center + cam_z * 30.0) @ rot.to_4x4()
     zombie = spec.get("zombie", 0.0)
+    if spec.get("work"):
+        work_props(ch)
     frames = []
     walk_kind = "run" if spec.get("gait") == "run" else ("rescue" if name == "civilian" else "walk")
     for i in range(WALK):
@@ -1423,14 +1623,29 @@ for name, spec in SPECS.items():
     if armed:
         for i in range(RELOAD):
             frames.append(("reload", i / RELOAD))
+    if spec.get("work"):
+        frames = []
+        for kd, n in WORK_LAYOUT:
+            for i in range(n):
+                frames.append((kd, i / n))
     ndir = 16 if (armed or (zombie and name != "boss")) else 8
     nf = len(frames)
     dirs = [args.dir] if args.preview else range(ndir)
     mz = [[None] * nf for _ in range(ndir)]
     tmp = os.path.join(args.out, "_tmp"); os.makedirs(tmp, exist_ok=True)
-    rows = len(dirs)
-    buf = np.zeros((rows * fpx, nf * fpx, 4), np.float32)
-    nbuf = np.zeros((rows * fpx, nf * fpx, 4), np.float32) if not args.nonormals else None
+    wrap = 18 if (spec.get("work") and not args.preview) else 0
+    rpd = int(math.ceil(nf / wrap)) if wrap else 1
+    wcols = wrap if wrap else nf
+    rows = len(dirs) * rpd
+    buf = np.zeros((rows * fpx, wcols * fpx, 4), np.float32)
+    nbuf = np.zeros((rows * fpx, wcols * fpx, 4), np.float32) if not (args.nonormals or spec.get("work")) else None
+
+    def cell(ri, fi):
+        if wrap:
+            r_ = ri * rpd + fi // wrap; c_ = fi % wrap
+        else:
+            r_ = ri; c_ = fi
+        return slice(r_ * fpx, (r_ + 1) * fpx), slice(c_ * fpx, (c_ + 1) * fpx)
     sel = [int(x) for x in args.frames.split(",") if x] if args.preview else []
     for fi, (kind, t) in enumerate(frames):
         if sel and fi not in sel:
@@ -1464,14 +1679,14 @@ for name, spec in SPECS.items():
                 ch.gun.matrix_world = arm.matrix_world @ Matrix.Translation((0.45, -0.55, 0.05)) @ Euler((0, math.radians(90), math.radians(20))).to_matrix().to_4x4()
             p = os.path.join(tmp, "%s_%d_%02d.png" % (name, d, fi))
             render_to(p)
-            buf[ri * fpx:(ri + 1) * fpx, fi * fpx:(fi + 1) * fpx] = load_px(p, fpx)
+            buf[cell(ri, fi)] = load_px(p, fpx)
             if nbuf is not None:
                 vl = sc.view_layers[0]
                 vl.material_override = nmat
                 sc.view_settings.view_transform = "Standard"; sc.view_settings.look = "None"; sc.view_settings.exposure = 0
                 smp = sc.cycles.samples; sc.cycles.samples = 4; sc.cycles.use_denoising = False
                 render_to(p)
-                nbuf[ri * fpx:(ri + 1) * fpx, fi * fpx:(fi + 1) * fpx] = load_px(p, fpx)
+                nbuf[cell(ri, fi)] = load_px(p, fpx)
                 vl.material_override = None
                 view_color(); sc.cycles.samples = smp; sc.cycles.use_denoising = True
     tag = "_preview" if args.preview else ""
@@ -1487,6 +1702,13 @@ for name, spec in SPECS.items():
                                "die": [b0 + Z_IDLE + Z_HIT, b0 + Z_IDLE + Z_HIT + Z_DIE], "die_n": Z_DIE,
                                "dead": b0 + Z_IDLE + Z_HIT + Z_DIE - 1,
                                "corpse": [b0 + Z_IDLE + Z_HIT + Z_DIE - 1, b0 + Z_IDLE + Z_HIT + 2 * Z_DIE - 1]})
+        if spec.get("work"):
+            meta[name] = {"frame": fpx, "scale": 1.0 / args.ss, "anchor": [ANCHOR[0] * fpx, ANCHOR[1] * fpx],
+                          "cols": nf, "dirs": ndir, "wrap": wrap, "work": True}
+            o_ = 0
+            for kd, n in WORK_LAYOUT:
+                meta[name][kd] = o_; meta[name][kd + "_n"] = n; o_ += n
+            meta[name]["act"] = 4; meta[name]["dead"] = -1
         if armed:
             meta[name]["reload"] = WALK + ACT + IDLE + DEAD
             meta[name]["reload_n"] = RELOAD

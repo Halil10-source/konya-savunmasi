@@ -4,8 +4,8 @@ extends RefCounted
 const M := 40.0   # metre başına piksel (sahne json'u ile aynı)
 
 const ZOMBIES := {
-	"walker": {"sheets": ["walker", "walker2", "walker3", "walker4"], "hp": 70.0, "speed": 0.8, "dmg": 9.0, "rate": 1.25, "reward": 3, "r": 0.32, "mass": 1.0},
-	"runner": {"sheets": ["runner", "runner2"], "hp": 45.0, "speed": 2.3, "dmg": 6.0, "rate": 0.8, "reward": 4, "r": 0.3, "mass": 0.8},
+	"walker": {"sheets": ["walker", "walker2", "walker3", "walker4", "walker5", "walker6", "walker7"], "hp": 70.0, "speed": 0.8, "dmg": 9.0, "rate": 1.25, "reward": 3, "r": 0.32, "mass": 1.0},
+	"runner": {"sheets": ["runner", "runner2", "runner3"], "hp": 45.0, "speed": 2.3, "dmg": 6.0, "rate": 0.8, "reward": 4, "r": 0.3, "mass": 0.8},
 	"brute": {"sheets": ["brute"], "hp": 420.0, "speed": 0.6, "dmg": 34.0, "rate": 1.7, "reward": 16, "r": 0.5, "mass": 3.0},
 	# sürünen: bacakları kopmuş, yavaş ama alçakta (iskalaması kolay); asker: yelek ve miğfer gövde atışını
 	# büyük ölçüde emer, kafaya nişan iste; şişko: ölünce safra ve et parçasıyla patlar (siperin dibinde öldürme);
@@ -14,6 +14,8 @@ const ZOMBIES := {
 	"soldier": {"sheets": ["soldier"], "hp": 115.0, "speed": 0.7, "dmg": 12.0, "rate": 1.3, "reward": 8, "r": 0.33, "mass": 1.3, "armor": 0.65},
 	"bloater": {"sheets": ["bloater"], "hp": 90.0, "speed": 0.5, "dmg": 7.0, "rate": 1.6, "reward": 7, "r": 0.45, "mass": 2.0, "burst": true},
 	"climber": {"sheets": ["climber"], "hp": 55.0, "speed": 1.45, "dmg": 8.0, "rate": 0.9, "reward": 6, "r": 0.3, "mass": 0.8, "climb": true},
+	# yanık: yangından çıkmış kömür derili; ateş işlemez, hızlı yürür
+	"charred": {"sheets": ["charred"], "hp": 85.0, "speed": 1.1, "dmg": 10.0, "rate": 1.1, "reward": 6, "r": 0.3, "mass": 0.9, "fireproof": true},
 	"boss": {"sheets": ["boss"], "hp": 3000.0, "speed": 0.55, "dmg": 80.0, "rate": 2.0, "reward": 140, "r": 0.85, "mass": 12.0},
 }
 
@@ -176,7 +178,7 @@ static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 
 
 ## Gecenin zombi karışımı: ilk gecelerde yalnız yürüyenler, sonra türler sırayla katılır (TYPE_FROM).
-const TYPE_FROM := {"runner": 2, "crawler": 2, "bloater": 3, "brute": 3, "soldier": 4, "climber": 5}
+const TYPE_FROM := {"runner": 2, "crawler": 2, "bloater": 3, "brute": 3, "charred": 4, "soldier": 4, "climber": 5}
 
 
 ## Gecenin havası (gece numarasına bağlı, her oyunda aynı): ilk gece açık, son gece fırtına.
@@ -216,6 +218,7 @@ static func kind_weights(n: int) -> Dictionary:
 		w["bloater"] = minf(0.12, 0.05 + n * 0.005)
 	if n >= 4:
 		w["soldier"] = minf(0.18, 0.05 + n * 0.008)
+		w["charred"] = minf(0.12, 0.04 + n * 0.006)
 	if n >= 5:
 		w["climber"] = minf(0.16, 0.05 + n * 0.007)
 	return w

@@ -56,6 +56,11 @@ const GIB_COL := {
 	"bloater": [Color(0.55, 0.56, 0.42), Color(0.5, 0.48, 0.4), Color(0.2, 0.18, 0.16)],
 	"climber": [Color(0.45, 0.47, 0.5), Color(0.45, 0.47, 0.5), Color(0.12, 0.12, 0.13)],
 	"crawler": [Color(0.5, 0.5, 0.46), Color(0.42, 0.5, 0.6), Color(0.14, 0.16, 0.21)],
+	"walker5": [Color(0.5, 0.5, 0.46), Color(0.12, 0.15, 0.27), Color(0.08, 0.09, 0.15)],
+	"walker6": [Color(0.55, 0.53, 0.47), Color(0.55, 0.66, 0.72), Color(0.55, 0.53, 0.47)],
+	"walker7": [Color(0.48, 0.5, 0.42), Color(0.8, 0.3, 0.03), Color(0.1, 0.13, 0.22)],
+	"runner3": [Color(0.45, 0.47, 0.5), Color(0.15, 0.16, 0.18), Color(0.12, 0.12, 0.14)],
+	"charred": [Color(0.13, 0.09, 0.07), Color(0.13, 0.09, 0.07), Color(0.05, 0.045, 0.04)],
 }
 const MAIM_SHEETS := ["walker_noarm", "walker2_noarm", "walker4_noarm", "runner_noarm", "crawler"]
 ## Gövde yüksekliği çarpanı (göğüs/kafa nişanı ve isabet noktası için).
@@ -313,6 +318,32 @@ func start_night(n: int) -> void:
 		d.rng_px = m(d.ws["range"]) * (0.72 if weather == "fog" else 1.0)
 		d.ammo = int(d.ws["mag"])
 		_spawn_defender(d, 0.35 + i * 0.35)
+	# pencere nişancısı: gar binasının giriş balkonunda, üst kat penceresinin önünde diz çökmüş; zombiler ulaşamaz
+	if L.has("facade_x"):
+		var sn := Defender.new()
+		sn.perch = true
+		sn.member = {"body": "survivor3", "weapon": "sniper", "xp": 400}
+		sn.ws = game.member_stats(sn.member)
+		sn.sheet = game.sheet_name("survivor3", "sniper")
+		sn.post = Vector2(float(L["facade_x"]) + m(0.62), m(1.6))
+		sn.post_z = float(L.get("terrace_z", 100.0)) + m(5.0) + 5.0
+		sn.max_hp = 999.0
+		sn.hp = sn.max_hp
+		sn.dmg = sn.ws["dmg"]
+		sn.acc = sn.ws["acc"]
+		sn.rate = sn.ws["rate"] * 0.8
+		sn.rng_px = m(sn.ws["range"]) * (0.72 if weather == "fog" else 1.1)
+		sn.ammo = int(sn.ws["mag"])
+		sn.pos = sn.post
+		sn.z = sn.post_z
+		sn.path = []
+		sn.state = "walk"
+		sn.cd = 0.3
+		sn.view = _new_view(sn.sheet)
+		sn.view.material.set_shader_parameter("rim", 0.25)
+		sn.view.material.set_shader_parameter("min_light", 0.85)
+		sn.view.visible = false
+		defenders.append(sn)
 	# otomatik silah yuvaları (yuvalar haritada hazır; satın alınan silah yerine konur)
 	var nmg := lvl("mg")
 	var nagl := lvl("bombaatar")
@@ -707,7 +738,12 @@ func _spawn_one(kind: String) -> void:
 	z.id = zid
 	z.kind = kind
 	z.spec = data.ZOMBIES[kind]
-	var sheet_list: Array = z.spec["sheets"]
+	var sheet_list: Array = []
+	for sn_ in z.spec["sheets"]:
+		if game.char_meta.has(sn_):
+			sheet_list.append(sn_)
+	if sheet_list.is_empty():
+		sheet_list = ["walker"]
 	var sheet: String = sheet_list[rng.randi() % sheet_list.size()]
 	z.max_hp = z.spec["hp"] * (1.0 + 0.09 * (night_n - 1))
 	z.hp = z.max_hp
@@ -926,7 +962,7 @@ func _zombie_voice(z) -> void:
 			n = "roar" if rng.randf() < 0.6 else "growl"
 			db = -8.0
 			cd = rng.randf_range(4.0, 8.0)
-		"runner", "climber":
+		"runner", "climber", "charred":
 			n = "scream" if not busy or rng.randf() < 0.3 else "attack"
 			db = -12.0
 			cd = rng.randf_range(2.5, 5.5)
@@ -982,7 +1018,7 @@ func _nearest_defender(p: Vector2):
 	var best = null
 	var bd := INF
 	for d in defenders:
-		if d.alive() and d.state != "walk":
+		if d.alive() and d.state != "walk" and not d.perch:
 			var dd: float = p.distance_squared_to(d.pos) + (0.0 if d.post_z < 1.0 else m(3) * m(3))
 			if dd < bd:
 				bd = dd
@@ -1538,6 +1574,8 @@ func _pick_target(d):
 			score -= m(12)
 		elif z.state == "siege":
 			score -= m(4)
+		if d.perch and (z.kind == "brute" or z.kind == "boss" or z.kind == "soldier" or z.kind == "bloater"):
+			score -= m(10)
 		if score < bs:
 			bs = score
 			best = z
@@ -1729,7 +1767,7 @@ func _hero_shot_at_point(d, p: Vector2, rad: float) -> void:
 	var mp := _muzzle_point(d)
 	var tp: Vector2 = iso.screen(p, height_at(p)) + Vector2(rng.randf_range(-rad, rad) * 0.2, -m(0.5))
 	fx.muzzle(mp, (tp - mp).normalized(), d.view.z_index + 1)
-	fx.tracer(mp, tp, d.view.z_index + 1)
+	fx.tracer(mp, tp, d.view.z_index + 1, Color(1.0, 0.85, 0.5, 0.9), 1.0, 0.45)
 	fx.sparks(tp, 3000, 0.6)
 	game.sfx.play("rifle", -6.0, 0.1)
 	if ammo <= 0:
@@ -1737,6 +1775,8 @@ func _hero_shot_at_point(d, p: Vector2, rad: float) -> void:
 
 
 func _ignite(z, dur: float) -> void:
+	if z.spec.get("fireproof", false):
+		return
 	z.burn = dur
 	if z.burn_fx == null:
 		z.burn_fx = fx.fire(iso.screen(z.pos, z.z), 3800, 0.45, false)
@@ -1807,7 +1847,7 @@ func _update_fire_areas(delta: float) -> void:
 		for n in f["nodes"]:
 			fx.flicker(n, t)
 		for z in zombies:
-			if z.alive() and z.pos.distance_to(f["p"]) < f["r"] + z.r:
+			if z.alive() and z.pos.distance_to(f["p"]) < f["r"] + z.r and not z.spec.get("fireproof", false):
 				_hurt(z, f["dps"] * delta, Vector2.ZERO, false, true)
 				if z.burn <= 0.5 and z.alive():
 					_ignite(z, 3.0)
@@ -1947,7 +1987,7 @@ func _update_turrets(delta: float) -> void:
 			stats["shots"] += 1
 			if rng.randf() < data.MG["acc"] * (1.0 + 0.1 * lvl("egitim") + 0.08 * lvl("mg_hasar")):
 				stats["hits"] += 1
-				fx.tracer(mp, tgt, zi)
+				fx.tracer(mp, tgt, zi, Color(1.0, 0.85, 0.5, 0.9), 1.0, 0.35)
 				var dirw: Vector2 = (z.pos - tu["pos"]).normalized()
 				var arm_k := 1.0
 				if _armored(z, tgt, (tgt - mp).normalized(), 0.35):
@@ -1957,7 +1997,7 @@ func _update_turrets(delta: float) -> void:
 				_hurt(z, data.MG["dmg"] * (1.0 + 0.2 * lvl("mg_hasar")) * arm_k, dirw)
 			else:
 				var miss: Vector2 = tgt + Vector2(rng.randf_range(-26, 26), rng.randf_range(6, 30))
-				fx.tracer(mp, miss, zi)
+				fx.tracer(mp, miss, zi, Color(1.0, 0.85, 0.5, 0.9), 1.0, 0.35)
 				fx.ricochet(miss, (miss - mp).normalized(), z.view.z_index - 2)
 		else:
 			tu["cd"] = 1.0 / (data.AGL["rate"] * (1.0 + 0.18 * lvl("agl_hiz"))) * rng.randf_range(0.9, 1.1)
