@@ -5,6 +5,7 @@ Kullanım: python build_props.py --out assets/props [--scale 1.5] [--samples 48]
 """
 import sys, os, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("SONTREN_ROT", "-40")   # ön sahne: daha yatay bakış (üs -30 kalır)
 from common import *
 
 ap = argparse.ArgumentParser()

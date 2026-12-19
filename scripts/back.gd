@@ -162,7 +162,7 @@ func enter_day() -> void:
 		var z: float = L["spot_z"].get(b, 0.0)
 		var v := ActorView.new()
 		actor_layer.add_child(v)
-		v.setup(game.sheet(sheets[i]), game.char_meta[sheets[i]], false, true)
+		v.setup(game.sheet(sheets[i]), game.char_meta[sheets[i]], false, false)
 		v.set_xray_color(Color(0.6, 0.85, 1.0, 0.45))
 		var face := Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
 		var work := b == "atolye" or b == "lokomotif" or b == "silahhane"

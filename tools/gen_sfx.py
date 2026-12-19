@@ -152,8 +152,14 @@ def save_ogg(name, x, sr=SR, q=4):
         MANIFEST["loop"].append(name)
 
 
+# gerçek kayıtlarla değiştirilenler (tools/process_guns.py): sentez yalnız açıkça istenirse yazılır
+REAL = {"rifle", "rifle2", "smg", "mg", "shotgun", "sniper", "reload", "reload_done", "pump", "bolt", "dry", "casing", "shell"}
+
+
 def variants(name, count, fn):
     if ONLY and name not in ONLY:
+        return
+    if name in REAL and not ONLY:
         return
     for i in range(1, count + 1):
         save(name, fn(R(zlib.crc32(name.encode()) % 100000 * 31 + i), i), i=i)

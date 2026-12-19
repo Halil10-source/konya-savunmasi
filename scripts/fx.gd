@@ -425,10 +425,27 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 	g.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
 	l.gradient = g
 	top_layer.add_child(l)
-	var tl := clampf(d.length() / 1400.0, 0.03, 0.08)
+	# sıcak hava parıltısı: çekirdeğin çevresinde geniş, soluk ışık (telefonda incecik çizgi kaybolmasın)
+	var gl := Line2D.new()
+	gl.width = 6.0 * wide
+	gl.default_color = Color(1.0, 0.62, 0.3, 0.16 + 0.12 * night)
+	gl.z_index = z + 2
+	gl.z_as_relative = false
+	gl.material = add_mat
+	gl.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	gl.end_cap_mode = Line2D.LINE_CAP_ROUND
+	var gg := Gradient.new()
+	gg.colors = PackedColorArray([Color(1, 0.5, 0.2, 0), Color(1, 0.65, 0.3, 1)])
+	gl.gradient = gg
+	top_layer.add_child(gl)
+	var tl := clampf(d.length() / 1100.0, 0.045, 0.1)
 	var tw := l.create_tween()
-	tw.tween_method(func(tt: float): l.points = PackedVector2Array([s + d * tt * 0.75, s + d * minf(1.0, 0.35 + tt * 0.65)]), 0.0, 1.0, tl)
+	tw.tween_method(func(tt: float):
+		var pts := PackedVector2Array([s + d * tt * 0.75, s + d * minf(1.0, 0.35 + tt * 0.65)])
+		l.points = pts
+		gl.points = pts, 0.0, 1.0, tl)
 	tw.tween_callback(l.queue_free)
+	tw.tween_callback(gl.queue_free)
 
 
 ## Iskalayan mermi yere çarpar: toprak fışkırması, taş kırıntısı, sert zeminde kıvılcım, sekerek uzaklaşan iz, kurşun deliği.

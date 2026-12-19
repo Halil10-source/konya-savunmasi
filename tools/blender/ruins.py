@@ -36,6 +36,8 @@ class Kit:
         """x, y, z metre (yerel sahne). obst: yaya engeli yarıçapı (m)."""
         m = self.m
         rot = self.R.uniform(0, 2 * math.pi) if rot is None else rot
+        if x > self.xmax - 0.3:      # kısaltılmış bloğun dışında kalan süs: atla
+            return None
         o = place_model(name, m(x), m(y), m(z), rot, scale, ground_coll if ground else props_coll, tilt, sink, part)
         if o is not None and obst:
             self.OBST.append({"kind": "circle", "c": [m(x), m(y)], "r": m(obst)})
@@ -118,6 +120,7 @@ def _mound_h(t):
 
 def dress(G):
     K = Kit(G, 1907)
+    K.xmax = G["X1"] / G["m"](1.0)
     m = G["m"]; MAT = G["MAT"]; OBST = G["OBST"]
     XF, XT, XS, XW, ZT = G["XF"], G["XT"], G["XS"], G["XW"], G["ZT"]
     ROAD, Y0, Y1, BARR_X, STAIR_HALF = G["ROAD"], G["Y0"], G["Y1"], G["BARR_X"], G["STAIR_HALF"]
@@ -160,7 +163,7 @@ def dress(G):
 
     # ---- 4) yaklaşma alanı (gezinti): yalnız alçak enkaz; uzun nesneler kenarlarda
     for k in range(5):
-        x, y = R.uniform(8.0, 26.0), R.choice((R.uniform(-7.8, -5.5), R.uniform(5.5, 7.8)))
+        x, y = R.uniform(8.0, K.xmax - 0.6), R.choice((R.uniform(-7.8, -5.5), R.uniform(5.5, 7.8)))
         kind = R.random()
         if kind < 0.35:
             gm("old_tyre", x, y, tilt=(math.pi / 2, 0.0), sink=0.02)
@@ -177,19 +180,13 @@ def dress(G):
 
     # ---- 5) elektrik direkleri ve sarkan kablolar (kenarda); biri yıkılmış
     poles = []
-    for (x, s) in ((8.9, -1), (17.9, -1), (8.9, 1), (17.9, 1)):
+    for (x, s) in ((8.9, -1), (17.9, -1)):          # yalnız arka sıra: ön sıra görüşü kapatıyordu
         o = gm("modular_electricity_poles", x, s * 8.15, rot=math.pi / 2, ground=False, part="^preset_01_", obst=0.25)
         poles.append((x, s * 8.15))
-    gm("modular_electricity_poles", 26.6, -8.0, rot=math.pi / 2, ground=False, part="^preset_02_", tilt=(0.0, -0.32), obst=0.25)
     z_top = 5.62
-    for s in (-1, 1):
+    for s in (-1,):
         for dy in (-0.52, 0.0, 0.52):
             _cable(Vector(g2b(m(8.9), m(s * 8.15 + dy), m(z_top))), Vector(g2b(m(17.9), m(s * 8.15 + dy), m(z_top))), 0.55 + abs(dy) * 0.3)
-    # yıkık direğe giden kopuk kablo: yere sarkar
-    for dy in (-0.52, 0.52):
-        _cable(Vector(g2b(m(17.9), m(-8.15 + dy), m(z_top))), Vector(g2b(m(24.2), m(-8.4 + dy), m(0.02))), 0.4)
-    for dy in (-0.4, 0.3):
-        _cable(Vector(g2b(m(8.9), m(8.15 + dy), m(z_top))), Vector(g2b(m(4.2), m(8.0 + dy * 2), m(0.02))), 0.3)
 
     # ---- 6) çatlaklarda biten ot ve yabani bitkiler: bordür, ray, duvar dipleri, döşeme derzleri
     def near_barricade(x):

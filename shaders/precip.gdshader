@@ -6,15 +6,21 @@ uniform float night = 1.0;
 uniform float slant = 0.22;      // rüzgâr eğimi
 uniform float flash = 0.0;       // şimşek: damlalar bir an parlar
 
-float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// sinüssüz hash (mobil GPU'larda büyük açılarda sin() hassasiyeti bozulur, desen kırılır)
+float h1(vec2 p) {
+	highp vec2 q = mod(p, 1024.0);
+	highp vec3 p3 = fract(vec3(q.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
 
 // px: ekran pikseli; W,H hücre boyu (px), len çizgi boyu (px), wid kalınlık (px), spd hız (px/sn)
 float rain_layer(vec2 px, float W, float H, float len, float wid, float spd, float seed) {
-	vec2 q = px;
+	highp vec2 q = px;
 	q.x += q.y * slant;
-	q.y -= TIME * spd;
-	vec2 id = floor(q / vec2(W, H));
-	vec2 f = q - id * vec2(W, H);
+	q.y -= mod(TIME * spd, H * 512.0);   // zaman sarılır: büyük sayılarda float taşması yok
+	highp vec2 id = floor(q / vec2(W, H));
+	highp vec2 f = q - id * vec2(W, H);
 	float h = h1(id + seed);
 	if (h > amount * 0.6) { return 0.0; }
 	float x0 = W * (0.15 + 0.7 * h1(id + seed + 3.1));
@@ -26,11 +32,12 @@ float rain_layer(vec2 px, float W, float H, float len, float wid, float spd, flo
 }
 
 float snow_layer(vec2 px, float W, float r, float spd, float seed) {
-	vec2 q = px;
-	q.y -= TIME * spd;
-	q.x += sin(q.y * 0.012 + TIME * 0.8 + seed) * W * 0.3 - TIME * spd * slant;
-	vec2 id = floor(q / W);
-	vec2 f = q - id * W;
+	highp vec2 q = px;
+	float tt = mod(TIME, 600.0);
+	q.y -= mod(tt * spd, W * 512.0);
+	q.x += sin(q.y * 0.012 + tt * 0.8 + seed) * W * 0.3 - mod(tt * spd * slant, W * 512.0);
+	highp vec2 id = floor(q / W);
+	highp vec2 f = q - id * W;
 	float h = h1(id + seed);
 	if (h > amount * 0.55) { return 0.0; }
 	vec2 c = W * vec2(0.2 + 0.6 * h1(id + seed + 1.3), 0.2 + 0.6 * h1(id + seed + 5.9));
@@ -38,7 +45,7 @@ float snow_layer(vec2 px, float W, float r, float spd, float seed) {
 }
 
 void fragment() {
-	vec2 p;
+	highp vec2 p;
 	p = FRAGCOORD.xy * (720.0 * SCREEN_PIXEL_SIZE.y);   // 720p'ye göre piksel (çözünürlükten bağımsız boy)
 	float v = 0.0;
 	vec3 tint;

@@ -14,6 +14,7 @@ Kullanım: python build_barricade.py --out assets/barricade [--scale 2.0] [--sam
 """
 import sys, os, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("SONTREN_ROT", "-40")   # ön sahne: daha yatay bakış (üs -30 kalır)
 from common import *
 from common import _tex_layer, _grime
 

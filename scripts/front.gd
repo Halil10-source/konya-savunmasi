@@ -202,7 +202,7 @@ func lvl(id: String) -> int:
 	return int(game.state["lv"].get(id, 0))
 
 
-func _new_view(sheet: String, xray := true) -> Sprite2D:
+func _new_view(sheet: String, xray := false) -> Sprite2D:
 	var v := ActorView.new()
 	actor_layer.add_child(v)
 	v.setup(game.sheet(sheet), char_meta[sheet], false, xray)
@@ -363,7 +363,7 @@ func _spawn_defender(d, delay: float) -> void:
 	d.path.append(d.post)
 	d.state = "walk"
 	d.cd = delay
-	d.view = _new_view(d.sheet, true)
+	d.view = _new_view(d.sheet)
 	d.view.set_xray_color(Color(0.55, 0.85, 1.0, 0.55))
 	d.view.material.set_shader_parameter("rim", 0.25)
 	d.view.material.set_shader_parameter("min_light", 0.62)
@@ -724,7 +724,7 @@ func _spawn_one(kind: String) -> void:
 	z.anim = rng.randf() * 8.0
 	z.sheet = sheet
 	z.voice_cd = 0.8 if kind == "boss" else rng.randf_range(1.0, 6.0)
-	z.view = _new_view(sheet, true)
+	z.view = _new_view(sheet)
 	z.view.set_xray_color(Color(1.0, 0.35, 0.25, 0.45))
 	z.view.material.set_shader_parameter("rim", 0.38)
 	z.view.material.set_shader_parameter("min_light", 0.62)
