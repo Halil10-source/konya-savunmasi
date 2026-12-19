@@ -325,8 +325,8 @@ func start_night(n: int) -> void:
 		sn.member = {"body": "survivor3", "weapon": "sniper", "xp": 400}
 		sn.ws = game.member_stats(sn.member)
 		sn.sheet = game.sheet_name("survivor3", "sniper")
-		sn.post = Vector2(float(L["facade_x"]) + m(0.62), m(1.6))
-		sn.post_z = float(L.get("terrace_z", 100.0)) + m(5.0) + 5.0
+		sn.post = Vector2(-300.0, 262.0)    # öndeki köşe kulesinin sağa bakan penceresi (derinlik haritasından ölçüldü)
+		sn.post_z = 258.0
 		sn.max_hp = 999.0
 		sn.hp = sn.max_hp
 		sn.dmg = sn.ws["dmg"]
