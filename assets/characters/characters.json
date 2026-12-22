@@ -340,30 +340,10 @@
 "v": 2
 },
 "survivor3_sniper": {
-"frames": 610,
-"perch_aim": [
-300,
-4,
-6
-],
-"perch_fire": [
-324,
-9,
-6
-],
-"perch_look": [
-378,
-5,
-6
-],
-"perch_reload": [
-408,
-6,
-6
-],
+"frames": 466,
 "size": [
-3712,
-2416
+2944,
+2304
 ],
 "v": 2
 },

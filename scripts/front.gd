@@ -278,7 +278,7 @@ func prefetch_crew() -> void:
 
 
 func _crew_sheets() -> Array:
-	var need: Array = [game.sheet_name("survivor3", "sniper")]
+	var need: Array = [game.sheet_name("survivor1", "sniper")]
 	for w in game.hero_guns():
 		need.append(_hero_sheet(w))      # silah değişince diskten yükleme olmasın
 	for c in game.defenders_tonight():
@@ -434,9 +434,9 @@ func start_night(n: int) -> void:
 		var pc: Array = L["perch"]["p"]
 		var sn := Defender.new()
 		sn.perch = true
-		sn.member = {"body": "survivor3", "weapon": "sniper", "xp": 400}
+		sn.member = {"body": "survivor1", "weapon": "sniper", "xp": 400}      # sırt çantasız: çanta pencere kenarına taşıyordu
 		sn.ws = game.member_stats(sn.member)
-		sn.sheet = game.sheet_name("survivor3", "sniper")
+		sn.sheet = game.sheet_name("survivor1", "sniper")
 		sn.post_z = pc[2]
 		sn.post = iso.ground(Vector2(-288.0, -162.0), sn.post_z)      # haritadaki pencere açıklığının ortası (ekran)
 		sn.max_hp = 999.0
