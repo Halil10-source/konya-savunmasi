@@ -232,7 +232,6 @@ func set_weapon(cid: int, w: String) -> void:
 		if int(c["id"]) == cid:
 			c["weapon"] = w
 	sfx.play("reload_done", -6.0)
-	back.enter_day()
 	save()
 
 
@@ -717,7 +716,7 @@ func buy(uid: String) -> void:
 		var nc := _new_member(int(state.get("crew_seq", 0)))
 		state["crew"].append(nc)
 		hud.toast("%s ekibe katıldı." % nc["name"], Color(0.9, 0.95, 1.0))
-		back.enter_day()
+		back.add_person(String(nc.get("body", "survivor1")))
 	elif u.has("w") and uid.begins_with("w_"):
 		hud.toast("Yeni silah: %s. Koğuştan ekibe dağıt." % data.WEAPONS[u["w"]]["name"], Color(1, 0.85, 0.5), 3.0)
 	back.refresh_labels()
@@ -769,6 +768,8 @@ func _process(delta: float) -> void:
 		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "night"], [26.0, "fx"], [26.06, "fs1"], [26.35, "fs2"], [27.2, "fs3"], [29.5, "fs4"], [30.0, "quit"]]
 	if OS.get_environment("ST_END") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "end"], [9.0, "e1"], [14.0, "e2"], [19.5, "e3"], [23.5, "e4"], [34.0, "e5"], [35.0, "quit"]]
+	if OS.get_environment("ST_DAY") != "":      # üs denemesi: ST_DAY saniye boyunca gündüz
+		plan = [[0.3, "new"], [2.5, "day"], [float(OS.get_environment("ST_DAY")), "quit"]]
 	if OS.get_environment("ST_SEFER") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "p_sefer"], [5.3, "sel"], [6.0, "s_sefer"], [6.3, "go"], [7.0, "s_sefer2"], [7.2, "morning"], [8.0, "p_ekip"], [8.8, "s_ekip"], [9.0, "quit"]]
 	if test_step < plan.size() and test_t >= plan[test_step][0]:

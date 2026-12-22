@@ -12,6 +12,7 @@ const DIR := "res://assets/scenes/back/"
 ## Üs güneşi ön saldırı sahnesinden alçak: gölge sola-geriye ve uzun düşer (build_back.light ile aynı yön).
 const SHADOW_ROT := -0.946
 const SHADOW_SCALE := Vector2(0.74, 1.28)
+const PERSON_LIGHT := Color(1.95, 1.72, 1.46)      # sayfalar koyu render edildi: alçak ikindi güneşine uyarla
 const MIN_PEOPLE := 9          # ekip küçükken kamp boş kalmasın: eksikler kamp halkıyla tamamlanır
 const NEAR := 34.0             # kişiler arası rahat mesafe (px, 85 cm)
 const STRIDE := 1.4            # bir yürüme döngüsünde alınan yol (m)
@@ -49,6 +50,7 @@ var sel: Node2D
 var active := false
 var boarding := false
 var rng := RandomNumberGenerator.new()
+var check := OS.get_environment("ST_DAY") != ""      # deneme: içinden geçme / çakışma sayımı
 
 
 func setup(p_game) -> void:
@@ -463,6 +465,21 @@ func enter_day() -> void:
 	refresh_labels()
 
 
+## Gündüz ekibe katılan kişi: herkes yerinde kalır, yeni gelen kampın sol yolundan yürüyerek girer.
+func add_person(body: String) -> void:
+	if not active:
+		return
+	_spawn(body, ["tren", "atolye", "depo"][rng.randi() % 3], false)
+	var p: Dictionary = people[people.size() - 1]
+	if p.has("fixed"):
+		return
+	var c := _nearest_free(Vector2(-14.0, 1.2) * float(iso.px_per_m))
+	if c.x >= 0:
+		p["pos"] = astar.get_point_position(c)
+		p["left"] = 0.0
+		_place(p)
+
+
 func _clear_people() -> void:
 	for p in people:
 		(p["view"] as Node).queue_free()
@@ -481,8 +498,8 @@ func _spawn(body: String, job: String, hurt: bool) -> void:
 	if v.shadow_spr:
 		v.shadow_spr.material.set_shader_parameter("shadow_alpha", 0.36)
 	# aynı gövdeden iki kişi birebir aynı durmasın: küçük ton farkı
-	var k := rng.randf_range(0.84, 1.0)
-	v.modulate = Color(k, k * rng.randf_range(0.95, 0.99), k * rng.randf_range(0.88, 0.95))
+	var k := rng.randf_range(0.86, 1.06)
+	v.modulate = Color(PERSON_LIGHT.r * k, PERSON_LIGHT.g * k * rng.randf_range(0.96, 1.02), PERSON_LIGHT.b * k * rng.randf_range(0.92, 1.04))
 	var p := {"view": v, "pos": Vector2.ZERO, "z": 0.0, "face": Vector2(0, 1), "want": Vector2(0, 1), "job": job, "hurt": hurt, "mode": "work", "role": "idle",
 		"path": PackedVector2Array(), "pi": 0, "spot": "", "left": 0.0, "ph": rng.randf() * 4.0, "spd": rng.randf_range(1.02, 1.3), "loaded": false,
 		"stuck": 0.0, "last_f": -1, "say_cd": rng.randf_range(3.0, 14.0), "bubble": null, "turn": rng.randf_range(3, 8), "sf": rng.randi() % 2, "place": ""}
@@ -645,6 +662,8 @@ func _process(delta: float) -> void:
 			_walk(p, delta)
 		elif p["mode"] == "work":
 			_work(p, delta)
+	if check:
+		_check()
 	if boarding:
 		return
 	for id in labels:
@@ -652,6 +671,20 @@ func _process(delta: float) -> void:
 		var target := 1.12 if id == hover else 1.0
 		lb.scale = lb.scale.lerp(Vector2(target, target), minf(1.0, delta * 10.0))
 	sel.queue_redraw()
+
+
+## Deneme kipi: engel içinde yürüyen ya da birbirine giren kişileri bildirir.
+func _check() -> void:
+	for i in people.size():
+		var p: Dictionary = people[i]
+		if p["mode"] == "gone":
+			continue
+		if p["mode"] == "go" and not _is_open(p["pos"]):
+			print("NAV engelde ", p["job"], " ", (p["pos"] as Vector2) / 40.0, " -> ", p["spot"], " t=", snappedf(t, 0.1))
+		for j in range(i + 1, people.size()):
+			var o: Dictionary = people[j]
+			if o["mode"] != "gone" and (p["mode"] == "go" or o["mode"] == "go") and (p["pos"] as Vector2).distance_to(o["pos"]) < 13.0:
+				print("NAV carpisma ", (p["pos"] as Vector2) / 40.0, " ", p["spot"], " ", o["spot"], " t=", snappedf(t, 0.1))
 
 
 func _place(p: Dictionary) -> void:

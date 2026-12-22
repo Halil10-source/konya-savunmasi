@@ -5,7 +5,7 @@
   loco   kalkış sahnesi için ayrı tren katmanı: loco.png, loco_d.png, loco.json
   nav    yürünebilir alan ızgarası, kişi durakları, etkin noktalar: back.json (render yok)
 
-Kullanım: python build_back.py --out DIR --only nav,base,depth,step,loco --steps 0,1,...,24 [--samples 48] [--lock KİLİT]
+Kullanım: python build_back.py --out DIR --only nav,base,depth,step --steps 0,1,...,24,L [--samples 48] [--lock KİLİT]
           (var olan çıktılar atlanır; ara dosyalar _*.json, assemble_back.py bunlardan back.json üretir)
 Önizleme: --scale 1 --samples 12 --crop x,y,w,h (oyun pikseli) --parts kogus,fire --name ad
 """
@@ -213,6 +213,18 @@ if "preview" in only:
     render(os.path.join(args.out, args.name or "prev") + ".jpg", args.samples)
     sys.exit()
 
+if "sheet" in only:         # bütün adımların küçük önizlemesi (tek süreç)
+    import train
+    H = camp.build(args.parts); light(); apply_rotation(); setup_camera(*VIEW, args.scale)
+    sc.render.use_persistent_data = True
+    before = set(bpy.data.objects); set_crop([float(v) for v in args.crop.split(",")])
+    sc.render.image_settings.file_format = "JPEG"
+    for k in [int(v) for v in args.steps.split(",")]:
+        camp.FXP[:] = []; train.PROPS[:] = []
+        train.build(k, camp); rotate_new(before)
+        render(os.path.join(args.out, "s%02d.jpg" % k), args.samples); clear_objs(before)
+    sys.exit()
+
 # ---- asıl üretim
 H = camp.build("all")
 base_fx = list(camp.FXP)
@@ -224,13 +236,13 @@ if "nav" in only:
     print("nav", int(solid.sum()), flush=True)
     if only == ["nav"]:
         sys.exit()
-steps = [int(v) for v in args.steps.split(",") if v != ""]
+steps = [-1 if v == "L" else int(v) for v in args.steps.split(",") if v != ""]       # L: kalkış katmanı
 # tren katmanlarının ızgarası sahne dönmeden taranır
 import train
 before = set(bpy.data.objects)
 i0, j0, i1, j1 = 0, int((2.6 - NY0) / CELL), NW, int((9.4 - NY0) / CELL)
 for k in steps:
-    if os.path.exists(os.path.join(args.out, "_t%02d.json" % k)):
+    if k < 0 or os.path.exists(os.path.join(args.out, "_t%02d.json" % k)):
         continue
     camp.FXP[:] = []; train.PROPS[:] = []
     train.build(k, camp)
@@ -282,34 +294,41 @@ def step_layer(k, name, with_props=True):
     clear_objs(before)
 
 
+def loco_layer():
+    """Kalkış katmanı: yalnız 24. adım treni; yer gölge yakalayıcı, gerisi gizli. Sonunda sahne eski haline döner."""
+    camp.FXP[:] = []; train.PROPS[:] = []
+    train.build(24, camp, with_props=False); rotate_new(before)
+    hid = [o for o in before if not o.hide_render and (o.type in ("MESH", "CURVE", "FONT") and o.name != "terrain" or o.type == "LIGHT" and o.data.type != "SUN")]
+    for o in hid:
+        o.hide_render = True
+    ter = bpy.data.objects["terrain"]; ter.is_shadow_catcher = True
+    sc.render.film_transparent = True; sc.render.image_settings.color_mode = "RGBA"
+    box = step_box(before); set_crop(box)
+    render(OUTF("_loco.png"), args.samples)
+    a = load_img(OUTF("_loco.png")); os.remove(OUTF("_loco.png"))
+    ter.hide_render = True
+    render_depth("_loco_d", False, args.out)
+    d = np.round(load_img(OUTF("_loco_d.png"))[..., :3] * 255).astype(np.uint8); os.remove(OUTF("_loco_d.png"))
+    ys, xs = np.where(a[..., 3] > 0.02); h, w = a.shape[:2]
+    y0, y1 = ys.min() // 4 * 4, min(h, (ys.max() // 4 + 1) * 4); x0, x1 = xs.min() // 4 * 4, min(w, (xs.max() // 4 + 1) * 4)
+    write_png8(OUTF("loco.png"), np.ascontiguousarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)[y0:y1, x0:x1]))
+    write_png8(OUTF("loco_d.png"), np.ascontiguousarray(d[y0:y1, x0:x1]))
+    X, Y = int(round((box[0] - VIEW[0]) * args.scale)), int(round((box[1] - VIEW[1]) * args.scale))
+    json.dump({"crop": [X + int(x0), Y + int(y0), int(x1 - x0), int(y1 - y0)], "y": camp.T1, "rail_z": train.RZ, "chimney": [8.75, camp.T1, train.RZ + train.ZB + train.RB + 0.62],
+               "cocks": [8.7, camp.T1 + 1.2, train.RZ + 0.5], "valve": [3.7, camp.T1, train.RZ + train.ZB + 1.2]}, open(OUTF("loco.json"), "w"))
+    print("KATMAN loco", flush=True)
+    for o in hid:
+        o.hide_render = False
+    ter.hide_render = False; ter.is_shadow_catcher = False
+    sc.render.film_transparent = False; sc.render.image_settings.color_mode = "RGB"
+    clear_objs(before)
+
+
 for k in steps:
-    if "step" in only and not os.path.exists(OUTF("t%02d.png" % k)):
+    if k < 0:
+        if not os.path.exists(OUTF("loco.png")):
+            with Lock():
+                loco_layer()
+    elif "step" in only and not os.path.exists(OUTF("t%02d.png" % k)):
         with Lock():
             step_layer(k, "t%02d" % k)
-
-if "loco" in only and not os.path.exists(OUTF("loco.png")):
-    # kalkış katmanı: yalnız 24. adım treni; yer gölge yakalayıcı, gerisi gizli
-    with Lock():
-        camp.FXP[:] = []; train.PROPS[:] = []
-        root = train.build(24, camp, with_props=False); rotate_new(before)
-        for o in before:
-            if o.type in ("MESH", "CURVE", "FONT") and o.name != "terrain":
-                o.hide_render = True
-            if o.type == "LIGHT" and o.data.type != "SUN":
-                o.hide_render = True
-        ter = bpy.data.objects["terrain"]; ter.is_shadow_catcher = True
-        sc.render.film_transparent = True; sc.render.image_settings.color_mode = "RGBA"
-        box = step_box(before); set_crop(box)
-        render(OUTF("_loco.png"), args.samples)
-        a = load_img(OUTF("_loco.png")); os.remove(OUTF("_loco.png"))
-        ter.hide_render = True
-        render_depth("_loco_d", False, args.out)
-        d = np.round(load_img(OUTF("_loco_d.png"))[..., :3] * 255).astype(np.uint8); os.remove(OUTF("_loco_d.png"))
-        ys, xs = np.where(a[..., 3] > 0.02); h, w = a.shape[:2]
-        y0, y1 = ys.min() // 4 * 4, min(h, (ys.max() // 4 + 1) * 4); x0, x1 = xs.min() // 4 * 4, min(w, (xs.max() // 4 + 1) * 4)
-        write_png8(OUTF("loco.png"), np.ascontiguousarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)[y0:y1, x0:x1]))
-        write_png8(OUTF("loco_d.png"), np.ascontiguousarray(d[y0:y1, x0:x1]))
-        X, Y = int(round((box[0] - VIEW[0]) * args.scale)), int(round((box[1] - VIEW[1]) * args.scale))
-        json.dump({"crop": [X + int(x0), Y + int(y0), int(x1 - x0), int(y1 - y0)], "y": camp.T1, "rail_z": train.RZ, "chimney": [8.75, camp.T1, train.RZ + train.ZB + train.RB + 0.62],
-                   "cocks": [8.7, camp.T1 + 1.2, train.RZ + 0.5], "valve": [3.7, camp.T1, train.RZ + train.ZB + 1.2], "front": 11.0, "rear": -19.4}, open(OUTF("loco.json"), "w"))
-        print("KATMAN loco", flush=True)

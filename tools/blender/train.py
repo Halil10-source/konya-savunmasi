@@ -161,7 +161,7 @@ def patch(g, x, deg, w, h, r, mat, rmat=None, th=0.014, step=0.075):
 def boiler(B):
     S = STEP; rs = random.Random(4)
     cm = finish(12, None)                     # kaplama: 12'de siyah
-    fb = finish(8, 12, "black", "gprimer")
+    fb = finish(7, 12, "black", "gprimer")
     f, pl = prof_circ(RB)
     hs = [(x, ang_s(a), r) for (x, a, r) in HOLES] if S < 6 else []
     dn = [(4.6, ang_s(48), 0.55, 0.07), (6.1, ang_s(24), 0.45, 0.05), (7.6, ang_s(74), 0.5, 0.06)] if S < 12 else []
@@ -402,7 +402,7 @@ def smokebox(B):
 
 def frame_running(B):
     S = STEP; rs = random.Random(12)
-    fm = finish(4, 8, "black", "scraped")
+    fm = finish(4, 8, "black", "primer")       # kaynaktan sonra antipas sürülür
     g = Geo("frame", fm, parent=B, bevel=0.01)
     # ana şasi levhaları: dingil çatalları ve hafifletme delikli profil
     pts = [(-0.15, 1.42), (-0.15, 0.78), (0.9, 0.66), (1.62, 0.66), (1.62, 1.0), (2.18, 1.0), (2.18, 0.66), (3.12, 0.66), (3.12, 1.0), (3.68, 1.0), (3.68, 0.66), (4.62, 0.66), (4.62, 1.0), (5.18, 1.0), (5.18, 0.66),
