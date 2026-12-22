@@ -21,7 +21,9 @@ uniform float k = 0.0;                // A -> B geçişi
 uniform float flow_on = 0.0;
 uniform float foot_z = 0.0;
 uniform float bias = 12.0;
-uniform float sill_y = 1e9;           // penceredeki adam: bu ekran çizgisinin altı duvarın arkasında, üstü derinlikten bağımsız
+// penceredeki adam: x sol pervazın kenarı, y denizliğin oradaki ekran yüksekliği, z denizliğin eğimi, w tüfeğin torbaya
+// dayandığı yer. Gövde ve bacak denizliğin ardında kalır, kollar üstüne uzanır, tüfek dışarı çıkar; w >= 1e8: kapalı
+uniform vec4 sill = vec4(0.0, 0.0, 0.0, 1e9);
 uniform float min_light = 0.34;
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
@@ -172,9 +174,15 @@ void fragment() {
 		COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.2, 0.8, col.a) * mix(0.42, 0.16 + 0.4 * v_dk, night_amount) * (1.0 - 0.75 * h) / (1.0 + air * 0.02) * fade);
 	} else {
 		float occ = 1.0;
-		if (sill_y < 1e8) {
-			if (cpos.y > sill_y) { discard; }
-			occ = 0.62 + 0.38 * smoothstep(0.0, 9.0, sill_y - cpos.y);
+		if (sill.w < 1e8) {
+			float sl = sill.y + (cpos.x - sill.x) * sill.z;
+			bool leg = limb > 2.5 && limb < 4.5;
+			if (!leg && cpos.x > sill.w) { sl += 40.0; }
+			else if (limb > 0.5 && limb < 2.5) { sl += 9.0; }
+			float vis = clamp(sl - cpos.y + 0.5, 0.0, 1.0) * clamp((cpos.x - sill.x) * 1.3, 0.0, 1.0);
+			if (vis < 0.02) { discard; }
+			col.a *= vis;
+			occ = 0.66 + 0.34 * smoothstep(0.0, 8.0, sl - cpos.y);
 		} else {
 			// dört yayılmış nokta: torbanın, sandığın kenarı basamak basamak kesilmez; tel, kablo gibi bir piksellik
 			// nesneler (tek nokta) adamın üstünde kesik çizgi bırakmaz
@@ -231,8 +239,10 @@ void fragment() {
 			float key = mix(0.55, 1.35, v_dk);
 			float sp = pow(max(dot(n, normalize(v_dir + vec3(0.0, 0.0, 1.0))), 0.0), 18.0) * 0.25 * v_dk;
 			// ay: yukarı bakan yüzeylerde soğuk, çok hafif
-			vec3 moon = vec3(0.10, 0.135, 0.20) * max(n.y * 0.7 + n.z * 0.15, 0.0);
+			vec3 moon = vec3(0.10, 0.135, 0.20) * max(n.y * 0.7 + n.z * 0.15, 0.0) * (1.0 + 2.6 * weather.z);
 			vec3 nl = alb * (t * (amb + key * df) + moon) + t * sp;
+			// elektrik kesintisi: baş ve omuzda ay ışığı çizgisi, karanlıkta biçim seçilsin
+			nl += (0.35 + alb) * vec3(0.10, 0.135, 0.19) * weather.z * smoothstep(0.35, 0.95, n.y);
 			nl += alb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));
 			// haritanın karşıtlığı: koyular derin, ışık alan yüz belirgin
 			nl = mix(nl, nl * nl * 1.9 + nl * 0.3, 0.55) + v_haze * 0.03;

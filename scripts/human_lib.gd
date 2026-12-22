@@ -39,6 +39,18 @@ func get_sheet(n: String) -> RefCounted:
 	return sheets[n]
 
 
+## Verilen listeden bellekte hazır olanlar. Boşsa ve sırada bekleyen varsa çağıran bekler; ana iş parçacığı diskten yüklemeyle takılmaz.
+func only_ready(names: Array) -> Array:
+	return names.filter(func(n): return sheets.has(n))
+
+
+func waiting(names: Array) -> bool:
+	for n in names:
+		if pending.has(n):
+			return true
+	return false
+
+
 func bytes() -> int:
 	var b := 0
 	for n in sheets:
