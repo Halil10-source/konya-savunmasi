@@ -167,7 +167,7 @@ def boiler(B):
     dn = [(4.6, ang_s(48), 0.55, 0.07), (6.1, ang_s(24), 0.45, 0.05), (7.6, ang_s(74), 0.5, 0.06)] if S < 12 else []
     # iç gövde (deliklerden görünen karanlık + çürük borular)
     g = Geo("b_core", T["dark"], parent=B); g.cyl((2.3, 0, ZB), (8.2, 0, ZB), RB - 0.13, n=28); g.flush()
-    g = Geo("b_tubes_in", T["rust"], parent=B)
+    g = Geo("b_tubes_in", T["steel"] if S == 5 else T["rust"], parent=B)
     for k in range(18):
         p, _ = on_barrel(4.3, -10 + k * 7.5, RB - 0.1); g.cyl(p, (8.1, p.y, p.z), 0.026, n=7)
     g.flush()
@@ -338,17 +338,24 @@ def smokebox(B):
             y, z = iy * 0.125 + (0.062 if iz % 2 else 0), iz * 0.11
             if math.hypot(y, z) < 0.62:
                 if S >= 5:
-                    ln = 0.05 if not (S == 5 and rs.random() < 0.2) else rs.uniform(0.3, 0.75)
+                    # 5. adım: yeni borular önden sürülüyor, demet duman kutusundan dışarı taşar
+                    ln = 0.05 if not (S == 5 and rs.random() < 0.72) else rs.uniform(1.15, 2.3)
                     g.use(T["copper"] if rs.random() < 0.25 else T["steel"]).lathe((8.99, y, ZB + z), (1, 0, 0), [(0, 0.042), (ln, 0.042), (ln, 0.03), (0.0, 0.03)], 12, close=False)
                 else:
                     g.use(T["dark"] if rs.random() < 0.7 else T["rust"]).lathe((8.99, y, ZB + z), (1, 0, 0), [(0, 0.045), (0.012, 0.045), (0.013, 0.001)], 10, close=False)
     g.flush()
+    if S == 5:       # demeti taşıyan ahşap çatkı (ön sahanlıkta) ve bağ ipi
+        g = Geo("tube_rest", camp.MAT["wood_new"], parent=B, bevel=0.006)
+        for sy in (-0.72, 0.72):
+            g.beam((9.98, sy, 1.12), (9.98, sy, ZB - 0.56), 0.1, 0.1); g.beam((9.98, sy, 1.5), (9.6, sy, 1.14), 0.07, 0.07)
+        g.beam((9.98, -0.86, ZB - 0.7), (9.98, 0.86, ZB - 0.7), 0.12, 0.13)
+        g.flush()
     # kapı
     dm = finish(8, None, "soot")
     if S == 0:       # kapı yamulmuş, yarı düşmüş
         d = anchor("sb_door", 9.46, 0.74, ZB - 0.05, rz=0.55, rx=0.25, parent=B)
     elif S < 8:
-        d = anchor("sb_door", 9.46, 0.76, ZB, rz=1.95 if S in (4, 5) else 0.9, parent=B)
+        d = anchor("sb_door", 9.46, 0.76, ZB, rz=2.75 if S == 5 else (1.95 if S == 4 else 0.9), parent=B)
     else:
         d = anchor("sb_door", 9.46, 0.76, ZB, rz=0.0, parent=B)
     # kapı yerel: menteşe y=0, kapak ortası y=-0.76; dış yüz +x
