@@ -1,7 +1,6 @@
 {
  "loop": [
   "amb_night",
-  "amb_day",
   "rain",
   "storm",
   "train_idle",
@@ -15,6 +14,10 @@
   "bloat": 2,
   "bolt": 2,
   "build": 2,
+  "camp_fire": 4,
+  "camp_hammer": 3,
+  "camp_weld": 2,
+  "camp_wrench": 2,
   "casing": 6,
   "click": 1,
   "climb": 2,
