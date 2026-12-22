@@ -291,6 +291,54 @@
 "wrench": 24,
 "wrench_n": 4
 },
+"survivor3_flame": {
+"frames": 396,
+"size": [
+2688,
+1680
+],
+"v": 2
+},
+"survivor3_glauncher": {
+"frames": 396,
+"size": [
+2560,
+1824
+],
+"v": 2
+},
+"survivor3_lmg": {
+"frames": 396,
+"size": [
+2368,
+2552
+],
+"v": 2
+},
+"survivor3_rifle": {
+"frames": 396,
+"size": [
+2176,
+2384
+],
+"v": 2
+},
+"survivor3_shotgun": {
+"frames": 452,
+"size": [
+2880,
+2024
+],
+"v": 2
+},
+"survivor3_smg": {
+"frames": 396,
+"size": [
+2496,
+1776
+],
+"v": 2
+},
 "survivor3_sniper": {
 "frames": 610,
 "perch_aim": [
