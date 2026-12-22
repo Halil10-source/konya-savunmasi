@@ -149,6 +149,9 @@ func shell_tex(kind: String) -> Texture2D:
 			if kind == "he":
 				rad = 1.0 if u < 0.62 else sqrt(maxf(0.0, 1.0 - pow((u - 0.62) / 0.38, 2.0)))
 				c = Color(0.86, 0.68, 0.3) if u < 0.18 else (Color(0.85, 0.72, 0.25) if u > 0.66 else Color(0.32, 0.36, 0.22))
+			elif kind == "bile":
+				rad = sqrt(maxf(0.0, 1.0 - pow(u * 2.0 - 1.0, 2.0))) * (0.75 + 0.25 * sin(u * 9.0))
+				c = Color(0.42, 0.42, 0.15)
 			elif kind == "grenade":
 				rad = sqrt(maxf(0.0, 1.0 - pow(u * 2.0 - 1.0, 2.0)))
 			else:

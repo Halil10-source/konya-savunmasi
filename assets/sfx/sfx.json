@@ -6,7 +6,9 @@
   "train_idle",
   "mus_drone",
   "mus_pulse",
-  "mus_tension"
+  "mus_tension",
+  "amb_rails",
+  "amb_harbor"
  ],
  "one": {
   "armor": 3,

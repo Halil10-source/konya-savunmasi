@@ -134,9 +134,8 @@ func sheet(name: String) -> Texture2D:
 
 
 func sheet_name(body: String, weapon: String) -> String:
-	# silah başına iki gövde render'ı var: survivor2 ve civilian, survivor1'in sayfasını başka kıyafet rengiyle giyer (crew.gd dress)
-	var b := "survivor3" if body == "survivor3" else "survivor1"
-	for n in [b + "_" + weapon, "survivor1_" + weapon, b + "_rifle"]:
+	# her bedenin kendi çizimi varsa o; yoksa survivor1'in sayfasını başka kıyafet rengiyle giyer (crew.gd dress)
+	for n in [body + "_" + weapon, "survivor1_" + weapon, body + "_rifle"]:
 		if char_meta.has(n):
 			return n
 	return "survivor1_rifle"
@@ -152,15 +151,29 @@ func back_step() -> int:
 var front_stage_loaded := -1
 
 
-func _load_front_stage(k: int) -> void:
-	if k == front_stage_loaded:
+var place := "street"        # savaş alanı (data.PLACES)
+var place_loaded := ""
+
+
+## k: gar onarım kademesi, pl: savaş alanı. Her ikisi de aynı kadrajı ve yerleşimi kullanır; engeller ve ateşler değişir.
+func _load_front_stage(k: int, pl := "street") -> void:
+	if k == front_stage_loaded and pl == place_loaded:
 		return
-	var dir := "res://assets/scenes/front/s%d" % k
+	var root := "res://assets/scenes/front/" + ("" if pl == "street" else pl + "/")
+	var dir := root + "s%d" % k
 	if not ResourceLoader.exists(dir + "/day.png"):
+		dir = root + "s0"
+	if not ResourceLoader.exists(dir + "/day.png"):
+		pl = "street"
 		dir = "res://assets/scenes/front/s0"
+	place = pl
+	place_loaded = pl
 	for nm in ["day", "night", "depth", "ground"]:
 		tex["front_" + nm] = load("%s/%s.png" % [dir, nm])
-	front_fx = _json(dir + "/front.json").get("fx", [])
+	var fj := _json(dir + "/front.json")
+	front_fx = fj.get("fx", [])
+	front_layout["obstacles"] = fj.get("obstacles", front_layout["obstacles"])
+	front_layout["road_dz"] = float(data.PLACES[pl]["dz"])
 	front_stage_loaded = k
 	if front and front.map_spr:
 		front.map_spr.texture = tex["front_day"]
@@ -685,13 +698,19 @@ func start_night() -> void:
 		back.visible = false
 		front.visible = true
 		front.set_process(true)
-		_load_front_stage(lv("gar"))
+		_load_front_stage(lv("gar"), tonight_place())
 		front.apply_globals()
 		_fit()
 		front.start_night(int(state["night"]))
 		hud.show_night(int(state["night"]))
-		sfx.ambience(true, -12.0, "night")
+		sfx.ambience(true, -12.0, "night" if place == "street" else place)
 		sfx.music_start(), 1.4)
+
+
+func tonight_place() -> String:
+	if OS.get_environment("ST_PLACE") != "":
+		return OS.get_environment("ST_PLACE")
+	return data.place_of(int(state["night"]), back_step(), state.get("final", false) or train_done())
 
 
 func _on_night_end(won: bool) -> void:

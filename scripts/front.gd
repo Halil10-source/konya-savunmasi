@@ -246,7 +246,7 @@ func height_at(p: Vector2) -> float:
 		return zt * (xs - p.x) / (xs - xt)
 	var road: Array = L["road_y"]
 	if p.x > L["road_x"] and p.y > road[0] and p.y < road[1]:
-		return -m(0.15)
+		return m(float(L.get("road_dz", -0.15)))
 	return 0.0
 
 
@@ -305,11 +305,30 @@ func _prepare_sheets(crew_names: Array) -> void:
 		for n in data.ZOMBIES[k]["sheets"]:
 			if HumanLib.Sheet.exists(n):
 				all.append(n)
+		if k == "boss":                    # her alanın kendi devi var; son gecede hepsi gelir
+			var bn: String = data.PLACES[game.place]["boss"]
+			if game.state.get("final", false):
+				all.append_array(["boss_rail", "boss_sea"].filter(func(q): return HumanLib.Sheet.exists(q)))
+			elif HumanLib.Sheet.exists(bn):
+				all = [bn]
 		if k == "crawler" and night_sheets.has("walker"):
 			all = night_sheets["walker"].duplicate()     # sürünenler gecenin yürüyenlerinden
 		if all.is_empty():
 			all = ["walker"]
 		var cap: int = {"walker": 5}.get(k, 3) if OS.get_environment("ST_KIND") == "" else 9
+		if k == "walker" and all.size() > cap:      # üçü alanın kendi ölüleri, ikisi başka yerden gelenler
+			var looks: Array = data.PLACES[game.place]["looks"]
+			var own := all.filter(func(q): return looks.has(q))
+			var rest := all.filter(func(q): return not looks.has(q))
+			for q in [own, rest]:
+				for i in range(q.size() - 1, 0, -1):
+					var j := r.randi() % (i + 1)
+					var tmp = q[i]
+					q[i] = q[j]
+					q[j] = tmp
+			all = own.slice(0, 3)
+			all.append_array(rest.slice(0, cap - all.size()))
+			all.append_array(own.slice(3, 3 + cap - all.size()))
 		while all.size() > cap:
 			all.remove_at(r.randi() % all.size())
 		night_sheets[k] = all
@@ -401,7 +420,7 @@ func start_night(n: int) -> void:
 	set_weather(wk if wk != "" else data.weather_of(n, game.state.get("final", false)))
 	aim_settle = 0.0
 	settle_target = null
-	plan = Events.scale_plan(data.night_plan(n, rng), Events.mod(game, "count"), rng)
+	plan = Events.scale_plan(data.night_plan(n, rng, game.place), Events.mod(game, "count"), rng)
 	if game.state.get("final", false):
 		plan.append(["boss", plan[-1][1] + 4.0])
 		plan.append(["boss", plan[-1][1] + 10.0])
@@ -949,6 +968,8 @@ func _spawn_one(kind: String) -> void:
 	z.anim = rng.randf() * 8.0
 	z.sheet = sheet
 	z.voice_cd = 0.8 if kind == "boss" else rng.randf_range(1.0, 6.0)
+	if kind == "boss":
+		_boss_arrive(z)
 	z.view = _new_view(sheet)
 	z.view.set_fade(0.0)
 	zed.begin(z)
@@ -1010,6 +1031,7 @@ func _update_zombie(z, delta: float) -> void:
 		_boss_phase(z)
 		if z.phase >= 2:
 			spd *= 1.4
+		spd = _boss_skill(z, delta, spd)
 	if z.flail and z.burn > 0.0:
 		spd = maxf(spd, m(1.5))
 	spd *= zed.pace(z)
@@ -1325,6 +1347,8 @@ func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) 
 	if not z.alive():
 		return false
 	z.hp -= amount
+	if z.boss != "":
+		_boss_hurt(z, amount, dir)
 	if show_flash:
 		z.flash = 0.09
 		var st: float = 0.1 / z.spec["mass"]
@@ -1442,9 +1466,13 @@ func debug_fx() -> void:
 	fx.explosion(ep, height_at(ep), m(2.5), true)
 
 
+func _armor_of(z) -> float:
+	return z.armor if z.armor > 0.0 else float(z.spec.get("armor", 0.0))
+
+
 ## Zırhlı gövdeye isabet: kıvılcım, metalik çınlama, kan yok. Gerçekleşirse true (hasar azaltılır).
 func _armored(z, sp: Vector2, sdir: Vector2, ch := 0.85) -> bool:
-	if not z.spec.has("armor") or rng.randf() > ch:
+	if _armor_of(z) <= 0.0 or rng.randf() > ch:
 		return false
 	fx.sparks(sp, z.view.z_index + 3, 0.6)
 	fx.dust(sp, z.view.z_index + 2, Color(0.35, 0.36, 0.3), 0.25, 0.4)
@@ -1490,11 +1518,195 @@ func _boss_phase(z) -> void:
 	var f: float = z.hp / z.max_hp
 	if z.phase == 0 and f < 0.66:
 		z.phase = 1
-		_boss_roar(z, "ÖFKE: ÇEVRESİNİ KIŞKIRTTI")
+		_boss_roar(z, "SÜRÜYÜ ÇAĞIRDI" if z.boss == "boss_sea" else "ÖFKE: ÇEVRESİNİ KIŞKIRTTI")
+		_boss_call(z)
 	elif z.phase == 1 and f < 0.33:
 		z.phase = 2
 		z.stagger = 0.0
 		_boss_roar(z, "KUDURDU: SİPERİ YIKIYOR")
+		_boss_call(z)
+
+
+const PLATE_K := 0.2       # yol ustasının plakaları: canının bu kadarını emince dökülür
+const HELM_N := 10.0       # dalgıcın başlığı bu kadar kafadan isabette çatlar
+
+
+## Dev sahaya girer: uyarı, kükreme, alana özgü zırh.
+func _boss_arrive(z) -> void:
+	z.boss = OS.get_environment("ST_BOSS") if OS.get_environment("ST_BOSS") != "" else z.sheet      # ST_BOSS: huyu denemek için
+	var nm := "DEV"
+	var tip := ""
+	for k in data.PLACES:
+		if data.PLACES[k]["boss"] == z.boss:
+			nm = data.PLACES[k]["boss_name"]
+			tip = data.PLACES[k]["boss_tip"]
+	match z.boss:
+		"boss_rail":
+			z.armor = 0.45
+			z.armor_hp = z.max_hp * PLATE_K
+			z.skill_cd = rng.randf_range(6.0, 9.0)
+		"boss_sea":
+			z.helm = int(HELM_N)
+			z.skill_cd = rng.randf_range(9.0, 12.0)
+	game.hud.toast("%s GELİYOR. %s" % [nm, tip], Color(1.0, 0.42, 0.3), 5.0)
+	game.sfx.play("roar_boss", -7.0, 0.05)
+	game.prefs.buzz(260, 0.9)
+
+
+## Devin özel hareketleri. Yol ustası: durup gerilir, sonra koşup sipere toslar (yeterli hasar alırsa sendeler).
+## Dalgıç: uzaktan safra tükürür. Dönen değer: bu karedeki yürüyüş hızı.
+func _boss_skill(z, delta: float, spd: float) -> float:
+	z.skill_cd -= delta
+	var gap: float = z.pos.x - L["barricade_x"]
+	match z.boss:
+		"boss_rail":
+			if z.charge == "wind":
+				z.charge_t -= delta
+				if z.charge_t <= 0.0:
+					z.charge = "run"
+					z.charge_t = 7.0
+					_snd("roar_boss", z.pos, z.z, -3.0, 0.08, 10)
+				return 0.0
+			if z.charge == "run":
+				z.charge_t -= delta
+				if z.state == "siege":
+					_boss_ram(z)
+					return 0.0
+				if z.charge_t <= 0.0 or z.state != "walk":
+					z.charge = ""
+					z.skill_cd = 12.0
+					return spd
+				if rng.randf() < delta * 11.0:
+					fx.dust(iso.screen(z.pos + Vector2(m(0.5), 0), z.z), z.view.z_index - 1, Color(0.42, 0.37, 0.31), 1.1, 1.0)
+					_snd("thump", z.pos, z.z, -10.0, 0.15, 170)
+				for o in zombies:      # önüne çıkanı çiğner
+					if o != z and o.alive() and o.kind != "boss" and o.act == "" and o.pos.distance_to(z.pos) < z.r + m(0.35):
+						zed.stumble(o)
+				return m(4.6) * (0.88 if weather == "snow" else 1.0)
+			if z.state == "walk" and z.skill_cd <= 0.0 and z.stagger < 0.4 and gap > m(5.0) and gap < m(16.0):
+				z.charge = "wind"
+				z.charge_t = 1.15
+				z.charge_hp = z.max_hp * 0.075
+				_boss_say(z, "HÜCUMA GEÇİYOR")
+				fx.dust(iso.screen(z.pos, z.z), z.view.z_index - 1, Color(0.42, 0.37, 0.31), 1.6, 1.4)
+				_snd("growl", z.pos, z.z, 0.0, 0.05, 10)
+		"boss_sea":
+			if z.charge == "wind":
+				z.charge_t -= delta
+				if z.charge_t <= 0.0:
+					z.charge = ""
+					_boss_spit(z)
+				return 0.0
+			if z.skill_cd <= 0.0 and (z.state == "walk" or z.state == "siege") and gap < m(15.0):
+				z.skill_cd = rng.randf_range(6.5, 9.0) * (0.7 if z.phase >= 1 else 1.0)
+				z.charge = "wind"
+				z.charge_t = 0.75
+				_snd("die", z.pos, z.z, -2.0, 0.05, 10)
+	return spd
+
+
+func _boss_say(z, txt: String) -> void:
+	if OS.get_environment("ST_BOSS") != "":
+		print("DEV %.1f can %.0f/%.0f zırh %.0f başlık %d: %s" % [t, z.hp, z.max_hp, z.armor_hp, z.helm, txt])
+	fx.popup(iso.screen(z.pos, z.z) + Vector2(0, -m(4.0) * iso.ce), txt, Color(1.0, 0.45, 0.3), 16, 40)
+
+
+func _boss_ram(z) -> void:
+	z.charge = ""
+	z.skill_cd = rng.randf_range(12.0, 15.0)
+	z.atk_cd = 1.5
+	z.stagger = 0.5
+	bar.damage(z.target_seg, z.dmg * 3.4, z.pos.y)
+	var sp: Vector2 = iso.screen(z.pos + Vector2(-m(0.7), 0), z.z)
+	fx.shake(8.0)
+	fx.dust(sp, z.view.z_index + 2, Color(0.42, 0.38, 0.33), 2.6, 2.0)
+	_boss_say(z, "SİPERE TOSLADI")
+	_snd("impact_" + str(data.TIERS[bar.tier]["id"]), z.pos, z.z, 0.0, 0.05, 10)
+	_snd("explosion_small", z.pos, z.z, -9.0, 0.1, 10)
+	crew.scare(z.pos, m(3.2))
+	game.prefs.buzz(120, 0.8)
+
+
+## Hasarın dev üstündeki yan etkileri: plaka kırılması, hücumun kesilmesi.
+func _boss_hurt(z, amount: float, dir: Vector2) -> void:
+	if z.hp <= 0.0:
+		return
+	if z.armor_hp > 0.0:
+		z.armor_hp -= amount
+		if z.armor_hp <= 0.0:
+			z.armor_hp = 0.0
+			z.armor = 0.0
+			var c = z.view.point("chest")
+			var sp: Vector2 = c if c != null else iso.screen(z.pos, z.z + m(2.2))
+			for k in 3:
+				fx.sparks(sp + Vector2(rng.randf_range(-14, 14), rng.randf_range(-16, 10)), z.view.z_index + 3, 1.6)
+			fx.debris(sp, z.view.z_index + 2, "metal", 1.4)
+			_boss_say(z, "ZIRHI DAĞILDI")
+			_snd("impact_celik", z.pos, z.z, 0.0, 0.05, 10)
+			z.stagger = maxf(z.stagger, 1.0)
+	if z.charge != "" and z.boss == "boss_rail":
+		z.charge_hp -= amount
+		if z.charge_hp <= 0.0:
+			z.charge = ""
+			z.skill_cd = rng.randf_range(11.0, 14.0)
+			z.stagger = 2.4
+			zed.jolt(z, dir if dir != Vector2.ZERO else Vector2(1, 0), true)
+			_boss_say(z, "SENDELEDİ")
+			fx.dust(iso.screen(z.pos, z.z), z.view.z_index - 1, Color(0.42, 0.37, 0.31), 2.0, 1.6)
+			_snd("roar", z.pos, z.z, -3.0, 0.05, 10)
+
+
+func _helm_hit(z, sp: Vector2, k: int) -> void:
+	z.helm = maxi(0, z.helm - k)
+	fx.sparks(sp, z.view.z_index + 3, 1.0)
+	_snd("armor", z.pos, z.z, -6.0, 0.1, 40)
+	if z.helm > 0:
+		fx.popup(sp + Vector2(0, -16), "BAŞLIK", Color(0.95, 0.8, 0.45), 13, 22)
+		return
+	for i in 3:
+		fx.sparks(sp + Vector2(rng.randf_range(-8, 8), rng.randf_range(-8, 8)), z.view.z_index + 3, 1.5)
+	_snd("glass", z.pos, z.z, 0.0, 0.05, 10)
+	_snd("roar_boss", z.pos, z.z, -2.0, 0.05, 10)
+	z.stagger = maxf(z.stagger, 1.4)
+	_boss_say(z, "BAŞLIĞI ÇATLADI: KAFAYA VUR")
+
+
+## Dev kükreyince uzaktan yeni zombiler koşar (dalgıçta kalabalık).
+func _boss_call(z) -> void:
+	var k := (5 + night_n / 4) if z.boss == "boss_sea" else 0
+	for i in mini(k, 11):
+		var kd: String = "runner" if i % 3 == 0 and night_sheets.has("runner") else "walker"
+		plan.insert(plan_i, [kd, t - 6.0])
+		total_enemies += 1
+
+
+func _boss_spit(z) -> void:
+	var live := defenders.filter(func(d): return d.alive() and not d.is_hero)
+	var to := Vector2(bar.x, z.pos.y + rng.randf_range(-m(1.0), m(1.0)))
+	if not live.is_empty() and rng.randf() < 0.65:
+		to = live[rng.randi() % live.size()].pos
+	elif hero and rng.randf() < 0.5:
+		to = hero.pos
+	to += Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.6, 0.6)) * PM
+	var h = z.view.point("head")
+	var z0: float = z.z + m(2.7)
+	var from: Vector2 = z.pos + Vector2(-m(0.5), 0)
+	shells.append({"from": from, "z0": z0, "to": to, "t": 0.0, "dur": clampf(from.distance_to(to) / m(9.5), 0.6, 1.7), "radius": m(1.4), "dmg": 0.0, "by": null, "bile": true,
+		"spr": _shell_sprite("bile"), "tr": fx.boom.new_trail(0.7, 3.4, Color(0.5, 0.5, 0.16, 0.7))})
+	if h != null:
+		fx.dust(h, z.view.z_index + 2, Color(0.42, 0.42, 0.14), 0.7, 0.7)
+	_snd("bloat", z.pos, z.z, -6.0, 0.1, 10)
+
+
+func _bile_hit(p: Vector2, r: float) -> void:
+	var z0 := height_at(p)
+	fx.gore_burst(iso.screen(p, z0 + m(0.3)), iso.sort_z(p, z0) + 40, p, z0)
+	_snd("bloat", p, z0, -5.0, 0.1, 10)
+	for d in defenders:
+		if d.alive() and d.pos.distance_to(p) < r and absf(d.z - z0) < m(1.3):
+			_hurt_def(d, 20.0 * data.night_dmg(night_n, 0.3) * mercy_k, null)
+	if absf(p.x - bar.x) < m(1.5):
+		bar.damage(bar.seg_at(p.y), 70.0 * dmg_k * mercy_k, p.y)
 
 
 func _boss_roar(z, txt: String) -> void:
@@ -1741,7 +1953,7 @@ func _shotgun(d, steady: float) -> void:
 			any_hit = true
 			var fall := 1.0 - 0.6 * clampf(bd / rng_m, 0.0, 1.0)
 			if _armored(best, endp, sgd, 0.5):
-				fall *= 1.0 - float(best.spec["armor"]) * 0.7
+				fall *= 1.0 - _armor_of(best) * 0.7
 			else:
 				gore.hit(best.pos, best.z, maxf(6.0, (iso.screen(best.pos, best.z).y - endp.y) / iso.ce) if not best.low() else 12.0, dirw, 0.55)
 				if not best.maimed and bd < m(5.0) and rng.randf() < 0.18:
@@ -1981,6 +2193,9 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		var hp_ = z.view.point("head")
 		if hp_ != null:
 			body = hp_
+	if headshot and z.helm > 0:      # pirinç başlık: kafadan isabet çınlayıp seker, başlığı çatlatır
+		headshot = false
+		_helm_hit(z, body, 3 if snd == "sniper" else 1)
 	stats["hits"] += 1
 	fx.tracer(mp, body, mz, Color(1.0, 0.92, 0.7, 1.0) if snd == "sniper" else Color(1.0, 0.85, 0.5, 0.9))
 	var dirw: Vector2 = (z.pos - d.pos).normalized()
@@ -2008,7 +2223,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			_explode(z.pos, m(1.0 + 0.3 * lvl("patlayici")), 30.0 + 20.0 * lvl("patlayici"), false)
 	if headshot:
 		stats["head"] += 1
-		amount *= 1.8 if z.kind == "boss" else 3.2
+		amount *= (2.6 if z.boss == "boss_sea" else 1.8) if z.kind == "boss" else 3.2      # başlığı kırılan dalgıcın kafası açıktadır
 		gore.headshot(z.pos, z.z, hh, dirw)
 		if z.hp <= amount and z.kind != "boss" and (snd == "sniper" or rng.randf() < 0.35):
 			zed.cut_head(z, dirw, snd == "sniper" and rng.randf() < 0.4)
@@ -2017,7 +2232,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			fx.shake(1.6)
 		_snd("headshot", z.pos, z.z, -4.0, 0.08, 50)
 	elif _armored(z, body, sdir):
-		amount *= 1.0 - float(z.spec["armor"])
+		amount *= 1.0 - _armor_of(z)
 	else:
 		gore.hit(z.pos, z.z, hh, dirw, 1.5 if crit or snd == "sniper" else 0.9)
 		# ağır isabet kolu koparabilir
@@ -2286,7 +2501,7 @@ func _update_turrets(delta: float) -> void:
 				var dirw: Vector2 = (z.pos - tu["pos"]).normalized()
 				var arm_k := 1.0
 				if _armored(z, tgt, (tgt - mp).normalized(), 0.35):
-					arm_k = 1.0 - float(z.spec["armor"])
+					arm_k = 1.0 - _armor_of(z)
 				else:
 					fx.blood_hit(tgt, Vector2(dirw.x, -0.3).normalized(), z.view.z_index, 0.8, z.pos + dirw * m(0.5), z.z)
 				_hurt(z, data.MG["dmg"] * (1.0 + 0.2 * lvl("mg_hasar")) * arm_k, dirw)
@@ -2368,9 +2583,12 @@ func _update_shells(delta: float) -> void:
 		if k >= 1.0:
 			sh["spr"].queue_free()
 			fx.boom.end_trail(sh["tr"])
-			var n := _explode(sh["to"], sh["radius"], sh["dmg"], false)
-			if sh["by"] != null:
-				sh["by"].kills += n
+			if sh.get("bile", false):
+				_bile_hit(sh["to"], sh["radius"])
+			else:
+				var n := _explode(sh["to"], sh["radius"], sh["dmg"], false)
+				if sh["by"] != null:
+					sh["by"].kills += n
 			shells.remove_at(i)
 
 

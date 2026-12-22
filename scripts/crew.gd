@@ -27,15 +27,16 @@ func dress(d) -> void:
 		return
 	var body := String(d.member.get("body", "survivor1"))
 	var c: Vector4 = CLOTH.get(body, CLOTH["survivor1"])
-	if body == "survivor3" and d.sheet.begins_with("survivor3_"):
-		c.w = 0.45                                  # kendi kazağı zaten yeşil, yalnız koyulur
+	var own: bool = body != "survivor1" and d.sheet.begins_with(body + "_")
+	if own:
+		c.w = 0.45 if body == "survivor3" else 0.12      # kendi giysisiyle çizilmiş: yalnız hafifçe koyulur
 	var b := rng.randf_range(0.86, 1.1)
 	d.view.param("cloth", Vector4(c.x * b, c.y * b, c.z * b, c.w))
 	var i: int = f.defenders.find(d)
 	if i < 0:
 		i = f.defenders.size() + 1
 	var q: Vector3 = PANTS[i % PANTS.size()] * rng.randf_range(0.9, 1.12)
-	d.view.param("pants", Vector4(q.x, q.y, q.z, 0.95))
+	d.view.param("pants", Vector4(q.x, q.y, q.z, 0.35 if own and body != "survivor3" else 0.95))
 
 
 ## Mevziye vardı.

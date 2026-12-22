@@ -884,10 +884,10 @@ _LOOK = {
                      pants=("denim_fabric", (0.2, 0.26, 0.38)), backpack=(0.17, 0.2, 0.25), boots=(0.16, 0.12, 0.09), beard=(0.12, 0.09, 0.07)),
     "walker": dict(gore=("ribs",), shirt=("stretch_poplin", (0.46, 0.49, 0.5))),
     "walker2": dict(gore=("neckhole",), hair=((0.075, 0.05, 0.035), "long"), skirt=("poly_wool_herringbone", (0.24, 0.09, 0.08)), skirt_z=0.5, sleeve="long", coat=None, shirt=("rough_linen", (0.17, 0.29, 0.28)), pants=("stretch_poplin", (0.2, 0.17, 0.15))),
-    "walker3": dict(gore=("belly",), shirt=("caban", (0.2, 0.18, 0.16)), pants=("poly_wool_herringbone", (0.24, 0.22, 0.2)), hairloss=0.35),
+    "walker3": dict(gore=("belly",), shirt=("caban", (0.2, 0.18, 0.16)), pants=("poly_wool_herringbone", (0.24, 0.22, 0.2)), hairloss=0.4, grey=0.3, hair=((0.17, 0.15, 0.13), "short")),
     "walker4": dict(gore=("jaw",), shirt=("rough_linen", (0.3, 0.32, 0.2))),
     "walker5": dict(gore=("ribs",), hat=("police", "stretch_poplin", (0.06, 0.07, 0.13)), shirt=("stretch_poplin", (0.17, 0.22, 0.38)), pants=("poly_wool_herringbone", (0.12, 0.13, 0.2)), vest=("caban", (0.09, 0.1, 0.13)), armor_vest=True),
-    "walker6": dict(gore=("belly", "neckhole"), skirt=("cotton_jersey", (0.6, 0.7, 0.74)), skirt_z=0.42, skirt_loose=0.02, sleeve="short", coat=None, boots=None),
+    "walker6": dict(gore=("belly", "neckhole"), shirt=("cotton_jersey", (0.4, 0.48, 0.5)), skirt=("cotton_jersey", (0.42, 0.49, 0.51)), soot=0.4, grey=0.4, skirt_z=0.42, skirt_loose=0.02, sleeve="short", coat=None, boots=None),
     "walker7": dict(gore=("neckhole",), vest=("cotton_jersey", (0.95, 0.33, 0.03), {"stripes": [(1.14, 1.18, (0.8, 0.8, 0.72)), (1.28, 1.32, (0.8, 0.8, 0.72))]}), vest_open=True, helmet_brim=True, helmet=(0.42, 0.29, 0.05),
                     pants=("cotton_jersey", (0.16, 0.2, 0.32)), shirt=("cotton_jersey", (0.16, 0.2, 0.32))),
     "runner": dict(gore=("jaw",), hood=None, shirt=("jersey_melange", (0.5, 0.11, 0.08))),
@@ -906,15 +906,15 @@ SPECS["fireman"] = {"zombie": 1.0, "gender": 1, "muscle": 0.75, "weight": 0.65, 
                     "helmet": (0.2, 0.025, 0.02), "helmet_brim": True, "gloves": (0.1, 0.08, 0.05), "beard": (0.07, 0.05, 0.04), "hair": ((0.06, 0.05, 0.04), "short"), "tear": 0.25, "cloth_blood": 1.0, "soot": 0.8,
                     "splats": 5, "wounds": 5, "blood": 0.7, "limp": 0.3, "tilt": 8, "seed": 201, "gore": ("jaw",), "mouthblood": 1.2}
 SPECS["bride"] = {"zombie": 1.0, "gender": 0, "muscle": 0.3, "weight": 0.3, "height": 0.5, "age": 0.35, "skin": (0.6, 0.57, 0.53), "rot": 0.45,
-                  "shirt": ("stretch_poplin", (0.72, 0.7, 0.64)), "sleeve": "none", "tuck": True, "skirt": ("stretch_poplin", (0.74, 0.71, 0.65)), "skirt_z": 0.13, "skirt_loose": 0.035,
-                  "hair": ((0.05, 0.035, 0.03), "medium"), "hairloss": 0.2, "veil": (0.72, 0.7, 0.66), "tear": 0.3, "cloth_blood": 1.5, "splats": 7, "wounds": 4, "neckbite": True, "blood": 0.9, "tilt": -10, "seed": 211,
-                  "gore": ("neckhole",), "mouthblood": 1.3, "soot": 0.1}
+                  "shirt": ("stretch_poplin", (0.54, 0.5, 0.43)), "sleeve": "none", "tuck": True, "skirt": ("stretch_poplin", (0.55, 0.5, 0.42)), "skirt_z": 0.13, "skirt_loose": 0.035,
+                  "hair": ((0.05, 0.035, 0.03), "medium"), "hairloss": 0.2, "veil": (0.56, 0.52, 0.46), "tear": 0.3, "cloth_blood": 1.5, "splats": 7, "wounds": 4, "neckbite": True, "blood": 0.9, "tilt": -10, "seed": 211,
+                  "gore": ("neckhole",), "mouthblood": 1.3, "soot": 0.45}
 SPECS["office"] = {"zombie": 1.0, "gender": 1, "muscle": 0.4, "weight": 0.5, "height": 0.55, "age": 0.5, "skin": ZSK_YELL, "rot": 0.6,
                    "shirt": ("poly_wool_herringbone", (0.15, 0.16, 0.2)), "jacket": True, "vest": None, "pants": ("poly_wool_herringbone", (0.15, 0.16, 0.2)), "boots": (0.05, 0.03, 0.02), "boot_top": 0.11,
                    "tie": (0.5, 0.05, 0.05), "hair": ((0.05, 0.04, 0.035), "short"), "hairloss": 0.4, "tear": 0.3, "cloth_blood": 1.1, "splats": 6, "wounds": 5, "blood": 0.7, "tilt": 12, "seed": 221, "gore": ("ribs",)}
 SPECS["coat"] = {"zombie": 1.0, "gender": 0, "muscle": 0.4, "weight": 0.55, "height": 0.45, "age": 0.6, "skin": ZSK_BLUE, "rot": 0.6,
                  "shirt": ("caban", (0.36, 0.2, 0.12)), "coat": True, "jacket": True, "skirt_z": 0.38, "skirt_loose": 0.03, "pants": ("cotton_jersey", (0.12, 0.11, 0.11)), "boots": (0.07, 0.05, 0.04), "boot_top": 0.3,
-                 "scarf": ("jersey_melange", (0.16, 0.3, 0.26)), "hair": ((0.3, 0.27, 0.24), "long"), "grey": 0.6, "hairloss": 0.2, "tear": 0.25, "cloth_blood": 1.2, "splats": 6, "wounds": 4, "blood": 0.7, "tilt": 16, "seed": 231,
+                 "scarf": ("jersey_melange", (0.16, 0.3, 0.26)), "hair": ((0.3, 0.27, 0.24), "long"), "grey": 0.35, "hairloss": 0.2, "tear": 0.25, "cloth_blood": 1.2, "splats": 6, "wounds": 4, "blood": 0.7, "tilt": 16, "seed": 231,
                  "gore": ("jaw",), "mouthblood": 1.4}
 # koşucular: motokurye (kask, reflektörlü mont, sırtta teslimat kutusu) ve formalı sporcu (çubuklu forma, şort)
 SPECS["runner4"] = {"zombie": 1.0, "gender": 1, "muscle": 0.5, "weight": 0.4, "height": 0.52, "skin": ZSK_YELL, "rot": 0.4,

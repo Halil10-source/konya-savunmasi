@@ -40,6 +40,15 @@ var phase := 0           # dev: 0 normal, 1 öfke (çevresini kışkırtır), 2 
 var frenzy := 0.0        # dev kükremesiyle kışkırmış: hızlı ve sık vurur (kalan süre)
 var legless := false     # patlamada bacakları kopmuş, sürünüyor
 var climb_x0 := 0.0
+# bölge devleri (front.gd _boss_skill)
+var boss := ""           # "boss", "boss_rail", "boss_sea"
+var armor := 0.0         # üstüne takılı plakalar gövde isabetinin bu payını emer (kırılınca 0)
+var armor_hp := 0.0
+var helm := 0            # kafadan isabeti savuran başlık: kırılmasına kalan isabet
+var skill_cd := 0.0
+var charge := ""         # "", wind (hazırlanıyor), run (hücum)
+var charge_t := 0.0
+var charge_hp := 0.0     # hücum sırasında bu kadar hasar alırsa sendeler
 
 # gövde durumu (zed.gd)
 var act := ""            # "", stumble, air, land, die, still

@@ -885,6 +885,95 @@ def amb_night(r):
     print("amb_night")
 
 
+def _bell(r, f0, d=4.0):
+    """Dövme çan: uyumsuz tınılar, tizler çabuk söner, hafif vuru."""
+    t = T(d)
+    y = np.zeros(len(t))
+    for k, (q, g, tau) in enumerate([(0.5, 0.5, 2.4), (1.0, 1.0, 1.8), (1.19, 0.7, 1.3), (1.5, 0.4, 1.0), (2.0, 0.6, 0.8), (2.74, 0.3, 0.45), (3.76, 0.2, 0.25)]):
+        y += g * np.exp(-t / tau) * (np.sin(2 * np.pi * f0 * q * t + k) + 0.4 * np.sin(2 * np.pi * f0 * q * 1.003 * t))
+    return y * np.minimum(1, t / 0.002) * 0.3
+
+
+def _sheet(r, d=0.5):
+    """Rüzgârda oluklu sacın takırtısı."""
+    t = T(d)
+    y = np.zeros(len(t))
+    for k in range(r.integers(2, 6)):
+        n = r.standard_normal(int(0.09 * SR)) * np.exp(-T(0.09) / r.uniform(0.008, 0.025))
+        f = r.uniform(260, 900)
+        add(y, bp(n, f, f * 2.6), r.uniform(0, d * 0.7) * SR, r.uniform(0.3, 1.0))
+    return y
+
+
+def _creak(r, a, b, d):
+    tt = T(d)
+    ff = r.uniform(a, b) * (1 + 0.25 * np.sin(np.pi * tt / d))
+    sq = ss.sawtooth(2 * np.pi * np.cumsum(ff) / SR) * np.sin(np.pi * tt / d) * np.clip(smooth_noise(len(tt), 30, r), 0, 1)
+    return bp(sq, a, b * 4)
+
+
+def _amb_place(r, name, wind_f, wind_g, sea_g, events):
+    """Alan ortamı: rüzgâr + (limanda) dalga + olaylar; 64 sn dikişsiz döngü."""
+    sr = 32000
+    n = L = 64 * sr
+    gust = 0.6 + 0.4 * np.tanh(0.7 * lfo_circ(n, [1, 2, 3, 5], r))
+    y = norm(circ(r.standard_normal(n), lambda f: 1 / (1 + (f / wind_f) ** 2) / np.sqrt(1 + (30 / f) ** 4), sr) * gust, wind_g)
+    if sea_g > 0:
+        ph = 2 * np.pi * np.arange(n) / n
+        swell = (0.5 + 0.5 * np.sin(9 * ph + 0.8 * np.sin(2 * ph))) ** 2.2
+        lap = (0.5 + 0.5 * np.sin(23 * ph + 1.5 * np.sin(3 * ph))) ** 5
+        y += norm(circ(r.standard_normal(n), lambda f: 1 / (1 + (f / 420) ** 2) / (1 + (55 / f) ** 2), sr) * (0.18 + swell), sea_g)
+        y += norm(circ(r.standard_normal(n), lambda f: np.exp(-((f - 1500) / 1100) ** 2), sr) * (0.05 + swell * 0.6 + lap), sea_g * 0.32)      # köpük ve rıhtıma çarpan su
+    ev = np.zeros(L + 8 * sr)
+
+    def place(x, at, g):
+        add(ev, ss.resample_poly(x, 320, 441), at * sr, g)
+    events(place)
+    for k in range(6):
+        place(far(moan(r, 0), r, 900, 0.8), r.uniform(0, 62), r.uniform(0.04, 0.08))
+    y = y + fold(ev, L)
+    save_ogg(name, norm(y, 0.7), sr, 3)
+    print(name)
+
+
+def amb_rails(r):
+    def ev(place):
+        for k in range(9):      # perondaki sac örtü
+            place(far(_sheet(r), r, 3200, 0.45, 1.6), r.uniform(0, 63), r.uniform(0.03, 0.09))
+        for k in range(7):      # vagon ve makas gıcırtısı
+            place(far(_creak(r, 180, 420, r.uniform(0.7, 1.8)), r, 2200, 0.6, 2.4), r.uniform(0, 62), r.uniform(0.02, 0.045))
+        for k in range(4):      # gerilen rayın çınlaması
+            t = T(1.4)
+            f = r.uniform(900, 1500)
+            x = np.sin(2 * np.pi * (f * t + 900 * np.exp(-t / 0.05) * 0.05)) * np.exp(-t / 0.35) + 0.4 * np.sin(2 * np.pi * f * 2.7 * t) * np.exp(-t / 0.12)
+            place(far(x * np.minimum(1, t / 0.003), r, 4000, 0.6, 2.6), r.uniform(0, 61), 0.022)
+        for b in range(3):      # ıssız istasyon çanı
+            place(far(_bell(r, 640, 3.0), r, 2600, 0.8, 3.0), 37 + b * 1.7, 0.028)
+        for k in range(3):
+            at = r.uniform(0, 60)
+            for b in range(r.integers(2, 6)):
+                place(far(gun(r, 0.5, 0.003, 0.03, 90, 0, 1.5, 0.1, [], 1.0)[: int(0.4 * SR)], r, 900, 1.0, 3.0), at + b * r.uniform(0.09, 0.2), 0.045)
+    _amb_place(r, "amb_rails", 300, 0.36, 0.0, ev)
+
+
+def amb_harbor(r):
+    def ev(place):
+        t0 = 3.0
+        while t0 < 60:      # dalgayla sallanan şamandıra çanı: düzensiz
+            place(far(_bell(r, 410 * r.uniform(0.995, 1.005), 3.5), r, 2400, 0.75, 2.8), t0, r.uniform(0.018, 0.045))
+            t0 += r.uniform(2.4, 9.0)
+        for k in range(6):      # halat ve usturmaça gıcırtısı
+            place(far(_creak(r, 90, 230, r.uniform(0.9, 2.2)), r, 1600, 0.5, 1.8), r.uniform(0, 61), r.uniform(0.03, 0.06))
+        for k in range(5):      # boş konteynerde yankılanan vuruş
+            x = bp(r.standard_normal(int(0.5 * SR)) * np.exp(-T(0.5) / 0.09), 70, 420) + 0.3 * np.sin(2 * np.pi * r.uniform(95, 140) * T(0.5)) * np.exp(-T(0.5) / 0.14)
+            place(far(x, r, 1100, 0.7, 3.2), r.uniform(0, 62), r.uniform(0.05, 0.1))
+        t = T(5.5)              # uzakta, sisin içinde bir gemi düdüğü
+        f = 98.0
+        hornx = sum(np.sin(2 * np.pi * f * k * t + k) / k ** 1.1 for k in range(1, 12)) * np.clip(np.minimum(t / 0.5, (5.5 - t) / 0.9), 0, 1)
+        place(far(hornx, r, 520, 0.9, 4.0), 24.0, 0.009)
+    _amb_place(r, "amb_harbor", 220, 0.2, 0.3, ev)
+
+
 def amb_day(r):
     sr = 32000
     L = 64 * sr
@@ -1114,7 +1203,7 @@ def main():
     for nm, fn in (("train_depart", train_depart),):
         if not ONLY or nm in ONLY:
             fn(R(77))
-    for nm, fn in (("amb_night", amb_night), ("amb_day", amb_day), ("rain", rain), ("storm", storm), ("train_idle", train_idle)):
+    for nm, fn in (("amb_night", amb_night), ("amb_rails", amb_rails), ("amb_harbor", amb_harbor), ("amb_day", amb_day), ("rain", rain), ("storm", storm), ("train_idle", train_idle)):
         if not ONLY or nm in ONLY:
             fn(R(len(nm) * 101))
     if not ONLY or "music" in ONLY:

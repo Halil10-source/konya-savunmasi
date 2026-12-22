@@ -29,6 +29,10 @@ var btn_molo: Button
 var btn_gun: Button
 var lbl_goal: Label
 var hint: Label
+var boss_box: VBoxContainer
+var boss_bar: ProgressBar
+var boss_arm: ProgressBar
+var lbl_boss: Label
 var reload_bar: ProgressBar
 var btn_night: Button
 var lbl_train: Label
@@ -428,6 +432,21 @@ func _build_night() -> void:
 	btn_molo.pressed.connect(func(): game.front.use_skill("molotov"))
 	br.add_child(btn_molo)
 	night_box.add_child(br)
+	# dev can çubuğu: görev şeridinin altında, yalnız dev sahadayken
+	boss_box = VBoxContainer.new()
+	boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	boss_box.position = Vector2(0, 62)
+	boss_box.add_theme_constant_override("separation", 2)
+	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_boss = _center(_label("", 20, Color(1.0, 0.5, 0.36), "headm"))
+	boss_box.add_child(lbl_boss)
+	boss_bar = _bar(Color(0.74, 0.13, 0.08), 380, 12)
+	boss_box.add_child(boss_bar)
+	boss_arm = _bar(Color(0.62, 0.66, 0.7), 380, 5)
+	boss_box.add_child(boss_arm)
+	boss_box.visible = false
+	night_box.add_child(boss_box)
 	hint = _label("", 20, AMBER, "headm")
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.position = Vector2(-300, -150)
@@ -437,7 +456,26 @@ func _build_night() -> void:
 	night_box.visible = false
 
 
+func _update_boss(f) -> void:
+	var b = null
+	for z in f.zombies:
+		if z.kind == "boss" and z.alive() and (b == null or z.pos.x < b.pos.x):
+			b = z
+	boss_box.visible = b != null
+	if b == null:
+		return
+	var nm := "DEV"
+	for k in game.data.PLACES:
+		if game.data.PLACES[k]["boss"] == b.boss:
+			nm = game.data.PLACES[k]["boss_name"]
+	lbl_boss.text = nm
+	boss_bar.value = clampf(b.hp / b.max_hp, 0.0, 1.0)
+	boss_arm.visible = b.armor_hp > 0.0 or b.helm > 0
+	boss_arm.value = b.armor_hp / (b.max_hp * f.PLATE_K) if b.boss == "boss_rail" else float(b.helm) / f.HELM_N
+
+
 func update_night(f) -> void:
+	_update_boss(f)
 	if f.hero:
 		hp_bar.value = clampf(f.hero.hp / f.hero.max_hp, 0.0, 1.0)
 	bar_bar.value = f.bar.total_frac()
@@ -493,7 +531,14 @@ func show_night(n: int) -> void:
 	var title := "GECE %d" % n
 	if game.state.get("final", false):
 		title = "SON GECE"
+	var pl: Dictionary = game.data.PLACES[game.place]
 	var sub := "Siperi tut. Sabaha az kaldı."
+	var seen: Array = game.state.get("places", ["street"])
+	var fresh: bool = not seen.has(game.place)
+	if fresh:
+		seen.append(game.place)
+		game.state["places"] = seen
+		sub = String(pl["intro"])
 	var THREAT := {"runner": "Koşucular geliyor: hızlılar, erken vur.", "crawler": "Sürünenler: bacaksız, yerden gelir; alçağa nişan al.",
 		"bloater": "Şişkolar: ölünce patlar. Siperin dibine varmadan indir.", "brute": "İriler: siperi döver, ağır kurşun ister.",
 		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar.", "charred": "Yanıklar: kömürleşmiş deri ateş tutmaz; molotof işlemez, kurşunla indir."}
@@ -502,13 +547,15 @@ func show_night(n: int) -> void:
 		if int(data_types_from()[k]) == n:
 			news.append(THREAT.get(k, ""))
 	if news.size() > 0:
-		sub = "YENİ TEHDİT\n" + "\n".join(news)
+		sub = (sub + "\n" if fresh else "") + "YENİ TEHDİT\n" + "\n".join(news)
 	var wtxt: String = game.data.WEATHER_TEXT.get(game.front.weather, "")
 	if wtxt != "":
 		sub = wtxt + "\n" + sub
 	if not game.front.goal.is_empty():
 		sub += "\nGÖREV: %s  (+%d hurda)" % [game.front.goal["text"], game.front.goal["scrap"]]
-	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" else 2.2)
+	if seen.size() > 1:
+		sub = String(pl["name"]).to_upper().replace("LIMAN", "LİMAN") + "\n" + sub
+	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" or fresh else 2.2)
 
 
 func data_types_from() -> Dictionary:
@@ -645,6 +692,9 @@ func refresh_day() -> void:
 			s += "Sıradaki iş: %s" % D.TRAIN_STEPS[step]["name"]
 		lbl_train.text = s
 		btn_night.text = "GECE %d" % int(game.state["night"])
+		var pl: String = game.tonight_place()
+		if pl != "street" or game.state.get("places", []).size() > 1:
+			lbl_train.text += "\nBu gece: " + String(D.PLACES[pl]["name"])
 	var dw: float = dock.get_combined_minimum_size().x
 	dock.offset_left = -dw / 2.0
 	dock.offset_right = dw / 2.0

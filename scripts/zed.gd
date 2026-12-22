@@ -9,13 +9,13 @@ const G := 440.0
 const STUMP := {"al": 0, "ar": 1, "ll": 2, "lr": 3}
 ## Yürüyüşün adım içindeki hızlanıp yavaşlaması (topallayan, sendeleyen öne atılır gibi yürür).
 const SURGE := {"walker": 0.42, "walker2": 0.16, "walker3": 0.3, "walker4": 0.5, "walker5": 0.16, "walker6": 0.3, "walker7": 0.42, "soldier": 0.4,
-	"brute": 0.3, "boss": 0.34, "bloater": 0.28, "charred": 0.35, "fireman": 0.28, "bride": 0.18, "office": 0.35, "coat": 0.3, "runner2": 0.14, "runner4": 0.24}
+	"brute": 0.3, "boss": 0.34, "boss_rail": 0.26, "boss_sea": 0.32, "bloater": 0.28, "charred": 0.35, "fireman": 0.28, "bride": 0.18, "office": 0.35, "coat": 0.3, "runner2": 0.14, "runner4": 0.24}
 ## Fazla temiz duran giysiler sokağın kirine çekilir, gece kaybolan koyu giysiler hafif açılır.
 const GRIME := {"runner3": Vector3(1.4, 1.36, 1.3), "runner5": Vector3(1.22, 1.2, 1.12), "runner4": Vector3(0.84, 0.76, 0.68), "walker7": Vector3(0.82, 0.74, 0.64), "walker2": Vector3(0.92, 0.88, 0.84)}
 ## Kopan parçanın giysisi: sayfa -> gibs.json ön eki
-const GIB_OF := {"walker": "walker", "walker2": "office", "walker3": "walker5", "walker4": "soldier", "walker5": "walker5", "walker6": "bride", "walker7": "walker7",
-	"runner": "runner", "runner2": "runner2", "runner3": "runner3", "runner4": "runner4", "runner5": "runner5", "brute": "brute", "boss": "brute", "bloater": "office", "climber": "walker5", "charred": "walker5",
-	"soldier": "soldier", "fireman": "walker5", "office": "office", "bride": "bride", "coat": "office"}
+const GIB_OF := {"walker": "walker", "walker2": "office", "walker3": "walker3", "walker4": "soldier", "walker5": "walker5", "walker6": "bride", "walker7": "walker7",
+	"runner": "runner", "runner2": "runner2", "runner3": "runner3", "runner4": "runner4", "runner5": "runner5", "brute": "brute", "boss": "brute", "boss_rail": "walker7", "boss_sea": "office", "bloater": "office", "climber": "walker5", "charred": "walker5",
+	"soldier": "soldier", "fireman": "fireman", "office": "office", "bride": "bride", "coat": "coat"}
 ## Koşucuların temposu bedenine göre: formalı sporcu uzun adımla açılır, sırtı yüklü kurye biraz geride kalır (ortalama aynı).
 const PACE := {"runner4": 0.92, "runner5": 1.08}
 const HAMMER := ["brute", "boss", "bloater", "soldier"]
@@ -414,6 +414,8 @@ func die(z, dirw: Vector2, how: String) -> void:
 					z.die_clip = "die_knee"
 				else:
 					z.die_clip = "die_head"
+		if not v.has(z.die_clip):      # yeni devlerin ölümü yalnız üç türlü
+			z.die_clip = ["die_face", "die_knee", "die_head"][rng.randi() % 3]
 		if z.die_clip == "die_knee":
 			z.die_ts = KNEE_T
 	z.die_deg += rng.randf_range(-48.0, 48.0)
