@@ -35,6 +35,24 @@ var reload_t := 0.0
 var burst_left := 0
 var settle := 0.0
 var ang := 0.0
+# siper davranışı (crew.gd)
+var st := "duck"         # duck, rise, aim, drop, reload, flinch, look, calm, die
+var st_t := 0.0          # durumun kalan süresi
+var st_n := 0.0
+var up := 0.0            # 0 sinmiş, 1 nişanda
+var hi := false          # yüksek siper (teras): ayakta
+var vet := 0.0           # kıdem 0..1: sakinlik
+var tempo := 1.0
+var breath := 0.0
+var bank := 0.0          # siperde geçen atış borcu (sn)
+var fire_t := 9.0        # son atıştan beri
+var shoot_p := 0.0
+var melee := false       # dibinde zombi var: sinmez
+var fl_cd := 0.0
+var rl0 := 1.0
+var dead_t := 0.0
+var die_clip := "die"
+var die_deg := 0.0
 
 
 func alive() -> bool:

@@ -4,13 +4,13 @@ extends RefCounted
 const M := 40.0   # metre başına piksel (sahne json'u ile aynı)
 
 const ZOMBIES := {
-	"walker": {"sheets": ["walker", "walker2", "walker3", "walker4", "walker5", "walker6", "walker7"], "hp": 70.0, "speed": 0.8, "dmg": 9.0, "rate": 1.25, "reward": 3, "r": 0.32, "mass": 1.0},
+	"walker": {"sheets": ["walker", "walker2", "walker3", "walker4", "walker5", "walker6", "walker7", "fireman", "office", "bride", "coat"], "hp": 70.0, "speed": 0.8, "dmg": 9.0, "rate": 1.25, "reward": 3, "r": 0.32, "mass": 1.0},
 	"runner": {"sheets": ["runner", "runner2", "runner3"], "hp": 45.0, "speed": 2.3, "dmg": 6.0, "rate": 0.8, "reward": 4, "r": 0.3, "mass": 0.8},
 	"brute": {"sheets": ["brute"], "hp": 420.0, "speed": 0.6, "dmg": 34.0, "rate": 1.7, "reward": 16, "r": 0.5, "mass": 3.0},
 	# sürünen: bacakları kopmuş, yavaş ama alçakta (iskalaması kolay); asker: yelek ve miğfer gövde atışını
 	# büyük ölçüde emer, kafaya nişan iste; şişko: ölünce safra ve et parçasıyla patlar (siperin dibinde öldürme);
 	# tırmanıcı: siperi dövmez, üstünden aşar
-	"crawler": {"sheets": ["crawler"], "hp": 38.0, "speed": 0.38, "dmg": 5.0, "rate": 1.4, "reward": 2, "r": 0.3, "mass": 0.7, "low": true},
+	"crawler": {"sheets": ["walker", "walker2", "walker3", "walker5", "walker7"], "hp": 38.0, "speed": 0.38, "dmg": 5.0, "rate": 1.4, "reward": 2, "r": 0.3, "mass": 0.7, "low": true},
 	"soldier": {"sheets": ["soldier"], "hp": 115.0, "speed": 0.7, "dmg": 12.0, "rate": 1.3, "reward": 8, "r": 0.33, "mass": 1.3, "armor": 0.65},
 	"bloater": {"sheets": ["bloater"], "hp": 90.0, "speed": 0.5, "dmg": 7.0, "rate": 1.6, "reward": 7, "r": 0.45, "mass": 2.0, "burst": true},
 	"climber": {"sheets": ["climber"], "hp": 55.0, "speed": 1.45, "dmg": 8.0, "rate": 0.9, "reward": 6, "r": 0.3, "mass": 0.8, "climb": true},

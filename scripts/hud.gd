@@ -944,20 +944,15 @@ func _upgrade_card(uid: String, u: Dictionary) -> Control:
 
 
 # ------------------------------------------------------------------ ekip
-func _portrait(sheet: String) -> Control:
+func _portrait(body: String) -> Control:
 	var p := _plate("inset", 4)
-	var meta: Dictionary = game.char_meta[sheet]
-	var fpx := float(meta["frame"])
-	var row := 2 if int(meta.get("dirs", 8)) == 16 else 1
-	var at := AtlasTexture.new()
-	at.atlas = game.sheet(sheet)
-	at.region = Rect2(float(meta["idle"]) * fpx + fpx * 0.31, row * fpx + fpx * 0.05, fpx * 0.38, fpx * 0.38)
+	# gövde başına bir fotoğraf (tools/blender/portraits.py)
 	var t := TextureRect.new()
-	t.texture = at
+	t.texture = load("res://assets/ui/portraits/%s.png" % body)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	t.custom_minimum_size = Vector2(84, 84)
-	t.modulate = Color(1.3, 1.25, 1.2)
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL      # yüksek çerçeveyi doldurur
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(t)
 	return p
@@ -988,7 +983,7 @@ func _fill_crew() -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		card.add_child(h)
-		h.add_child(_portrait(game.sheet_name(c["body"], st["weapon"])))
+		h.add_child(_portrait(c["body"]))
 		# kimlik ve rütbe
 		var idv := VBoxContainer.new()
 		idv.custom_minimum_size = Vector2(210, 0)

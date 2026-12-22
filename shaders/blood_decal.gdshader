@@ -1,0 +1,91 @@
+// Yerdeki kan lekeleri (MultiMesh, tek çizim): kalınlık alanına göre loblar hâlinde yayılır, haritanın ışığıyla
+// aydınlanır, ıslakken parlar, zamanla koyulaşıp matlaşır.
+// Örnek verisi — x ekseni: (boy px, açı), y ekseni: (doğuş anı, yayılma süresi), COLOR: ton + kuvvet, CUSTOM: (hücre, en oranı, -, ömür)
+shader_type canvas_item;
+render_mode skip_vertex_transform;
+
+global uniform sampler2D map_depth;
+global uniform sampler2D map_ground;
+global uniform sampler2D map_day;
+global uniform sampler2D map_night;
+global uniform vec4 map_rect;
+global uniform vec4 iso_params;
+global uniform float night_amount;
+#include "res://shaders/weather.gdshaderinc"
+#include "res://shaders/fxlight.gdshaderinc"
+
+uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
+uniform vec4 cells[24];
+uniform float now = 0.0;
+
+varying vec2 cpos;
+varying vec2 uv0;
+varying flat vec2 rot;
+varying flat float grow;
+varying flat float age;
+varying flat vec4 tint;
+
+void vertex() {
+	vec2 a0 = MODEL_MATRIX[0].xy;
+	vec2 a1 = MODEL_MATRIX[1].xy;
+	vec2 org = MODEL_MATRIX[3].xy;
+	age = now - a1.x;
+	float life = INSTANCE_CUSTOM.w;
+	tint = COLOR;
+	// ömrün sonunda solar
+	tint.a *= 1.0 - smoothstep(life * 0.82, life, age);
+	float e = clamp(age / max(a1.y, 0.01), 0.0, 1.0);
+	grow = 1.0 - pow(1.0 - e, 2.2);
+	rot = vec2(cos(a0.y), sin(a0.y));
+	vec2 v = VERTEX * vec2(1.0, INSTANCE_CUSTOM.y) * a0.x * (a1.y < 0.3 ? 0.55 + 0.45 * grow : 1.0);
+	v = vec2(v.x * rot.x - v.y * rot.y, v.x * rot.y + v.y * rot.x);
+	v.y *= iso_params.y;
+	if (age < 0.0 || age > life) { v = vec2(0.0); }
+	vec4 c = cells[int(INSTANCE_CUSTOM.x + 0.5)];
+	uv0 = (c.xy + 1.0 + UV * (c.zw - 2.0)) / 1024.0;
+	VERTEX = org + v;
+	cpos = VERTEX;
+}
+
+ivec2 texel(sampler2D tex, vec2 p) {
+	ivec2 sz = textureSize(tex, 0);
+	return clamp(ivec2((p - map_rect.xy) / map_rect.zw * vec2(sz)), ivec2(0), sz - ivec2(1));
+}
+
+float dec(vec4 t) {
+	return floor(t.r * 255.0 + 0.5) * 256.0 + floor(t.g * 255.0 + 0.5);
+}
+
+void fragment() {
+	vec4 t = texture(atlas, uv0);
+	float thr = (1.0 - grow) * 0.92;
+	float a = t.a * smoothstep(thr, thr + 0.10, t.b + 0.04) * tint.a;
+	if (a < 0.02) { discard; }
+	float sc = dec(texelFetch(map_depth, texel(map_depth, cpos), 0));
+	float gr = dec(texelFetch(map_ground, texel(map_ground, cpos), 0));
+	if (sc < gr - 12.0 / iso_params.w * 65535.0) { discard; }
+	float th = clamp(t.b, 0.0, 1.0);
+	float dry = smoothstep(6.0, 70.0, age);
+	vec2 n = t.rg * 2.0 - 1.0;
+	n = vec2(n.x * rot.x - n.y * rot.y, n.x * rot.y + n.y * rot.x);
+	vec2 uv = (cpos - map_rect.xy) / map_rect.zw;
+	vec3 dc = textureLod(map_day, uv, 1.0).rgb;
+	vec3 lt = vec3(1.0);
+	vec3 refl = vec3(0.45, 0.5, 0.55);
+	if (night_amount > 0.001) {
+		vec3 nc = wx_night(textureLod(map_night, uv, 1.0).rgb, dc);
+		lt = mix(vec3(1.0), clamp(nc / max(dc, vec3(0.1)), vec3(0.0), vec3(2.2)), night_amount);
+		// yansıma: eğime göre çevredeki ışıklı bir noktayı al (lamba, ateş), gökten soğuk pay
+		vec2 off = vec2(n.x * 90.0, n.y * 50.0 - 34.0) / map_rect.zw;
+		refl = mix(refl, wx_night(textureLod(map_night, uv + off, 2.0).rgb, dc) * 1.5 + vec3(0.03, 0.04, 0.06), night_amount);
+	}
+	lt += fx_light(cpos) * 1.4;
+	refl += fx_light(cpos);
+	// ince tabaka kırmızı, kalın tabaka neredeyse siyah; kuruyunca kahverengi
+	vec3 alb = mix(vec3(0.225, 0.016, 0.013), vec3(0.075, 0.005, 0.006), smoothstep(0.1, 0.75, th));
+	alb = mix(alb, vec3(0.105, 0.035, 0.022), dry * 0.7);
+	alb *= tint.rgb;
+	float gl = pow(clamp(length(n) * 0.9 + 0.12, 0.0, 1.0), 2.0) * mix(0.95, 0.22, dry) * smoothstep(0.05, 0.3, th + 0.1);
+	vec3 col = alb * lt * (0.75 + 0.5 * clamp(-n.y * 0.8 + 0.4, 0.0, 1.0)) + refl * gl * 0.55;
+	COLOR = vec4(col, a * mix(0.80, 0.97, smoothstep(0.0, 0.35, th)));
+}

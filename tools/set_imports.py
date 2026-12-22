@@ -21,10 +21,20 @@ for f in maps:
         setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
-# karakter sayfaları büyük (16 yön x 20 kare): diskte kayıplı WebP (~1 MB); ekranda ~1:1 çizildiği için mipmap yok
-# (bellek %33 az). Normal sayfaları (_n) oyunda kullanılmıyor, dışa aktarımdan çıkarılır.
+# karakter sayfaları: gece sayfalarının rengi ekran kartında sıkışık durur (ASTC 4x4 / BC7: piksel başına 1 bayt,
+# renk farkı 40 dB üstü); telefonda bir gecenin bütün sayfaları aynı anda bellekte kalabilsin diye. _work sayfaları kayıplı WebP.
 for f in glob.glob("assets/characters/*.png.import"):
-    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
+    if f.endswith(("_a.png.import", "_f.png.import")):
+        # yardımcı dokular (normal + uzuv kodu, akış): bayt değerleri bozulmamalı
+        setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+    elif os.path.exists(f.replace(".png.import", ".json")):
+        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false"})
+    else:
+        setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
+for f in glob.glob("assets/ui/portraits/*.png.import"):
+    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
+for f in glob.glob("assets/gibs/*.png.import"):
+    setp(f, **{"compress/mode": 0, "mipmaps/generate": "true" if "blood" in f else "false"})
 for f in glob.glob("assets/props/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
 # siper atlasları (gündüz + gece): ekran kartında sıkışık durur, bellek dörtte bire iner

@@ -10,13 +10,9 @@ var glow_tex: Texture2D
 var soft_tex: Texture2D
 var chip_tex: Texture2D
 var streak_tex: Texture2D
-var splat_texs: Array[Texture2D] = []
 var casing_tex: Texture2D
 var flash_texs: Array[Texture2D] = []
 var hole_tex: Texture2D
-var spray_tex: Texture2D
-var bone_tex: Texture2D
-var gib_cache := {}
 var casings: Array = []
 var MAX_CASINGS := 60
 var decal_layer: Node2D
@@ -26,6 +22,7 @@ var decal_mat: ShaderMaterial
 var shake_amt := 0.0
 var boom: Node2D
 var night := 0.0
+var gore                # gore.gd: kan ve kopan parçalar (front.gd kurar)
 var snd := Callable()   # (ad, ekran noktası, dB, perde oynaması, ara ms): konumlu ses
 var decals: Array = []
 var MAX_DECALS := 260
@@ -41,14 +38,10 @@ func _init() -> void:
 	soft_tex = load("res://assets/fx/puff.png") if ResourceLoader.exists("res://assets/fx/puff.png") else _soft_blob(64)
 	chip_tex = _radial(8, [Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.0, 0.6, 1.0])
 	streak_tex = _streak()
-	for i in 5:
-		splat_texs.append(_splat(64, i))
 	casing_tex = _casing()
 	for i in 3:
 		flash_texs.append(_flash(i))
 	hole_tex = _radial(16, [Color(0.02, 0.02, 0.02, 0.95), Color(0.05, 0.045, 0.04, 0.7), Color(0.1, 0.09, 0.08, 0)], [0.0, 0.35, 1.0])
-	spray_tex = _spray()
-	bone_tex = _radial(8, [Color(0.92, 0.88, 0.78, 1), Color(0.8, 0.74, 0.62, 1), Color(0.6, 0.5, 0.4, 0)], [0.0, 0.55, 1.0])
 	if q < 1.0:
 		MAX_CASINGS = 24
 	add_mat = CanvasItemMaterial.new()
@@ -181,101 +174,6 @@ func _flash(seed_: int) -> Texture2D:
 					a = maxf(a, clampf(1.0 - absf(perp) / (pt[2] * (1.0 - along / pt[1])), 0.0, 1.0) * (1.0 - along / pt[1]) * 0.8)
 			var hot := clampf(a * 1.4, 0.0, 1.0)
 			img.set_pixel(x, y, Color(1.0, 0.75 + 0.25 * hot, 0.35 + 0.6 * hot * hot, clampf(a, 0.0, 1.0)))
-	return ImageTexture.create_from_image(img)
-
-
-func _spray() -> Texture2D:
-	# yön verilmiş kan sıçraması (kafadan vuruş): bir uçtan genişleyen damla yelpazesi
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 909
-	var w := 96
-	var h := 48
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var drops := []
-	for i in 40:
-		var u := pow(rng.randf(), 0.7)
-		drops.append([Vector2(u * w * 0.95, h / 2.0 + rng.randf_range(-1, 1) * h * 0.45 * u), 1.0 + rng.randf() * 3.5 * (1.0 - u * 0.6)])
-	for y in h:
-		for x in w:
-			var vv := 0.0
-			var pp := Vector2(x, y)
-			for d in drops:
-				var dd: float = pp.distance_to(d[0]) / d[1]
-				vv += 1.0 / (1.0 + dd * dd * dd * dd)
-			var core := clampf(1.0 - pp.distance_to(Vector2(4, h / 2.0)) / 12.0, 0.0, 1.0)
-			var a := clampf((vv + core) * 2.0 - 0.6, 0.0, 1.0)
-			img.set_pixel(x, y, Color(0.3, 0.02, 0.015, a * 0.9))
-	return ImageTexture.create_from_image(img)
-
-
-## Kopan uzuv dokusu: deri silindiri (gölgeli), giysi kısmı, uçta el/ayakkabı, kopuk uçta kemik ve et.
-func gib_tex(kind: String, skin: Color, cloth: Color) -> Texture2D:
-	var key := "%s_%s_%s" % [kind, skin.to_html(), cloth.to_html()]
-	if gib_cache.has(key):
-		return gib_cache[key]
-	var w := 34 if kind == "arm" else 40
-	var h := 10 if kind == "arm" else 12
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(key)
-	for y in h:
-		for x in w:
-			var u := float(x) / (w - 1)
-			var rad := 0.5
-			if kind == "arm":
-				rad = 0.36 if u < 0.78 else 0.46     # el biraz daha geniş
-			else:
-				rad = 0.46 - 0.12 * u if u < 0.82 else 0.5   # ayakkabı
-			var v := (float(y) - (h - 1) / 2.0) / ((h - 1) / 2.0)
-			if absf(v) > rad * 2.0:
-				continue
-			var nv := v / (rad * 2.0)
-			var shade := 0.55 + 0.45 * sqrt(maxf(0.0, 1.0 - nv * nv)) - 0.25 * maxf(0.0, nv)
-			var c: Color
-			if u < 0.08:
-				# kopuk uç: et ve ortada kemik
-				c = Color(0.92, 0.88, 0.78) if absf(nv) < 0.35 else Color(0.45, 0.03, 0.02)
-			elif kind == "arm" and u < 0.55:
-				c = cloth * shade     # kol yeni
-			elif kind == "leg" and u < 0.82:
-				c = cloth * shade     # pantolon
-			elif kind == "leg":
-				c = Color(0.08, 0.07, 0.06) * shade   # ayakkabı
-			else:
-				c = skin * shade
-				if u > 0.9 and absf(nv) > 0.3:
-					continue          # parmak araları
-			# kan lekeleri
-			if u < 0.3 and rng.randf() < (0.3 - u) * 2.5:
-				c = c.lerp(Color(0.35, 0.02, 0.01), 0.7)
-			c.a = 1.0
-			img.set_pixel(x, y, c)
-	var tex := ImageTexture.create_from_image(img)
-	gib_cache[key] = tex
-	return tex
-
-
-func _splat(sz: int, seed_: int) -> Texture2D:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77 + seed_
-	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	var blobs := []
-	for i in 9:
-		var c := Vector2(sz / 2.0, sz / 2.0) + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * sz * (0.05 + 0.25 * rng.randf())
-		blobs.append([c, sz * rng.randf_range(0.06, 0.2)])
-	for i in 14:   # sıçrayan damlalar
-		var a := rng.randf() * TAU
-		var r := sz * rng.randf_range(0.25, 0.46)
-		blobs.append([Vector2(sz / 2.0, sz / 2.0) + Vector2(cos(a), sin(a)) * r, sz * rng.randf_range(0.012, 0.035)])
-	for y in sz:
-		for x in sz:
-			var v := 0.0
-			for b in blobs:
-				var d: float = (Vector2(x, y) - b[0]).length() / b[1]
-				v += 1.0 / (1.0 + d * d * d * d)
-			var a := clampf((v - 0.5) * 3.0, 0.0, 1.0)
-			var dark := clampf(v * 0.25, 0.0, 0.5)
-			img.set_pixel(x, y, Color(0.32 - dark * 0.3, 0.02, 0.015, a * 0.92))
 	return ImageTexture.create_from_image(img)
 
 
@@ -547,126 +445,53 @@ func ricochet(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0
 
 ## Kafadan vuruş: kan bulutu, kafatası ve beyin parçaları, arkaya yön verilmiş sıçrama izi.
 func headshot(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0, wdir := Vector2.ZERO) -> void:
-	var c1 := _nightc(Color(0.6, 0.04, 0.03))
-	var c2 := _nightc(Color(0.35, 0.02, 0.02))
-	# kan bulutu (pembe-kırmızı sis)
-	_particles(pos, z + 3, 10, 0.7, soft_tex, _grad([Color(c1.r, c1.g, c1.b, 0.75), Color(c2.r, c2.g, c2.b, 0.35), Color(c2.r, c2.g, c2.b, 0)], [0.0, 0.3, 1.0]),
-		Vector2(30, 120), dir, 55, Vector2(0, 40), Vector2(0.2, 0.5), false, 60.0)
-	# kalın damlalar
-	_particles(pos, z + 3, 22, 0.6, chip_tex, _grad([c1, Color(c2.r, c2.g, c2.b, 0)], [0.0, 1.0]),
-		Vector2(120, 380), dir, 40, Vector2(0, 760), Vector2(0.3, 0.75))
-	# kafatası parçaları ve beyin topakları
-	_particles(pos, z + 3, 7, 0.75, bone_tex, _grad([_nightc(Color(0.95, 0.9, 0.8)), _nightc(Color(0.7, 0.6, 0.5))]),
-		Vector2(100, 300), Vector2(dir.x, -0.8).normalized(), 50, Vector2(0, 820), Vector2(0.35, 0.7))
-	_particles(pos, z + 3, 6, 0.75, chip_tex, _grad([_nightc(Color(0.55, 0.25, 0.25)), _nightc(Color(0.4, 0.12, 0.1))]),
-		Vector2(80, 260), Vector2(dir.x, -0.7).normalized(), 45, Vector2(0, 820), Vector2(0.5, 0.9))
-	var fl := _sprite(soft_tex, pos, z + 4, false, Color(c1.r, c1.g, c1.b, 0.85), Vector2(0.35, 0.35))
-	_fade_free(fl, 0.35, Vector2(0.6, 0.6))
-	if wpos != Vector2.INF:
-		# yerde mermi yönünde uzanan sıçrama izi
-		var s := Sprite2D.new()
-		s.texture = spray_tex
-		var sd: Vector2 = iso.screen(wpos + wdir * 30.0, gz) - iso.screen(wpos, gz)
-		s.position = iso.screen(wpos, gz)
-		s.offset = Vector2(48 - 6, 0)
-		s.rotation = sd.angle()
-		s.scale = Vector2(0.75, 0.55)
-		s.material = decal_mat
-		decal_layer.add_child(s)
-		decals.append(s)
-		s.modulate.a = 0.0
-		s.create_tween().tween_property(s, "modulate:a", 1.0, 0.25).set_delay(0.12)
-		decal(wpos + wdir * 14.0, gz, 0.3, 0.5)
+	var gp: Vector2 = wpos if wpos != Vector2.INF else iso.ground(pos + Vector2(0, 52), gz)
+	gore.headshot(gp, gz, clampf((iso.screen(gp, gz).y - pos.y) / iso.ce, 8.0, 140.0), _wdir(dir, wdir))
 
 
 ## Kopan uzuv: dönerek uçar, yere düşer, seker, kan izi bırakıp yerde kalır (gece sonunda temizlenir).
-func gib(pos: Vector2, dir: Vector2, z: int, kind: String, skin: Color, cloth: Color, wpos: Vector2, gz: float) -> void:
-	var tex := gib_tex(kind, skin, cloth)
-	var s := Sprite2D.new()
-	s.texture = tex
-	s.position = pos
-	s.z_index = z + 3
-	s.z_as_relative = false
-	s.scale = Vector2(0.75, 0.75)
-	s.modulate = _nightc(Color(1, 1, 1))
-	top_layer.add_child(s)
-	var land: Vector2 = iso.screen(wpos, gz)
-	var hgt := randf_range(40, 90)
-	var ft := randf_range(0.45, 0.65)
-	var spin := randf_range(10, 22) * (1.0 if randf() < 0.5 else -1.0)
-	var r0 := randf() * TAU
-	var tw := s.create_tween()
-	var fly := func(tt: float) -> void:
-		if is_instance_valid(s):
-			s.position = pos.lerp(land, tt) + Vector2(0, -hgt * 4.0 * tt * (1.0 - tt))
-			s.rotation = r0 + spin * tt * ft
-	tw.tween_method(fly, 0.0, 1.0, ft)
-	var p1 := land + Vector2(dir.x * randf_range(6, 14), randf_range(-2, 3))
-	var hop := func(tt: float) -> void:
-		if is_instance_valid(s):
-			s.position = land.lerp(p1, tt) + Vector2(0, -8.0 * 4.0 * tt * (1.0 - tt))
-			s.rotation += spin * 0.01
-	tw.tween_method(hop, 0.0, 1.0, 0.16)
-	# kan damlası izi uçuş boyunca
-	_particles(pos, z + 2, 6, 0.5, chip_tex, _grad([_nightc(Color(0.5, 0.03, 0.02)), Color(0.3, 0.0, 0.0, 0)]),
-		Vector2(40, 140), Vector2(dir.x, -0.6).normalized(), 40, Vector2(0, 700), Vector2(0.25, 0.5))
-	var rest := func() -> void:
-		if not is_instance_valid(s):
-			return
-		# yerde kalan parça: çıkartma katmanına taşı (karakterlerin altında)
-		decal(wpos + Vector2(randf_range(-6, 6), randf_range(-4, 4)), gz, randf_range(0.2, 0.32), 0.6)
-		var rot := s.rotation
-		var gp := s.position
-		s.get_parent().remove_child(s)
-		s.material = decal_mat
-		s.position = gp
-		s.rotation = rot
-		s.scale = Vector2(0.75, 0.6)
-		s.z_index = 0
-		s.z_as_relative = true
-		decal_layer.add_child(s)
-		decals.append(s)
-	tw.tween_callback(rest)
-	tw.tween_callback(func(): _sound("splat", land, -16.0, 0.1, 60))
+func gib(pos: Vector2, dir: Vector2, _z: int, kind: String, _skin: Color, _cloth: Color, wpos: Vector2, gz: float) -> void:
+	var d := _wdir(dir, Vector2.ZERO)
+	gore.gib("walker_" + ("arm" if kind == "arm" else "leg"), wpos - d * 30.0, gz, 40.0, d * 130.0, 150.0)
 
 
 ## Şişko patlaması: sarı-yeşil safra bulutu, et ve kan yağmuru, geniş ıslak leke.
 func gore_burst(pos: Vector2, z: int, wpos: Vector2, gz: float) -> void:
-	var bile := _nightc(Color(0.55, 0.55, 0.2))
-	var c1 := _nightc(Color(0.5, 0.05, 0.03))
-	_particles(pos, z + 3, 16, 1.1, soft_tex, _grad([Color(bile.r, bile.g, bile.b, 0.7), Color(bile.r * 0.7, bile.g * 0.7, bile.b * 0.5, 0.35), Color(bile.r * 0.5, bile.g * 0.5, bile.b * 0.4, 0)], [0.0, 0.35, 1.0]),
+	var bile := _nightc(Color(0.42, 0.4, 0.16))
+	_particles(pos, z + 3, 16, 1.1, soft_tex, _grad([Color(bile.r, bile.g, bile.b, 0.6), Color(bile.r * 0.7, bile.g * 0.7, bile.b * 0.5, 0.3), Color(bile.r * 0.5, bile.g * 0.5, bile.b * 0.4, 0)], [0.0, 0.35, 1.0]),
 		Vector2(40, 170), Vector2(0, -1), 180, Vector2(0, 30), Vector2(0.4, 0.9), false, 70.0)
-	_particles(pos, z + 3, 40, 0.8, chip_tex, _grad([c1, Color(c1.r * 0.6, 0.01, 0.01, 0)]),
-		Vector2(150, 460), Vector2(0, -1), 160, Vector2(0, 800), Vector2(0.35, 0.8))
-	_particles(pos, z + 3, 24, 0.8, chip_tex, _grad([bile, Color(bile.r * 0.6, bile.g * 0.6, bile.b * 0.4, 0)]),
-		Vector2(120, 380), Vector2(0, -1), 170, Vector2(0, 760), Vector2(0.3, 0.7))
-	var fl := _sprite(soft_tex, pos, z + 4, false, Color(bile.r, bile.g, bile.b, 0.8), Vector2(0.6, 0.6))
-	_fade_free(fl, 0.5, Vector2(1.2, 1.2))
-	decal(wpos, gz, 0.75, 1.2, Color(0.75, 0.8, 0.45, 1))
-	for i in 6:
-		decal(wpos + Vector2(randf_range(-60, 60), randf_range(-40, 40)), gz, randf_range(0.15, 0.3), 0.6)
-	for i in 3:
-		gib(pos, Vector2(randf_range(-1, 1), -0.6).normalized(), z, "arm" if i == 0 else "leg", _nightc(Color(0.55, 0.56, 0.42)), _nightc(Color(0.5, 0.48, 0.4)),
-			wpos + Vector2(randf_range(-70, 70), randf_range(-45, 45)), gz)
+	gore.spray(wpos, gz, 40.0, Vector2.ZERO, 26, 260.0, 230.0, 1.0, 11.0, 6)
 
 
 # ------------------------------------------------------------------ kan ve isabet
-func blood_hit(pos: Vector2, dir: Vector2, z: int, amount := 1.0, ground_pos := Vector2.INF, ground_z := 0.0) -> void:
-	var c1 := _nightc(Color(0.55, 0.03, 0.02))
-	_particles(pos, z + 1, int(10 * amount), 0.45, chip_tex, _grad([c1, Color(c1.r * 0.6, 0.01, 0.01, 0)]),
-		Vector2(70, 220), dir, 35, Vector2(0, 700), Vector2(0.25, 0.6))
-	_particles(pos, z + 1, int(4 * amount), 0.3, soft_tex, _grad([Color(c1.r, 0.02, 0.02, 0.55), Color(0.3, 0.0, 0.0, 0)]),
-		Vector2(20, 60), dir, 50, Vector2.ZERO, Vector2(0.12, 0.25))
-	if ground_pos != Vector2.INF and randf() < 0.55 * amount:
-		decal(ground_pos + Vector2(randf_range(-10, 10), randf_range(-6, 6)), ground_z, randf_range(0.18, 0.4))
+## Ekran yönünü yer yönüne çevirir (yukarı bileşen atılır).
+func _wdir(dir: Vector2, wdir: Vector2) -> Vector2:
+	if wdir != Vector2.ZERO:
+		return wdir.normalized()
+	var d: Vector2 = iso.ground(Vector2(dir.x, dir.y * 0.4)) - iso.ground(Vector2.ZERO)
+	return d.normalized() if d.length() > 0.01 else Vector2(1, 0)
 
 
+func blood_hit(pos: Vector2, dir: Vector2, _z: int, amount := 1.0, ground_pos := Vector2.INF, ground_z := 0.0) -> void:
+	# ekran noktasından yer noktası: verilmediyse ortalama göğüs yüksekliği varsayılır
+	var d := _wdir(dir, Vector2.ZERO)
+	var h := 42.0
+	var gp: Vector2 = iso.ground(pos + Vector2(0, h * iso.ce), ground_z)
+	if ground_pos != Vector2.INF:
+		gp = ground_pos - d * 14.0
+		h = clampf((iso.screen(gp, ground_z).y - pos.y) / iso.ce, 6.0, 120.0)
+	gore.hit(gp, ground_z, h, d, amount)
+
+
+## Kan gölü (grow > 0) ya da yere yapışan sprite (is, yanık; dokusunu çağıran değiştirebilir).
 func decal(wpos: Vector2, z: float, size: float, grow := 0.0, col := Color(1, 1, 1, 1)) -> Sprite2D:
+	if grow > 0.0:
+		gore.stain("pool", wpos, z, size * 90.0, INF, 6.0)
+		return null
 	var s := Sprite2D.new()
-	s.texture = splat_texs[randi() % splat_texs.size()]
+	s.texture = soft_tex
 	s.position = iso.screen(wpos, z)
 	s.scale = Vector2(size, size * 0.62)
-	s.rotation = randf_range(-0.3, 0.3)
 	s.modulate = col
 	s.material = decal_mat
 	decal_layer.add_child(s)
@@ -675,10 +500,6 @@ func decal(wpos: Vector2, z: float, size: float, grow := 0.0, col := Color(1, 1,
 		var old: Sprite2D = decals.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
-	if grow > 0.0:
-		var target := s.scale * (1.0 + grow)
-		s.scale *= 0.3
-		s.create_tween().tween_property(s, "scale", target, 2.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	return s
 
 

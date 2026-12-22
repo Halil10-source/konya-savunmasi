@@ -2,23 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b0p8k04a6p56x"
-path="res://.godot/imported/soldier.png-befd575c38b61b6453d9f108b842c1ca.ctex"
+uid="uid://ud0j4u7skx22"
+path.bptc="res://.godot/imported/soldier.png-befd575c38b61b6453d9f108b842c1ca.bptc.ctex"
+path.astc="res://.godot/imported/soldier.png-befd575c38b61b6453d9f108b842c1ca.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/characters/soldier.png"
-dest_files=["res://.godot/imported/soldier.png-befd575c38b61b6453d9f108b842c1ca.ctex"]
+dest_files=["res://.godot/imported/soldier.png-befd575c38b61b6453d9f108b842c1ca.bptc.ctex", "res://.godot/imported/soldier.png-befd575c38b61b6453d9f108b842c1ca.astc.ctex"]
 
 [params]
 
-compress/mode=1
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

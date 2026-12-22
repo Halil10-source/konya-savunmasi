@@ -30,8 +30,6 @@ var lane_y := 0.0
 var id := 0
 var reward := 3
 var hit_t := 0.0         # isabet sarsılması (kalan süre)
-var die_col := -1        # yığılma animasyonunun ilk sütunu
-var die_dir := 0
 var idle_ph := 0.0
 var sheet := ""          # çizim sayfası (kol kopunca "_noarm" sürümüne geçer)
 var maimed := false
@@ -40,6 +38,39 @@ var phase := 0           # dev: 0 normal, 1 öfke (çevresini kışkırtır), 2 
 var frenzy := 0.0        # dev kükremesiyle kışkırmış: hızlı ve sık vurur (kalan süre)
 var legless := false     # patlamada bacakları kopmuş, sürünüyor
 var climb_x0 := 0.0
+
+# gövde durumu (zed.gd)
+var act := ""            # "", stumble, air, land, die, still
+var act_t := 0.0
+var vz := 0.0            # havadayken düşey hız
+var air_n := 1.0         # uçuş süresi
+var air_clip := "blast_b"
+var air_deg := 180.0
+var lie_t := 1.0
+var dusted := false
+var yaw_off := 0.0
+var surge := 0.0         # adım içi hızlanma payı
+var hammer := false      # siperi iki yumrukla döver
+var strikes := 0
+var gib := "walker"      # kopan parçaların giysi türü
+var cut := Vector4(2, 2, 2, 2)   # sol kol, sağ kol, sol bacak, sağ bacak: bu konumdan sonrası yok
+var cut2 := Vector2(2, -1)       # baş, gövdenin altı
+var wnd := Vector4(-1, 0, -1, 0)
+var wnd_i := 0
+var hit_clip := ""
+var trail := 0.0
+var trail_n := 0
+var flail := false       # yanarken çırpınarak koşar
+var die_clip := ""
+var die_ts: Array = []
+var die_deg := 180.0
+var shredded := false    # patlamada parçalandı: gövdesi yok
+var gone := false
+
+
+## Yerde mi (sürünüyor, serilmiş, kalkıyor)? Nişan noktası buna göre alçalır.
+func low() -> bool:
+	return legless or act == "land" or act == "still" or (act == "stumble" and act_t < 1.6)
 
 
 func alive() -> bool:
