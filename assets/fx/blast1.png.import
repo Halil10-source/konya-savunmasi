@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b62d4nd7qwlyj"
-path="res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.ctex"
+path.bptc="res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.bptc.ctex"
+path.astc="res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/fx/blast1.png"
-dest_files=["res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.ctex"]
+dest_files=["res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.bptc.ctex", "res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.astc.ctex"]
 
 [params]
 
-compress/mode=1
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.92
 compress/uastc_level=0

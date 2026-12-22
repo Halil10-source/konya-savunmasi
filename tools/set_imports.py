@@ -18,19 +18,20 @@ for d in ["front", "back"]:
 maps += glob.glob("assets/scenes/front/s*/day.png.import") + glob.glob("assets/scenes/front/s*/night.png.import") + glob.glob("assets/scenes/back/s*/day.png.import") + glob.glob("assets/scenes/back/s*/noloco.png.import") + glob.glob("assets/scenes/back/s*/loco.png.import")
 for f in maps:
     if os.path.exists(f):
-        setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "true"})
+        # ekran kartında sıkışık (ASTC 4x4 / BC7): bellek dörtte bir, sahne geçişinde WebP çözme beklemesi yok
+        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 # karakter sayfaları: gece sayfalarının rengi ekran kartında sıkışık durur (ASTC 4x4 / BC7: piksel başına 1 bayt,
-# renk farkı 40 dB üstü); telefonda bir gecenin bütün sayfaları aynı anda bellekte kalabilsin diye. _work sayfaları kayıplı WebP.
+# renk farkı 40 dB üstü); telefonda bir gecenin bütün sayfaları aynı anda bellekte kalabilsin diye.
 for f in glob.glob("assets/characters/*.png.import"):
     if f.endswith(("_a.png.import", "_f.png.import")):
         # yardımcı dokular (normal + uzuv kodu, akış): bayt değerleri bozulmamalı
         setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
-    elif os.path.exists(f.replace(".png.import", ".json")):
-        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false"})
-    else:
+    elif f.endswith("_n.png.import"):
         setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
+    else:
+        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false"})
 for f in glob.glob("assets/ui/portraits/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
 for f in glob.glob("assets/gibs/*.png.import"):
@@ -44,6 +45,9 @@ for f in glob.glob("assets/barricade/*.png.import"):
 # patlama/ateş kareleri önçarpılmış alfa taşır: kenar düzeltmesi rengi bozar, kapalı olmalı
 for f in glob.glob("assets/fx/*.png.import"):
     if f.endswith("noise.png.import"):      # gürültü dokusu veri gibi okunur: kayıpsız kalır
+        continue
+    if re.search(r"/(blast|fire|jet)\d+\.png", f):      # büyük kare kitapları ekran kartında sıkışık
+        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
         continue
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 

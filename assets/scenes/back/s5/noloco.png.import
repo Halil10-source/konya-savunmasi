@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xdxpbf8w07hr"
-path="res://.godot/imported/noloco.png-4e9be6bdcdf7bdd77f4d6a5ee08addaf.ctex"
+path.bptc="res://.godot/imported/noloco.png-4e9be6bdcdf7bdd77f4d6a5ee08addaf.bptc.ctex"
+path.astc="res://.godot/imported/noloco.png-4e9be6bdcdf7bdd77f4d6a5ee08addaf.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/scenes/back/s5/noloco.png"
-dest_files=["res://.godot/imported/noloco.png-4e9be6bdcdf7bdd77f4d6a5ee08addaf.ctex"]
+dest_files=["res://.godot/imported/noloco.png-4e9be6bdcdf7bdd77f4d6a5ee08addaf.bptc.ctex", "res://.godot/imported/noloco.png-4e9be6bdcdf7bdd77f4d6a5ee08addaf.astc.ctex"]
 
 [params]
 
-compress/mode=1
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.9
 compress/uastc_level=0

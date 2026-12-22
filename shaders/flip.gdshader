@@ -51,7 +51,7 @@ void fragment() {
 		float raw = max(0.0, c.r - c.b);
 		float cool = smoothstep(6.0, 21.0, age);
 		float crack = ridge * ridge * ridge;
-		keep = mix(1.0, smoothstep(0.24, 0.75, raw * (0.35 + 1.5 * crack)) * (1.0 - smoothstep(20.0, 33.0, age)), cool);
+		keep = mix(1.0, smoothstep(0.28, 0.74, raw * (0.62 + 0.95 * crack)) * (1.0 - smoothstep(20.0, 33.0, age)), cool);
 		float g = c.b * 0.92 + raw * 0.2;
 		smk = vec3(1.0, 0.91, 0.81) * g * mix(0.62 + 0.5 * ridge, 0.8 + 0.2 * ridge, smoothstep(14.0, 32.0, age)) * mix(1.0, 0.86, cool) + vec3(0.5, 0.2, 0.06) * raw * raw * (1.0 - cool) * 0.6;
 	}
