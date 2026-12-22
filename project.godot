@@ -59,6 +59,22 @@ night_amount={
 "type": "float",
 "value": 0.0
 }
+fx_l0={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+fx_l1={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+fx_l2={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+fx_l3={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
 weather={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

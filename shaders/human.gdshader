@@ -1,0 +1,193 @@
+// Sıkı paketli insan/zombi sayfaları (tools/pack_sheets.py): iki kare arasında akış haritasıyla ara kare üretir,
+// haritadan türetilen ışıkla (yön + renk) normal haritasına göre gölgeler, kopan uzuvları keser, yaraları boyar.
+// Aynı malzeme hem gövdeyi hem yere düşen gölgeyi çizer: gölge düğümünün y ölçeği x'ten %1 büyüktür.
+shader_type canvas_item;
+
+global uniform sampler2D map_depth;
+global uniform sampler2D map_ground;
+global uniform sampler2D map_day;
+global uniform sampler2D map_night;
+global uniform vec4 map_rect;
+global uniform vec4 iso_params;       // cos e, sin e, dmin, drange
+global uniform float night_amount;
+#include "res://shaders/maplight.gdshaderinc"
+
+uniform sampler2D aux_tex : filter_linear, repeat_disable;     // yarı çöz.: RG normal, B uzuv kodu, A arkadaki gövde
+uniform sampler2D flow_tex : filter_linear, repeat_disable;    // çeyrek çöz.: RG akış
+uniform vec4 ra;                      // A karesi: atlasta x, y, genişlik, yükseklik
+uniform vec4 rb;
+uniform vec4 oab;                     // A ve B karelerinin çapaya göre sol üstü
+uniform float k = 0.0;                // A -> B geçişi
+uniform float flow_on = 0.0;
+uniform float foot_z = 0.0;
+uniform float bias = 12.0;
+uniform float sill_y = 1e9;           // penceredeki adam: bu ekran çizgisinin altı duvarın arkasında, üstü derinlikten bağımsız
+uniform float min_light = 0.34;
+uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
+uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
+uniform vec4 cut = vec4(2.0);         // sol kol, sağ kol, sol bacak, sağ bacak: bu konumdan sonrası kopuk
+uniform vec2 cut2 = vec2(2.0, -1.0);  // baş; gövdenin altı (ikiye bölünme)
+uniform vec4 wnd = vec4(-1.0);        // iki yara: uzuv, konum
+uniform float char_k = 0.0;           // yanık karartması
+uniform float air = 0.0;              // havada: yerdeki gölge küçülür (yükseklik px)
+
+varying vec2 lp;
+varying vec2 cpos;
+varying vec2 foot;
+varying flat vec3 v_tint;
+varying flat vec3 v_dir;
+varying flat float v_dk;
+varying flat vec3 v_haze;
+varying flat vec3 v_fx;
+varying flat vec3 v_fxd;
+varying flat float v_shadow;
+
+void vertex() {
+	lp = VERTEX;
+	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
+	v_shadow = MODEL_MATRIX[1].y > MODEL_MATRIX[0].x * 1.005 ? 1.0 : 0.0;
+	float ce = iso_params.x; float se = iso_params.y;
+	v_tint = vec3(1.0); v_dir = normalize(vec3(-0.35, 0.6, 0.7)); v_dk = 0.35; v_haze = vec3(0.0); v_fx = vec3(0.0); v_fxd = vec3(0.0, 0.0, 1.0);
+	if (night_amount > 0.001) {
+		map_light(foot, ce, se, v_tint, v_dir, v_dk, v_haze);
+		fx_dir(foot, ce, se, v_fx, v_fxd);
+	}
+	if (v_shadow > 0.5) {
+		// ışıktan uzağa yatan gölge: yükseklik, yerdeki yöne taşınır (gündüz sabit güneş)
+		float h = -VERTEX.y / ce;
+		vec2 day = vec2(0.72, -0.30);
+		vec2 away = -vec2(v_dir.x, -v_dir.y * 0.35 + v_dir.z * 0.2);
+		vec2 nd = vec2(away.x * 0.95, away.y * 0.55 * se);
+		vec2 sd = mix(day, nd, step(0.5, night_amount));
+		VERTEX = vec2(VERTEX.x * 0.92, 0.0) + sd * h;
+	}
+	cpos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+}
+
+ivec2 texel(sampler2D tex, vec2 p) {
+	ivec2 sz = textureSize(tex, 0);
+	return clamp(ivec2((p - map_rect.xy) / map_rect.zw * vec2(sz)), ivec2(0), sz - ivec2(1));
+}
+
+float dec(vec4 t) {
+	return (floor(t.r * 255.0 + 0.5) * 256.0 + floor(t.g * 255.0 + 0.5)) / 65535.0;
+}
+
+float inside(vec2 q, vec2 wh) {
+	vec2 e = step(vec2(0.0), q) * step(q, wh);
+	return e.x * e.y;
+}
+
+void fragment() {
+	vec2 qa = lp - oab.xy;
+	vec2 qb = lp - oab.zw;
+	vec2 mv = vec2(0.0);
+	if (flow_on > 0.5) {
+		vec2 lo = vec2(2.5); 
+		mv = (texture(flow_tex, (clamp(qa, lo, ra.zw - lo) + ra.xy) * TEXTURE_PIXEL_SIZE).rg * 255.0 - 128.0) * 0.25;
+		mv = (texture(flow_tex, (clamp(qa - mv * k, lo, ra.zw - lo) + ra.xy) * TEXTURE_PIXEL_SIZE).rg * 255.0 - 128.0) * 0.25;
+	}
+	qa -= mv * k;
+	qb += mv * (1.0 - k);
+	vec4 a = k < 0.995 ? texture(TEXTURE, (clamp(qa, vec2(0.5), ra.zw - 0.5) + ra.xy) * TEXTURE_PIXEL_SIZE) * inside(qa, ra.zw) : vec4(0.0);
+	vec4 b = k > 0.005 ? texture(TEXTURE, (clamp(qb, vec2(0.5), rb.zw - 0.5) + rb.xy) * TEXTURE_PIXEL_SIZE) * inside(qb, rb.zw) : vec4(0.0);
+	// akışlı geçişte iki kare aynı yüzeyi gösterir: saydamlık çift görüntü yapmasın diye baskın kare ağır basar
+	float kk = flow_on > 0.5 ? smoothstep(0.25, 0.75, k) : k;
+	vec4 col = vec4(a.rgb * a.a * (1.0 - kk) + b.rgb * b.a * kk, mix(a.a, b.a, kk));
+	if (col.a < 0.012) { discard; }
+	col.rgb /= col.a;
+
+	bool useb = k > 0.5;
+	vec2 qx = useb ? clamp(qb, vec2(1.0), rb.zw - 1.0) + rb.xy : clamp(qa, vec2(1.0), ra.zw - 1.0) + ra.xy;
+	vec4 ax = texelFetch(aux_tex, ivec2(qx * 0.5), 0);
+	float code = floor(ax.b * 255.0 + 0.5) - 1.0;
+	float limb = code < 0.0 ? 9.0 : floor(code / 36.0);
+	float at = code < 0.0 ? 0.0 : (code - limb * 36.0) / 35.0;
+	float cmax = limb < 0.5 ? cut2.x : (limb < 1.5 ? cut.x : (limb < 2.5 ? cut.y : (limb < 3.5 ? cut.z : (limb < 4.5 ? cut.w : 2.0))));
+	float gore = 0.0;
+	float wn = wx_hash(floor(qx * 0.5)) ;
+	if (cmax < 1.5) {
+		float ed = at - cmax + (wn - 0.5) * 0.05;
+		if (ed > 0.0) {
+			if (ax.a > 0.03 && limb < 2.5) {
+				col.rgb = mix(col.rgb, vec3(0.16, 0.015, 0.012) * (0.6 + ax.a), 0.88);   // kolun arkasındaki gövde: kana bulanmış
+				gore = 1.0;
+			} else if (col.a > 0.35) {
+				discard;
+			}
+		} else {
+			gore = smoothstep(-0.17, -0.02, ed);
+		}
+	}
+	if (cut2.y > 0.0) {
+		if ((limb > 2.5 && limb < 4.5) || (limb > 4.5 && limb < 5.5 && at < cut2.y + (wn - 0.5) * 0.12)) { if (col.a > 0.35) { discard; } }
+		else if (limb > 4.5 && limb < 5.5) { gore = max(gore, 1.0 - smoothstep(cut2.y, cut2.y + 0.22, at)); }
+	}
+	if (limb < 6.0) {
+		float w1 = abs(limb - wnd.x) < 0.5 ? 1.0 - smoothstep(0.03, 0.2, abs(at - wnd.y) + (wn - 0.5) * 0.16) : 0.0;
+		float w2 = abs(limb - wnd.z) < 0.5 ? 1.0 - smoothstep(0.03, 0.2, abs(at - wnd.w) + (wn - 0.5) * 0.16) : 0.0;
+		gore = max(gore, max(w1, w2) * 0.9);
+	}
+
+	// derinlik testi: harita engelleri (torba, araç, duvar) adamı örter
+	float ce = iso_params.x;
+	float se = iso_params.y;
+	float scene = dec(texelFetch(map_depth, texel(map_depth, cpos), 0)) * iso_params.w + iso_params.z;
+	float mine;
+	float grounded = 0.0;
+	if (v_shadow > 0.5 || cpos.y > foot.y + 1.0) {
+		mine = dec(texelFetch(map_ground, texel(map_ground, cpos), 0)) * iso_params.w + iso_params.z;
+		grounded = 1.0;
+	} else {
+		mine = -(ce * foot.y / se + foot_z / se) - max(0.0, (foot.y - cpos.y) / ce) * se;
+	}
+	if (v_shadow > 0.5) {
+		if (scene < mine - bias || limb > 8.0 && col.a < 0.3) { discard; }
+		float h = clamp(length(cpos - foot) / 70.0, 0.0, 1.0);
+		COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.2, 0.8, col.a) * mix(0.42, 0.16 + 0.4 * v_dk, night_amount) * (1.0 - 0.75 * h) / (1.0 + air * 0.02));
+	} else {
+		float occ = 1.0;
+		if (sill_y < 1e8) {
+			if (cpos.y > sill_y) { discard; }
+			occ = 0.62 + 0.38 * smoothstep(0.0, 9.0, sill_y - cpos.y);
+		} else {
+			if (scene < mine - bias) { discard; }
+			// hemen altındaki piksel torbanın arkasındaysa: torbaya yaslanma karanlığı
+			if (grounded < 0.5) {
+				float s2 = dec(texelFetch(map_depth, texel(map_depth, cpos + vec2(0.0, 5.0)), 0)) * iso_params.w + iso_params.z;
+				if (s2 < mine - bias) { occ = 0.6; }
+			}
+		}
+		float body = code < 0.0 ? 0.0 : 1.0;
+		vec3 n;
+		n.xy = texture(aux_tex, qx * TEXTURE_PIXEL_SIZE).rg * 2.0 - 1.0;
+		n.z = sqrt(max(0.05, 1.0 - dot(n.xy, n.xy)));
+		vec3 alb = col.rgb * tone;
+		alb = mix(alb, vec3(0.17, 0.012, 0.01) + alb * 0.12, clamp(gore, 0.0, 1.0));
+		alb = mix(alb, alb * 0.12 + vec3(0.012), char_k);
+		alb = mix(alb, flash.rgb, flash.a);
+		vec3 lit = alb;
+		if (night_amount > 0.001) {
+			float lv = dot(v_tint, vec3(0.3, 0.59, 0.11));
+			vec3 t = v_tint * (max(lv, min_light) / max(lv, 0.02));
+			t = mix(vec3(dot(t, vec3(0.3, 0.59, 0.11))), t, 0.8);
+			float df = max(dot(n, v_dir), 0.0);
+			float amb = mix(0.78, 0.42, v_dk);
+			float key = mix(0.55, 1.35, v_dk);
+			float sp = pow(max(dot(n, normalize(v_dir + vec3(0.0, 0.0, 1.0))), 0.0), 18.0) * 0.25 * v_dk;
+			// ay: yukarı bakan yüzeylerde soğuk, çok hafif
+			vec3 moon = vec3(0.10, 0.135, 0.20) * max(n.y * 0.7 + n.z * 0.15, 0.0);
+			vec3 nl = alb * (t * (amb + key * df) + moon) + t * sp;
+			nl += alb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));
+			nl += v_haze * 0.05;
+			lit = mix(alb, nl, night_amount);
+		} else {
+			lit = alb * (0.72 + 0.42 * max(dot(n, v_dir), 0.0));
+		}
+		lit *= mix(1.0, occ, 0.85);
+		// harita render'ındaki ince tane
+		lit *= 1.0 + (wx_hash(floor(cpos * 1.6)) - 0.5) * 0.07;
+		// gölge pikselleri (kod yok, yarı saydam siyah) ışıktan etkilenmez
+		COLOR = vec4(mix(col.rgb * 0.5, lit, body), col.a);
+	}
+}
