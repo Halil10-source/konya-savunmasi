@@ -31,6 +31,7 @@ var crew                 # savunmacıların siper davranışı
 var zed                  # zombi gövdesi: yürüyüş, sarsılma, kopma, ölüm
 var hum                  # insan/zombi sayfaları deposu
 var night_sheets := {}   # tür -> bu gece görünen sayfalar
+var last_sheet := {}          # tür -> son çıkan sayfa
 var hit_how := "shot"    # son isabetin yeri: ölüm animasyonunu seçer
 var bar
 var map_spr: Sprite2D
@@ -306,7 +307,7 @@ func _prepare_sheets(crew_names: Array) -> void:
 			all = night_sheets["walker"].duplicate()     # sürünenler gecenin yürüyenlerinden
 		if all.is_empty():
 			all = ["walker"]
-		var cap: int = {"walker": 5, "runner": 2}.get(k, 3)
+		var cap: int = {"walker": 5}.get(k, 3) if OS.get_environment("ST_KIND") == "" else 9
 		while all.size() > cap:
 			all.remove_at(r.randi() % all.size())
 		night_sheets[k] = all
@@ -366,6 +367,9 @@ func start_night(n: int) -> void:
 		plan.append(["boss", plan[-1][1] + 10.0])
 	plan_i = 0
 	total_enemies = plan.size()
+	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can)
+		for e in plan:
+			e[0] = OS.get_environment("ST_KIND").get_slice(":", 0)
 	_prepare_sheets(_crew_sheets())
 	for z in zombies:
 		if z.view:
@@ -891,8 +895,14 @@ func _spawn_one(kind: String) -> void:
 	var in_mem: Array = hum.only_ready(sheet_list)
 	if not in_mem.is_empty():
 		sheet_list = in_mem
-	var sheet: String = sheet_list[rng.randi() % sheet_list.size()]
+	var si := rng.randi() % sheet_list.size()
+	if sheet_list.size() > 1 and sheet_list[si] == last_sheet.get(kind, ""):      # aynı görünüş art arda gelmesin
+		si = (si + 1) % sheet_list.size()
+	var sheet: String = sheet_list[si]
+	last_sheet[kind] = sheet
 	z.max_hp = z.spec["hp"] * data.night_hp(night_n)
+	if OS.get_environment("ST_KIND").contains(":"):
+		z.max_hp *= float(OS.get_environment("ST_KIND").get_slice(":", 1))
 	z.hp = z.max_hp
 	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15) * data.night_speed(night_n) * (0.88 if weather == "snow" else 1.0)
 	z.r = m(z.spec["r"])

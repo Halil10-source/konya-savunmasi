@@ -764,6 +764,32 @@ class Char2(Char):
             m_ = plain_mat(self.name + "_cant", (0.13, 0.14, 0.09), 0.6, nz=0.5)
             o = blob(self.name + "_cant", 0.06, (0.6, 1.0, 1.2), m_, 1.0, 0.02); self.bone_obj(o, "pelvis", Matrix.Translation(Vector((-0.17, J["joint-pelvis"].y + 0.06, self.waist - 0.09))))
             o = blob(self.name + "_pch", 0.065, (0.7, 1.2, 1.0), m_, 2.0, 0.04); self.bone_obj(o, "pelvis", Matrix.Translation(Vector((0.17, J["joint-pelvis"].y + 0.05, self.waist - 0.07))))
+        if s.get("courier"):
+            # kapağı yarı açılmış, yamulmuş teslimat kutusu ve omuz askıları
+            jn = J["joint-neck"]; m_ = cloth2(self.name + "_box", "hessian_230", s["courier"], 0.6, dirt=0.9, wear=0.7, blood=0.7, sheen=0.0, rough_mul=0.7, soot=0.5, stripes=[(jn.z - 0.27, jn.z - 0.225, (0.75, 0.73, 0.64))])
+            k_ = plain_mat(self.name + "_trim", (0.03, 0.03, 0.03), 0.6, nz=0.4)
+
+            def slab(n, c, sz, mt, rx=0.0, rz=0.0, bev=0.018):
+                bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+                bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=5, use_grid_fill=True)
+                R3 = Euler((math.radians(rx), 0, math.radians(rz))).to_matrix()
+                for v in bm.verts:
+                    q = Vector((v.co.x * sz[0], v.co.y * sz[1], v.co.z * sz[2]))
+                    q += Vector((noise.noise(q * 9.0 + Vector((s["seed"], 0, 0))), noise.noise(q * 9.0 + Vector((0, s["seed"], 0))), noise.noise(q * 9.0))) * bev
+                    v.co = R3 @ q + c
+                me = bpy.data.meshes.new(self.name + n); bm.to_mesh(me); bm.free()
+                for p_ in me.polygons:
+                    p_.use_smooth = False
+                me.materials.append(mt); o = bpy.data.objects.new(self.name + n, me); sc.collection.objects.link(o)
+                self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
+            y = jn.y + 0.27
+            slab("_box", Vector((0, y, jn.z - 0.2)), (0.36, 0.27, 0.37), m_, 4, 5)
+            slab("_lid", Vector((0.012, y + 0.035, jn.z + 0.035)), (0.375, 0.285, 0.03), m_, -17, 9, 0.012)
+            for z in (-0.375, -0.02):
+                slab("_tr%d" % int(-z * 100), Vector((0, y, jn.z + z)), (0.372, 0.282, 0.022), k_, 4, 5, 0.012)
+            for sx in (-1, 1):
+                pts = [Vector((sx * 0.1, jn.y + 0.13, jn.z - 0.04)), Vector((sx * 0.1, jn.y + 0.02, jn.z + 0.045)), Vector((sx * 0.105, jn.y - 0.1, jn.z - 0.03)), Vector((sx * 0.125, jn.y - 0.14, jn.z - 0.16)), Vector((sx * 0.16, jn.y - 0.06, jn.z - 0.3)), Vector((sx * 0.15, jn.y + 0.12, jn.z - 0.34))]
+                o = tube_mesh(self.name + "_bs%d" % sx, pts, 0.016, k_, 6); self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
         if s.get("strap"):
             m_ = plain_mat(self.name + "_strap", s["strap"], 0.7, nz=0.4)
             y0 = J["joint-neck"].y; z0 = self.neck
@@ -866,7 +892,7 @@ _LOOK = {
                     pants=("cotton_jersey", (0.16, 0.2, 0.32)), shirt=("cotton_jersey", (0.16, 0.2, 0.32))),
     "runner": dict(gore=("jaw",), hood=None, shirt=("jersey_melange", (0.5, 0.11, 0.08))),
     "runner2": dict(gore=("ribs",), shirt=("knitted_fleece", (0.48, 0.4, 0.5))),
-    "runner3": dict(gore=("neckhole",), hood=("knitted_fleece", (0.17, 0.18, 0.2)), jacket=True, shirt=("knitted_fleece", (0.17, 0.18, 0.2)), pants=("cotton_jersey", (0.2, 0.2, 0.24), {"stripes": []})),
+    "runner3": dict(gore=("neckhole",), soot=0.5, hood=("knitted_fleece", (0.05, 0.08, 0.15)), jacket=True, shirt=("knitted_fleece", (0.05, 0.08, 0.15), {"stripes": [(1.2, 1.235, (0.4, 0.39, 0.35)), (1.26, 1.275, (0.4, 0.39, 0.35))]}), pants=("cotton_jersey", (0.075, 0.085, 0.12))),
     "brute": dict(gore=("belly",), shirt=("cotton_jersey", (0.44, 0.42, 0.38))),
     "boss": dict(gore=("ribs", "jaw"), pants=("hessian_230", (0.24, 0.19, 0.14))),
     "bloater": dict(gore=("belly",), shirt=("jersey_melange", (0.55, 0.52, 0.42))),
@@ -890,6 +916,16 @@ SPECS["coat"] = {"zombie": 1.0, "gender": 0, "muscle": 0.4, "weight": 0.55, "hei
                  "shirt": ("caban", (0.36, 0.2, 0.12)), "coat": True, "jacket": True, "skirt_z": 0.38, "skirt_loose": 0.03, "pants": ("cotton_jersey", (0.12, 0.11, 0.11)), "boots": (0.07, 0.05, 0.04), "boot_top": 0.3,
                  "scarf": ("jersey_melange", (0.16, 0.3, 0.26)), "hair": ((0.3, 0.27, 0.24), "long"), "grey": 0.6, "hairloss": 0.2, "tear": 0.25, "cloth_blood": 1.2, "splats": 6, "wounds": 4, "blood": 0.7, "tilt": 16, "seed": 231,
                  "gore": ("jaw",), "mouthblood": 1.4}
+# koşucular: motokurye (kask, reflektörlü mont, sırtta teslimat kutusu) ve formalı sporcu (çubuklu forma, şort)
+SPECS["runner4"] = {"zombie": 1.0, "gender": 1, "muscle": 0.5, "weight": 0.4, "height": 0.52, "skin": ZSK_YELL, "rot": 0.4,
+                    "shirt": ("caban", (0.62, 0.2, 0.04), {"stripes": [(1.12, 1.165, (0.82, 0.8, 0.7))]}), "jacket": True, "sleeve": "long",
+                    "pants": ("denim_fabric", (0.13, 0.14, 0.17)), "boots": (0.07, 0.06, 0.055), "boot_top": 0.15, "gloves": (0.05, 0.045, 0.04), "kneepads": (0.05, 0.05, 0.05),
+                    "helmet": (0.62, 0.6, 0.55), "beard": (0.05, 0.04, 0.03), "hair": ((0.05, 0.04, 0.03), "short"), "courier": (0.4, 0.12, 0.03), "tear": 0.25, "cloth_blood": 1.2, "soot": 0.4,
+                    "splats": 7, "wounds": 4, "blood": 0.8, "neckbite": True, "tilt": -12, "seed": 241, "gore": ("neckhole",), "mouthblood": 1.4}
+SPECS["runner5"] = {"zombie": 1.0, "gender": 1, "muscle": 0.72, "weight": 0.25, "height": 0.62, "age": 0.35, "skin": ZSK_GREY, "rot": 0.5,
+                    "shirt": ("jersey_melange", (0.4, 0.28, 0.08), {"stripes": [(z_, z_ + 0.065, (0.035, 0.08, 0.065)) for z_ in (0.9, 1.03, 1.16, 1.29, 1.42)]}), "sleeve": "short",
+                    "pants": ("cotton_jersey", (0.045, 0.075, 0.068)), "shorts": True, "soot": 0.7, "boots": (0.42, 0.4, 0.38), "boot_top": 0.19, "hair": ((0.07, 0.05, 0.035), "medium"), "hairloss": 0.2,
+                    "tear": 0.35, "cloth_blood": 1.0, "splats": 7, "wounds": 7, "blood": 1.0, "tilt": 6, "seed": 251, "gore": ("jaw",), "mouthblood": 1.5}
 for _n, _k in _LOOK.items():
     if _n in ("survivor1", "survivor2", "survivor3", "civilian"):
         for _w in ("rifle", "shotgun", "smg", "sniper", "lmg", "glauncher", "flame"):

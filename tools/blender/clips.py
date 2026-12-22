@@ -236,10 +236,14 @@ GAITS = {
     "lurch": dict(L=0.5, st=0.6, lift=0.08, drag=0.4, lean=20, sway=10, bob=0.045, arms="one", twist=16, head=(10, -8, -20), curl=34),
     "run": dict(L=0.78, st=0.4, lift=0.26, drag=0.0, lean=26, sway=3, bob=0.05, arms="sprint", twist=15, head=(2, 0, 5), curl=40),
     "run_low": dict(L=0.85, st=0.4, lift=0.2, drag=0.0, lean=44, sway=4, bob=0.05, arms="reach", twist=12, head=(-4, 0, -6), curl=46, knee=0.1),
+    # kolları savrularak çırpınan, bacağını savurarak koşan, dimdik ve uzun adımlı depar atan koşucular
+    "run_wild": dict(L=0.72, st=0.42, lift=0.22, drag=0.0, lean=17, sway=8, bob=0.055, arms="flail", twist=22, head=(-8, 6, 16), curl=34, jerk=0.35),
+    "run_hurt": dict(L=0.7, st=0.44, lift=0.2, drag=0.22, lean=30, sway=11, bob=0.06, arms="one", twist=17, head=(6, -6, -18), curl=38),
+    "sprint": dict(L=0.95, st=0.36, lift=0.32, drag=0.0, lean=15, sway=3, bob=0.06, arms="pump", twist=18, head=(-10, 0, 4), curl=44),
     "stomp": dict(L=0.52, st=0.62, lift=0.12, drag=0.0, lean=12, sway=8, bob=0.05, arms="wide", twist=12, head=(12, 0, 0), curl=44, wide=0.07, knee=0.04),
 }
 GAIT_OF = {"walker": "limp", "walker2": "stiff", "walker3": "shuffle", "walker4": "lurch", "walker5": "stiff", "walker6": "shuffle", "walker7": "limp", "soldier": "lurch",
-           "runner": "run", "runner2": "run", "runner3": "run_low", "climber": "run_low", "brute": "stomp", "boss": "stomp", "bloater": "stomp", "charred": "twitch",
+           "runner": "run", "runner2": "run_wild", "runner3": "run_low", "runner4": "run_hurt", "runner5": "sprint", "climber": "run_low", "brute": "stomp", "boss": "stomp", "bloater": "stomp", "charred": "twitch",
            "fireman": "stomp", "worker": "lurch", "bride": "stiff", "groom": "limp", "office": "twitch", "coat": "shuffle", "nurse": "twitch", "crawler": "limp"}
 
 
@@ -263,6 +267,10 @@ def z_arms(g, t, sd):
         P = {"upperarm_l.x": 0 + 52 * c, "lowerarm_l.x": -28 - 14 * c, "upperarm_r.x": 0 - 52 * c, "lowerarm_r.x": -28 + 14 * c, "upperarm_l.y": -9, "upperarm_r.y": 9, "hand_l.x": 16, "hand_r.x": 16}
     elif k == "reach":
         P = {"upperarm_l.x": -84 + 26 * c, "lowerarm_l.x": 4 - 18 * s_, "upperarm_r.x": -84 - 26 * c, "lowerarm_r.x": 4 + 18 * s_, "upperarm_l.z": -6, "upperarm_r.z": 6, "hand_l.x": 28, "hand_r.x": 28}
+    elif k == "flail":
+        P = {"upperarm_l.x": -30 + 34 * c, "upperarm_l.y": -34 + 10 * s_, "lowerarm_l.x": -22 - 22 * s_, "hand_l.x": 34 + 18 * c, "upperarm_r.x": -44 - 38 * c, "upperarm_r.y": 26 + 12 * s_, "lowerarm_r.x": -16 + 24 * s_, "hand_r.x": 30 - 16 * c}
+    elif k == "pump":
+        P = {"upperarm_l.x": -4 + 46 * c, "lowerarm_l.x": -72 - 12 * c, "upperarm_r.x": -4 - 46 * c, "lowerarm_r.x": -72 + 12 * c, "upperarm_l.y": -12, "upperarm_r.y": 12, "hand_l.x": 6, "hand_r.x": 6}
     elif k == "wide":
         P = {"upperarm_l.x": 4 + 21 * c, "upperarm_l.y": -22, "lowerarm_l.x": 4, "hand_l.x": 10, "upperarm_r.x": 4 - 21 * c, "upperarm_r.y": 22, "lowerarm_r.x": 4, "hand_r.x": 10}
     return P
@@ -440,7 +448,7 @@ def zombie_clips(ch):
                   "lowerarm_r.x": -44 - 36 * math.sin(2 * a)})
         return P
     out["burn"] = N([brn(i / 8.0) for i in range(8)], dirs=D5, loop=True, meta={"stride": gb["L"] / gb["st"] * k})
-    if name in ("climber", "runner", "runner3"):
+    if name in ("climber", "runner"):
         def clm(t):
             a = 2 * math.pi * t; c = math.cos(a)
             P = {"pel.dz": -0.1 + 0.03 * math.cos(2 * a), "pel.x": 6, "spine_02.x": 8, "spine_02.z": 12 * c, "spine_03.z": 10 * c, "neck_01.x": -26, "head.x": -20, "pel.y": 6 * c, "curl": 50}

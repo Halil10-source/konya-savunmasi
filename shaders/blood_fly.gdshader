@@ -74,7 +74,7 @@ void vertex() {
 	lt = vec3(1.0);
 	if (t >= 0.0 && t <= life && night_amount > 0.001) {
 		vec3 sn = vec3(0.0);
-		lt = mix(vec3(1.0), max(ml_ratio(gp, 26.0, sn), vec3(0.2)), night_amount);
+		lt = mix(vec3(1.0), max(ml_ratio(gp, 26.0, sn), vec3(0.62, 0.55, 0.55)), night_amount);
 	}
 	lt += fx_light(gp) * 1.3;
 	VERTEX = gp - vec2(0.0, h * ce) + q;
@@ -87,7 +87,7 @@ void fragment() {
 		// damla: yuvarlak, hızlıyken arkaya doğru incelen damla (doku okuması yok)
 		vec2 p = vec2(luv.x, luv.y / (1.0 - (1.0 - asp) * 0.55 * smoothstep(0.3, -1.0, luv.x)));
 		float r2 = dot(p, p);
-		t = vec4(clamp(p * 0.5 + 0.5, 0.0, 1.0), 0.75 - 0.5 * r2, 1.0 - smoothstep(0.62, 1.0, r2));
+		t = vec4(clamp(p * 0.5 + 0.5, 0.0, 1.0), 0.55 - 0.4 * r2, 1.0 - smoothstep(0.62, 1.0, r2));
 	} else if (kind == 3.0) {
 		// fışkıran ip: kıvrılır, incelir, boğum boğum kopar
 		float x = luv.x;
@@ -112,6 +112,7 @@ void fragment() {
 	else if (kind == 2.0) { alb = mix(vec3(0.30, 0.045, 0.035), vec3(0.10, 0.010, 0.010), smoothstep(0.1, 0.8, t.b)); }
 	else if (kind == 4.0) { alb = vec3(0.62, 0.52, 0.42) * t.b; }
 	vec3 col = alb * lt * nl;
+	if (kind == 0.0 || kind == 3.0) { col = col * 1.6 + vec3(0.085, 0.004, 0.004) * min(lt.r, 1.0); }      // ışıksız yerde kara piksel gibi durmasın
 	if (kind != 1.0) { col += lt * pow(clamp(-n.y * 0.7 + 0.35, 0.0, 1.0), 6.0) * 0.35; }
 	COLOR = vec4(col, a);
 }
