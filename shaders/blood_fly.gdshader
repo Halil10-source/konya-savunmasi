@@ -20,11 +20,14 @@ uniform float now = 0.0;
 
 varying vec2 cpos;
 varying vec2 uv0;
+varying vec2 luv;
 varying flat float mine;
 varying flat vec3 lt;
 varying flat float kind;
 varying flat float alpha;
 varying flat vec2 rot;
+varying flat float asp;
+varying flat float sd;
 
 void vertex() {
 	float t = now - MODEL_MATRIX[1].y;
@@ -46,17 +49,22 @@ void vertex() {
 	alpha = INSTANCE_CUSTOM.z;
 	if (kind == 0.0 || kind == 3.0) {
 		ex = sp > 1.0 ? vel / sp : vec2(1.0, 0.0);
-		wh = vec2(sz * (0.6 + min(sp / 420.0, 0.95) * (0.6 + 0.8 * seed)), sz * (0.75 + 0.35 * seed));
+		// damla yalnız hızlıyken uzar, yavaşlayınca toplanır; ip (kind 3) her zaman uzundur
+		float fast = smoothstep(130.0, 430.0, sp);
+		wh = kind == 0.0 ? vec2(sz * (0.50 + 0.85 * fast * (0.5 + seed)), sz * (0.80 - 0.32 * fast)) : vec2(sz * (0.7 + min(sp / 260.0, 1.4)), sz);
 		alpha *= 1.0 - smoothstep(0.9, 1.0, t / life) * (kind == 3.0 ? 1.0 : 0.0);
 	} else {
 		float a = seed * 6.28 + (kind == 1.0 ? seed - 0.5 : (seed - 0.5) * 38.0) * t;
 		ex = vec2(cos(a), sin(a));
 		if (kind == 1.0) {
-			wh *= 0.45 + 1.1 * (1.0 - exp(-4.0 * t));
+			wh *= 0.6 + 1.3 * (1.0 - exp(-4.0 * t));
 			alpha *= smoothstep(0.0, 0.05, t) * pow(1.0 - clamp(t / life, 0.0, 1.0), 1.6);
 		}
 	}
 	rot = ex;
+	asp = clamp(wh.y / max(wh.x, 0.01), 0.1, 1.0);
+	sd = seed;
+	luv = UV * 2.0 - 1.0;
 	vec2 q = VERTEX * wh;
 	q = ex * q.x + vec2(-ex.y, ex.x) * q.y;
 	if (t < 0.0 || t > life) { q = vec2(0.0); }
@@ -64,7 +72,7 @@ void vertex() {
 	uv0 = (c.xy + 0.5 + UV * (c.zw - 1.0)) / 1024.0;
 	mine = -(ce * gp.y / se + INSTANCE_CUSTOM.w / se) - h * se;
 	lt = vec3(1.0);
-	if (night_amount > 0.001) {
+	if (t >= 0.0 && t <= life && night_amount > 0.001) {
 		vec3 sn = vec3(0.0);
 		lt = mix(vec3(1.0), max(ml_ratio(gp, 26.0, sn), vec3(0.2)), night_amount);
 	}
@@ -74,7 +82,22 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = texture(atlas, uv0);
+	vec4 t;
+	if (kind == 0.0) {
+		// damla: yuvarlak, hızlıyken arkaya doğru incelen damla (doku okuması yok)
+		vec2 p = vec2(luv.x, luv.y / (1.0 - (1.0 - asp) * 0.55 * smoothstep(0.3, -1.0, luv.x)));
+		float r2 = dot(p, p);
+		t = vec4(clamp(p * 0.5 + 0.5, 0.0, 1.0), 0.75 - 0.5 * r2, 1.0 - smoothstep(0.62, 1.0, r2));
+	} else if (kind == 3.0) {
+		// fışkıran ip: kıvrılır, incelir, boğum boğum kopar
+		float x = luv.x;
+		float y = luv.y + (sin(x * 2.6 + sd * 6.0) * 0.34 + sin(x * 6.5 + sd * 17.0) * 0.12);
+		float w = (0.20 + 0.10 * sin(x * 9.0 + sd * 31.0) + 0.09 * sin(x * 17.0 + sd * 11.0)) * (1.0 - x * x * 0.8) * (0.75 + 0.45 * x);
+		float e = abs(y) / max(w, 0.012);
+		t = vec4(0.5, clamp(0.5 + 0.5 * y / max(w, 0.05), 0.0, 1.0), 0.7 - 0.5 * e * e, w > 0.03 ? 1.0 - smoothstep(0.6, 1.0, e) : 0.0);
+	} else {
+		t = texture(atlas, uv0);
+	}
 	float a = t.a * alpha;
 	if (a < 0.02) { discard; }
 	ivec2 sz = textureSize(map_depth, 0);
@@ -84,8 +107,9 @@ void fragment() {
 	vec2 n = t.rg * 2.0 - 1.0;
 	n = vec2(n.x * rot.x - n.y * rot.y, n.x * rot.y + n.y * rot.x);
 	float nl = 0.62 + 0.6 * clamp(-n.y * 0.7 - n.x * 0.3 + 0.35, 0.0, 1.0);
-	vec3 alb = mix(vec3(0.42, 0.03, 0.022), vec3(0.13, 0.008, 0.008), smoothstep(0.1, 0.8, t.b));
-	if (kind == 1.0) { alb = vec3(0.30, 0.035, 0.03) * (0.6 + 0.6 * t.b); }
+	vec3 alb = mix(vec3(0.215, 0.016, 0.014), vec3(0.075, 0.005, 0.006), smoothstep(0.1, 0.8, t.b));
+	if (kind == 1.0) { alb = vec3(0.20, 0.022, 0.02) * (0.6 + 0.6 * t.b); }
+	else if (kind == 2.0) { alb = mix(vec3(0.30, 0.045, 0.035), vec3(0.10, 0.010, 0.010), smoothstep(0.1, 0.8, t.b)); }
 	else if (kind == 4.0) { alb = vec3(0.62, 0.52, 0.42) * t.b; }
 	vec3 col = alb * lt * nl;
 	if (kind != 1.0) { col += lt * pow(clamp(-n.y * 0.7 + 0.35, 0.0, 1.0), 6.0) * 0.35; }

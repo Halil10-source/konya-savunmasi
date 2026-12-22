@@ -930,13 +930,9 @@ func _upgrade_card(uid: String, u: Dictionary) -> Control:
 # ------------------------------------------------------------------ ekip
 func _portrait(sheet: String) -> Control:
 	var p := _plate("inset", 4)
-	# tek küçük atlas (assets/characters/portraits.png): üs ekranı büyük gece sayfalarını yüklemez
-	var at := AtlasTexture.new()
-	at.atlas = load("res://assets/characters/portraits.png")
-	var pr: Array = game.char_meta[sheet].get("portrait", [0, 0, 128, 128])
-	at.region = Rect2(pr[0], pr[1], pr[2], pr[3])
+	# gövde başına bir fotoğraf (tools/blender/portraits.py); sayfa adı: gövde_silah
 	var t := TextureRect.new()
-	t.texture = at
+	t.texture = load("res://assets/ui/portraits/%s.png" % sheet.get_slice("_", 0))
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.custom_minimum_size = Vector2(84, 84)

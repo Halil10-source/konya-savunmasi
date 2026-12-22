@@ -94,8 +94,8 @@ def skin2(name, tone, zombie=0.0, rot=0.0, burnt=False, blood=1.0):
     else:
         col = nb.mix(nb.math("MULTIPLY", eye, 0.45), col, tuple(c * 0.45 for c in tone))
         dirt = 0.75
-    dn = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 14.0, 6.0, 0.7), 0.5, clamp=True), 4.0 * dirt, None, True)
-    col = nb.mix(nb.math("MULTIPLY", dn, 0.65), col, (0.085, 0.065, 0.05))
+    dn = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 14.0, 6.0, 0.7), 0.5 if zombie > 0 else 0.44, clamp=True), 4.0 * dirt, None, True)
+    col = nb.mix(nb.math("MULTIPLY", dn, 0.65 if zombie > 0 else 0.72), col, (0.085, 0.065, 0.05))
     if burnt:
         cv = nb.noise(r, 24.0, 6.0, 0.7, 1.5)
         ck = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.math("MULTIPLY", nb.math("ABSOLUTE", nb.math("SUBTRACT", cv, 0.5)), -22.0), -0.55), 2.0, None, True)
@@ -573,8 +573,12 @@ class Char2(Char):
             col, kind = s["hair"]
             mat = hair2(self.name + "_hair2", col, s.get("grey", 0.0))
 
+            cover = bool(s.get("helmet") or s.get("hat"))
+
             def pred(c, bs):
                 front = c.y < ey + 0.035
+                if cover and (front or c.z > ez + 0.05):      # başlığın altında kalan saç: yalnız şakak ve ense
+                    return False
                 if front:
                     return c.z > ez + 0.045
                 if c.y < ey + 0.065:
@@ -607,8 +611,37 @@ class Char2(Char):
             mouth = J["joint-mouth"]; hc = self.headc
 
             def pb(c, bs):
-                return c.y < hc.y + 0.0 and mouth.z - 0.075 < c.z < mouth.z + 0.03 and (c - mouth).length > 0.021
-            self.shell("beard", self.face_in({"head", "neck_01"}, -9, 9, pb, need=0.6), mat, 0.01, smooth=1, fold=0.0, thick=0.003, src="body", tuft=0.01)
+                # göze göre: bıyık burnun altında, yanaklarda favoriye doğru yükselir; dudaklar açık
+                if not (c.y < hc.y + 0.0 and c.z > ez - 0.135):
+                    return False
+                ax_ = abs(c.x)
+                top = ez - 0.052 - 0.02 * min(1.0, max(0.0, ax_ - 0.012) / 0.02) + 0.05 * max(0.0, min(1.0, (ax_ - 0.036) / 0.026))
+                lip = (c.x / 0.021) ** 2 + ((c.z - (ez - 0.072)) / 0.0085) ** 2 < 1.0
+                return c.z < top and not lip
+            self.shell("beard", self.face_in({"head", "neck_01"}, -9, 9, pb, need=0.6), mat, 0.004, smooth=1, fold=0.0, thick=0.002, src="body", sub=1, tuft=0.006)
+        if not s.get("zombie"):
+            # kaşlar: yüz yüzeyine oturan iki kısa tutam
+            from mathutils.bvhtree import BVHTree
+            me_ = self.body.data
+            bv = BVHTree.FromPolygons([v.co for v in me_.vertices], [tuple(p_.vertices) for p_ in me_.polygons])
+            hm = hair2(self.name + "_brow", tuple(c * 0.7 for c in (s.get("beard") or (s.get("hair") or ((0.08, 0.06, 0.04),))[0])), s.get("grey", 0.0) * 0.6)
+            for sx in (-1, 1):
+                pts = []
+                for q in range(6):
+                    u = q / 5.0
+                    o_ = Vector((sx * (0.013 + 0.034 * u), ey - 0.2, ez + 0.0145 + 0.0065 * math.sin(u * 2.2) - 0.003 * u))
+                    h_ = bv.ray_cast(o_, Vector((0, 1, 0)), 0.4)[0]
+                    if h_ is not None:
+                        pts.append(h_ + Vector((0, 0.0005, 0)))
+                e_ = J["joint-l-eye" if sx > 0 else "joint-r-eye"]
+                h_ = bv.ray_cast(Vector((e_.x, ey - 0.2, e_.z - 0.0005)), Vector((0, 1, 0)), 0.4)[0]
+                if h_ is not None:
+                    im_ = plain_mat("iris", (0.035, 0.022, 0.014), 0.12)
+                    o = blob(self.name + "_iris%d" % sx, 0.0056, (1.0, 0.22, 1.0), im_, 1.0, 0.0)
+                    self.bone_obj(o, "head", Matrix.Translation(h_ + Vector((0, 0.0004, 0))))
+                if len(pts) > 3:
+                    o = tube_mesh(self.name + "_brow%d" % sx, pts, [0.0032, 0.0042, 0.0042, 0.0038, 0.003, 0.0016][:len(pts)], hm, 5, wob=0.1, seed=3)
+                    self._rest_attr(o); self.bone_obj(o, "head", Matrix())
         hat = s.get("hat")
         if hat:
             kind, tex, tint = hat
@@ -641,10 +674,16 @@ class Char2(Char):
         for ob in self.objs:
             if ob.name.startswith(self.name + "_helmet"):      # kask başa otursun: küçült, indir, kirlet
                 for v in ob.data.vertices:
-                    v.co = Vector((v.co.x * 0.88, v.co.y * 0.9, v.co.z * 0.95 - 0.018))
+                    v.co = Vector((v.co.x * 0.88, v.co.y * 0.9, v.co.z * 0.95 - 0.012))
                 self._rest_attr(ob); ob.data.materials.clear()
                 m_ = cloth2(self.name + "_helm2", "brown_leather", s["helmet"], 0.5, dirt=0.75, wear=0.5, blood=0.4 if s.get("zombie") else 0.0, sheen=0.0, rough_mul=0.55, soot=0.5)
                 ob.data.materials.append(m_)
+        if s.get("helmet"):
+            # kaskın içinde kalan kafatası silinir: küçültülen kasktan alın taşmasın
+            ez_ = J["joint-l-eye"].z
+            bm = bmesh.new(); bm.from_mesh(self.body.data); rl = bm.verts.layers.float_vector.get("rest")
+            kill = [f for f in bm.faces if (sum((v[rl] for v in f.verts), Vector()) / len(f.verts)).z > ez_ + 0.024]
+            bmesh.ops.delete(bm, geom=kill, context="FACES"); bm.to_mesh(self.body.data); bm.free()
         if s.get("helmet") and s.get("helmet_brim"):
             m_ = bpy.data.materials.get(self.name + "_helm2")
             top = J["joint-head-2"]; hc = self.headc
@@ -743,7 +782,7 @@ _LOOK = {
     "survivor2": dict(hat=("cap", "cotton_jersey", (0.2, 0.15, 0.1)), plaid=True, shirt=("poly_wool_herringbone", (0.42, 0.13, 0.09), {"plaid": (0.05, 0.05, 0.06)}), strap=(0.1, 0.07, 0.04), canteen=True, soot=0.3,
                       pants=("denim_fabric", (0.25, 0.27, 0.32)), jacket=True, bandage="r"),
     "survivor3": dict(scarf=("hessian_230", (0.36, 0.33, 0.24)), strap=(0.12, 0.1, 0.06), kneepads=(0.06, 0.06, 0.055), soot=0.3, jacket=True, shirt=("knitted_fleece", (0.3, 0.34, 0.27)),
-                      hair=((0.24, 0.14, 0.065), "long"), pants=("stretch_poplin", (0.21, 0.21, 0.24)), backpack=(0.24, 0.12, 0.08)),
+                      hat=("beanie", "knitted_fleece", (0.3, 0.1, 0.075)), hair=((0.13, 0.075, 0.04), "long"), hairlen=0.17, pants=("stretch_poplin", (0.21, 0.21, 0.24)), backpack=(0.24, 0.12, 0.08)),
     "civilian": dict(sleeve="long", jacket=True, shirt=("caban", (0.36, 0.29, 0.17)), hood=None, hat=("beanie", "knitted_fleece", (0.1, 0.14, 0.2)), scarf=None, bandage="r", soot=0.3, canteen=True, boot_top=0.3,
                      pants=("denim_fabric", (0.2, 0.26, 0.38)), backpack=(0.17, 0.2, 0.25), boots=(0.16, 0.12, 0.09), beard=(0.12, 0.09, 0.07)),
     "walker": dict(gore=("ribs",), shirt=("stretch_poplin", (0.46, 0.49, 0.5))),

@@ -4,7 +4,7 @@
 extends Node2D
 
 const MAX_DEC := 420
-const MAX_FLY := 420
+const MAX_FLY := 800
 const MAX_GIB := 52
 const G := 430.0            # px/s2 (40 px = 1 m, oyun hissi için biraz ağır)
 const DIRS := "res://assets/gibs/"
@@ -195,12 +195,12 @@ const KIND := {"drop": 0.0, "mist": 1.0, "chunk": 2.0, "strand": 3.0, "chip": 4.
 func drop(kind: String, p: Vector2, z: float, h: float, v: Vector2, vh: float, size: float, a := 1.0, spot := 0.0) -> void:
 	if spray_b < 1.0:
 		return
-	spray_b -= 0.5 if kind == "mist" else 1.0
+	spray_b -= 0.35
 	var i := fly_i
 	fly_i = (fly_i + 1) % MAX_FLY
 	var life: float
 	if kind == "mist":
-		life = randf_range(0.45, 0.95)
+		life = randf_range(0.16, 0.26) if a > 1.0 else randf_range(0.45, 0.95)      # a > 1: yaradaki kısa buğu
 	else:
 		life = minf((vh + sqrt(vh * vh + 2.0 * G * maxf(h, 0.1))) / G, 2.4)
 	var sv := to_scr(v)
@@ -216,15 +216,20 @@ func drop(kind: String, p: Vector2, z: float, h: float, v: Vector2, vh: float, s
 
 ## Yönlü püskürme: dirw yer yönü (sıfırsa her yöne), n damla, spd hız (px/s), up düşey hız, cone rad.
 func spray(p: Vector2, z: float, h: float, dirw: Vector2, n: int, spd: float, up: float, cone := 0.6, size := 9.0, mist := 2) -> void:
-	for i in int(n * 1.35):
+	for i in int(n * 2.7):
 		var d: Vector2 = Vector2.from_angle(dirw.angle() + randfn(0.0, cone * 0.6)) if dirw != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
-		var k := randf_range(0.25, 1.0)
-		# çoğu ince damla, birkaçı iri: hepsi aynı boyda olunca iğne yağmuru gibi durur
-		var s := size * (0.34 + 1.05 * pow(randf(), 2.4)) * (1.2 - 0.4 * k)
-		drop("drop", p, z, h * randf_range(0.86, 1.12), d * spd * k, up * randf_range(-0.25, 1.0), s, 1.0, s * randf_range(0.9, 1.7) if randf() < 0.42 else 0.0)
+		var k := randf_range(0.2, 1.0)
+		# boylar geniş dağılır: çoğu toz gibi ince, birkaçı iri; ince damla daha uzağa gider
+		var u := pow(randf(), 3.0)
+		var s := size * (0.13 + 0.42 * u)
+		drop("drop", p, z, h * randf_range(0.84, 1.14), d * spd * k * (1.12 - 0.35 * u), up * randf_range(-0.25, 1.0), s, 1.0, s * randf_range(1.5, 3.6) if randf() < 0.3 else 0.0)
+	# yaradan çıkan ince buğu: bir an görünür
+	for i in 2:
+		var d3: Vector2 = dirw.rotated(randf_range(-0.4, 0.4)) if dirw != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
+		drop("mist", p + d3 * 3.0, z, h, d3 * spd * randf_range(0.35, 0.8), up * 0.25, size * randf_range(1.3, 2.3), 1.001)
 	for i in mist:
 		var d2: Vector2 = dirw.rotated(randf_range(-cone, cone)) if dirw != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
-		drop("mist", p, z, h, d2 * spd * randf_range(0.3, 0.9), up * 0.4, size * randf_range(1.8, 3.4), 0.5)
+		drop("mist", p, z, h, d2 * spd * randf_range(0.3, 0.9), up * 0.4, size * randf_range(1.8, 3.4), 0.34)
 
 
 ## Mermi isabeti: giriş deliğinden kısa püskürme, çıkış yönünde konik sıçrama; ara sıra yerde uzun iz.
@@ -312,7 +317,7 @@ func _tick_gib(g: Gib, dt: float) -> void:
 		g.drip -= dt
 		if g.drip <= 0.0 and g.z > low + 2.0:
 			g.drip = randf_range(0.035, 0.08) / g.bleed
-			drop("drop", g.p, gz, g.z - gz, g.v * randf_range(0.2, 0.6), g.vz * 0.4, randf_range(5, 9), 1.0, randf_range(5, 11) if randf() < 0.5 else 0.0)
+			drop("drop", g.p, gz, g.z - gz, g.v * randf_range(0.2, 0.6), g.vz * 0.4, randf_range(1.8, 4.2), 1.0, randf_range(5, 11) if randf() < 0.5 else 0.0)
 	if g.z <= low and g.vz < 0.0:
 		g.z = low
 		g.hits += 1
@@ -377,9 +382,19 @@ func _tick_stumps(dt: float) -> void:
 				continue
 			var pw: float = s["pow"] * k * (1.0 if beat else 0.3)
 			var d: Vector2 = q[3]
-			drop("strand" if beat and randf() < 0.55 else "drop", q[0], q[1], q[2], d.rotated(randf_range(-0.25, 0.25)) * (50.0 + 130.0 * pw), 60.0 + 110.0 * pw, randf_range(8, 13) * (0.7 + 0.5 * pw), 1.0, randf_range(8, 17))
 			if beat:
-				drop("drop", q[0], q[1], q[2], d.rotated(randf_range(-0.5, 0.5)) * 90.0 * pw, 90.0 * pw, randf_range(6, 10), 1.0, randf_range(6, 12))
+				# fışkırma: aynı yöne giden ip ve arkasından boncuk boncuk kopan damlalar
+				var jd := d.rotated(randf_range(-0.22, 0.22))
+				var jv := 50.0 + 130.0 * pw
+				var ju := 60.0 + 110.0 * pw
+				if randf() < 0.6:
+					drop("strand", q[0], q[1], q[2], jd * jv, ju, randf_range(9, 14) * (0.7 + 0.5 * pw), 1.0, randf_range(8, 17))
+				for j in 7:
+					var jk := randf_range(0.62, 1.12)
+					drop("drop", q[0], q[1], q[2], jd.rotated(randfn(0.0, 0.09)) * jv * jk, ju * jk * randf_range(0.93, 1.07), 1.4 + 3.4 * pow(randf(), 2.0), 1.0, randf_range(4, 11) if j < 3 else 0.0)
+			else:
+				drop("drop", q[0], q[1], q[2], d.rotated(randf_range(-0.4, 0.4)) * 40.0 * pw, 30.0 * pw, randf_range(1.8, 3.8), 1.0, randf_range(5, 12))
+			if beat:
 				if randf() < 0.4:
 					drop("mist", q[0], q[1], q[2], d * 70.0 * pw, 30.0, 16.0, 0.35)
 

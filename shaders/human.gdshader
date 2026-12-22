@@ -42,11 +42,13 @@ varying flat vec3 v_haze;
 varying flat vec3 v_fx;
 varying flat vec3 v_fxd;
 varying flat float v_shadow;
+varying flat float v_cut;
 
 void vertex() {
 	lp = VERTEX;
 	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 	v_shadow = MODEL_MATRIX[1].y > MODEL_MATRIX[0].x * 1.005 ? 1.0 : 0.0;
+	v_cut = min(min(min(cut.x, cut.y), min(cut.z, cut.w)), cut2.x) < 1.5 || cut2.y > 0.0 ? 1.0 : 0.0;
 	float ce = iso_params.x; float se = iso_params.y;
 	v_tint = vec3(1.0); v_dir = normalize(vec3(-0.35, 0.6, 0.7)); v_dk = 0.35; v_haze = vec3(0.0); v_fx = vec3(0.0); v_fxd = vec3(0.0, 0.0, 1.0);
 	if (night_amount > 0.001) {
@@ -79,6 +81,29 @@ float inside(vec2 q, vec2 wh) {
 	return e.x * e.y;
 }
 
+// Kopuk uzuv sınaması, tek yardımcı pikseli için: x görünür mü, y kan, z arkadaki gövde
+vec3 cut_at(ivec2 q) {
+	vec4 x = texelFetch(aux_tex, q, 0);
+	float code = floor(x.b * 255.0 + 0.5) - 1.0;
+	if (code < 0.0) { return vec3(1.0, 0.0, 0.0); }
+	float limb = floor(code / 36.0);
+	float at = (code - limb * 36.0) / 35.0;
+	float wn = wx_hash(vec2(q)) - 0.5;
+	vec3 r = vec3(1.0, 0.0, 0.0);
+	float cmax = limb < 0.5 ? cut2.x : (limb < 1.5 ? cut.x : (limb < 2.5 ? cut.y : (limb < 3.5 ? cut.z : (limb < 4.5 ? cut.w : 2.0))));
+	if (cmax < 1.5) {
+		float ed = at - cmax + wn * 0.05;
+		if (ed <= 0.0) { r.y = smoothstep(-0.17, -0.02, ed); }
+		else if (x.a > 0.03 && limb < 2.5) { r = vec3(1.0, 1.0, 0.55 + 0.45 * x.a); }     // kolun arkasındaki gövde: kana bulanmış
+		else { r = vec3(0.0, 1.0, 0.0); }
+	}
+	if (cut2.y > 0.0 && limb > 2.5 && limb < 5.5) {
+		if (limb < 4.5 || at < cut2.y + wn * 0.12) { r = vec3(0.0, 1.0, 0.0); }
+		else { r.y = max(r.y, 1.0 - smoothstep(cut2.y, cut2.y + 0.22, at)); }
+	}
+	return r;
+}
+
 void fragment() {
 	vec2 qa = lp - oab.xy;
 	vec2 qb = lp - oab.zw;
@@ -104,25 +129,18 @@ void fragment() {
 	float code = floor(ax.b * 255.0 + 0.5) - 1.0;
 	float limb = code < 0.0 ? 9.0 : floor(code / 36.0);
 	float at = code < 0.0 ? 0.0 : (code - limb * 36.0) / 35.0;
-	float cmax = limb < 0.5 ? cut2.x : (limb < 1.5 ? cut.x : (limb < 2.5 ? cut.y : (limb < 3.5 ? cut.z : (limb < 4.5 ? cut.w : 2.0))));
 	float gore = 0.0;
-	float wn = wx_hash(floor(qx * 0.5)) ;
-	if (cmax < 1.5) {
-		float ed = at - cmax + (wn - 0.5) * 0.05;
-		if (ed > 0.0) {
-			if (ax.a > 0.03 && limb < 2.5) {
-				col.rgb = mix(col.rgb, vec3(0.16, 0.015, 0.012) * (0.6 + ax.a), 0.88);   // kolun arkasındaki gövde: kana bulanmış
-				gore = 1.0;
-			} else if (col.a > 0.35) {
-				discard;
-			}
-		} else {
-			gore = smoothstep(-0.17, -0.02, ed);
-		}
-	}
-	if (cut2.y > 0.0) {
-		if ((limb > 2.5 && limb < 4.5) || (limb > 4.5 && limb < 5.5 && at < cut2.y + (wn - 0.5) * 0.12)) { if (col.a > 0.35) { discard; } }
-		else if (limb > 4.5 && limb < 5.5) { gore = max(gore, 1.0 - smoothstep(cut2.y, cut2.y + 0.22, at)); }
+	float wn = wx_hash(floor(qx * 0.5));
+	if (v_cut > 0.5) {
+		// dört komşu birlikte: kopuk kenar kare kare basamak yapmaz
+		vec2 h = qx * 0.5 - 0.5;
+		ivec2 i0 = ivec2(floor(h));
+		vec2 f = h - floor(h);
+		vec3 c = mix(mix(cut_at(i0), cut_at(i0 + ivec2(1, 0)), f.x), mix(cut_at(i0 + ivec2(0, 1)), cut_at(i0 + ivec2(1, 1)), f.x), f.y);
+		if (c.x < 0.42 && code >= 0.0) { discard; }
+		col.a *= smoothstep(0.42, 0.7, c.x);
+		gore = c.y;
+		col.rgb = mix(col.rgb, vec3(0.15, 0.013, 0.011) * (0.5 + c.z), min(c.z * 1.4, 0.9));
 	}
 	if (limb < 6.0) {
 		float w1 = abs(limb - wnd.x) < 0.5 ? 1.0 - smoothstep(0.03, 0.2, abs(at - wnd.y) + (wn - 0.5) * 0.16) : 0.0;
@@ -184,7 +202,9 @@ void fragment() {
 			vec3 nl = alb * (t * (amb + key * df) + moon) + t * sp;
 			nl += alb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));
 			// haritanın karşıtlığı: koyular derin, ışık alan yüz belirgin
-			nl = mix(nl, nl * nl * 2.1 + nl * 0.28, 0.55) + v_haze * 0.03;
+			nl = mix(nl, nl * nl * 1.9 + nl * 0.3, 0.55) + v_haze * 0.03;
+			float nm = max(nl.r, max(nl.g, nl.b));
+			nl *= 1.0 / (1.0 + max(nm - 0.3, 0.0) * 1.35);      // parlak bölgede yanmasın (yumuşak omuz)
 			lit = mix(alb, nl, night_amount);
 		} else {
 			lit = alb * (0.72 + 0.42 * max(dot(n, v_dir), 0.0));

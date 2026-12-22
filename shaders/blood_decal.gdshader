@@ -82,7 +82,7 @@ void fragment() {
 	lt += fx_light(cpos) * 1.4;
 	refl += fx_light(cpos);
 	// ince tabaka kırmızı, kalın tabaka neredeyse siyah; kuruyunca kahverengi
-	vec3 alb = mix(vec3(0.34, 0.022, 0.016), vec3(0.085, 0.006, 0.006), smoothstep(0.1, 0.75, th));
+	vec3 alb = mix(vec3(0.225, 0.016, 0.013), vec3(0.075, 0.005, 0.006), smoothstep(0.1, 0.75, th));
 	alb = mix(alb, vec3(0.105, 0.035, 0.022), dry * 0.7);
 	alb *= tint.rgb;
 	float gl = pow(clamp(length(n) * 0.9 + 0.12, 0.0, 1.0), 2.0) * mix(0.95, 0.22, dry) * smoothstep(0.05, 0.3, th + 0.1);

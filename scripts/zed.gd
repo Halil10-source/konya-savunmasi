@@ -193,7 +193,8 @@ func act_tick(z, dt: float) -> bool:
 			v.pose(z.air_clip, pr * 5.0, z.air_deg, 0.07)
 			v.param("air", maxf(0.0, z.z - gz))
 			if z.act_t > 0.08 and z.act_t - dt <= 0.08 or rng.randf() < dt * 14.0:
-				g.drop("drop", z.pos, gz, z.z - gz + 24.0, z.vel * 0.4, z.vz * 0.3, rng.randf_range(6, 10), 1.0, rng.randf_range(7, 14))
+				for j in 2:
+					g.drop("drop", z.pos, gz, z.z - gz + 24.0, z.vel * rng.randf_range(0.25, 0.5), z.vz * 0.3, rng.randf_range(1.8, 4.6), 1.0, rng.randf_range(7, 14) if j == 0 else 0.0)
 			if z.z <= gz and z.vz < 0.0:
 				z.z = gz
 				z.act = "land"

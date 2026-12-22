@@ -29,6 +29,8 @@ for f in glob.glob("assets/characters/*.png.import"):
         setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
     else:
         setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
+for f in glob.glob("assets/ui/portraits/*.png.import"):
+    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
 for f in glob.glob("assets/gibs/*.png.import"):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "true" if "blood" in f else "false"})
 for f in glob.glob("assets/props/*.png.import") + glob.glob("assets/barricade/*.png.import"):
