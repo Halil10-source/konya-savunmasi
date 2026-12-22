@@ -560,6 +560,7 @@ func _process(delta: float) -> void:
 	night_amt = minf(1.0, night_amt + delta / 7.0)
 	RenderingServer.global_shader_parameter_set("night_amount", night_amt)
 	fx.night = night_amt
+	fx.dark = wx.z
 	game.set_night_look(night_amt)
 	for g in lamp_glows:
 		if g.has_meta("flare"):
@@ -2214,7 +2215,7 @@ func _update_turrets(delta: float) -> void:
 				tu["burst"] = 0
 				tu["cd"] = rng.randf_range(0.5, 0.9)
 			var tgt: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.7, 1.3)) * iso.ce)
-			fx.muzzle(mp, (tgt - mp).normalized(), zi, true)
+			fx.muzzle(mp, (tgt - mp).normalized(), zi, true, true, false, iso.screen(tu["pos"], tu["z"] + m(0.86)), m(0.86) * iso.ce)
 			game.sfx.play("mg", -9.0, 0.1)
 			stats["shots"] += 1
 			if rng.randf() < data.MG["acc"] * (1.0 + 0.1 * lvl("egitim") + 0.08 * lvl("mg_hasar")):
@@ -2233,7 +2234,7 @@ func _update_turrets(delta: float) -> void:
 				fx.ricochet(miss, (miss - mp).normalized(), z.view.z_index - 2)
 		else:
 			tu["cd"] = 1.0 / (data.AGL["rate"] * (1.0 + 0.18 * lvl("agl_hiz"))) * rng.randf_range(0.9, 1.1)
-			fx.muzzle(mp, Vector2(tu["face"].x, -0.6).normalized(), zi, true)
+			fx.muzzle(mp, Vector2(tu["face"].x, -0.6).normalized(), zi, true, true, false, iso.screen(tu["pos"], tu["z"] + m(0.5)), m(0.5) * iso.ce)
 			game.sfx.play("thump", -6.0, 0.1)
 			var lead: Vector2 = z.pos + z.vel * 0.9 + Vector2(rng.randf_range(-m(0.6), m(0.6)), rng.randf_range(-m(0.6), m(0.6)))
 			var from: Vector2 = tu["pos"] + tu["face"] * m(0.58)

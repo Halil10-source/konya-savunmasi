@@ -2,6 +2,8 @@
 shader_type canvas_item;
 render_mode blend_premul_alpha, unshaded;
 
+#include "res://shaders/weather.gdshaderinc"
+
 uniform vec2 grid = vec2(7.0, 6.0);
 uniform float f0 = 0.0;
 uniform float f1 = 0.0;
@@ -68,7 +70,7 @@ void fragment() {
 	}
 	c.b = max(c.b, smoothstep(0.72, 1.05, c.g) * 0.4 * step(0.001, detail));     // en sıcak yer limon sarısı değil, krem
 	c.rg += vec2(0.1, 0.13) * crest * dense;
-	c.rgb = mix(smk, c.rgb, keep);
+	c.rgb = mix(smk * mix(vec3(1.0), vec3(0.4, 0.46, 0.58), weather.z), c.rgb, keep);
 	c.a = max(c.a, smoothstep(0.08, 0.75, c.r) * dense);
 	COLOR = vec4(c.rgb * tint * md.rgb, c.a * body) * fade * md.a;
 }
