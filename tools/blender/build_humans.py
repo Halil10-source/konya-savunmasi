@@ -26,6 +26,11 @@ ap.add_argument("--frames", default="", help="önizlemede yalnız bu kareler (ö
 ap.add_argument("--dir", type=int, default=1)
 ap.add_argument("--metaonly", action="store_true", help="render yok: yalnız kare/namlu bilgisi (json)")
 ap.add_argument("--turrets", action="store_true", help="karakter yerine silah yuvası sayfalarını üret")
+ap.add_argument("--sheets", action="store_true", help="gece karakterleri: klip tabanlı, sıkı paketli sayfalar (sheets.py, clips.py)")
+ap.add_argument("--portraits", action="store_true", help="ekip ekranı portreleri (portraits.py)")
+ap.add_argument("--gibs", action="store_true", help="kopan uzuv atlası (gibs.py)")
+ap.add_argument("--clips", default="", help="--sheets ile yalnız bu klipler")
+ap.add_argument("--dirs", default="", help="--sheets önizleme: yalnız bu yerel yönler (derece)")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
 TEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tex")
@@ -1565,6 +1570,21 @@ def save_sheet(buf, path):
 
 if args.turrets:
     exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "turrets.py")).read())
+    print("DONE")
+    sys.exit(0)
+
+if args.sheets or args.gibs or args.portraits:
+    _here = os.path.dirname(os.path.abspath(__file__))
+    exec(compile(open(os.path.join(_here, "wear.py")).read(), "wear.py", "exec"))
+    exec(compile(open(os.path.join(_here, "sheets.py")).read(), "sheets.py", "exec"))
+    exec(compile(open(os.path.join(_here, "clips.py")).read(), "clips.py", "exec"))
+    if args.portraits:
+        exec(compile(open(os.path.join(_here, "portraits.py")).read(), "portraits.py", "exec"))
+        run_portraits(only)
+    elif args.gibs:
+        exec(compile(open(os.path.join(_here, "gibs.py")).read(), "gibs.py", "exec"))
+    else:
+        run_sheets(only)
     print("DONE")
     sys.exit(0)
 

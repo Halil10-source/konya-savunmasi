@@ -3,6 +3,7 @@
 ## aşınmış boyalı düğmeler, tehlike şeridi, şablon yazı (assets/ui, tools/make_ui.py).
 extends CanvasLayer
 
+const Events = preload("res://scripts/events.gd")
 var game
 var root: Control
 var top: Control
@@ -23,6 +24,7 @@ var lbl_kills: Label
 var btn_gren: Button
 var btn_molo: Button
 var btn_gun: Button
+var lbl_goal: Label
 var hint: Label
 var reload_bar: ProgressBar
 var btn_night: Button
@@ -270,7 +272,7 @@ func _section(text: String, icon := "") -> Control:
 	h.add_theme_constant_override("separation", 8)
 	if icon != "":
 		h.add_child(_icon(icon, 18, AMBER))
-	h.add_child(_label(text.to_upper(), 16, AMBER, "head"))
+	h.add_child(_label(game.data.up(text), 16, AMBER, "head"))
 	var line := ColorRect.new()
 	line.color = Color(1, 0.76, 0.36, 0.25)
 	line.custom_minimum_size = Vector2(0, 2)
@@ -390,6 +392,13 @@ func _build_night() -> void:
 	tr.add_child(k2[0])
 	lbl_kills = k2[1]
 	night_box.add_child(tr)
+	# gece görevi: üst ortada ince şerit
+	var gc := _chip("target", "", AMBER, 16)
+	lbl_goal = gc[1]
+	gc[0].set_anchors_preset(Control.PRESET_CENTER_TOP)
+	gc[0].grow_horizontal = Control.GROW_DIRECTION_BOTH
+	gc[0].position = Vector2(0, 10)
+	night_box.add_child(gc[0])
 	var br := HBoxContainer.new()
 	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	br.position = Vector2(-340, -92)
@@ -429,6 +438,11 @@ func update_night(f) -> void:
 		lbl_ammo.text = "%d / %d" % [f.ammo, f.hero_stats["mag"]]
 		reload_bar.visible = false
 	lbl_left.text = "Kalan %d" % f.remaining()
+	if not f.goal.is_empty():
+		var cur: int = int(f.stats[f.goal["key"]])
+		var done: bool = f.goal_done
+		lbl_goal.text = "%s   %s" % [f.goal["text"], "TAMAM" if done else ("%%%d" % cur if f.goal["key"] == "wall" else "%d/%d" % [mini(cur, f.goal["n"]), f.goal["n"]])]
+		lbl_goal.add_theme_color_override("font_color", GREEN if done else (RED if f.goal["key"] == "wall" and cur < int(f.goal["n"]) else PAPER))
 	lbl_kills.text = "Leş %d" % f.stats["kills"]
 	lbl_scrap.text = "%d  +%d" % [int(game.state["scrap"]), f.stats["scrap"]]
 	btn_gren.text = "BOMBA %d" % f.grenades
@@ -481,6 +495,8 @@ func show_night(n: int) -> void:
 	var wtxt: String = game.data.WEATHER_TEXT.get(game.front.weather, "")
 	if wtxt != "":
 		sub = wtxt + "\n" + sub
+	if not game.front.goal.is_empty():
+		sub += "\nGÖREV: %s  (+%d hurda)" % [game.front.goal["text"], game.front.goal["scrap"]]
 	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" else 2.2)
 
 
@@ -564,7 +580,7 @@ func _dock_button(id: String) -> Control:
 	var ic := _icon(TAB_ICON[id], 34, AMBER)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
-	v.add_child(_center(_label(_tab_name(id).to_upper(), 14, PAPER, "headm")))
+	v.add_child(_center(_label(game.data.up(_tab_name(id)), 14, PAPER, "headm")))
 	b.add_child(v)
 	var bd := _badge(0)
 	bd.position = Vector2(66, 4)
@@ -669,7 +685,7 @@ func _build_panel() -> void:
 		var ic := _icon(TAB_ICON[id], 26, PAPER)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(ic)
-		var l := _label(_tab_name(id).to_upper(), 18, PAPER, "headm")
+		var l := _label(game.data.up(_tab_name(id)), 18, PAPER, "headm")
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(l)
@@ -774,7 +790,7 @@ func _fill_panel(id: String) -> void:
 		panel_title.text = "YAĞMA SEFERİ"
 		panel_desc.text = "Bir ekip gece şehre iner: o gece siperde olmazlar, sabah ganimetle döner. Ya da yaralı döner. Ya da hiç dönmez."
 	else:
-		panel_title.text = D.BUILDINGS[id]["name"].to_upper()
+		panel_title.text = game.data.up(D.BUILDINGS[id]["name"])
 		panel_desc.text = D.BUILDINGS[id]["desc"]
 	for c in panel_body.get_children():
 		c.queue_free()
@@ -910,7 +926,7 @@ func _upgrade_card(uid: String, u: Dictionary) -> Control:
 			row.add_child(pc[0])
 	var txt := "GELİŞTİR"
 	if locked:
-		txt = "ÖNCE: " + D.UPGRADES[u["need"]]["name"].to_upper()
+		txt = "ÖNCE: " + game.data.up(D.UPGRADES[u["need"]]["name"])
 	elif maxed:
 		txt = "TAMAM"
 	var b := _button(txt, 15 if locked else 17, "primary" if ok else "normal", "lock" if locked else ("check" if maxed else "wrench"))
@@ -928,20 +944,15 @@ func _upgrade_card(uid: String, u: Dictionary) -> Control:
 
 
 # ------------------------------------------------------------------ ekip
-func _portrait(sheet: String) -> Control:
+func _portrait(body: String) -> Control:
 	var p := _plate("inset", 4)
-	var meta: Dictionary = game.char_meta[sheet]
-	var fpx := float(meta["frame"])
-	var row := 2 if int(meta.get("dirs", 8)) == 16 else 1
-	var at := AtlasTexture.new()
-	at.atlas = game.sheet(sheet)
-	at.region = Rect2(float(meta["idle"]) * fpx + fpx * 0.31, row * fpx + fpx * 0.05, fpx * 0.38, fpx * 0.38)
+	# gövde başına bir fotoğraf (tools/blender/portraits.py)
 	var t := TextureRect.new()
-	t.texture = at
+	t.texture = load("res://assets/ui/portraits/%s.png" % body)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	t.custom_minimum_size = Vector2(84, 84)
-	t.modulate = Color(1.3, 1.25, 1.2)
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL      # yüksek çerçeveyi doldurur
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(t)
 	return p
@@ -972,12 +983,12 @@ func _fill_crew() -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		card.add_child(h)
-		h.add_child(_portrait(game.sheet_name(c["body"], st["weapon"])))
+		h.add_child(_portrait(c["body"]))
 		# kimlik ve rütbe
 		var idv := VBoxContainer.new()
 		idv.custom_minimum_size = Vector2(210, 0)
 		idv.add_theme_constant_override("separation", 2)
-		idv.add_child(_label(String(c["name"]).to_upper(), 24, PAPER, "head"))
+		idv.add_child(_label(game.data.up(String(c["name"])), 24, PAPER, "head"))
 		var rk: int = st["rank"]
 		var rh := HBoxContainer.new()
 		rh.add_theme_constant_override("separation", 0)
@@ -1002,7 +1013,7 @@ func _fill_crew() -> void:
 		var sv := VBoxContainer.new()
 		sv.add_theme_constant_override("separation", 1)
 		var W: Dictionary = D.WEAPONS[st["weapon"]]
-		sv.add_child(_label(W["name"].to_upper(), 16, STEEL, "headm"))
+		sv.add_child(_label(game.data.up(W["name"]), 16, STEEL, "headm"))
 		var dps: float = st["dmg"] * st["pellets"] * st["rate"]
 		sv.add_child(_stat_row("Güç", dps, 90.0, "%d/sn" % int(dps)))
 		sv.add_child(_stat_row("İsabet", st["acc"], 1.0, "%%%d" % int(st["acc"] * 100)))
@@ -1065,7 +1076,7 @@ func _fill_expedition() -> void:
 		h.add_child(_icon("target", 34, AMBER))
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_child(_label("BU GECE: " + E["name"].to_upper(), 22, AMBER, "head"))
+		v.add_child(_label("BU GECE: " + game.data.up(E["name"]), 22, AMBER, "head"))
 		var nm := []
 		for c in game.crew():
 			if ex["men"].has(int(c["id"])):
@@ -1097,7 +1108,7 @@ func _fill_expedition() -> void:
 		var tv := VBoxContainer.new()
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tv.add_theme_constant_override("separation", 0)
-		tv.add_child(_label(E["name"].to_upper(), 21, DIM if locked else PAPER, "headm"))
+		tv.add_child(_label(game.data.up(E["name"]), 21, DIM if locked else PAPER, "headm"))
 		var dl := _label(("%d. geceden sonra yol açılır." % int(E["from"])) if locked else E["desc"], 15, DIM)
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD
 		tv.add_child(dl)
@@ -1202,7 +1213,7 @@ func _fill_armory() -> void:
 		card.add_child(v)
 		var h := HBoxContainer.new()
 		h.add_child(_icon("gun", 24, AMBER if unlocked else DIM))
-		var nm := _label("  " + W["name"].to_upper(), 20, PAPER if unlocked else DIM, "head")
+		var nm := _label("  " + game.data.up(W["name"]), 20, PAPER if unlocked else DIM, "head")
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(nm)
 		h.add_child(_label("%d kişide" % int(carry.get(w, 0)) if unlocked else "KİLİTLİ", 15, GREEN if unlocked else RED, "bold"))
@@ -1237,7 +1248,7 @@ func _mini_buy(uid: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	var unlock: bool = uid.begins_with("w_")
-	var eff := _label(("Silahı aç" if unlock else u["name"].get_slice(":", 1).strip_edges().capitalize() + "  ·  " + _effect(uid, lv)) if cost >= 0 else "Bakım tam", 15, GREEN, "bold")
+	var eff := _label(("Silahı aç" if unlock else game.data.cap(u["name"].get_slice(":", 1).strip_edges()) + "  ·  " + _effect(uid, lv)) if cost >= 0 else "Bakım tam", 15, GREEN, "bold")
 	eff.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	eff.clip_text = true
 	row.add_child(eff)
@@ -1478,6 +1489,8 @@ func show_results(n: int, st: Dictionary, extra: Array) -> void:
 			col = STEEL
 		elif es.contains("terfi") or es.contains("tamamlandı") or es.contains("EVRE"):
 			col = GREEN
+		elif es.begins_with("Gece görevi"):
+			col = GREEN if es.contains("başarıldı") else DIM
 		elif es.begins_with("Tren"):
 			col = STEEL
 		var l := _label("•  " + es, 17, col, "bold")
@@ -1486,6 +1499,84 @@ func show_results(n: int, st: Dictionary, extra: Array) -> void:
 	var b := _button("GÜNDÜZE GEÇ", 24, "primary", "sun")
 	b.custom_minimum_size = Vector2(280, 68)
 	b.pressed.connect(func(): game.go_day())
+	v.add_child(_ccenter(b))
+
+
+## Sabah olayı: haritadan kesilmiş görüntü, kısa metin ve bedeli açık yazılmış cevaplar.
+func show_event() -> void:
+	var ev: Dictionary = game.state["event"]
+	var e: Dictionary = Events.by_id(ev["id"])
+	if e.is_empty():
+		game.state.erase("event")
+		return
+	var v := _event_card(e)
+	v.add_child(_event_text(Events.fill(ev, e["text"])))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	for i in e["opts"].size():
+		var o: Dictionary = e["opts"][i]
+		var c := VBoxContainer.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_theme_constant_override("separation", 5)
+		var b := _button(game.data.up(o["t"]), 19, "primary" if i == 0 else "normal")
+		b.custom_minimum_size = Vector2(0, 64)
+		b.disabled = not Events.can_pick(game, o)
+		b.pressed.connect(func(): _event_done(e, i))
+		c.add_child(b)
+		var l := _center(_label(Events.hint(o), 15, DIM, "bold"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		c.add_child(l)
+		h.add_child(c)
+	v.add_child(h)
+	game.sfx.play("radio", -10.0)
+
+
+func _event_card(e: Dictionary) -> VBoxContainer:
+	var v := _screen_box(0.62)
+	var im: Array = e["img"]
+	var iso = game.iso_front
+	var at := AtlasTexture.new()
+	at.atlas = game.tex["front_" + String(im[0])]
+	at.region = Rect2((float(im[1]) - iso.sx0) * iso.img_scale, (float(im[2]) - iso.sy0) * iso.img_scale, 410.0 * iso.img_scale, 88.0 * iso.img_scale)
+	var t := TextureRect.new()
+	t.texture = at
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.custom_minimum_size = Vector2(0, 158)
+	t.modulate = Color(1.15, 1.08, 0.98)
+	v.add_child(t)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var tag := _plate("inset", 8)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag.add_child(_label(e["tag"], 15, AMBER, "bold"))
+	h.add_child(tag)
+	h.add_child(_label(e["title"], 34, PAPER, "head"))
+	v.add_child(h)
+	return v
+
+
+func _event_text(s: String) -> Label:
+	var l := _label(s, 20, Color(0.88, 0.84, 0.76))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.custom_minimum_size = Vector2(700, 0)
+	return l
+
+
+func _event_done(e: Dictionary, i: int) -> void:
+	var r: Array = Events.pick(game, i)
+	var v := _event_card(e)
+	v.add_child(_event_text(r[0]))
+	if not r[1].is_empty():
+		var l := _center(_label(", ".join(r[1]), 21, AMBER, "head"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		v.add_child(l)
+	var b := _button("GÜNE BAŞLA", 22, "primary", "sun")
+	b.custom_minimum_size = Vector2(260, 64)
+	b.pressed.connect(func():
+		screen.visible = false
+		refresh_day())
 	v.add_child(_ccenter(b))
 
 

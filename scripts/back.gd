@@ -30,6 +30,7 @@ var decal_layer: Node2D
 var hulls := {}
 var labels := {}
 var hover := ""
+var sync_t := 1.0
 var people: Array = []
 var base_fx: Array = []        # sürekli etkiler: {kind, node/pos, ...}
 var step_fx: Array = []
@@ -135,7 +136,7 @@ func refresh_labels() -> void:
 	for id in labels:
 		var lb: Control = labels[id]
 		var l: Label = lb.get_meta("label")
-		var txt: String = game.data.BUILDINGS[id]["name"].to_upper()
+		var txt: String = game.data.up(game.data.BUILDINGS[id]["name"])
 		if id == "lokomotif":
 			txt += "  %d/%d" % [int(game.train()["step"]), game.data.TRAIN_STEPS.size()]
 		elif game.affordable_in(id) > 0:
@@ -469,12 +470,12 @@ func enter_day() -> void:
 		(labels[id] as Control).visible = true
 	apply_globals()
 	_clear_people()
-	var cast: Array = [["hero", "hero", false]]
+	var cast: Array = [["hero", "hero", false, -1]]
 	var jobs := ["tren", "tren", "atolye", "depo", "silahhane", "tren", "revir", "kogus", "atolye", "depo", "kogus"]
 	var i := 0
 	for c in game.crew():
 		var hurt: bool = int(c.get("injured", 0)) > 0
-		cast.append([String(c.get("body", "survivor1")), "revir" if hurt else jobs[i % jobs.size()], hurt])
+		cast.append([String(c.get("body", "survivor1")), "revir" if hurt else jobs[i % jobs.size()], hurt, int(c["id"])])
 		if not hurt:
 			i += 1
 	var folk := ["civilian", "survivor1", "survivor3", "survivor2"]
@@ -484,17 +485,17 @@ func enter_day() -> void:
 		var job := "halk"
 		if game.crew().size() < 3 and k < 2:
 			job = ["tren", "atolye"][k]
-		cast.append([folk[(k + game.crew().size()) % folk.size()], job, false])
+		cast.append([folk[(k + game.crew().size()) % folk.size()], job, false, -1])
 	for q in cast:
-		_spawn(q[0], q[1], q[2])
+		_spawn(q[0], q[1], q[2], q[3])
 	refresh_labels()
 
 
 ## Gündüz ekibe katılan kişi: herkes yerinde kalır, yeni gelen kampın sol yolundan yürüyerek girer.
-func add_person(body: String) -> void:
+func add_person(body: String, cid := -1) -> void:
 	if not active:
 		return
-	_spawn(body, ["tren", "atolye", "depo"][rng.randi() % 3], false)
+	_spawn(body, ["tren", "atolye", "depo"][rng.randi() % 3], false, cid)
 	var p: Dictionary = people[people.size() - 1]
 	if p.has("fixed"):
 		return
@@ -505,6 +506,31 @@ func add_person(body: String) -> void:
 		_place(p)
 
 
+## Gün içinde ekip değişirse (alım, sabah olayı: gelen kişi, yaralanan, iyileşen) kamp da değişir.
+func sync_crew() -> void:
+	if not active or boarding:
+		return
+	for c in game.crew():
+		var p := {}
+		for q in people:
+			if q["cid"] == int(c["id"]):
+				p = q
+				break
+		var hurt: bool = int(c.get("injured", 0)) > 0
+		if p.is_empty():
+			add_person(String(c.get("body", "survivor1")), int(c["id"]))
+		elif hurt and not p["hurt"] and not p.has("fixed"):
+			p["hurt"] = true
+			p["job"] = "revir"
+			var s := _pick_spot(p)
+			if s.is_empty() or not _go(p, s):
+				p["left"] = INF
+		elif not hurt and p["hurt"]:
+			p["hurt"] = false
+			p["job"] = "tren"
+			p["left"] = rng.randf_range(1.0, 6.0)
+
+
 func _clear_people() -> void:
 	for p in people:
 		(p["view"] as Node).queue_free()
@@ -513,7 +539,7 @@ func _clear_people() -> void:
 	busy.clear()
 
 
-func _spawn(body: String, job: String, hurt: bool) -> void:
+func _spawn(body: String, job: String, hurt: bool, cid := -1) -> void:
 	var sheet_n := body + "_work"
 	if not game.char_meta.has(sheet_n):
 		sheet_n = game.sheet_name(body, "rifle")
@@ -525,7 +551,7 @@ func _spawn(body: String, job: String, hurt: bool) -> void:
 	# aynı gövdeden iki kişi birebir aynı durmasın: küçük ton farkı
 	var k := rng.randf_range(0.86, 1.06)
 	v.modulate = Color(PERSON_LIGHT.r * k, PERSON_LIGHT.g * k * rng.randf_range(0.96, 1.02), PERSON_LIGHT.b * k * rng.randf_range(0.92, 1.04))
-	var p := {"view": v, "pos": Vector2.ZERO, "z": 0.0, "face": Vector2(0, 1), "want": Vector2(0, 1), "job": job, "hurt": hurt, "mode": "work", "role": "idle",
+	var p := {"view": v, "pos": Vector2.ZERO, "z": 0.0, "face": Vector2(0, 1), "want": Vector2(0, 1), "job": job, "hurt": hurt, "cid": cid, "mode": "work", "role": "idle",
 		"path": PackedVector2Array(), "pi": 0, "spot": "", "left": 0.0, "ph": rng.randf() * 4.0, "spd": rng.randf_range(1.02, 1.3), "loaded": false,
 		"stuck": 0.0, "jam": 0, "last_f": -1, "say_cd": rng.randf_range(3.0, 14.0), "bubble": null, "turn": rng.randf_range(3, 8), "sf": rng.randi() % 2, "place": ""}
 	people.append(p)
@@ -559,7 +585,7 @@ func _pick_spot(p: Dictionary, first := false) -> Dictionary:
 	if p["hurt"]:
 		for i in _spots("revir").size():
 			var s: Dictionary = _spots("revir")[i]
-			if s["role"] == "sit" and not busy.has(_key("revir", i)):
+			if s["role"] == "sit" and (first or not s.has("z")) and not busy.has(_key("revir", i)) and not _crowded(s, p):
 				return _tag(s, "revir", i)
 	# trenin başı boş kalmasın: iki kişiden az çalışan varsa eli iş tutan oraya gider
 	if not first and p["job"] in HANDS and _count_at("tren", p) < 2:
@@ -733,6 +759,10 @@ func _process(delta: float) -> void:
 		_check()
 	if boarding:
 		return
+	sync_t -= delta
+	if sync_t <= 0.0:
+		sync_t = 1.0
+		sync_crew()
 	for id in labels:
 		var lb: Control = labels[id]
 		var target := 1.12 if id == hover else 1.0

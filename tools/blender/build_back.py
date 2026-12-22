@@ -194,7 +194,7 @@ def rotate_new(before):
     """apply_rotation() sonrasında eklenen köksüz nesneler aynı sahne köküne bağlanır."""
     root = bpy.data.objects["scene_root"]
     for o in list(bpy.data.objects):
-        if o not in before and o.parent is None:
+        if o not in before and o.parent is None and o.type != "CAMERA":       # kamera köke bağlanırsa sahneyle döner
             o.parent = root
     bpy.context.view_layer.update()
 
@@ -298,18 +298,30 @@ def loco_layer():
     """Kalkış katmanı: yalnız 24. adım treni; yer gölge yakalayıcı, gerisi gizli. Sonunda sahne eski haline döner.
     Son vagonun ekran dışında kalan ucu da çizilsin diye görüş soldan genişletilir (kırpım x'i eksi olabilir)."""
     global VIEW
-    view0 = VIEW; VIEW = (VIEW[0] - 160.0, VIEW[1], VIEW[2] + 160.0, VIEW[3]); setup_camera(*VIEW, args.scale)
+    view0 = VIEW; VIEW = (VIEW[0] - 300.0, VIEW[1], VIEW[2] + 300.0, VIEW[3]); setup_camera(*VIEW, args.scale)
     camp.FXP[:] = []; train.PROPS[:] = []
     train.build(24, camp, with_props=False); rotate_new(before)
     hid = [o for o in before if not o.hide_render and (o.type in ("MESH", "CURVE", "FONT") and o.name != "terrain" or o.type == "LIGHT" and o.data.type != "SUN")]
     for o in hid:
         o.hide_render = True
-    ter = bpy.data.objects["terrain"]; ter.is_shadow_catcher = True
+    # gölge düz bir levhaya düşer: arazinin kendi kabartısı trenle birlikte kayan lekeler bırakır
+    box = step_box(before)
+    ter = bpy.data.objects["terrain"]; ter.hide_render = True
+    from geo import Geo
+    g = Geo("catcher", camp.MAT["dark"]); g.box(-4.0, camp.T1, 0.05, 90.0, 40.0, 0.04); g.flush(); rotate_new(before)
+    cat = [o for o in bpy.data.objects if o not in before and o.name.startswith("catcher")]
+    for o in cat:
+        o.is_shadow_catcher = True
     sc.render.film_transparent = True; sc.render.image_settings.color_mode = "RGBA"
-    box = step_box(before); set_crop(box)
+    set_crop(box)
     render(OUTF("_loco.png"), args.samples)
     a = load_img(OUTF("_loco.png")); os.remove(OUTF("_loco.png"))
-    ter.hide_render = True
+    # gölge levhasının çok hafif örtüsü atılır, kırpım kenarı yumuşatılır (tren kayarken kenar çizgisi görünmesin)
+    hh, ww = a.shape[:2]; ed = 14.0 * args.scale
+    fx_ = np.minimum(np.arange(ww) + 0.5, ww - np.arange(ww) - 0.5) / ed; fy_ = np.minimum(np.arange(hh) + 0.5, hh - np.arange(hh) - 0.5) / ed
+    a = a.copy(); a[..., 3] = np.clip((a[..., 3] - 0.05) / 0.95, 0, 1) * np.clip(np.minimum(fx_[None, :], fy_[:, None]), 0, 1)
+    for o in cat:
+        o.hide_render = True
     render_depth("_loco_d", False, args.out)
     d = np.round(load_img(OUTF("_loco_d.png"))[..., :3] * 255).astype(np.uint8); os.remove(OUTF("_loco_d.png"))
     ys, xs = np.where(a[..., 3] > 0.02); h, w = a.shape[:2]
@@ -323,7 +335,7 @@ def loco_layer():
     print("KATMAN loco", flush=True)
     for o in hid:
         o.hide_render = False
-    ter.hide_render = False; ter.is_shadow_catcher = False
+    ter.hide_render = False
     sc.render.film_transparent = False; sc.render.image_settings.color_mode = "RGB"
     clear_objs(before)
 

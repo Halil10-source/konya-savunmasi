@@ -8,6 +8,7 @@ const Front = preload("res://scripts/front.gd")
 const Back = preload("res://scripts/back.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const Events = preload("res://scripts/events.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
 
@@ -122,10 +123,12 @@ func sheet(name: String) -> Texture2D:
 
 
 func sheet_name(body: String, weapon: String) -> String:
-	var n := "%s_%s" % [body, weapon]
-	if char_meta.has(n):
-		return n
-	return body + "_rifle" if char_meta.has(body + "_rifle") else "survivor1_rifle"
+	# silah başına iki gövde render'ı var: survivor2 ve civilian, survivor1'in sayfasını başka kıyafet rengiyle giyer (crew.gd dress)
+	var b := "survivor3" if body == "survivor3" else "survivor1"
+	for n in [b + "_" + weapon, "survivor1_" + weapon, b + "_rifle"]:
+		if char_meta.has(n):
+			return n
+	return "survivor1_rifle"
 
 
 ## Trenin bitmiş adım sayısı (0..24): üs sahnesindeki tren katmanını seçer.
@@ -570,6 +573,8 @@ func _enter_day() -> void:
 	set_night_look(0.0)
 	_fit()
 	hud.show_day()
+	if state.has("event"):
+		hud.show_event()
 	front.clear_weather()
 	sfx.ambience(false)     # gündüz arka plan sesi yok: yalnız kampta görülen işlerin kısa sesleri
 	sfx.music_stop()
@@ -607,6 +612,7 @@ func _on_night_end(won: bool) -> void:
 		mode = "over"
 		hud.show_gameover(n)
 		return
+	front.goal_settle()
 	var st: Dictionary = front.stats.duplicate()
 	st["combo"] = front.best_combo
 	st["bar"] = front.bar.total_frac()
@@ -618,7 +624,7 @@ func _on_night_end(won: bool) -> void:
 	# düşen adamlar; sağ kalanlar tecrübe kazanır
 	var alive := []
 	for d in front.defenders:
-		if d.is_hero or d.member.is_empty():
+		if d.is_hero or not d.member.has("id"):      # kahraman ve pencere nişancısı ekip listesinde değil
 			continue
 		var c: Dictionary = d.member
 		c["kills"] = int(c.get("kills", 0)) + d.kills
@@ -638,7 +644,7 @@ func _on_night_end(won: bool) -> void:
 			extra.append("%s düştü. Toprağı bol olsun." % c["name"])
 	var fought := {}
 	for d in front.defenders:
-		if not d.is_hero and not d.member.is_empty():
+		if not d.is_hero and d.member.has("id"):
 			fought[int(d.member["id"])] = true
 	for c in crew():
 		if not fought.has(int(c["id"])):
@@ -668,6 +674,10 @@ func _on_night_end(won: bool) -> void:
 	state["parts"] = int(state.get("parts", 0)) + pg
 	extra.append("Tren parçası +%d (elde %d)." % [pg, state["parts"]])
 	_train_morning(extra)
+	if not front.goal.is_empty():
+		extra.push_front("Gece görevi (%s): %s" % [front.goal["text"], "başarıldı, +%d hurda." % front.goal["scrap"] if front.goal_done else "olmadı."])
+	state.erase("mod")      # geceye özgü hâller sabah biter
+	Events.roll(self)
 	mode = "results"
 	hud.show_results(n, st, extra)
 	save()
@@ -716,7 +726,7 @@ func buy(uid: String) -> void:
 		var nc := _new_member(int(state.get("crew_seq", 0)))
 		state["crew"].append(nc)
 		hud.toast("%s ekibe katıldı." % nc["name"], Color(0.9, 0.95, 1.0))
-		back.add_person(String(nc.get("body", "survivor1")))
+		back.sync_crew()
 	elif u.has("w") and uid.begins_with("w_"):
 		hud.toast("Yeni silah: %s. Koğuştan ekibe dağıt." % data.WEAPONS[u["w"]]["name"], Color(1, 0.85, 0.5), 3.0)
 	back.refresh_labels()
@@ -772,6 +782,8 @@ func _process(delta: float) -> void:
 		plan = [[0.3, "new"], [2.5, "day"], [float(OS.get_environment("ST_DAY")), "quit"]]
 	if OS.get_environment("ST_SEFER") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "p_sefer"], [5.3, "sel"], [6.0, "s_sefer"], [6.3, "go"], [7.0, "s_sefer2"], [7.2, "morning"], [8.0, "p_ekip"], [8.8, "s_ekip"], [9.0, "quit"]]
+	if OS.get_environment("ST_EVENT") != "":      # sabah olayı kartı
+		plan = [[2.0, "title"], [2.5, "new"], [5.0, "event"], [6.2, "s_event"], [6.4, "ev_pick"], [7.6, "s_event2"], [7.8, "quit"]]
 	if test_step < plan.size() and test_t >= plan[test_step][0]:
 		var what: String = plan[test_step][1]
 		test_step += 1
@@ -820,6 +832,12 @@ func _process(delta: float) -> void:
 			"e3": _shot("22_end_c")
 			"e4": _shot("23_end_d")
 			"e5": _shot("24_win")
+			"event":
+				Events.open(self, OS.get_environment("ST_EVENT"))
+				hud.show_event()
+			"s_event": _shot("40_olay")
+			"ev_pick": hud._event_done(Events.by_id(state["event"]["id"]), 0)
+			"s_event2": _shot("41_olay_sonuc")
 			"p_sefer":
 				state["train"] = {"step": 3, "work": -1, "days": 0}
 				state["night"] = 5

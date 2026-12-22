@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cssaqfnqaj0ls"
-path="res://.godot/imported/hero.png-7dc22095d9d9d8998548dce05a1f035a.ctex"
+path.bptc="res://.godot/imported/hero.png-7dc22095d9d9d8998548dce05a1f035a.bptc.ctex"
+path.astc="res://.godot/imported/hero.png-7dc22095d9d9d8998548dce05a1f035a.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/characters/hero.png"
-dest_files=["res://.godot/imported/hero.png-7dc22095d9d9d8998548dce05a1f035a.ctex"]
+dest_files=["res://.godot/imported/hero.png-7dc22095d9d9d8998548dce05a1f035a.bptc.ctex", "res://.godot/imported/hero.png-7dc22095d9d9d8998548dce05a1f035a.astc.ctex"]
 
 [params]
 
-compress/mode=1
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.92
 compress/uastc_level=0
