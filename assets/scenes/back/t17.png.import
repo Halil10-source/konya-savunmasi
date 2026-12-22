@@ -3,24 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bur0me6r3onoa"
-path.bptc="res://.godot/imported/t17.png-c5c03735c31a97de2394a89d49a09518.bptc.ctex"
-path.astc="res://.godot/imported/t17.png-c5c03735c31a97de2394a89d49a09518.astc.ctex"
+path="res://.godot/imported/t17.png-c5c03735c31a97de2394a89d49a09518.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/scenes/back/t17.png"
-dest_files=["res://.godot/imported/t17.png-c5c03735c31a97de2394a89d49a09518.bptc.ctex", "res://.godot/imported/t17.png-c5c03735c31a97de2394a89d49a09518.astc.ctex"]
+dest_files=["res://.godot/imported/t17.png-c5c03735c31a97de2394a89d49a09518.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=true
 compress/high_quality_mode=0
-compress/lossy_quality=0.9
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

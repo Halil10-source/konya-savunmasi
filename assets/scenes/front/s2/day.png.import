@@ -3,24 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0cxtp5y4o5r3"
-path.bptc="res://.godot/imported/day.png-423ebc9a4c82ab7497c3d42c09f41ef5.bptc.ctex"
-path.astc="res://.godot/imported/day.png-423ebc9a4c82ab7497c3d42c09f41ef5.astc.ctex"
+path="res://.godot/imported/day.png-423ebc9a4c82ab7497c3d42c09f41ef5.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/scenes/front/s2/day.png"
-dest_files=["res://.godot/imported/day.png-423ebc9a4c82ab7497c3d42c09f41ef5.bptc.ctex", "res://.godot/imported/day.png-423ebc9a4c82ab7497c3d42c09f41ef5.astc.ctex"]
+dest_files=["res://.godot/imported/day.png-423ebc9a4c82ab7497c3d42c09f41ef5.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=true
 compress/high_quality_mode=0
-compress/lossy_quality=0.9
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

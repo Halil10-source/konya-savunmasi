@@ -23,7 +23,9 @@ maps += ["assets/scenes/back/base.png.import", "assets/scenes/back/loco.png.impo
 for f in maps:
     if os.path.exists(f):
         # ekran kartında sıkışık (ASTC 4x4 / BC7): bellek dörtte bir, sahne geçişinde WebP çözme beklemesi yok
-        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "true"})
+        # tren katmanları ve gündüz haritası (aynı anda yalnız biri bellekte) dosyada yer kaplamasın: yüksek nitelikli WebP
+        small = re.search(r"back/(t\d\d|loco)\.png|front/s\d/day\.png", f)
+        setp(f, **{"compress/mode": 1 if small else 2, "compress/lossy_quality": 0.88 if WEB else 0.95, "compress/high_quality": "true", "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 if os.path.exists("assets/scenes/back/loco_d.png.import"):
