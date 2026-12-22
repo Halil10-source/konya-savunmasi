@@ -1738,7 +1738,7 @@ func set_hero_gun(w: String) -> void:
 	hero.view.place(iso, hero.pos, hero.z)
 	aim_settle = 0.0
 	game.sfx.play("reload_done", -9.0)
-	game.hud.toast(String(hero_stats["name"]).to_upper(), Color(1, 0.88, 0.55), 0.9)
+	game.hud.toast(data.up(String(hero_stats["name"])), Color(1, 0.88, 0.55), 0.9)
 
 
 ## Görev sayacı: hedefe varınca ödül anında verilir; "siper" görevi gece bitince sayılır.

@@ -41,11 +41,11 @@ const WEAPONS := {
 		"dmg": 15.0, "rate": 1.5, "acc": 0.62, "range": 21.0, "mag": 30, "reload": 2.4, "turn": 230.0, "settle": 0.25, "sound": "rifle2"},
 	"shotgun": {"name": "Pompalı tüfek", "short": "POMPALI", "desc": "Siperin dibinde yıkıcı: 8 saçma. Uzakta etkisiz, yavaş doldurur.",
 		"dmg": 9.0, "rate": 0.95, "acc": 0.85, "range": 11.0, "mag": 7, "reload": 3.6, "turn": 260.0, "settle": 0.12, "pellets": 8, "spread": 9.0, "sound": "shotgun"},
-	"smg": {"name": "Hafif makineli", "short": "H. MAKİNELİ", "desc": "Kısa seriler hâlinde yüksek atış hızı. Kalabalığa karşı iyi, isabet düşük.",
+	"smg": {"name": "Makineli tabanca", "short": "M. TABANCA", "desc": "Kısa seriler hâlinde yüksek atış hızı. Kalabalığa karşı iyi, isabet düşük.",
 		"dmg": 8.0, "rate": 7.0, "acc": 0.46, "range": 15.0, "mag": 32, "reload": 2.0, "turn": 320.0, "settle": 0.1, "burst": 5, "sound": "smg"},
 	"sniper": {"name": "Keskin nişancı tüfeği", "short": "KESKİN", "desc": "Dürbünlü sürgülü tüfek. Tek atışta iri zombiyi deler; yavaş, nişan ister.",
 		"dmg": 110.0, "rate": 0.5, "acc": 0.92, "range": 34.0, "mag": 5, "reload": 3.8, "turn": 130.0, "settle": 0.55, "pierce": 2, "sound": "sniper"},
-	"lmg": {"name": "Hafif makineli tüfek", "short": "MAKİNELİ", "desc": "Fişek kutulu ağır silah: uzun seri, ağır döner, uzun doldurur.",
+	"lmg": {"name": "Ağır makineli", "short": "MAKİNELİ", "desc": "Fişek kutulu ağır silah: uzun seri, ağır döner, uzun doldurur.",
 		"dmg": 13.0, "rate": 8.0, "acc": 0.48, "range": 25.0, "mag": 100, "reload": 6.0, "turn": 105.0, "settle": 0.4, "burst": 10, "sound": "mg"},
 	"glauncher": {"name": "Bombaatar tüfek", "short": "BOMBAATAR", "desc": "Altı atımlık toplu bombaatar: 40 mm bombayı kavisli atar, kalabalığı dağıtır. Dibindekine atamaz.",
 		"dmg": 62.0, "rate": 0.5, "acc": 0.9, "range": 21.0, "mag": 6, "reload": 5.2, "turn": 150.0, "settle": 0.35, "radius": 1.45, "min": 4.5, "sound": "thump"},
@@ -107,14 +107,14 @@ const UPGRADES := {
 	"molotof": {"b": "atolye", "g": "Beceri", "name": "Molotof", "desc": "Gece başına +1 molotof: alev halısı.", "max": 3, "cost": [60, 120, 200]},
 	# silahhane: silah türleri ve geliştirmeleri (konteyner)
 	"w_shotgun": {"b": "silahhane", "g": "Silah türü", "w": "shotgun", "name": "Pompalı tüfek", "desc": "Ekibe pompalı verilebilir: 8 saçma, siper dibinde yıkıcı.", "max": 1, "cost": [180], "parts": [1]},
-	"w_smg": {"b": "silahhane", "g": "Silah türü", "w": "smg", "name": "Hafif makineli", "desc": "Ekibe hafif makineli verilebilir: kısa seriler, yüksek atış hızı.", "max": 1, "cost": [240], "parts": [2]},
+	"w_smg": {"b": "silahhane", "g": "Silah türü", "w": "smg", "name": "Makineli tabanca", "desc": "Ekibe makineli tabanca verilebilir: kısa seriler, yüksek atış hızı.", "max": 1, "cost": [240], "parts": [2]},
 	"w_sniper": {"b": "silahhane", "g": "Silah türü", "w": "sniper", "name": "Keskin nişancı tüfeği", "desc": "Dürbünlü sürgülü tüfek: tek atışta iri zombiyi deler.", "max": 1, "cost": [320], "parts": [3]},
-	"w_lmg": {"b": "silahhane", "g": "Silah türü", "w": "lmg", "name": "Hafif makineli tüfek", "desc": "Fişek kutulu ağır silah: 100 mermilik uzun seriler.", "max": 1, "cost": [420], "parts": [4]},
+	"w_lmg": {"b": "silahhane", "g": "Silah türü", "w": "lmg", "name": "Ağır makineli", "desc": "Fişek kutulu ağır silah: 100 mermilik uzun seriler.", "max": 1, "cost": [420], "parts": [4]},
 	"w_glauncher": {"b": "silahhane", "g": "Silah türü", "w": "glauncher", "name": "Bombaatar tüfek", "desc": "Ekibe toplu bombaatar verilebilir: kalabalığı dağıtır.", "max": 1, "cost": [520], "parts": [5]},
 	"w_flame": {"b": "silahhane", "g": "Silah türü", "w": "flame", "name": "Alev makinesi", "desc": "Ekibe alev makinesi verilebilir: siper önünde alev duvarı.", "max": 1, "cost": [460], "parts": [4]},
 	"wl_rifle": {"b": "silahhane", "g": "Silah bakımı", "w": "rifle", "name": "Tüfek: namlu ve nişangâh", "desc": "Tüfeklerin hasarı +%15, isabeti +%6, doldurma %8 hızlı.", "max": 3, "cost": [90, 170, 290]},
 	"wl_shotgun": {"b": "silahhane", "g": "Silah bakımı", "w": "shotgun", "need": "w_shotgun", "name": "Pompalı: sık saçma", "desc": "Pompalı hasarı +%15, saçma +1, doldurma %8 hızlı.", "max": 3, "cost": [110, 200, 330]},
-	"wl_smg": {"b": "silahhane", "g": "Silah bakımı", "w": "smg", "need": "w_smg", "name": "H. makineli: dengeleyici", "desc": "Hafif makineli hasarı +%15, isabeti +%6, seri +1.", "max": 3, "cost": [120, 220, 360]},
+	"wl_smg": {"b": "silahhane", "g": "Silah bakımı", "w": "smg", "need": "w_smg", "name": "M. tabanca: dengeleyici", "desc": "Makineli tabanca hasarı +%15, isabeti +%6, seri +1.", "max": 3, "cost": [120, 220, 360]},
 	"wl_sniper": {"b": "silahhane", "g": "Silah bakımı", "w": "sniper", "need": "w_sniper", "name": "Keskin: el yapımı fişek", "desc": "Keskin nişancı hasarı +%15, bir zombi daha deler, nişan %10 hızlı oturur.", "max": 3, "cost": [150, 270, 430]},
 	"wl_lmg": {"b": "silahhane", "g": "Silah bakımı", "w": "lmg", "need": "w_lmg", "name": "Makineli: yedek namlu", "desc": "Makineli hasarı +%15, isabeti +%6, namlu değişimi %12 hızlı.", "max": 3, "cost": [170, 300, 470]},
 	"wl_glauncher": {"b": "silahhane", "g": "Silah bakımı", "w": "glauncher", "need": "w_glauncher", "name": "Bombaatar: dolu hazne", "desc": "Bomba hasarı +%15, patlama alanı +%8, doldurma %8 hızlı.", "max": 3, "cost": [190, 320, 490]},
@@ -189,6 +189,16 @@ const TRAIN_STEPS := [
 const STEPS_PER_PHASE := 4
 
 ## Gecenin düşman listesi: [tip, gecikme] çiftleri (dalga dalga).
+## Türkçe büyük harf: i → İ, ı → I (Godot'un to_upper'ı i'yi I yapar).
+static func up(s: String) -> String:
+	return s.replace("i", "İ").replace("ı", "I").to_upper()
+
+
+## Yalnız ilk harf büyük.
+static func cap(s: String) -> String:
+	return up(s.left(1)) + s.substr(1)
+
+
 ## Gece görevleri: her gece bir tane, başarınca hurda (her üçüncüsünde ayrıca tren parçası).
 ## key: front.stats alanı; base/per: hedef = base + per × gece; need: bu yükseltmelerden biri açık olmalı.
 const GOALS := [
