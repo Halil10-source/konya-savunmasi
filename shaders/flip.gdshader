@@ -10,6 +10,9 @@ uniform float flip = 0.0;
 uniform float fade = 1.0;       // tüm karenin sönmesi
 uniform float body = 1.0;       // dumanın örtücülüğü (alfa); 0: yalnız ışık
 uniform vec3 tint = vec3(1.0);
+uniform float detail = 0.0;     // ince doku: simülasyon karesinin yumuşak yüzeyini kıvrım kıvrım böler
+uniform float seed = 0.0;
+uniform sampler2D noise_tex : repeat_enable, filter_linear;
 uniform float dense = 0.0;      // alevin arkasını örtmesi: parlak yer zemini göstermez
 
 varying vec4 md;
@@ -27,6 +30,14 @@ void fragment() {
 	vec2 uv = fract(UV * grid * 0.99999);
 	if (flip > 0.5) { uv.x = 1.0 - uv.x; }
 	vec2 px = TEXTURE_PIXEL_SIZE * grid * 0.6;
+	float age = f0 + k;
+	float ridge = 0.5;
+	if (detail > 0.0) {
+		vec2 nu = uv + vec2(seed, seed * 1.7 + age * 0.004);
+		vec3 n = texture(noise_tex, nu).rgb;
+		uv += (n.xy - 0.5) * 0.048 * detail;
+		ridge = 1.0 - abs(2.0 * texture(noise_tex, nu + (n.xy - 0.5) * 0.03).b - 1.0);
+	}
 	vec4 c = mix(cell(TEXTURE, uv, f0, px), cell(TEXTURE, uv, f1, px), k);
 	// kare kenarına değen duman keskin kesilmesin
 	vec2 e = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(0.0), vec2(0.07), vec2(1.0) - uv);
@@ -35,8 +46,16 @@ void fragment() {
 	float hot = clamp(c.r - c.b, 0.0, 1.0);
 	c.g += hot * hot * 0.12;
 	c.b *= 1.0 - 0.4 * hot;
+	c.b = min(c.b, c.g * 0.9);      // ateşin aydınlattığı duman pembe değil, sıcak gri
+	c.g = max(c.g, mix(c.g, c.r * 0.72, 0.35 * (1.0 - smoothstep(0.15, 0.45, hot))));
 	float crest = smoothstep(0.42, 0.95, c.r);
 	c.rgb *= mix(1.0, 0.66 + 0.56 * crest, smoothstep(0.1, 0.4, hot));      // kıvrım araları kararır, tepeler parlar
+	if (detail > 0.0) {
+		c.rgb *= mix(1.0, 0.34 + 1.05 * ridge * sqrt(ridge), smoothstep(0.12, 0.5, hot) * detail);
+		float white = max(0.0, 1.0 - age / 6.0) * smoothstep(0.35, 0.9, c.r);     // ilk karelerde akkor
+		c.rgb = mix(c.rgb, vec3(1.0, 0.9, 0.62) * max(c.a, white), white);
+	}
+	c.b = max(c.b, smoothstep(0.72, 1.05, c.g) * 0.4 * step(0.001, detail));     // en sıcak yer limon sarısı değil, krem
 	c.rg += vec2(0.1, 0.13) * crest * dense;
 	c.a = max(c.a, smoothstep(0.08, 0.75, c.r) * dense);
 	COLOR = vec4(c.rgb * tint * md.rgb, c.a * body) * fade * md.a;

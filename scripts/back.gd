@@ -104,7 +104,7 @@ func refresh_labels() -> void:
 	for id in labels:
 		var lb: Control = labels[id]
 		var l: Label = lb.get_meta("label")
-		var txt: String = game.data.BUILDINGS[id]["name"].to_upper()
+		var txt: String = game.data.up(game.data.BUILDINGS[id]["name"])
 		if id == "lokomotif":
 			txt += "  %d/%d" % [int(game.train()["step"]), game.data.TRAIN_STEPS.size()]
 		elif game.affordable_in(id) > 0:

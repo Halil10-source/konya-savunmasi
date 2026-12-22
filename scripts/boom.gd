@@ -19,6 +19,7 @@ var bits: Array = []            # savrulan közler
 var lights: Array = []          # {p, r, e, t, dur}
 var scorch: Array[Texture2D] = []
 var ring_tex: Texture2D
+var noise_tex: Texture2D
 var warmed := 0
 
 
@@ -35,6 +36,8 @@ func setup(p_fx) -> void:
 			scorch.append(load(DIR + "scorch%d.png" % i))
 	if ResourceLoader.exists(DIR + "ring.png"):
 		ring_tex = load(DIR + "ring.png")
+	if ResourceLoader.exists(DIR + "noise.png"):
+		noise_tex = load(DIR + "noise.png")
 	for i in POOL:
 		var s := _flip_sprite("blast%d" % (i % 3 + 1))
 		if s == null:
@@ -60,6 +63,9 @@ func _flip_sprite(book: String) -> Sprite2D:
 	var mt := ShaderMaterial.new()
 	mt.shader = FLIP
 	mt.set_shader_parameter("grid", Vector2(float(me["cols"]), float(me["rows"])))
+	if noise_tex and book.begins_with("blast"):
+		mt.set_shader_parameter("noise_tex", noise_tex)
+		mt.set_shader_parameter("detail", 0.8)
 	s.material = mt
 	return s
 
@@ -109,6 +115,7 @@ func blast(wpos: Vector2, z: float, size: float, heavy: bool) -> void:
 		pick["speed"] = randf_range(0.95, 1.12) / sqrt(maxf(size, 0.5))
 		pick["mat"].set_shader_parameter("flip", 1.0 if randf() < 0.5 else 0.0)
 		pick["mat"].set_shader_parameter("fade", 1.0)
+		pick["mat"].set_shader_parameter("seed", randf())
 	# 1) parlama: bir iki kare, bembeyaz
 	var fl: Sprite2D = fx._sprite(fx.glow_tex, p + Vector2(0, -14 * size), zz + 6, true, Color(1, 0.93, 0.78, 1), Vector2(3.4, 2.6) * size)
 	fx._fade_free(fl, 0.09, Vector2(1.6, 1.2) * size)

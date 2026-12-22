@@ -69,6 +69,9 @@ var stats := {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0}
 var combo := 0
 var combo_t := 0.0
 var best_combo := 0
+## Gece görevi (data.GOALS) ve tamamlanıp tamamlanmadığı.
+var goal := {}
+var goal_done := false
 var shot_count := 0
 var ammo := 30
 var reload_t := 0.0
@@ -320,7 +323,9 @@ func start_night(n: int) -> void:
 	running = true
 	ending = false
 	gameover_t = -1.0
-	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0}
+	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0, "head": 0, "boom": 0, "burn": 0, "hero": 0, "wall": 100, "combo": 0}
+	goal = data.goal_of(n, game.lv)
+	goal_done = false
 	combo = 0
 	best_combo = 0
 	night_amt = 0.0
@@ -363,6 +368,9 @@ func start_night(n: int) -> void:
 		tu["spr"].queue_free()
 	turrets.clear()
 	bar.set_state(lvl("siper"), lvl("tel"), game.state.get("bar_hp", []), game.state.get("wire_hp", []))
+	if goal["key"] == "wall":      # yıpranmış siperle başlanan gecede hedef de düşer
+		goal["n"] = clampi(int(bar.total_frac() * 75.0), 15, 60)
+		goal["text"] = "Siperi %%%d üstünde tut" % goal["n"]
 	# kahraman
 	var hl: Array = L["hero"]
 	hero = Defender.new()
@@ -537,6 +545,7 @@ func _process(delta: float) -> void:
 	laser.queue_redraw()
 	if not running:
 		return
+	_goal_tick()
 	view_r = game.cam.position.x + game.get_viewport_rect().size.x / game.cam.zoom.x * 0.5 - 30.0
 	t += delta
 	# alacakaranlıktan geceye
@@ -1262,6 +1271,8 @@ func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) 
 
 
 func _kill(z, dir: Vector2, _silent: bool) -> void:
+	if z.burn > 0.0:
+		stats["burn"] += 1
 	z.state = "dead"
 	z.dead_t = 0.0
 	if z.burn_fx:
@@ -1730,7 +1741,32 @@ func set_hero_gun(w: String) -> void:
 	set_sheet(hero, hero.sheet)
 	aim_settle = 0.0
 	game.sfx.play("reload_done", -9.0)
-	game.hud.toast(String(hero_stats["name"]).to_upper(), Color(1, 0.88, 0.55), 0.9)
+	game.hud.toast(data.up(String(hero_stats["name"])), Color(1, 0.88, 0.55), 0.9)
+
+
+## Görev sayacı: hedefe varınca ödül anında verilir; "siper" görevi gece bitince sayılır.
+func _goal_tick() -> void:
+	stats["wall"] = mini(int(stats["wall"]), int(round(bar.total_frac() * 100.0)))
+	if hero:
+		stats["hero"] = hero.kills
+	if goal_done or goal.is_empty() or goal["key"] == "wall":
+		return
+	if int(stats[goal["key"]]) >= int(goal["n"]):
+		_goal_win()
+
+
+func _goal_win() -> void:
+	goal_done = true
+	stats["scrap"] += int(goal["scrap"])
+	stats["parts"] += int(goal["parts"])
+	game.sfx.play("reload_done", -4.0)
+	game.hud.toast("GECE GÖREVİ TAMAM   +%d hurda%s" % [goal["scrap"], "  +1 tren parçası" if int(goal["parts"]) > 0 else ""], Color(0.62, 0.86, 0.42), 3.2)
+
+
+## Gece kazanılınca çağrılır (siper görevi burada sonuçlanır).
+func goal_settle() -> void:
+	if not goal_done and not goal.is_empty() and goal["key"] == "wall" and int(stats["wall"]) >= int(goal["n"]):
+		_goal_win()
 
 
 func next_hero_gun() -> void:
@@ -1881,6 +1917,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		combo += 1
 		combo_t = 1.2
 		best_combo = maxi(best_combo, combo)
+		stats["combo"] = best_combo
 		var stacks := mini(combo, 8 * lvl("seri"))
 		amount *= 1.0 + 0.05 * stacks
 		if lvl("seri") > 0 and combo >= 5 and combo % 5 == 0:
@@ -1892,6 +1929,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		if lvl("patlayici") > 0 and shot_count % 10 == 0:
 			_explode(z.pos, m(1.0 + 0.3 * lvl("patlayici")), 30.0 + 20.0 * lvl("patlayici"), false)
 	if headshot:
+		stats["head"] += 1
 		amount *= 1.8 if z.kind == "boss" else 3.2
 		gore.headshot(z.pos, z.z, hh, dirw)
 		if z.hp <= amount and z.kind != "boss" and (snd == "sniper" or rng.randf() < 0.35):
@@ -2006,6 +2044,7 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> int:
 	if absf(p.x - bar.x) < radius:
 		var i: int = bar.seg_at(p.y)
 		bar.damage(i, dmg * 0.25, p.y)
+	stats["boom"] += killed
 	return killed
 
 
