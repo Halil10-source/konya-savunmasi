@@ -416,8 +416,12 @@ func _build_night() -> void:
 	night_box.add_child(gc[0])
 	var br := HBoxContainer.new()
 	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	br.position = Vector2(-340, -92)
-	br.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	br.grow_horizontal = Control.GROW_DIRECTION_BEGIN      # sağ alt köşeden sola doğru dizilir
+	br.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	br.offset_left = -14.0
+	br.offset_right = -14.0
+	br.offset_top = -18.0
+	br.offset_bottom = -18.0
 	br.add_theme_constant_override("separation", 12)
 	btn_gun = _button("TÜFEK", 17, "green", "gun")
 	btn_gun.custom_minimum_size = Vector2(172, 72)
@@ -573,7 +577,13 @@ func _build_day() -> void:
 	# sağ alt: geceye geç + tren durumu
 	var rv := VBoxContainer.new()
 	rv.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	rv.position = Vector2(-312, -132)
+	# köşeye çakılı: yazı uzadıkça kutu yukarı büyür, gece düğmesi ekrandan taşmaz
+	rv.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	rv.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	rv.offset_left = -12.0
+	rv.offset_right = -12.0
+	rv.offset_top = -12.0
+	rv.offset_bottom = -12.0
 	rv.add_theme_constant_override("separation", 6)
 	var tp := _plate("inset", 10)
 	var th := HBoxContainer.new()
