@@ -1791,7 +1791,7 @@ def spots(H):
     fx, fy = FIRE; wx, wy = WATER
     S = lambda x, y, tx, ty, role, **kw: dict({"p": [round(x, 2), round(y, 2)], "face": [round(tx, 2), round(ty, 2)], "role": role}, **kw)
     return {
-        "ates": [S(fx - 1.32, fy + 0.28, fx, fy, "sit"), S(fx + 0.25, fy - 1.28, fx, fy, "sit"), S(fx - 0.98, fy + 1.45, fx, fy, "sit"), S(fx + 0.4, fy + 1.5, fx, fy, "talk"), S(fx + 1.05, fy - 0.75, fx, fy, "wrench")],
+        "ates": [S(fx - 1.32, fy + 0.28, fx, fy, "sit"), S(fx + 0.25, fy - 1.28, fx, fy, "sit"), S(fx - 0.98, fy + 1.45, fx, fy, "sit"), S(fx + 0.4, fy + 1.5, fx, fy, "talk"), S(fx + 1.55, fy + 0.15, fx, fy, "wrench")],
         "kogus": [S(k["x0"] + 2.2, k["y"] + 2.35, k["x0"] + 3.0, k["y"] + 2.45, "talk", pair=1), S(k["x0"] + 3.2, k["y"] + 2.45, k["x0"] + 2.2, k["y"] + 2.35, "talk", pair=0),
                   S(k["x0"] - 1.2, k["y"] + 1.75, k["x0"] - 1.2, k["y"] + 0.5, "talk", tag="çamaşır"), S(k["x1"] - 0.5, k["y"] + 2.45, k["x1"] - 0.95, k["y"] + 1.6, "hammer", tag="odun")],
         "revir": [S((r["x0"] + r["x1"]) / 2 - 0.55, r["y1"] - 0.2, 0.4, 0.0, "sit"), S(r["x1"] - 0.2, r["y1"] + 0.35, r["x1"] - 0.6, r["y1"] - 1, "wrench"), S(r["x0"] + 0.3, r["y1"] + 0.5, r["x0"] + 1.2, r["y1"] + 0.6, "idle"),

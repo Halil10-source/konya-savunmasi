@@ -175,8 +175,23 @@ func _set_depth(img: Image, at: Vector2i) -> void:
 			img = img.duplicate()
 			img.convert(d.get_format())
 		d.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), at)
+	# trenin arkasında kalan ateş, lamba, duman görünmez
+	for f in base_fx:
+		if f.has("node"):
+			(f["node"] as CanvasItem).visible = not _covered(d, f["at"])
 	d.convert(Image.FORMAT_RG8)
 	depth_tex = ImageTexture.create_from_image(d)
+
+
+## Nokta (px, z dahil) derinlik görüntüsünde daha yakın bir şeyin arkasında mı?
+func _covered(d: Image, at: Vector3) -> bool:
+	var sp: Vector2 = iso.screen(Vector2(at.x, at.y), at.z + 6.0)
+	var q := Vector2i((sp - Vector2(iso.sx0, iso.sy0)) * float(iso.img_scale))
+	if q.x < 0 or q.y < 0 or q.x >= d.get_width() or q.y >= d.get_height():
+		return false
+	var c := d.get_pixelv(q)
+	var scene: float = (roundf(c.r * 255.0) * 256.0 + roundf(c.g * 255.0)) / 65535.0 * (iso.dmax - iso.dmin) + iso.dmin
+	return scene < float(iso.depth(Vector2(at.x, at.y), at.z + 6.0)) - 60.0
 
 
 func apply_globals() -> void:
@@ -196,15 +211,16 @@ func _add_fx(f: Dictionary, list: Array, parent: Node2D) -> void:
 	var sp: Vector2 = iso.screen(p, z)
 	var sz: int = iso.sort_z(p, z)
 	var s := float(f["s"])
+	var n0 := list.size()
 	match String(f["kind"]):
 		"fire":
 			list.append({"kind": "fire", "node": fx.fire(sp, sz + 20, s, true, parent), "pos": sp, "next": rng.randf_range(1, 4)})
 		"smoke":
-			list.append({"kind": "smoke", "node": _smoke(sp, sz + 30, s, Color(0.42, 0.41, 0.4), 0.34, parent)})
+			list.append({"kind": "smoke", "node": _smoke(sp, sz + 30, s * 1.25, Color(0.66, 0.63, 0.59), 0.5, parent)})
 		"chimney":
-			list.append({"kind": "smoke", "node": _smoke(sp, sz + 60, s * 1.7, Color(0.2, 0.19, 0.18), 0.5, parent)})
+			list.append({"kind": "smoke", "node": _smoke(sp, sz + 60, s * 2.0, Color(0.46, 0.44, 0.42), 0.72, parent)})
 		"steam":
-			list.append({"kind": "smoke", "node": _smoke(sp, sz + 40, s, Color(0.88, 0.87, 0.84), 0.3, parent)})
+			list.append({"kind": "smoke", "node": _smoke(sp, sz + 40, s * 1.1, Color(0.9, 0.88, 0.85), 0.36, parent)})
 		"weld":
 			list.append({"kind": "weld", "pos": sp, "z": sz + 24, "s": s, "until": 0.0, "next": rng.randf_range(0.5, 3.0)})
 		"lamp":
@@ -218,6 +234,8 @@ func _add_fx(f: Dictionary, list: Array, parent: Node2D) -> void:
 			g.z_as_relative = false
 			parent.add_child(g)
 			list.append({"kind": "lamp", "node": g, "pos": sp, "ph": rng.randf() * 6.0, "s": s})
+	for i in range(n0, list.size()):
+		list[i]["at"] = Vector3(p.x, p.y, z)
 
 
 func _smoke(pos: Vector2, z: int, s: float, col: Color, a: float, parent: Node2D) -> CPUParticles2D:
@@ -225,7 +243,7 @@ func _smoke(pos: Vector2, z: int, s: float, col: Color, a: float, parent: Node2D
 	sm.position = pos
 	sm.z_index = clampi(z, -4000, 3890)
 	sm.z_as_relative = false
-	sm.amount = 14
+	sm.amount = 20
 	sm.lifetime = 5.0
 	sm.preprocess = 5.0
 	sm.texture = fx.soft_tex
@@ -271,6 +289,8 @@ func _ash() -> void:
 
 func _run_fx(list: Array, delta: float) -> void:
 	for f in list:
+		if f.has("node") and not (f["node"] as CanvasItem).visible:
+			continue
 		match String(f["kind"]):
 			"fire":
 				fx.flicker(f["node"], t)
@@ -535,11 +555,10 @@ func _pick_spot(p: Dictionary, first := false) -> Dictionary:
 			if s["role"] == "sit" and not busy.has(_key("revir", i)):
 				return _tag(s, "revir", i)
 	var list: Array = DAYS[p["job"]]
-	if first:
-		list = [list[0]] + list      # güne kendi işinin başında başlar
+	var own: bool = first and p["job"] != "halk"      # güne kendi işinin başında başlar; halk dağınık
 	for attempt in 8:
 		var place := ""
-		if first and attempt < 2:
+		if own and attempt < 2:
 			place = list[0][0]
 		else:
 			var tot := 0.0

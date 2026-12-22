@@ -166,7 +166,7 @@ for k, q in near_k.items():
     if q != k:
         for e in ("", "_d"):
             shutil.copy(os.path.join(OUT, "t%02d%s.png" % (q, e)), os.path.join(OUT, "t%02d%s.png" % (k, e)))
-if os.path.exists(os.path.join(D, "loco.png")):
+if os.path.exists(os.path.join(D, "loco.json")):
     for n in ("loco.png", "loco_d.png"):
         shutil.copy(os.path.join(D, n), os.path.join(OUT, n))
 

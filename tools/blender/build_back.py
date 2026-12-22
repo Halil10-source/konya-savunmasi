@@ -156,7 +156,7 @@ class Lock:
 
 
 def clear_objs(before):
-    for o in [o for o in bpy.data.objects if o not in before]:
+    for o in [o for o in bpy.data.objects if o not in before and o.type != "CAMERA"]:
         bpy.data.objects.remove(o, do_unlink=True)
     for me in [m for m in bpy.data.meshes if m.users == 0]:
         bpy.data.meshes.remove(me)
@@ -295,7 +295,10 @@ def step_layer(k, name, with_props=True):
 
 
 def loco_layer():
-    """Kalkış katmanı: yalnız 24. adım treni; yer gölge yakalayıcı, gerisi gizli. Sonunda sahne eski haline döner."""
+    """Kalkış katmanı: yalnız 24. adım treni; yer gölge yakalayıcı, gerisi gizli. Sonunda sahne eski haline döner.
+    Son vagonun ekran dışında kalan ucu da çizilsin diye görüş soldan genişletilir (kırpım x'i eksi olabilir)."""
+    global VIEW
+    view0 = VIEW; VIEW = (VIEW[0] - 160.0, VIEW[1], VIEW[2] + 160.0, VIEW[3]); setup_camera(*VIEW, args.scale)
     camp.FXP[:] = []; train.PROPS[:] = []
     train.build(24, camp, with_props=False); rotate_new(before)
     hid = [o for o in before if not o.hide_render and (o.type in ("MESH", "CURVE", "FONT") and o.name != "terrain" or o.type == "LIGHT" and o.data.type != "SUN")]
@@ -313,6 +316,7 @@ def loco_layer():
     y0, y1 = ys.min() // 4 * 4, min(h, (ys.max() // 4 + 1) * 4); x0, x1 = xs.min() // 4 * 4, min(w, (xs.max() // 4 + 1) * 4)
     write_png8(OUTF("loco.png"), np.ascontiguousarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)[y0:y1, x0:x1]))
     write_png8(OUTF("loco_d.png"), np.ascontiguousarray(d[y0:y1, x0:x1]))
+    VIEW = view0; setup_camera(*VIEW, args.scale)
     X, Y = int(round((box[0] - VIEW[0]) * args.scale)), int(round((box[1] - VIEW[1]) * args.scale))
     json.dump({"crop": [X + int(x0), Y + int(y0), int(x1 - x0), int(y1 - y0)], "y": camp.T1, "rail_z": train.RZ, "chimney": [8.75, camp.T1, train.RZ + train.ZB + train.RB + 0.62],
                "cocks": [8.7, camp.T1 + 1.2, train.RZ + 0.5], "valve": [3.7, camp.T1, train.RZ + train.ZB + 1.2]}, open(OUTF("loco.json"), "w"))
