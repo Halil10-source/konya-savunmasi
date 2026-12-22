@@ -158,7 +158,43 @@
 "survivor1_rifle": {
 "frames": 396,
 "size": [
-2240,
+2880,
+1824
+],
+"v": 2
+},
+"survivor1_shotgun": {
+"frames": 452,
+"size": [
+2880,
+2064
+],
+"v": 2
+},
+"survivor1_sniper": {
+"frames": 610,
+"perch_aim": [
+300,
+4,
+6
+],
+"perch_fire": [
+324,
+9,
+6
+],
+"perch_look": [
+378,
+5,
+6
+],
+"perch_reload": [
+408,
+6,
+6
+],
+"size": [
+3776,
 2360
 ],
 "v": 2
