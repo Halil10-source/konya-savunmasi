@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""İmzasız APK'yı yeniden paketler: karakter sayfalarının ASTC dokuları (Godot bunları sıkıştırmadan koyar) kayıpsız
-deflate ile sıkışır. Görüntü ve ekran kartındaki bellek aynı kalır, dosya yaklaşık üçte bir küçülür. Yalnız arka planda
-yüklenen karakter sayfalarına uygulanır; ana iş parçacığında açılan dokular olduğu gibi kalır.
+"""İmzasız APK'yı yeniden paketler: ASTC dokuları (Godot bunları sıkıştırmadan koyar) kayıpsız deflate ile sıkışır.
+Görüntü ve ekran kartındaki bellek aynı kalır, dosya yaklaşık üçte bir küçülür. Karakter sayfaları arka planda yüklenir;
+harita, siper ve patlama dokuları sahne kurulurken bir kez açılır.
 
   python3 tools/pack_apk.py girdi.apk çıktı.apk      (imzalamadan ÖNCE)
 """
@@ -10,7 +10,7 @@ import glob, os, re, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 names = set()
-for f in glob.glob(os.path.join(root, "assets/characters/*.png.import")):
+for f in glob.glob(os.path.join(root, "assets/**/*.png.import"), recursive=True):
     names.update(re.findall(r"res://(\.godot/imported/[^\"\s]+\.astc\.ctex)", open(f).read()))
 n = a = b = 0
 with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, "w", allowZip64=False) as zo:
