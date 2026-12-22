@@ -34,6 +34,13 @@ func tick(dt: float) -> void:
 	blast_n = maxf(0.0, blast_n - dt * 3.0)
 
 
+## Gövde yere çarpınca yanlara yayılan ince toz: birkaç büyük leke yerine çok sayıda küçük, soluk parça.
+func thud(v, k: float) -> void:
+	var c: Color = f.fx._nightc(Color(0.36, 0.31, 0.265))
+	f.fx._particles(v.position, v.z_index + 1, 5 + int(7.0 * k), 0.85, f.fx.soft_tex, f.fx._grad([Color(c.r, c.g, c.b, 0.0), Color(c.r, c.g, c.b, 0.2), Color(c.r, c.g, c.b, 0.0)], [0.0, 0.12, 1.0]),
+		Vector2(18, 62) * k, Vector2(0, -0.2), 180, Vector2(0, -9), Vector2(0.14, 0.38) * k, false, 30.0)
+
+
 ## Yeni zombi: ten/giysi tonu, boy ve tempo farkı; sürünen türde kopuk bacaklar.
 func begin(z) -> void:
 	var v = z.view
@@ -179,7 +186,7 @@ func act_tick(z, dt: float) -> bool:
 				_slide(z, z.vel * dt * (1.0 - k * 5.0))
 			elif not z.dusted:
 				z.dusted = true
-				f.fx.dust(v.position, v.z_index, Color(0.4, 0.37, 0.32), 0.35, 0.6)
+				thud(v, 0.6)
 				f._snd("thump", z.pos, z.z, -21.0, 0.2, 120)
 			v.pose("stumble", k * 12.0 - 0.5, deg(z), 0.12 if z.act_t < 0.3 else 0.2)
 			if k >= 1.0:
@@ -202,7 +209,7 @@ func act_tick(z, dt: float) -> bool:
 				z.act = "land"
 				z.act_t = 0.0
 				v.param("air", 0.0)
-				f.fx.dust(v.position, v.z_index, Color(0.4, 0.37, 0.32), 0.7, 0.9)
+				thud(v, 0.9)
 				f._snd("thump", z.pos, z.z, -14.0, 0.2, 60)
 				g.stain("splat", z.pos, z.z, rng.randf_range(26, 40), INF, 0.12, 0.95)
 				if z.vel.length() > 60.0:
@@ -425,7 +432,7 @@ func dead_tick(z, dt: float) -> void:
 		var hit: float = z.die_ts[5]
 		if t0 < hit and z.dead_t >= hit:
 			f._snd("thump", z.pos, z.z, -19.0 if z.spec["mass"] < 2.0 else -9.0, 0.2, 60)
-			f.fx.dust(v.position, v.z_index, Color(0.4, 0.37, 0.32), 0.35 if z.spec["mass"] < 2.0 else 1.6, 0.6 if z.spec["mass"] < 2.0 else 1.4)
+			thud(v, 0.6 if z.spec["mass"] < 2.0 else 1.5)
 		if z.dead_t > z.die_ts[7] + 0.05:
 			z.act = "still"
 			_corpse(z)
