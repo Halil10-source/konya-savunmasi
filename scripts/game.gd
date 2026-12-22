@@ -8,6 +8,7 @@ const Front = preload("res://scripts/front.gd")
 const Back = preload("res://scripts/back.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const Events = preload("res://scripts/events.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
 const BACK_STAGES := 6
@@ -583,6 +584,8 @@ func _enter_day() -> void:
 	set_night_look(0.0)
 	_fit()
 	hud.show_day()
+	if state.has("event"):
+		hud.show_event()
 	front.clear_weather()
 	sfx.ambience(true, -11.0, "day")
 	sfx.music_stop()
@@ -684,6 +687,8 @@ func _on_night_end(won: bool) -> void:
 	_train_morning(extra)
 	if not front.goal.is_empty():
 		extra.push_front("Gece görevi (%s): %s" % [front.goal["text"], "başarıldı, +%d hurda." % front.goal["scrap"] if front.goal_done else "olmadı."])
+	state.erase("mod")      # geceye özgü hâller sabah biter
+	Events.roll(self)
 	mode = "results"
 	hud.show_results(n, st, extra)
 	save()
@@ -786,6 +791,8 @@ func _process(delta: float) -> void:
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "end"], [8.0, "e1"], [12.0, "e2"], [14.5, "e3"], [16.5, "e4"], [24.0, "e5"], [25.0, "quit"]]
 	if OS.get_environment("ST_SEFER") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "p_sefer"], [5.3, "sel"], [6.0, "s_sefer"], [6.3, "go"], [7.0, "s_sefer2"], [7.2, "morning"], [8.0, "p_ekip"], [8.8, "s_ekip"], [9.0, "quit"]]
+	if OS.get_environment("ST_EVENT") != "":      # sabah olayı kartı
+		plan = [[2.0, "title"], [2.5, "new"], [5.0, "event"], [6.2, "s_event"], [6.4, "ev_pick"], [7.6, "s_event2"], [7.8, "quit"]]
 	if test_step < plan.size() and test_t >= plan[test_step][0]:
 		var what: String = plan[test_step][1]
 		test_step += 1
@@ -834,6 +841,12 @@ func _process(delta: float) -> void:
 			"e3": _shot("22_end_c")
 			"e4": _shot("23_end_d")
 			"e5": _shot("24_win")
+			"event":
+				Events.open(self, OS.get_environment("ST_EVENT"))
+				hud.show_event()
+			"s_event": _shot("40_olay")
+			"ev_pick": hud._event_done(Events.by_id(state["event"]["id"]), 0)
+			"s_event2": _shot("41_olay_sonuc")
 			"p_sefer":
 				state["train"] = {"step": 3, "work": -1, "days": 0}
 				state["night"] = 5

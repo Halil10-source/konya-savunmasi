@@ -1,27 +1,32 @@
 """Son Tren: Haydarpaşa — siper parçaları: 5 kademe x 4 hasar aşaması x 6 çeşit, ayrıca dikenli tel hattı.
 
-Kıyamet sonrası, elde ne varsa üst üste yığılarak kurulmuş siperler. Hiçbir segment bir öncekinin kopyası değildir:
-Kademe 0 hurda yığını (varil, buzdolabı, araba kapısı, oluklu sac, palet, lastik, karyola, levha, dikenli tel),
-1 tahta perde (eğri kazıklar, boyu tutmayan kalaslar, yamalar, sivri kazıklar),
-2 kum torbası (çuval, beyaz/yeşil polipropilen torbalar, oluklu sac istinat, yırtık torbadan dökülen kum),
-3 beton (kırık New Jersey bariyerleri, düzensiz briket duvar, filiz demirleri),
-4 çelik (yamalı kaynaklı levhalar, konteyner sacı, I-profil, ray, tanksavar kirpisi).
-Her segmentin altında uçlarda incelerek komşusuna karışan toprak/moloz seti ve üstünde ufak döküntü vardır.
+Kıyamet sonrası, elde ne varsa üst üste yığılarak kurulmuş siperler. Bakış hattın ucundan ve yukarıdan olduğu için
+yüzeyler düşmana eğimli (levha, kalas, kapı) ya da basamaklı (torba) kurulur: her malzeme oyunda okunur.
+Kademe 0 hurda yığını (lastik, varil, koltuk, kasa, çöp torbası, eğik sac ve kapılar),
+1 tahta perde (travers duvar, eğik kalaslar, sivri kazıklar), 2 kum torbası (basamaklı torba set, ahşap istinat),
+3 beton (kırık yol bariyerleri, döşeme parçaları, filiz demirleri, torbalar),
+4 çelik (perçinli eğik zırh levhaları, I-profil payandalar, tanksavar kirpisi).
 Hasar 0 sağlam, 1 hasarlı, 2 ağır hasarlı, 3 yıkık (yerde enkaz).
-Çıktı: assets/barricade/barricade.png (atlas) + barricade.json (kare dikdörtgenleri, çapa noktası).
+Işık ön sahnenin (build_front.py) gündüz ve gece ışığıyla aynıdır; her kare iki kez çizilir.
+Çıktı: --out klasörüne kare başına NAME_d.png / NAME_n.png ve barricade.json; tools/pack_barricade.py atlasları kurar.
 
-Kullanım: python build_barricade.py --out assets/barricade [--scale 2.0] [--samples 40] [--only hurda_0]
+Kullanım: python build_barricade.py --out KLASÖR [--scale 2.0] [--samples 24] [--only hurda_0] [--modes d,n]
 """
 import sys, os, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("SONTREN_ROT", "-40")   # ön sahne: daha yatay bakış (üs -30 kalır)
 from common import *
 from common import _tex_layer, _grime
+import parts
+from parts import m as GPX
+import street
+from ruinkit import fbm, broken_slab, tube, raw_mesh
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", required=True)
 ap.add_argument("--scale", type=float, default=2.0)
-ap.add_argument("--samples", type=int, default=40)
+ap.add_argument("--samples", type=int, default=24)
+ap.add_argument("--modes", default="d,n")
 ap.add_argument("--only", default="")
 ap.add_argument("--variants", type=int, default=6)
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
@@ -83,7 +88,7 @@ def mat_paintrust(name, rust_asset="rusty_metal_02", amount=0.5, chip=0.5, gloss
     cn = b.noise(vec, 16.0, 4.0, 0.5)
     cm = b.node("ShaderNodeMapRange", i_From_Min=0.69 - chip * 0.08, i_From_Max=0.7 - chip * 0.08)
     b.link(cn, cm.inputs[0])
-    paint = b.mix(1.0, oi.outputs["Color"], (1, 1, 1))
+    paint = b.mix(0.0, oi.outputs["Color"], (1, 1, 1))
     paint = _grime(b, vec, paint, 0.55)
     # akıntı izi: dikey uzamış kir
     st = b.node("ShaderNodeMapping"); st.inputs["Scale"].default_value = (9.0, 9.0, 0.6); b.link(vec, st.inputs["Vector"])
@@ -213,6 +218,13 @@ MAT = {
         {"asset": "concrete_debris", "size": 0.8, "scale": 1.7, "lo": 0.64, "hi": 0.72, "bump": 1.2, "tint": (0.62, 0.6, 0.56)},
     ], grime=0.35, normal=1.0),
 }
+street.materials(MAT_ST := dict(MAT), GPX, {"burn": [(0, 0, 0.01, 0.0)], "rubble": [(0, 0, 0.01, 0.0)]})
+MAT_ST["steelplate"] = mat_layered("bar_steelplate", ("rusty_painted_metal", 1.6, (0.26, 0.29, 0.27)), [
+    {"asset": "rusty_metal_03", "size": 1.0, "tint": (0.42, 0.3, 0.24), "scale": 0.9, "lo": 0.5, "hi": 0.6}], grime=0.5, metal=0.35)
+MAT["darkiron"] = pbr("darkiron", "rusty_metal_03", 0.8, (0.2, 0.155, 0.135), metal=0.45, bump=0.8, grime=0.5)
+for k_ in ("bag1", "bag2", "bag3", "timber", "tarp", "tarpb", "tin", "steelplate", "green2", "rust2", "steel2", "conc", "carcass", "black", "cloth"):
+    MAT["s_" + k_] = MAT_ST[k_]
+BAGS = [MAT["s_bag1"], MAT["s_bag1"], MAT["s_bag2"], MAT["s_bag3"]]
 WOODS = ("wood", "wood2", "wood3", "wood4")
 
 
@@ -478,9 +490,9 @@ def drum_p(rs):
 
 
 def fridge_p(rs):
-    c = rs.choice([(0.45, 0.43, 0.38), (0.4, 0.38, 0.33), (0.42, 0.4, 0.34)])
-    W, D, Hh = 0.62, 0.66, 1.55
-    objs = [cube("fridge", D, W, Hh, MAT["paint"], bevel=0.03, color=c)]
+    c = rs.choice([(0.24, 0.225, 0.19), (0.16, 0.2, 0.19), (0.27, 0.24, 0.19)])
+    W, D, Hh = 0.58, 0.58, 1.3
+    objs = [cube("fridge", D, W, Hh, MAT["paint_old"], bevel=0.03, color=c)]
     objs.append(cube("gap", 0.01, W * 0.98, 0.01, MAT["iron"], loc=(D / 2, 0, Hh * 0.62)))
     objs.append(cube("handle", 0.04, 0.03, 0.35, MAT["iron"], loc=(D / 2 + 0.02, W / 2 - 0.08, Hh * 0.68)))
     objs.append(cube("grill", 0.02, W * 0.9, 0.08, MAT["iron"], loc=(D / 2, 0, 0.02)))
@@ -553,24 +565,107 @@ def chair_p(rs):
     return Piece(objs, 0.9, 0.2, "metal")
 
 
-def bag_p(rs, mat=None, flat=None):
-    m = mat or rs.choices(("hessian", "poly", "green"), (0.7, 0.16, 0.14))[0]
-    flat = flat or rs.uniform(0.85, 1.1)
-    L = rs.uniform(0.56, 0.66)
-    o = cube("bag", L, 0.35 * rs.uniform(0.92, 1.08), 0.19 * flat, MAT[m])
-    bv = o.modifiers.new("bv", "BEVEL"); bv.width = 0.035; bv.segments = 1
-    md = o.modifiers.new("s", "SUBSURF"); md.levels = 2; md.render_levels = 2
-    cast = o.modifiers.new("c", "CAST"); cast.factor = 0.08
-    dis = o.modifiers.new("d", "DISPLACE"); tex = bpy.data.textures.new("t", "CLOUDS"); tex.noise_scale = rs.uniform(0.08, 0.16)
-    dis.texture = tex; dis.strength = 0.03; dis.texture_coords = "GLOBAL"
-    for p in o.data.polygons:
-        p.use_smooth = True
-    g = rs.uniform(0.75, 1.1)
-    o.color = (g, g * rs.uniform(0.95, 1.02), g * rs.uniform(0.88, 1.0), 1)
-    objs = [o]
-    # bağ ucu (büzülmüş ağız)
-    objs.append(cube("tie", 0.07, 0.2, 0.12, MAT[m], loc=(L / 2 + 0.02, 0, 0.03), color=o.color))
-    return Piece(objs, 0.19 * flat, 0.0, "sand", fall="slide")
+_BAG = []
+
+
+def bag_mesh(rs):
+    """Yarı dolu, buruşuk, dikişli kum torbası: 8 kalıp."""
+    if not _BAG:
+        for k in range(8):
+            U, T = np.meshgrid(np.linspace(-1, 1, 32), np.linspace(0, 1, 27), indexing="ij")
+            a = 2 * np.pi * T
+            prof = np.clip(1 - np.abs(U) ** 5, 0, 1) ** 0.5
+            w = 0.18 * (0.6 + 0.4 * prof); h = 0.092 * prof + 0.012
+            ca, sa = np.cos(a), np.sin(a)
+            sq = (np.abs(ca) ** 3 + np.abs(sa) ** 3) ** (-1 / 3)
+            nz = fbm(U * 2.0 + k * 7, ca + 3 + sa, 1.6, 4, 60 + k) - 0.5
+            fold = 0.05 * np.sin(U * 16 + 3 * ca + k) * np.clip(np.abs(U) * 1.6 - 0.6, 0, 1)
+            Y = ca * sq * w * (1 + nz * 0.24 + fold)
+            Z = h + sa * sq * h * (1 + nz * 0.4 + fold) - 0.016 * (1 - U ** 2) * (sa > 0)
+            X = U * 0.3 * (1 + 0.03 * nz)
+            id_ = np.arange(X.size).reshape(X.shape)
+            f = np.stack([id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]], -1).reshape(-1, 4)
+            o = raw_mesh("bagproto", np.stack([X, Y, Z], -1).reshape(-1, 3), f, BAGS[0], None, True)
+            _BAG.append(o.data); o.data.use_fake_user = True
+            bpy.data.objects.remove(o)
+    return rs.choice(_BAG)
+
+
+def bag_p(rs, flat=None):
+    """Torba: uzun ekseni x (hatta dik, "kafa" örgüsü); rz=90° ile hat boyunca."""
+    o = bpy.data.objects.new("bag", bag_mesh(rs))
+    o.material_slots[0].link = "OBJECT"; o.material_slots[0].material = rs.choice(BAGS)
+    k = rs.uniform(0.94, 1.08)
+    o.scale = (k, k * rs.uniform(0.94, 1.08), (flat or rs.uniform(0.88, 1.08)))
+    o.rotation_euler = (0, 0, math.pi if rs.random() < 0.5 else 0)
+    return Piece([o], 0.17, 0.0, "sand", fall="slide")
+
+
+_WORN = set()
+
+
+def weather(name, lib):
+    """Taranmış modeli yılların kirine uydur: doygunluğu ve parlaklığı düşür, üstüne toz lekesi."""
+    if name in _WORN:
+        return
+    _WORN.add(name)
+    for o in lib.objects:
+        for ms in o.material_slots:
+            mt = ms.material
+            if mt is None or mt.get("worn"):
+                continue
+            mt["worn"] = 1
+            nt = mt.node_tree
+            bs = next((n for n in nt.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+            if bs is None or not bs.inputs["Base Color"].is_linked:
+                continue
+            src = bs.inputs["Base Color"].links[0].from_socket
+            hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = 0.62; hs.inputs["Value"].default_value = 0.8
+            nt.links.new(src, hs.inputs["Color"])
+            nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 4.0; nz.inputs["Detail"].default_value = 7.0; nz.inputs["Roughness"].default_value = 0.65
+            nt.links.new(nt.nodes.new("ShaderNodeTexCoord").outputs["Object"], nz.inputs["Vector"])
+            mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = 0.48; mr.inputs["From Max"].default_value = 0.7; mr.inputs["To Max"].default_value = 0.6
+            nt.links.new(nz.outputs["Fac"], mr.inputs[0])
+            mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.inputs[7].default_value = (0.13, 0.1, 0.075, 1)
+            nt.links.new(mr.outputs[0], mx.inputs[0]); nt.links.new(hs.outputs[0], mx.inputs[6]); nt.links.new(mx.outputs[2], bs.inputs["Base Color"])
+
+
+def mdl(name, rs, rot=0.0, scale=1.0, tilt=(0.0, 0.0), dz=0.0, part=None, height=0.5, lie=0.2, kind="metal", fall="slide"):
+    """Taranmış model (Poly Haven) siper parçası olarak."""
+    lib, size = model_lib(name, part)
+    weather(name, lib)
+    o = bpy.data.objects.new(name, None)
+    o.instance_type = "COLLECTION"; o.instance_collection = lib
+    o.rotation_euler = (tilt[0], tilt[1], -rot); o.scale = (scale,) * 3; o.location = (0, 0, dz)
+    return Piece([o], height, lie, kind, fall)
+
+
+def hull_mesh(rs, s, mat, flat=0.7, n=14):
+    """Kırık taş/beton topağı: rastgele noktaların dış kabuğu, köşeleri yontuk."""
+    bm = bmesh.new()
+    for _ in range(n):
+        v = Vector((rs.gauss(0, 1), rs.gauss(0, 1), rs.gauss(0, 1))).normalized() * rs.uniform(0.7, 1.0)
+        bm.verts.new((v.x * s, v.y * s * 0.8, v.z * s * flat))
+    r = bmesh.ops.convex_hull(bm, input=bm.verts)
+    bmesh.ops.delete(bm, geom=list(set(g for g in r["geom_interior"] if isinstance(g, bmesh.types.BMVert))), context="VERTS")
+    o = mesh_obj("rock", bm, mat)
+    md = o.modifiers.new("bv", "BEVEL"); md.width = s * 0.07; md.segments = 1
+    return o
+
+
+def shreds(rs, w, h, mat, color=None):
+    """Bükülmüş, yırtık sac parçası."""
+    ph = [rs.uniform(0, 6) for _ in range(4)]
+    c = rs.uniform(0.1, 0.4)
+
+    def f(u, v):
+        e = 1 - 0.18 * abs(math.sin(u * 7 + ph[0])) * v
+        return ((u - 0.5) * w * e, (v - 0.5) * h * (1 - 0.2 * abs(math.sin(v * 5 + ph[1])) * u), c * w * ((u - 0.5) ** 2 + 0.5 * (v - 0.4) ** 2) + 0.02 * math.sin(u * 6 + v * 5 + ph[2]))
+    o = grid_obj("shred", 10, 8, f, mat)
+    o.modifiers.new("s", "SOLIDIFY").thickness = 0.004
+    if color:
+        o.color = (*color, 1)
+    return o
 
 
 def jersey_p(rs, L=None):
@@ -612,16 +707,36 @@ def block_p(rs):
     return Piece([o] + holes, 0.19, 0.095, "concrete", fall="slide")
 
 
-def plate_p(rs, w, h, mat=None):
-    m = mat or rs.choice(("steel", "steel", "rust", "rust2", "shutter"))
-    o = cube("plate", 0.025, w, h, MAT[m], bevel=0.004, jag=0.08 if rs.random() < 0.3 else 0, rs=rs)
-    objs = [o]
-    # kaynak dikişi / perçin
-    for zz in (0.08, h - 0.1):
-        for yy in (-w / 2 + 0.06, w / 2 - 0.06):
-            objs.append(cube("rivet", 0.02, 0.035, 0.035, MAT["iron"], loc=(0.015, yy, zz)))
-    if rs.random() < 0.5:
-        objs.append(cube("weld", 0.012, 0.03, h * 0.9, MAT["rust"], loc=(0.014, rs.choice((-1, 1)) * (w / 2 - 0.01), h * 0.05)))
+def plate_p(rs, w, h, mat=None, slit=False, color=None):
+    """Zırh levhası: pahlı kenar, sıra sıra perçin, kaynak dikişi, isteğe bağlı mazgal yarığı ve ikaz şeridi."""
+    m = mat or rs.choice(("s_steelplate", "s_green2", "paint", "s_rust2", "rust2", "s_steelplate"))
+    c = color or rs.choice([(0.2, 0.24, 0.2), (0.26, 0.29, 0.31), (0.32, 0.3, 0.26), (0.17, 0.22, 0.27)])
+    objs = []
+    if slit:       # iki parça + ara: gerçek yarık
+        z0 = h * 0.62
+        objs.append(cube("plate", 0.022, w, z0, MAT[m], bevel=0.004, color=c))
+        objs.append(cube("plate", 0.022, w, h - z0 - 0.09, MAT[m], bevel=0.004, loc=(0, 0, z0 + 0.09), color=c))
+        for yy in (-w / 2 + 0.07, w / 2 - 0.07):
+            objs.append(cube("slitside", 0.03, 0.14, 0.13, MAT[m], loc=(0, yy, z0 - 0.02), color=c))
+        objs.append(cube("slitback", 0.01, w * 0.9, 0.12, MAT["s_black"], loc=(-0.03, 0, z0 - 0.01)))
+        objs.append(cube("slitlip", 0.05, w * 0.76, 0.014, MAT["s_rust2"], loc=(0.03, 0, z0 + 0.09)))
+    else:
+        objs.append(cube("plate", 0.022, w, h, MAT[m], bevel=0.004, jag=0.07 if rs.random() < 0.3 else 0, rs=rs, color=c))
+    bm = bmesh.new()
+    st = 0.14
+    pts = [(-w / 2 + 0.05, z) for z in np.arange(0.06, h - 0.03, st)] + [(w / 2 - 0.05, z) for z in np.arange(0.06, h - 0.03, st)]
+    pts += [(y, zz) for y in np.arange(-w / 2 + 0.05 + st, w / 2 - 0.1, st) for zz in (0.05, h - 0.05)]
+    for y, z in pts:
+        r = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=5, radius=0.017)
+        bmesh.ops.translate(bm, verts=r["verts"], vec=(0.011, y, z))
+    objs.append(mesh_obj("rivets", bm, MAT["s_rust2"], True))
+    if rs.random() < 0.6:      # köşebent takviye
+        zz = rs.uniform(0.25, h - 0.2)
+        objs.append(cube("brace", 0.05, w * 0.98, 0.05, MAT["s_rust2"], loc=(0.02, 0, zz)))
+    if rs.random() < 0.3:      # sarı-siyah ikaz şeridi (solgun)
+        n = int(w / 0.12)
+        for k in range(n):
+            objs.append(cube("haz", 0.004, 0.058, 0.12, MAT["paint_old"], loc=(0.0125, -w / 2 + 0.08 + k * 0.12, h * 0.2), rot=(0.5, 0, 0), color=(0.62, 0.42, 0.03) if k % 2 == 0 else (0.02, 0.02, 0.02)))
     return Piece(objs, h, 0.015, "metal")
 
 
@@ -632,7 +747,7 @@ def container_panel_p(rs, w, h):
 
 
 def ibeam_p(rs, h):
-    m = MAT[rs.choice(("rust", "rust2"))]
+    m = MAT["darkiron"]
     objs = [cube("web", 0.012, 0.12, h, m, jag=0.06, rs=rs)]
     for yy in (-0.06, 0.06):
         objs.append(cube("flange", 0.12, 0.012, h, m, loc=(0, yy, 0), jag=0.06, rs=rs))
@@ -647,16 +762,18 @@ def rail_p(rs, L):
 
 
 def hedgehog_p(rs):
+    """Tanksavar kirpisi: birbirine kaynaklı üç köşebent profil."""
     objs = []
-    m = MAT[rs.choice(("rust", "rust2"))]
     for (rx, ry) in ((0.95, 0), (-0.95, 0), (0, 0.95)):
-        o = cube("hh", 0.12, 0.12, 1.5, m)
-        bm = bmesh.new(); bm.from_mesh(o.data)
-        bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, -0.75))
-        bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(rx, 3, "X") @ Matrix.Rotation(ry, 3, "Y"))
-        bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, 0.55))
-        bm.to_mesh(o.data); bm.free()
-        objs.append(o)
+        for dx, dy, sx, sy in ((0, 0, 0.13, 0.016), (-0.057, 0.057, 0.016, 0.13)):
+            o = cube("hh", sx, sy, 1.55, MAT["darkiron"], loc=(0, 0, 0))
+            bm = bmesh.new(); bm.from_mesh(o.data)
+            bmesh.ops.translate(bm, verts=bm.verts, vec=(dx, dy, -0.775))
+            bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(rx, 3, "X") @ Matrix.Rotation(ry, 3, "Y") @ Matrix.Rotation(0.785, 3, "Z"))
+            bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, 0.55))
+            bm.to_mesh(o.data); bm.free()
+            objs.append(o)
+    objs.append(cube("gusset", 0.2, 0.2, 0.02, MAT["darkiron"], loc=(0, 0, 0.56), rot=(0.3, 0.3, 0.4)))
     return Piece(objs, 1.1, 0.35, "metal", fall="none")
 
 
@@ -719,66 +836,55 @@ def berm_h(x, y, ph):
     return 0.3 * prof * taper * wob
 
 
+def litter(coll, rs, n, x0, x1, hfn, big=1.0):
+    """Moloz ve çöp: beton topağı, tuğla, taş, kıymık, sac, teneke, şişe, kağıt, boş kovan."""
+    for i in range(n):
+        x = max(-0.95, min(1.25, rs.gauss((x0 + x1) / 2, (x1 - x0) / 3.2)))
+        y = rs.uniform(-HS - 0.15, HS + 0.15)
+        z = hfn(x, y)
+        kind = rs.choices(("chunk", "stone", "brick", "splinter", "shred", "can", "paper", "casing", "rag"), (6, 9, 3, 3, 1.2, 1.2, 1, 4, 0.7))[0]
+        rz = rs.uniform(0, 6.28)
+        rot = (rs.uniform(-0.5, 0.5), rs.uniform(-0.5, 0.5), rz)
+        if kind == "chunk":
+            s = rs.uniform(0.04, 0.12) * big
+            ob = hull_mesh(rs, s, MAT[rs.choice(("s_conc", "concrete", "concrete2"))]); z += s * 0.3
+        elif kind == "stone":
+            s = rs.uniform(0.015, 0.045)
+            ob = hull_mesh(rs, s, MAT[rs.choice(("block", "concrete"))]); z += s * 0.3
+        elif kind == "brick":
+            ob = cube("brick", rs.uniform(0.1, 0.21), 0.1, 0.055, MAT["brick"], bevel=0.007, jag=0.03, rs=rs)
+        elif kind == "splinter":
+            ob = cube("splinter", rs.uniform(0.02, 0.06), rs.uniform(0.15, 0.5), 0.018, MAT[rs.choice(WOODS)], color=wood_tint(rs))
+            rot = (rs.uniform(-0.15, 0.15), rs.uniform(-0.2, 0.2), rz)
+        elif kind == "shred":
+            ob = shreds(rs, rs.uniform(0.12, 0.3), rs.uniform(0.1, 0.22), MAT[rs.choice(("s_rust2", "s_tin", "paint_old"))], rs.choice(PAINT_COLS))
+        elif kind == "can":
+            ob = cyl("can", 0.033, 0.12, MAT["paint"], seg=12, color=rs.choice(PAINT_COLS)); rot = (1.5708, 0, rz); z += 0.03
+        elif kind == "paper":
+            ob = shreds(rs, 0.15, 0.21, MAT["paper"]); rot = (0, 0, rz); z += 0.004
+        elif kind == "casing":
+            ob = cyl("casing", 0.007, 0.05, MAT["brass"], seg=6); rot = (1.5708, 0, rz); z += 0.007
+        else:
+            ob = shreds(rs, rs.uniform(0.2, 0.4), rs.uniform(0.15, 0.3), MAT["s_cloth"]); rot = (0, 0, rz)
+        ob.rotation_euler = rot
+        ob.location = (x, -y, z - 0.004)
+        coll.objects.link(ob)
+
+
 def build_berm(coll, rs, stage):
     ph = [rs.uniform(0, 6.28) for _ in range(3)]
-    x0, x1 = -0.85, 0.98
+    x0, x1 = -0.85, 1.0
     y0, y1 = -HS - 0.4, HS + 0.4
-    NU, NV = 30, 48
-
-    def f(u, v):
-        x = x0 + (x1 - x0) * u
-        y = y0 + (y1 - y0) * v
-        return (x, -y, berm_h(x, y, ph) - 0.012)
-    o = grid_obj("berm", NU, NV, f, MAT["berm"])
+    NU, NV = 60, 100
+    U, V = np.meshgrid(np.linspace(0, 1, NU + 1), np.linspace(0, 1, NV + 1), indexing="ij")
+    X, Y = x0 + (x1 - x0) * U, y0 + (y1 - y0) * V
+    Z = np.vectorize(lambda a, b_: berm_h(a, b_, ph))(X, Y)
+    Z = Z * (0.8 + 0.6 * (fbm(X + ph[0], Y + ph[1], 2.2, 5, 11) - 0.5)) + (fbm(X, Y, 7.0, 3, 5) - 0.5) * 0.05 * np.clip(Z * 8, 0, 1) - 0.012
+    id_ = np.arange(X.size).reshape(X.shape)
+    o = raw_mesh("berm", np.stack([X, Y, Z], -1).reshape(-1, 3), np.stack([id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]], -1).reshape(-1, 4), MAT["berm"], coll, True)
     fa = o.data.attributes.new("fade", "FLOAT", "POINT")
-    vals = []
-    for i in range(NU + 1):
-        for j in range(NV + 1):
-            u, v = i / NU, j / NV
-            ex = min(u, 1 - u) / 0.3
-            ey = min(v, 1 - v) / 0.16
-            vals.append(max(0.0, min(1.0, min(ex, ey))))
-    fa.data.foreach_set("value", vals)
-    coll.objects.link(o)
-    # ufak döküntü: tuğla, briket parçası, taş, teneke, şişe, kağıt, paçavra, boş kovan, kıymık
-    n = 34 + stage * 8
-    for i in range(n):
-        x = rs.uniform(-0.7, 0.85)
-        y = rs.uniform(-HS - 0.2, HS + 0.2)
-        z = berm_h(x, y, ph)
-        kind = rs.choices(("brick", "chunk", "stone", "can", "bottle", "paper", "rag", "casing", "splinter", "tirebit"),
-                          (3, 4, 5, 2, 0.6, 0.8, 1, 3, 3, 1))[0]
-        rz = rs.uniform(0, 6.28)
-        if kind == "brick":
-            ob = cube("brick", rs.uniform(0.1, 0.22), 0.1, 0.06, MAT["brick"], bevel=0.005, jag=0.03, rs=rs, rot=(rs.uniform(-0.3, 0.3), rs.uniform(-0.3, 0.3), rz))
-        elif kind == "chunk":
-            s = rs.uniform(0.05, 0.18)
-            ob = cube("chunk", s, s * rs.uniform(0.6, 1.3), s * rs.uniform(0.4, 0.9), MAT["concrete"], bevel=0.008, jag=s * 0.5, rs=rs,
-                      rot=(rs.uniform(0, 1), rs.uniform(0, 1), rz))
-        elif kind == "stone":
-            s = rs.uniform(0.03, 0.09)
-            ob = cube("stone", s, s, s * 0.7, MAT["block"], bevel=s * 0.4, seg=2, rot=(rs.uniform(0, 1), rs.uniform(0, 1), rz))
-        elif kind == "can":
-            lying = rs.random() < 0.7
-            ob = cyl("can", 0.033, 0.12, MAT["paint"], seg=10, rot=(1.5708 if lying else 0, 0, rz), color=rs.choice(PAINT_COLS))
-            z += 0.03 if lying else 0
-        elif kind == "bottle":
-            ob = cyl("bottle", 0.035, 0.24, MAT["bottle"], seg=10, rot=(1.5708, 0, rz))
-            z += 0.035
-        elif kind == "paper":
-            ob = cube("paper", 0.2, 0.28, 0.003, MAT["paper"], rot=(rs.uniform(-0.15, 0.15), rs.uniform(-0.15, 0.15), rz))
-        elif kind == "rag":
-            ob = cube("rag", rs.uniform(0.15, 0.35), rs.uniform(0.15, 0.3), 0.02, MAT["rag"], bevel=0.008, rot=(0, 0, rz),
-                      color=rs.choice([(0.3, 0.25, 0.2), (0.2, 0.2, 0.25), (0.5, 0.45, 0.4)]))
-        elif kind == "casing":
-            ob = cyl("casing", 0.006, 0.045, MAT["brass"], seg=6, rot=(1.5708, 0, rz))
-            z += 0.006
-        elif kind == "splinter":
-            ob = cube("splinter", rs.uniform(0.03, 0.07), rs.uniform(0.15, 0.45), 0.02, MAT["wood2"], rot=(0, 0, rz), color=wood_tint(rs))
-        else:
-            ob = cube("bit", rs.uniform(0.06, 0.14), rs.uniform(0.06, 0.14), 0.04, MAT["tire"], rot=(0, rs.uniform(-0.3, 0.3), rz))
-        ob.location = (x, -y, z - 0.005)
-        coll.objects.link(ob)
+    fa.data.foreach_set("value", np.clip(np.minimum(np.minimum(U, 1 - U) / 0.3, np.minimum(V, 1 - V) / 0.16), 0, 1).reshape(-1).astype(np.float32))
+    litter(coll, rs, 90 + stage * 45, -0.75, 1.0, lambda x, y: berm_h(x, y, ph) * 0.85, 1.0 + 0.25 * stage)
     return ph
 
 
@@ -796,237 +902,242 @@ def spans(rs, lo, hi, wmin, wmax):
 
 def build_tier(tier, rs):
     """(Piece, pose) listesi. Yerel: x düşmana doğru (+), y hat boyunca, z yukarı; segment y ∈ [-HS, HS]
-    (parçalar uçlardan biraz taşabilir: komşu segmentlerle iç içe geçsin)."""
+    (parçalar uçlardan biraz taşabilir: komşu segmentlerle iç içe geçsin). ry < 0: tepesi geriye (bize) yatık."""
     out = []
     J = lambda a: rs.uniform(-a, a)
-    if tier == "hurda":
-        # çekirdek: iri hurda bloklar (hepsi farklı türde, farklı genişlikte)
-        for cy, w in spans(rs, -HS - 0.1, HS + 0.1, 0.45, 0.85):
-            k = rs.choices(("tires", "drum", "drum2", "fridge", "pallet", "crates", "bed", "door"), (3.2, 3, 1.2, 0.35, 1.6, 1.4, 0.8, 1))[0]
-            if k == "tires":
-                for j in range(rs.randint(2, 5)):
-                    out.append((tire_p(rs), (J(0.06), cy + J(0.06), j * 0.17, J(0.05), J(0.05), J(3))))
-            elif k == "drum":
-                out.append((drum_p(rs), (J(0.08), cy, 0, J(0.04), J(0.06), J(3))))
-                if rs.random() < 0.4:
-                    out.append((tire_p(rs), (J(0.05), cy + J(0.05), 0.88, 0, 0, J(3))))
-            elif k == "drum2":     # yatık varil
-                out.append((drum_p(rs), (0.1, cy - 0.44, 0.29, 1.5708, 0, J(0.3))))
-            elif k == "fridge":
-                out.append((fridge_p(rs), (-0.05, cy, 0, J(0.04), rs.uniform(-0.18, 0.05), J(0.25))))
-            elif k == "pallet":
-                out.append((pallet_p(rs), (J(0.05), cy, 0, J(0.1), rs.uniform(-0.2, 0.1), 1.5708 * rs.choice((0, 1)) + J(0.15))))
-            elif k == "crates":
-                for j in range(rs.randint(1, 3)):
-                    out.append((crate_p(rs), (J(0.08), cy + J(0.08), j * 0.38, 0, 0, J(0.4))))
-            elif k == "bed":
-                out.append((bedframe_p(rs), (0.0, cy, 0, J(0.06), rs.uniform(-0.25, 0.0), J(0.1))))
-            else:
-                out.append((door_p(rs), (0.0, cy, 0, J(0.05), rs.uniform(-0.25, -0.05), J(0.2))))
-        # ön katman: araba kapıları, oluklu sac, kalaslar siperin önüne dayalı
-        for cy, w in spans(rs, -HS, HS, 0.4, 0.9):
-            k = rs.choices(("cardoor", "sheet", "planks", "none", "sign"), (2, 3, 2, 1, 0.5))[0]
-            lean = rs.uniform(-0.45, -0.2)
-            if k == "cardoor":
-                out.append((cardoor_p(rs), (0.45, cy, 0, J(0.1), lean, J(0.25))))
-            elif k == "sheet":
-                out.append((sheet_p(rs, rs.uniform(0.6, 1.1), rs.uniform(0.9, 1.5)), (0.42, cy, 0, J(0.08), lean, J(0.2))))
-            elif k == "planks":
-                for j in range(rs.randint(2, 4)):
-                    out.append((plank_p(rs, rs.uniform(0.9, 1.7)), (0.42 + J(0.05), cy + J(w / 2), 0, J(0.25), lean + J(0.1), J(0.4))))
-            elif k == "sign":
-                out.append((sign_p(rs), (0.35, cy, 0, J(0.15), rs.uniform(-0.3, 0.1), J(0.6))))
-        # arka destek: kalaslar, palet, branda
-        for cy, w in spans(rs, -HS, HS, 0.6, 1.2):
-            if rs.random() < 0.6:
-                out.append((plank_p(rs, rs.uniform(1.2, 1.8)), (-0.55, cy, 0, J(0.15), rs.uniform(0.35, 0.6), J(0.3))))
-        if rs.random() < 0.6:
-            out.append((tarp_p(rs, rs.uniform(0.8, 1.3), rs.uniform(0.8, 1.2)), (0.25, rs.uniform(-0.6, 0.6), 0.05, 0, -0.15, J(0.2))))
-        # tepe: dikenli tel, sandalye, lastik
-        if rs.random() < 0.75:
-            out.append((wire_tangle_p(rs, rs.uniform(1.2, 2.2)), (0.15, J(0.4), rs.uniform(0.75, 1.0), J(0.1), J(0.1), J(0.1))))
-        if rs.random() < 0.5:
-            out.append((chair_p(rs), (J(0.2), J(0.8), rs.uniform(0.8, 1.0), J(0.3), J(0.3), J(3))))
-        for _ in range(rs.randint(0, 2)):
-            out.append((jerry_p(rs) if rs.random() < 0.5 else crate_p(rs, True), (rs.uniform(-0.75, -0.4), J(HS), 0, 0, 0, J(3))))
-    elif tier == "tahta":
-        # eğri, boyu tutmayan kazıklar
-        posts = []
-        y = -HS - 0.05
-        while y < HS + 0.05:
-            h = rs.uniform(1.35, 1.9)
-            posts.append(y)
-            out.append((post_p(rs, h), (-0.08 + J(0.04), y, 0, J(0.06), J(0.08), J(0.2))))
-            y += rs.uniform(0.45, 0.75)
-        # yatay kalaslar: farklı boy, genişlik, ton; aralarda boşluk; bazıları eğik çakılmış
-        z = rs.uniform(0.12, 0.25)
-        while z < 1.55:
-            yy = -HS - 0.15
-            while yy < HS - 0.1:
-                L = min(rs.uniform(0.7, 1.9), HS + 0.2 - yy)
-                if rs.random() > 0.1:
-                    w = rs.uniform(0.11, 0.24)
-                    out.append((hplank_p(rs, L, w), (0.01 + J(0.015), yy + L / 2, z + w, J(0.07), J(0.03), J(0.05))))
-                yy += L + rs.uniform(-0.1, 0.04)
-            z += rs.uniform(0.15, 0.25)
-        # yamalar: oluklu sac, kepenk, eski kapı, dikey tahtalar
-        for cy, w in spans(rs, -HS, HS, 0.5, 1.0):
-            k = rs.choices(("sheet", "shutter", "door", "vboards", "none"), (2, 1, 1, 2, 2))[0]
-            if k == "sheet":
-                out.append((sheet_p(rs, rs.uniform(0.6, 1.0), rs.uniform(0.6, 1.2)), (0.05, cy, rs.uniform(0, 0.4), J(0.1), J(0.08), J(0.1))))
-            elif k == "shutter":
-                out.append((plate_p(rs, rs.uniform(0.6, 0.9), rs.uniform(0.7, 1.1), "shutter"), (0.05, cy, rs.uniform(0.1, 0.5), J(0.06), J(0.06), J(0.06))))
+    add = lambda p, *pose: out.append((p, tuple(pose)))
+
+    def glacis(x, y0, y1, lean, kinds, wts, hh=(1.0, 1.35)):
+        """Düşmana eğimli kaplama: eğik sac, kapı, kalas, palet, levha; yüzeyi yukarıdan görünür."""
+        for cy, w in spans(rs, y0, y1, 0.5, 0.95):
+            k = rs.choices(kinds, wts)[0]
+            ln = lean + J(0.09)
+            h = rs.uniform(*hh)
+            if k == "tin":
+                add(sheet_p(rs, w + 0.1, h, rs.choice(("s_tin", "corr", "corr2"))), x + J(0.05), cy, 0.02, J(0.06), ln, J(0.12))
             elif k == "door":
-                out.append((door_p(rs), (0.06, cy, 0, J(0.06), J(0.08), J(0.1))))
-            elif k == "vboards":
-                for j in range(rs.randint(3, 6)):
-                    out.append((plank_p(rs, rs.uniform(0.8, 1.6)), (0.05, cy - w / 3 + j * 0.16, 0, J(0.06), J(0.05), J(0.05))))
-        # çapraz destekler arkada
-        for cy, w in spans(rs, -HS, HS, 0.7, 1.2):
-            out.append((plank_p(rs, rs.uniform(1.4, 1.9), 0.14), (-0.5, cy, 0, J(0.1), rs.uniform(0.45, 0.6), J(0.2))))
-        # önde sivri kazıklar (düşmana eğik) ve dipte torba/lastik
-        for cy, w in spans(rs, -HS, HS, 0.3, 0.6):
-            if rs.random() < 0.55:
-                out.append((stake_p(rs, rs.uniform(0.8, 1.3)), (0.4, cy, 0, J(0.25), rs.uniform(0.55, 0.85), J(0.4))))
-        for cy, w in spans(rs, -HS, HS, 0.55, 0.75):
-            k = rs.random()
-            if k < 0.45:
-                out.append((bag_p(rs), (0.28, cy, 0, 0, 0, 1.5708 + J(0.25))))
-                if rs.random() < 0.5:
-                    out.append((bag_p(rs), (0.28, cy + J(0.1), 0.17, 0, 0, 1.5708 + J(0.3))))
-            elif k < 0.75:
-                out.append((tire_p(rs), (0.32, cy, 0, 0, 0, J(3))))
-    elif tier == "kum":
-        # sütun sütun torba yığını: her sütunun yüksekliği farklı (tırtıklı üst hat), bazı yerlerde mazgal boşluğu
-        cols = spans(rs, -HS - 0.25, HS + 0.25, 0.55, 0.68)
-        gap = rs.randrange(len(cols))
-        for ci, (cy, w) in enumerate(cols):
-            nl = rs.choice((5, 6, 6, 7, 7, 8))
-            sag = rs.uniform(-0.03, 0.0)
-            for layer in range(nl):
-                if ci == gap and layer >= nl - 2:
-                    continue
-                off = 0.3 if layer % 2 else 0.0
-                rows = ((0, 0.2), (1, -0.17)) if layer < 4 else ((0, 0.12),)
-                for row, xx in rows:
-                    flat = rs.uniform(0.8, 1.05)
-                    zz = layer * 0.165 + sag * layer
-                    out.append((bag_p(rs, flat=flat), (xx + J(0.04), cy + (off - 0.15) * 0.5 + J(0.03), zz, J(0.07), J(0.07), J(0.15))))
-        # arkada istinat: oluklu sac + kazık
-        for cy, w in spans(rs, -HS, HS, 0.7, 1.1):
-            if rs.random() < 0.75:
-                out.append((sheet_p(rs, w, rs.uniform(0.9, 1.3)), (-0.42, cy, 0, J(0.05), rs.uniform(0.0, 0.12), J(0.06))))
-            out.append((post_p(rs, rs.uniform(1.1, 1.5), 0.045), (-0.5, cy - w / 2, 0, J(0.05), J(0.08), 0)))
-        # yırtık torbadan dökülmüş kum, yerdeki boş torba, kürek, kova
-        for _ in range(rs.randint(1, 3)):
-            out.append((bag_p(rs, flat=0.5), (rs.uniform(0.45, 0.7), J(HS), 0, J(0.2), J(0.2), J(3))))
-        if rs.random() < 0.5:
-            sh = cyl("shaft", 0.018, 1.1, MAT["wood3"], seg=8, color=wood_tint(rs))
-            bl = cube("blade", 0.01, 0.22, 0.28, MAT["rust"], loc=(0, 0, -0.26))
-            out.append((Piece([sh, bl], 1.1, 0.02, "wood"), (0.3, J(0.8), 0.28, J(0.2), rs.uniform(-0.45, -0.3), J(0.5))))
-        if rs.random() < 0.6:
-            out.append((jerry_p(rs), (rs.uniform(-0.8, -0.6), J(HS), 0, 0, 0, J(3))))
-        if rs.random() < 0.5:
-            out.append((crate_p(rs, False), (rs.uniform(-0.85, -0.65), J(HS), 0, 0, 0, J(0.5))))
-    elif tier == "beton":
-        # bir ya da iki parça New Jersey, farklı boy ve açı, arada ek yeri
-        y = -HS - 0.1
-        while y < HS - 0.2:
-            L = min(rs.uniform(1.0, 1.8), HS + 0.25 - y)
-            out.append((jersey_p(rs, L), (0.12 + J(0.06), y + L / 2, 0, 0, J(0.03), J(0.08))))
-            y += L + rs.uniform(-0.05, 0.12)
-        # arkada düzensiz briket duvar (eksik briketler, kaymış sıralar)
-        for row in range(rs.randint(4, 7)):
-            yy = -HS - 0.1 + (0.2 if row % 2 else 0.0)
-            while yy < HS + 0.1:
-                if rs.random() > 0.1 - row * 0.0 and not (row > 3 and rs.random() < 0.3):
-                    out.append((block_p(rs), (-0.38 + J(0.025), yy + J(0.02), row * 0.19, 0, 0, J(0.06))))
-                yy += 0.4
-        # bariyer üstünde torbalar, filiz demiri, briket arkası destek
-        for cy, w in spans(rs, -HS, HS, 0.55, 0.7):
-            if rs.random() < 0.75:
-                out.append((bag_p(rs), (0.08, cy, 0.8, J(0.05), J(0.05), 1.5708 + J(0.2))))
-                if rs.random() < 0.4:
-                    out.append((bag_p(rs), (0.08, cy + J(0.12), 0.96, J(0.05), J(0.05), 1.5708 + J(0.3))))
-        for _ in range(rs.randint(1, 3)):
-            out.append((rebar_p(rs), (-0.38, J(HS), rs.uniform(0.6, 1.0), J(0.3), J(0.3), 0)))
-        for _ in range(rs.randint(0, 2)):
-            out.append((tire_p(rs), (rs.uniform(0.55, 0.75), J(HS), 0, 0, 0, J(3))))
-        if rs.random() < 0.5:
-            out.append((fence_p(rs, rs.uniform(1.0, 1.6), rs.uniform(1.0, 1.4)), (-0.6, J(0.5), 0, J(0.05), rs.uniform(0.05, 0.2), J(0.1))))
-    elif tier == "celik":
-        # I-profil dikmeler (eşit aralıklı değil)
+                d = door_p(rs); add(d, x + 0.12 + J(0.05), cy, 0.0, J(0.05), ln - 0.12, J(0.12))
+            elif k == "cardoor":
+                add(cardoor_p(rs), x + J(0.05), cy, 0.05, J(0.08), ln, J(0.2))
+            elif k == "planks":
+                y = cy - w / 2
+                while y < cy + w / 2:
+                    pw = rs.uniform(0.13, 0.23)
+                    add(plank_p(rs, h * rs.uniform(0.9, 1.25), pw, 0.035), x + J(0.05), y + pw / 2, 0.0, J(0.05), ln + J(0.04), J(0.08))
+                    y += pw + rs.uniform(0.0, 0.035)
+            elif k == "pallet":
+                add(pallet_p(rs), x, cy, 0.03, J(0.05), ln, J(0.15))
+            elif k == "plate":
+                add(plate_p(rs, w + 0.04, h, slit=rs.random() < 0.35), x + J(0.03), cy, 0.0, J(0.025), ln, J(0.04))
+            elif k == "container":
+                add(container_panel_p(rs, w + 0.05, h), x + J(0.04), cy, 0.0, J(0.03), ln, J(0.05))
+
+    def bagrow(x, z, along, y0=-HS - 0.05, y1=HS + 0.05, skip=0.0, off=0.0):
+        st = 0.56 if along else 0.345
+        y = y0 + off
+        while y < y1:
+            if rs.random() >= skip:
+                add(bag_p(rs), x + J(0.03), y + st / 2 + J(0.02), z, J(0.05), J(0.05), (1.5708 if along else 0.0) + J(0.12))
+            y += st
+
+    if tier == "hurda":
+        sofa = rs.random() < 0.4
         y = -HS
-        while y < HS + 0.05:
-            out.append((ibeam_p(rs, rs.uniform(1.6, 2.0)), (-0.14, y, 0, J(0.03), J(0.04), J(0.1))))
-            y += rs.uniform(0.6, 0.95)
-        # yamalı levha duvar: farklı boy, farklı malzeme, üst üste binen, aralarda mazgal
-        z = 0.0
-        while z < 1.5:
-            h = rs.uniform(0.5, 0.85)
-            yy = -HS - 0.1
-            while yy < HS - 0.1:
-                w = min(rs.uniform(0.5, 1.2), HS + 0.2 - yy)
-                if rs.random() < 0.3:
-                    p = container_panel_p(rs, w, h)
-                else:
-                    p = plate_p(rs, w, h)
-                if not (z > 0.7 and rs.random() < 0.18):
-                    out.append((p, (0.0 + J(0.03), yy + w / 2, z, J(0.04), J(0.05), J(0.05))))
-                yy += w - rs.uniform(0.02, 0.12)
-            z += h - rs.uniform(0.03, 0.1)
-        # yatay ray kuşaklar
-        for zz in (0.55, 1.2):
-            if rs.random() < 0.7:
-                out.append((rail_p(rs, SEG * rs.uniform(0.6, 0.95)), (-0.1, J(0.15), zz, 0, 0, J(0.04))))
-        # önde kirpi(ler), dipte torbalar, arkada beton
-        for _ in range(rs.randint(1, 2)):
-            out.append((hedgehog_p(rs), (rs.uniform(0.85, 1.05), J(HS - 0.3), 0, 0, 0, J(3))))
-        for cy, w in spans(rs, -HS, HS, 0.55, 0.75):
-            if rs.random() < 0.6:
-                out.append((bag_p(rs), (0.26, cy, 0, 0, 0, 1.5708 + J(0.2))))
+        while y < HS - 0.1:
+            k = "sofa" if sofa and y < -0.1 else rs.choices(("tires", "drums", "crates", "bin", "junk", "bags"), (3.4, 2.6, 1.6, 1.0, 1.4, 1.2))[0]
+            if k == "sofa":
+                sofa = False
+                add(mdl("sofa_02", rs, rot=-1.5708 + J(0.12), height=0.7, lie=0.3, kind="wood"), -0.12, y + 0.92, 0.0, 0, 0, 0)
+                add(mdl("trashbag", rs, rot=J(3), kind="rubber"), -0.05, y + 0.5 + J(0.2), 0.5, 0, 0, 0)
+                y += 1.85
+            elif k == "tires":
+                for xx, n in ((-0.34, rs.randint(3, 5)), (0.28, rs.randint(2, 4))):
+                    a, b_ = J(0.05), J(0.05)
+                    for j in range(n):
+                        t = mdl("old_tyre", rs, rot=0, tilt=(1.5708, 0), dz=0.09, height=0.18, lie=0.09, kind="rubber")
+                        add(t, xx + a + J(0.035), y + 0.32 + b_ + J(0.035), j * 0.165, J(0.05), J(0.05), J(3))
+                y += rs.uniform(0.58, 0.68)
+            elif k == "drums":
+                nm = lambda: rs.choice(("Barrel_01", "Barrel_02", "barrel_03"))
+                for xx in (-0.33, 0.27):
+                    add(mdl(nm(), rs, rot=J(3), height=0.88, lie=0.28, fall="tip"), xx + J(0.05), y + 0.3 + J(0.05), 0, J(0.04), J(0.05), 0)
+                if rs.random() < 0.55:
+                    add(mdl("old_tyre", rs, tilt=(1.5708, 0), dz=0.09, height=0.18, kind="rubber"), J(0.3), y + 0.3, 0.88, J(0.08), J(0.12), J(3))
+                y += rs.uniform(0.58, 0.68)
+            elif k == "crates":
+                add(mdl("wooden_crate_02", rs, rot=J(0.15), height=0.47, lie=0.24, kind="wood"), -0.05, y + 0.3, 0, 0, 0, 0)
+                add(mdl(rs.choice(("wooden_crate_01", "old_military_crate")), rs, rot=1.5708 + J(0.3), height=0.35, kind="wood"), -0.2 + J(0.08), y + 0.35, 0.47, 0, 0, 0)
+                if rs.random() < 0.6:
+                    add(mdl(rs.choice(("plastic_crate_01", "plastic_crate_02")), rs, rot=J(3), height=0.26), 0.25, y + 0.3, 0.47, J(0.1), J(0.1), 0)
+                y += rs.uniform(0.62, 0.72)
+            elif k == "bin":
+                add(mdl("exterior_aircon_unit", rs, rot=1.5708 + J(0.25), part="aircon_unit$", height=0.9, lie=0.2), 0.05, y + 0.42, 0, J(0.05), J(0.1), 0)
+                add(mdl("trashbag", rs, rot=J(3), kind="rubber"), -0.45, y + 0.3, 0, 0, 0, 0)
+                add(mdl("trashbag", rs, rot=J(3), kind="rubber", scale=0.9), -0.42, y + 0.62, 0.15, 0, 0, 0)
+                y += 0.8
+            elif k == "junk":
+                add(fridge_p(rs), 0.45, y + 0.36, 0.29, 0, -1.5708, J(0.12))        # sırtüstü buzdolabı
+                add(mdl("Television_01", rs, rot=J(3), height=0.46), -0.15 + J(0.2), y + 0.36, 0.58, J(0.1), J(0.1), 0)
+                add(mdl(rs.choice(("rusted_wheel_rim_01", "rusted_wheel_rim_02")), rs, tilt=(1.5708, 0), dz=0.08, height=0.15), 0.15, y + 0.25, 0.58, 0, 0.1, 0)
+                y += 0.75
+            else:
+                for xx in (-0.35, 0.22):
+                    for j in range(rs.randint(2, 4)):
+                        add(bag_p(rs), xx + J(0.05), y + 0.26 + J(0.04), j * 0.15, J(0.04), J(0.04), J(0.3))
+                y += 0.55
+        glacis(0.98, -HS - 0.05, HS + 0.05, -0.72, ("tin", "door", "cardoor", "planks", "pallet", "gap"), (3, 1.3, 1.6, 2.2, 1.2, 1.2), (0.85, 1.2))
+        for _ in range(rs.randint(1, 3)):
+            add(mdl(rs.choice(("trashbag", "plastic_crate_02", "metal_jerrycan", "metal_jerrycan_green", "plastic_container")), rs, rot=J(3), height=0.4, kind="rubber"), rs.uniform(-0.85, -0.65), J(HS), 0, 0, 0, 0)
         if rs.random() < 0.6:
-            out.append((jersey_p(rs, rs.uniform(1.1, 1.6)), (-0.55, J(0.4), 0, 0, 0, J(0.1))))
+            add(wire_tangle_p(rs, rs.uniform(1.0, 1.9)), 0.1, J(0.3), rs.uniform(0.8, 0.95), J(0.1), J(0.1), J(0.1))
+        if rs.random() < 0.35:
+            add(sign_p(rs), 0.55, J(0.8), 0, J(0.15), rs.uniform(-0.35, 0.1), J(0.6))
+    elif tier == "tahta":
+        # üst üste travers/kalın kereste duvar: basamaklı, uçları kaçık
+        for row in range(6):
+            yy = -HS - 0.2 - rs.uniform(0, 0.4)
+            while yy < HS:
+                L = rs.uniform(1.0, 2.0)
+                th = 0.17
+                o = cube("sleeper", 0.24, L, th, MAT[rs.choice(("s_timber", "wood2", "wood3"))], bevel=0.018, color=wood_tint(rs))
+                add(Piece([o], th, 0.09, "wood", fall="slide"), -0.02 - row * 0.02 + J(0.03), yy + L / 2, row * th, 0, 0, J(0.025))
+                yy += L + rs.uniform(0.01, 0.06)
+        y = -HS + 0.1
+        while y < HS + 0.05:       # dikmeler (iki yanda)
+            add(post_p(rs, rs.uniform(1.15, 1.6), rs.uniform(0.06, 0.08)), -0.28, y + J(0.06), 0, J(0.04), J(0.05), J(0.2))
+            y += rs.uniform(0.7, 0.95)
+        glacis(0.95, -HS - 0.05, HS + 0.05, -0.74, ("planks", "pallet", "door", "tin", "gap"), (5, 1.6, 1.0, 1.0, 0.9), (1.0, 1.4))
+        for cy, w in spans(rs, -HS, HS, 0.34, 0.5):      # sivri kazıklar düşmana uzanır
+            if rs.random() < 0.8:
+                add(stake_p(rs, rs.uniform(1.0, 1.35)), 0.42, cy + J(0.05), 0.12, J(0.12), rs.uniform(0.72, 0.95), J(0.15))
+        bagrow(1.02, 0.0, True, skip=0.3)
+        for cy, w in spans(rs, -HS, HS, 0.6, 1.0):       # arkada payanda ve malzeme
+            if rs.random() < 0.6:
+                add(plank_p(rs, rs.uniform(1.0, 1.25), 0.14, 0.06), -0.82, cy, 0, J(0.05), rs.uniform(0.5, 0.62), J(0.1))
+            elif rs.random() < 0.7:
+                add(mdl(rs.choice(("wooden_crate_01", "wooden_military_crate", "Barrel_02", "wooden_bucket_01", "metal_toolbox")), rs, rot=1.5708 + J(0.4), height=0.4, kind="wood"), -0.72, cy, 0, 0, 0, 0)
         if rs.random() < 0.5:
-            out.append((wire_tangle_p(rs, rs.uniform(1.0, 2.0)), (0.0, J(0.4), rs.uniform(1.4, 1.6), 0, 0, J(0.1))))
+            add(wire_tangle_p(rs, rs.uniform(1.2, 2.0)), 0.0, J(0.2), 0.98, 0, 0, J(0.1))
+    elif tier == "kum":
+        # basamaklı torba set: altta üç, üstte tek sıra; kafa ve boy örgüsü dönüşümlü
+        z = 0.0; dz = 0.152
+        bagrow(-0.32, z, False); bagrow(0.27, z, False); bagrow(0.78, z, True, off=-0.2)
+        z += dz; bagrow(-0.3, z, False, off=0.16); bagrow(0.25, z, False, off=-0.16); bagrow(0.7, z, True, off=0.1, skip=0.08)
+        z += dz; bagrow(-0.4, z, True, off=-0.1); bagrow(-0.02, z, False); bagrow(0.48, z, True, off=-0.25, skip=0.05)
+        z += dz; bagrow(-0.28, z, False, off=0.17); bagrow(0.26, z, False, off=-0.1, skip=0.04)
+        z += dz; bagrow(-0.24, z, False); bagrow(0.2, z, True, off=0.15, skip=0.05)
+        z += dz; bagrow(-0.06, z, False, off=0.16, skip=0.04)
+        z += dz
+        c = rs.uniform(-0.7, 0.7)       # mazgal: iki yanı yüksek
+        for y0, y1 in ((-HS, c - 0.3), (c + 0.3, HS)):
+            if y1 - y0 > 0.4:
+                bagrow(-0.04, z, False, y0, y1, 0.08)
+                if y1 - y0 > 0.9 and rs.random() < 0.8:
+                    m_ = rs.uniform(y0 + 0.3, y1 - 0.3)
+                    bagrow(-0.04, z + dz, True, m_ - 0.3, m_ + 0.3)
+        for cy, w in spans(rs, -HS, HS, 0.75, 1.1):      # arkada ahşap istinat
+            add(post_p(rs, rs.uniform(0.95, 1.25), 0.05), -0.7, cy - w / 2, 0, J(0.05), J(0.06), 0)
+            for j in range(3):
+                if rs.random() < 0.85:
+                    add(hplank_p(rs, w + 0.1, 0.2), -0.65, cy, 0.24 + j * 0.24, J(0.03), 0, 0)
+        for _ in range(rs.randint(1, 2)):
+            add(mdl(rs.choice(("ammo_box", "wooden_military_crate", "metal_jerrycan_green", "old_military_crate")), rs, rot=1.5708 + J(0.5), height=0.35, kind="wood"), rs.uniform(-0.98, -0.88), J(HS - 0.2), 0, 0, 0, 0)
+        if rs.random() < 0.5:
+            add(mdl("rusted_spade_01", rs, height=1.1, lie=0.05, fall="tip"), -0.52, J(0.8), 0.1, 0, rs.uniform(0.12, 0.3), J(1.5))
+        for _ in range(rs.randint(1, 2)):
+            add(bag_p(rs, flat=0.5), rs.uniform(1.0, 1.15), J(HS), 0, J(0.1), J(0.1), J(3))
+    elif tier == "beton":
+        y = -HS - 0.05
+        first = True
+        while y < HS - 0.35:       # taranmış yol bariyerleri: dizi hafif kırık
+            nm = "concrete_road_barrier" if rs.random() < 0.7 else "concrete_road_barrier_02"
+            L = 1.56
+            k = min(1.0, max(0.62, (HS + 0.1 - y) / L))
+            p = mdl(nm, rs, rot=1.5708 + (math.pi if rs.random() < 0.5 else 0), height=0.83, lie=0.32, kind="concrete", fall="none2")
+            p.objs[0].scale = (k, 1.0, 1.0)
+            add(p, 0.22 + J(0.05), y + L * k / 2, 0, J(0.02), J(0.04), J(0.07))
+            y += L * k + rs.uniform(0.02, 0.1)
+        for cy, w in spans(rs, -HS, HS, 0.6, 0.95):       # önde kırık döşeme parçaları (eğik), demirleri sarkık
+            if rs.random() < 0.75:
+                o = broken_slab("slab", (0, 0, 0), w + 0.15, rs.uniform(0.75, 1.0), 0.13, (0, 0, 0), MAT["s_conc"], rs.randint(1, 9999), MAT["s_rust2"], 0.16, props_coll, 5)
+                if o is not None:
+                    kids = [q for q in bpy.data.objects if q.parent is o]
+                    M_ = Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Rotation(math.pi / 2, 4, "Z")   # levhayı dikey düzleme al
+                    for q in [o] + kids:
+                        q.parent = None; q.matrix_world = Matrix.Translation((0, 0, 0.42)) @ M_ @ q.matrix_basis
+                        props_coll.objects.unlink(q)
+                    add(Piece([o] + kids, 0.85, 0.07, "concrete"), 0.98 + J(0.05), cy, 0.0, J(0.06), -0.8 + J(0.1), J(0.12))
+        # arkada briket + çimento torbası dizisi
+        for row in range(rs.randint(3, 4)):
+            yy = -HS - 0.05 + (0.2 if row % 2 else 0.0)
+            while yy < HS + 0.05:
+                if rs.random() > 0.06 + row * 0.05:
+                    add(block_p(rs), -0.42 + J(0.02), yy + J(0.015), row * 0.19, 0, 0, J(0.06))
+                yy += 0.4
+        c = rs.uniform(-0.6, 0.6)      # bariyerin üstünde yer yer torba öbekleri; beton görünür kalır
+        bagrow(0.2, 0.82, False, c - 0.5, c + 0.5)
+        bagrow(0.18, 0.97, True, c - 0.3, c + 0.3)
+        bagrow(-0.42, 0.19 * 3.6, True, skip=0.35)
+        for _ in range(rs.randint(1, 3)):
+            add(rebar_p(rs), 0.2 + J(0.1), J(HS), 0.7, J(0.3), J(0.3), 0)
+        if rs.random() < 0.6:
+            add(mdl("old_tyre", rs, tilt=(1.5708, 0), dz=0.09, height=0.18, kind="rubber"), 1.2, J(HS), 0, 0, 0, J(3))
+    elif tier == "celik":
+        y = -HS + 0.1
+        while y < HS + 0.05:       # arkada I-profil dikme + payanda
+            add(ibeam_p(rs, rs.uniform(1.25, 1.55)), -0.12, y, 0, J(0.02), J(0.03), J(0.05))
+            add(ibeam_p(rs, 1.25), -0.95, y + 0.08, 0, 0, 0.72, 0)
+            y += rs.uniform(0.75, 1.0)
+        glacis(0.86, -HS - 0.05, HS + 0.05, -0.66, ("plate", "container"), (6, 1.2), (1.18, 1.32))
+        for cy, w in spans(rs, -HS - 0.05, HS + 0.05, 0.6, 1.0):       # üst yaka: dikçe zırh, aralarında mazgal
+            if rs.random() < 0.78:
+                add(plate_p(rs, w - 0.06, rs.uniform(0.42, 0.55)), 0.06 + J(0.02), cy, 0.88, J(0.03), -0.28 + J(0.05), J(0.05))
+        bagrow(-0.2, 0.86, False, skip=0.18)
+        bagrow(-0.42, 0.0, True); bagrow(-0.42, 0.15, True, off=0.2, skip=0.2)
+        for _ in range(rs.randint(1, 2)):
+            add(hedgehog_p(rs), rs.uniform(1.05, 1.2), J(HS - 0.3), 0, 0, 0, J(3))
+        bagrow(1.0, 0.0, True, skip=0.35)
+        if rs.random() < 0.6:
+            add(rail_p(rs, SEG * rs.uniform(0.6, 0.9)), 0.42, J(0.15), 0.56, 0, -0.66, J(0.03))
+        if rs.random() < 0.5:
+            add(mdl(rs.choice(("ammo_box", "wooden_military_crate", "propane_tank", "portable_welding_cart")), rs, rot=J(3), height=0.4), -0.75, J(HS - 0.3), 0, 0, 0, 0)
+        if rs.random() < 0.6:
+            add(wire_tangle_p(rs, rs.uniform(1.2, 2.0)), 0.02, J(0.3), 1.32, 0, 0, J(0.05))
     return out
 
 
 # ------------------------------------------------------------------ hasar
 def debris(coll, kind, x, y, rs, n=6):
-    """Kırılan parçadan kalan enkaz: kıymık, sac parçası, kum yığını, beton topağı."""
+    """Kırılan parçadan kalan enkaz: kıymık, bükük sac, dökülmüş kum ve boş torba, beton topağı, lastik parçası."""
     for i in range(n):
-        px = max(-1.3, min(1.45, x + rs.uniform(-0.6, 0.9)))
-        py = max(-HS - 0.2, min(HS + 0.2, y + rs.uniform(-0.6, 0.6)))
+        px = max(-1.1, min(1.4, x + rs.uniform(-0.6, 0.8)))
+        py = max(-HS - 0.15, min(HS + 0.15, y + rs.uniform(-0.55, 0.55)))
+        rz = rs.uniform(0, 6.28)
+        z = 0.03 + 0.12 * max(0.0, 1 - ((px - 0.1) / 0.8) ** 2)
         if kind == "wood":
-            o = cube("splinter", rs.uniform(0.04, 0.09), rs.uniform(0.15, 0.5), 0.02, MAT["wood_raw"] if "wood_raw" in MAT else MAT["wood2"],
-                     rot=(0, 0, rs.uniform(0, 3.14)), color=wood_tint(rs), jag=0.01, rs=rs)
+            o = cube("splinter", rs.uniform(0.04, 0.16), rs.uniform(0.25, 0.8), 0.03, MAT[rs.choice(WOODS)], rot=(rs.uniform(-0.25, 0.25), rs.uniform(-0.3, 0.3), rz), color=wood_tint(rs), jag=0.012, rs=rs)
         elif kind == "sand":
-            o = cube("sandpile", 1, 1, 1, MAT["sand"])
-            md = o.modifiers.new("s", "SUBSURF"); md.levels = 2; md.render_levels = 2
-            s = rs.uniform(0.25, 0.5)
-            o.scale = (s, s * rs.uniform(0.7, 1.2), s * 0.22)
-            for poly in o.data.polygons:
-                poly.use_smooth = True
-            o.location = (px, -py, -s * 0.05)
-            coll.objects.link(o)
-            if rs.random() < 0.5:   # yırtık torba
-                rag = cube("torn", 0.4, 0.3, 0.02, MAT[rs.choice(("hessian", "poly"))], bevel=0.01, loc=(px + 0.1, -py, 0.03), rot=(0, 0, rs.uniform(0, 3)))
-                coll.objects.link(rag)
-            continue
+            if rs.random() < 0.45:
+                s = rs.uniform(0.2, 0.42)
+                U, T = np.meshgrid(np.linspace(0, 1, 12), np.linspace(0, 2 * np.pi, 25), indexing="ij")
+                R_ = U * s * (1 + 0.25 * np.sin(T * 3 + rz))
+                Zs = s * 0.3 * (1 - U ** 1.3) + (fbm(U * 3 + px, T, 2.0, 3, 9) - 0.5) * 0.03 - 0.02
+                id_ = np.arange(U.size).reshape(U.shape)
+                o = raw_mesh("sandpile", np.stack([R_ * np.cos(T), R_ * np.sin(T), Zs], -1).reshape(-1, 3), np.stack([id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]], -1).reshape(-1, 4), MAT["sand"], coll, True)
+                o.location = (px, -py, z - 0.03)
+                continue
+            o = bpy.data.objects.new("empty_bag", bag_mesh(rs))      # boşalmış torba
+            o.material_slots[0].link = "OBJECT"; o.material_slots[0].material = rs.choice(BAGS)
+            o.scale = (rs.uniform(0.8, 1.05), rs.uniform(0.95, 1.2), rs.uniform(0.25, 0.7)); o.rotation_euler = (rs.uniform(-0.2, 0.2), rs.uniform(-0.2, 0.2), rz)
         elif kind == "concrete":
-            s = rs.uniform(0.08, 0.22)
-            o = cube("chunk", s, s * rs.uniform(0.6, 1.3), s * 0.6, MAT["concrete"], bevel=0.01, jag=s * 0.4, rs=rs,
-                     rot=(rs.uniform(0, 1), rs.uniform(0, 1), rs.uniform(0, 3)))
+            s = rs.uniform(0.07, 0.24)
+            o = hull_mesh(rs, s, MAT[rs.choice(("s_conc", "concrete", "concrete2"))]); o.rotation_euler = (rs.uniform(-0.6, 0.6), rs.uniform(-0.6, 0.6), rz); z += s * 0.3
         elif kind == "metal":
-            o = corr_sheet(rs.uniform(0.15, 0.4), rs.uniform(0.12, 0.3), MAT["corr"], rs, dents=1)
-            o.rotation_euler = (0, 1.5708 + rs.uniform(-0.2, 0.2), rs.uniform(0, 3))
-            o.location = (px, -py, 0.02)
-            coll.objects.link(o)
-            continue
+            o = shreds(rs, rs.uniform(0.2, 0.55), rs.uniform(0.18, 0.42), MAT[rs.choice(("s_tin", "s_rust2", "paint_old", "s_steelplate"))], rs.choice(PAINT_COLS))
+            o.rotation_euler = (rs.uniform(-0.5, 0.5), rs.uniform(-0.5, 0.5), rz); z += 0.05
         else:
-            o = cube("bit", rs.uniform(0.05, 0.12), rs.uniform(0.05, 0.12), rs.uniform(0.03, 0.06), MAT["tire"])
-        o.location = (px, -py, 0)
+            o = shreds(rs, rs.uniform(0.15, 0.3), rs.uniform(0.1, 0.2), MAT["tire"]); o.rotation_euler = (rs.uniform(-0.6, 0.6), rs.uniform(-0.6, 0.6), rz); z += 0.03
+        o.location = (px, -py, z)
         coll.objects.link(o)
 
 
@@ -1038,6 +1149,14 @@ def damage_pose(piece, pose, rs, stage):
     th_fall = [0.0, 0.33, 0.62, 0.95][stage]
     th_break = [0.0, 0.05, 0.3, 0.7][stage]
     th_tilt = [0.0, 0.6, 0.8, 1.0][stage]
+    if piece.fall == "none2":         # ağır bariyer: kayar, yan yatar, yıkıkta parçalanır
+        if stage == 0:
+            return "keep", pose
+        if stage == 1:
+            return "tilt", (x + rs.uniform(-0.12, 0.06), y, 0, rx, ry + rs.uniform(-0.1, 0.05), rz + rs.uniform(-0.14, 0.14))
+        if stage == 2:
+            return ("fall", (x - 0.25, y, 0.3, rx, -1.35, rz + rs.uniform(-0.2, 0.2))) if rs.random() < 0.45 else ("tilt", (x + rs.uniform(-0.2, 0.15), y, -0.04, rs.uniform(-0.12, 0.12), rs.uniform(-0.25, 0.12), rz + rs.uniform(-0.35, 0.35)))
+        return ("break", pose) if rs.random() < 0.5 else ("fall", (x - 0.1, y, 0.12, rs.uniform(-0.1, 0.1), -1.5, rz + rs.uniform(-0.5, 0.5)))
     if piece.fall == "none":
         if stage >= 2 and rs.random() < 0.5:
             return "fall", (x + rs.uniform(-0.3, 0.3), y, 0, rs.uniform(-0.3, 0.3), rs.uniform(-1.2, 1.2), rz)
@@ -1131,7 +1250,7 @@ def build_wire(stage, variant):
     if cur:
         segs.append(cur)
     for sp in segs:
-        o = curve_obj("wire", [(x, -y, z) for x, y, z in sp], 0.004, MAT["wire"])
+        o = curve_obj("wire", [(x, -y, z) for x, y, z in sp], 0.0065, MAT["wire"])
         coll.objects.link(o)
         for k in range(0, len(sp), 3):
             x, y, z = sp[k]
@@ -1155,13 +1274,70 @@ def build_wire(stage, variant):
     return coll
 
 
-# ------------------------------------------------------------------ render: her bileşimi kur, çiz, sil (sahne hafif kalır)
-setup_day_light()
+# ------------------------------------------------------------------ ışık: ön sahnenin gündüzü ve gecesi
+sun = link(bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")))
+world = bpy.data.worlds.new("world"); sc.world = world; world.use_nodes = True
+wn = world.node_tree.nodes; bg = wn["Background"]
+night_objs = []
+
+
+def lamp(p, e, colr, soft=0.25):
+    ld = bpy.data.lights.new("pl", "POINT"); ld.energy = e; ld.color = colr; ld.shadow_soft_size = soft
+    o = link(bpy.data.objects.new("pl", ld)); o.location = (p[0], -p[1], p[2]); night_objs.append(o)
+
+
+def spot(p, at, e, size, colr, blend=0.7, soft=0.15):
+    ld = bpy.data.lights.new("sp", "SPOT"); ld.energy = e; ld.color = colr; ld.spot_size = math.radians(size); ld.spot_blend = blend; ld.shadow_soft_size = soft
+    o = link(bpy.data.objects.new("sp", ld)); o.location = (p[0], -p[1], p[2])
+    o.rotation_euler = (o.location - Vector((at[0], -at[1], at[2]))).to_track_quat("Z", "Y").to_euler(); night_objs.append(o)
+
+
+# hattaki yerel ışıkların ortalaması (parçalar hattın herhangi bir yerinde durabilir): kule ve teras ışıldağı, avlu lambaları
+spot((-2.6, -4.6, 5.0), (3.5, 1.5, 0.0), 9000, 95, (1.0, 0.9, 0.74))
+spot((-6.2, 5.6, 5.0), (3.0, -1.0, 0.0), 6500, 80, (0.86, 0.93, 1.0))
+lamp((-2.6, 1.6, 2.3), 190, (1.0, 0.64, 0.34))
+lamp((3.6, 2.4, 1.3), 330, (1.0, 0.42, 0.14))
+
+
+def sun_from(uu, vv, elev):
+    d = (uu * Vector((A, A, 0)) + vv * Vector((A, -A, 0))).normalized()
+    sun.rotation_euler = Vector((d.x * math.cos(elev), d.y * math.cos(elev), math.sin(elev))).to_track_quat("Z", "Y").to_euler()
+
+
+sky = wn.new("ShaderNodeTexSky"); sky.sky_type = "MULTIPLE_SCATTERING"; sky.sun_disc = False; sky.sun_elevation = math.radians(31)
+hdr = os.path.join(TEX_DIR, "hdri", "moonlit_golf.hdr")
+im = bpy.data.images.load(hdr); px_ = np.array(im.pixels[:], dtype=np.float32).reshape(-1, 4)
+lum = float((px_[:, 0] * 0.2126 + px_[:, 1] * 0.7152 + px_[:, 2] * 0.0722).mean())
+env = wn.new("ShaderNodeTexEnvironment"); env.image = im
+tint = wn.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.blend_type = "MULTIPLY"; tint.inputs[0].default_value = 1.0; tint.inputs[7].default_value = (0.75, 0.85, 1.25, 1)
+world.node_tree.links.new(env.outputs[0], tint.inputs[6])
+
+
+def light_mode(mode):
+    L = world.node_tree.links
+    if mode == "d":
+        sun_from(0.8, 0.6, math.radians(31))
+        sun.data.energy = 7.0; sun.data.color = (1.0, 0.8, 0.58); sun.data.angle = math.radians(1.0)
+        L.new(sky.outputs[0], bg.inputs["Color"]); bg.inputs["Strength"].default_value = 0.17
+        sc.view_settings.exposure = -0.5
+    else:
+        sun_from(-0.4, 0.6, math.radians(38))
+        sun.data.energy = 1.6; sun.data.color = (0.5, 0.62, 1.0); sun.data.angle = math.radians(0.8)
+        L.new(tint.outputs[2], bg.inputs["Color"]); bg.inputs["Strength"].default_value = 0.034 / max(lum, 1e-5)
+        sc.view_settings.exposure = -0.95
+    for o in night_objs:
+        o.hide_render = mode == "d"
+
+
+# ------------------------------------------------------------------ render: her bileşimi kur, gündüz ve gece çiz, sil
 sc.render.film_transparent = True
 sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"
+sc.render.use_persistent_data = True
 pivot = bpy.data.objects.new("root", None); sc.collection.objects.link(pivot)
 pivot.rotation_euler = (0, 0, -ROT)
-pts = [project(xx * PX, yy * PX, zz * PX) for xx in (-1.6, 1.8) for yy in (-SEG / 2 - 0.45, SEG / 2 + 0.45) for zz in (0, 2.2)]
+for o in night_objs:
+    o.parent = pivot
+pts = [project(xx * PX, yy * PX, zz * PX) for xx in (-1.5, 1.7) for yy in (-SEG / 2 - 0.45, SEG / 2 + 0.45) for zz in (0, 2.0)]
 sx0 = math.floor(min(p[0] for p in pts)); sx1 = math.ceil(max(p[0] for p in pts))
 sy0 = math.floor(min(p[1] for p in pts)); sy1 = math.ceil(max(p[1] for p in pts))
 W, H = sx1 - sx0, sy1 - sy0
@@ -1170,43 +1346,29 @@ fw, fh = sc.render.resolution_x, sc.render.resolution_y
 names = ["%s_%d_%d" % (t, st, v) for t in TIERS for st in range(STAGES) for v in range(VARIANTS)]
 names += ["wire_%d_%d" % (st, v) for st in range(STAGES) for v in range(WIRE_VARIANTS)]
 only = args.only.split(",") if args.only else None
-frames = {}
+modes = args.modes.split(",")
+meta = {"seg_m": SEG, "seg_px": SEG * PX, "frame": [fw, fh], "scale": args.scale, "anchor": [-sx0 * args.scale, -sy0 * args.scale],
+        "tiers": TIERS, "stages": STAGES, "variants": VARIANTS, "wire_variants": WIRE_VARIANTS, "names": names}
+json.dump(meta, open(os.path.join(args.out, "barricade.json"), "w"), indent=1)
 for name in names:
     if only and not any(name.startswith(o) for o in only):
         continue
-    parts = name.split("_")
-    coll = build_wire(int(parts[1]), int(parts[2])) if parts[0] == "wire" else build_combo(parts[0], int(parts[1]), int(parts[2]))
+    if all(os.path.exists(os.path.join(args.out, "%s_%s.png" % (name, m_))) for m_ in modes):
+        continue      # yarıda kalan işi sürdür
+    p_ = name.split("_")
+    coll = build_wire(int(p_[1]), int(p_[2])) if p_[0] == "wire" else build_combo(p_[0], int(p_[1]), int(p_[2]))
     for ob in coll.objects:
         if ob.parent is None:
             ob.parent = pivot
     bpy.context.view_layer.update()
-    render(os.path.join(args.out, "_tmp_" + name + ".png"), args.samples)
-    frames[name] = "_tmp_" + name + ".png"
+    for m_ in modes:
+        light_mode(m_)
+        render(os.path.join(args.out, "%s_%s.png" % (name, m_)), args.samples)
     for ob in list(coll.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
     bpy.data.collections.remove(coll)
-    for me in [m for m in bpy.data.meshes if m.users == 0]:
+    for me in [m_ for m_ in bpy.data.meshes if m_.users == 0]:
         bpy.data.meshes.remove(me)
     for cu in [c for c in bpy.data.curves if c.users == 0]:
         bpy.data.curves.remove(cu)
-# atlas
-names = list(frames.keys())
-cols = 8
-rows = (len(names) + cols - 1) // cols
-atlas = np.zeros((rows * fh, cols * fw, 4), np.float32)
-meta = {"seg_m": SEG, "seg_px": SEG * PX, "frame": [fw, fh], "scale": args.scale,
-        "anchor": [-sx0 * args.scale, -sy0 * args.scale], "tiers": TIERS, "stages": STAGES, "variants": VARIANTS,
-        "wire_variants": WIRE_VARIANTS, "frames": {}}
-for i, name in enumerate(names):
-    img = bpy.data.images.load(os.path.join(args.out, frames[name]))
-    px = np.empty(fw * fh * 4, np.float32); img.pixels.foreach_get(px)
-    arr = px.reshape(fh, fw, 4)[::-1]
-    r_, c_ = divmod(i, cols)
-    atlas[r_ * fh:(r_ + 1) * fh, c_ * fw:(c_ + 1) * fw] = arr
-    meta["frames"][name] = [c_ * fw, r_ * fh, fw, fh]
-    os.remove(os.path.join(args.out, frames[name]))
-out = bpy.data.images.new("atlas", cols * fw, rows * fh, alpha=True)
-out.pixels.foreach_set(atlas[::-1].ravel())
-out.filepath_raw = os.path.join(args.out, "barricade.png"); out.file_format = "PNG"; out.save()
-json.dump(meta, open(os.path.join(args.out, "barricade.json"), "w"), indent=1)
-print("DONE", len(names), "frames", fw, "x", fh, flush=True)
+print("DONE", fw, "x", fh, flush=True)

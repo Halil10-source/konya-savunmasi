@@ -35,8 +35,11 @@ for f in glob.glob("assets/ui/portraits/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
 for f in glob.glob("assets/gibs/*.png.import"):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "true" if "blood" in f else "false"})
-for f in glob.glob("assets/props/*.png.import") + glob.glob("assets/barricade/*.png.import"):
+for f in glob.glob("assets/props/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
+# siper atlasları (gündüz + gece): ekran kartında sıkışık durur, bellek dörtte bire iner
+for f in glob.glob("assets/barricade/*.png.import"):
+    setp(f, **{"compress/mode": 2, "mipmaps/generate": "true"})
 
 # patlama/ateş kareleri önçarpılmış alfa taşır: kenar düzeltmesi rengi bozar, kapalı olmalı
 for f in glob.glob("assets/fx/*.png.import"):

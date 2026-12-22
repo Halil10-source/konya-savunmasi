@@ -3,7 +3,8 @@
 ## Yıkık segmentten zombi geçer. Önünde isteğe bağlı dikenli tel hattı.
 extends Node2D
 
-const SHADER = preload("res://shaders/actor.gdshader")
+const SHADER = preload("res://shaders/siper.gdshader")
+const NIGHT = preload("res://assets/barricade/barricade_n.png")   # aynı kareler, gece ışığıyla
 const KINDS := {"hurda": ["rubber", "wood", "metal"], "tahta": ["wood"], "kum": ["sand"], "beton": ["concrete", "sand"], "celik": ["metal", "concrete"]}
 const DUST := {"hurda": Color(0.4, 0.36, 0.3), "tahta": Color(0.5, 0.42, 0.32), "kum": Color(0.66, 0.57, 0.4), "beton": Color(0.62, 0.61, 0.58), "celik": Color(0.45, 0.44, 0.42)}
 
@@ -74,8 +75,8 @@ func _make_sprite(p: Vector2) -> Sprite2D:
 	s.z_as_relative = false
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER
-	mat.set_shader_parameter("xray", 0.0)
-	mat.set_shader_parameter("bias", 30.0)
+	mat.set_shader_parameter("bias", 85.0)
+	mat.set_shader_parameter("night_tex", NIGHT)
 	s.material = mat
 	s.position = iso.screen(p, 0.0)
 	s.z_index = iso.sort_z(p + Vector2(0.4 * iso.px_per_m, 0), 0.0)

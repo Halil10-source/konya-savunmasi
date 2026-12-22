@@ -42,6 +42,17 @@ void fragment() {
 	// kare kenarına değen duman keskin kesilmesin
 	vec2 e = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(0.0), vec2(0.07), vec2(1.0) - uv);
 	c *= e.x * e.y;
+	// patlama topu çabuk soğur: yarım saniyede alev kapanır, geriye kıvrımlarından köz sızan koyu, tozlu duman kalır
+	float keep = 1.0;
+	vec3 smk = vec3(0.0);
+	if (detail > 0.0) {
+		float raw = max(0.0, c.r - c.b);
+		float cool = smoothstep(6.0, 21.0, age);
+		float crack = ridge * ridge * ridge;
+		keep = mix(1.0, smoothstep(0.24, 0.75, raw * (0.35 + 1.5 * crack)) * (1.0 - smoothstep(20.0, 33.0, age)), cool);
+		float g = c.b * 0.92 + raw * 0.2;
+		smk = vec3(1.0, 0.91, 0.81) * g * mix(0.62 + 0.5 * ridge, 0.8 + 0.2 * ridge, smoothstep(14.0, 32.0, age)) * mix(1.0, 0.86, cool) + vec3(0.5, 0.2, 0.06) * raw * raw * (1.0 - cool) * 0.6;
+	}
 	// sıcak renk eğrisi: kızıldan turuncuya, çekirdekte sarı-beyaz (pembeye kaçmasın)
 	float hot = clamp(c.r - c.b, 0.0, 1.0);
 	c.g += hot * hot * 0.12;
@@ -57,6 +68,7 @@ void fragment() {
 	}
 	c.b = max(c.b, smoothstep(0.72, 1.05, c.g) * 0.4 * step(0.001, detail));     // en sıcak yer limon sarısı değil, krem
 	c.rg += vec2(0.1, 0.13) * crest * dense;
+	c.rgb = mix(smk, c.rgb, keep);
 	c.a = max(c.a, smoothstep(0.08, 0.75, c.r) * dense);
 	COLOR = vec4(c.rgb * tint * md.rgb, c.a * body) * fade * md.a;
 }

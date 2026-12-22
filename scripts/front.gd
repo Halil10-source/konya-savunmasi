@@ -9,6 +9,8 @@ const Zombie = preload("res://scripts/zombie.gd")
 const Defender = preload("res://scripts/defender.gd")
 const ActorView = preload("res://scripts/actor_view.gd")
 const Barricade = preload("res://scripts/barricade.gd")
+const Beams = preload("res://scripts/beams.gd")
+const Events = preload("res://scripts/events.gd")
 const FXScript = preload("res://scripts/fx.gd")
 const HumanView = preload("res://scripts/human_view.gd")
 const HumanLib = preload("res://scripts/human_lib.gd")
@@ -99,6 +101,7 @@ var total_enemies := 0
 var gameover_t := -1.0
 var voice_budget := 2.0
 # hava
+var beams: Node2D
 var weather := "clear"
 var wx := Vector4.ZERO
 var wx_layer: CanvasLayer
@@ -173,6 +176,9 @@ func setup(p_game) -> void:
 	laser.material = lm
 	laser.draw.connect(_draw_laser)
 	add_child(laser)
+	beams = Beams.new()
+	add_child(beams)
+	beams.setup(iso, L)
 	_setup_weather()
 	rebuild_fx()
 
@@ -338,7 +344,7 @@ func start_night(n: int) -> void:
 	set_weather(wk if wk != "" else data.weather_of(n, game.state.get("final", false)))
 	aim_settle = 0.0
 	settle_target = null
-	plan = data.night_plan(n, rng)
+	plan = Events.scale_plan(data.night_plan(n, rng), Events.mod(game, "count"), rng)
 	if game.state.get("final", false):
 		plan.append(["boss", plan[-1][1] + 4.0])
 		plan.append(["boss", plan[-1][1] + 10.0])
@@ -407,7 +413,7 @@ func start_night(n: int) -> void:
 		d.max_hp = d.ws["hp"]
 		d.hp = d.max_hp
 		d.dmg = d.ws["dmg"]
-		d.acc = d.ws["acc"] * (1.1 if lvl("gar") >= 3 else 1.0)
+		d.acc = d.ws["acc"] * (1.1 if lvl("gar") >= 3 else 1.0) * Events.mod(game, "acc")
 		d.rate = d.ws["rate"]
 		d.rng_px = m(d.ws["range"] + (2.0 if lvl("gar") >= 3 else 0.0)) * (0.72 if weather == "fog" else 1.0)
 		d.ammo = int(d.ws["mag"])
@@ -713,6 +719,7 @@ func set_weather(kind: String) -> void:
 	var pm := precip.material as ShaderMaterial
 	var fogm := game.fog.material as ShaderMaterial
 	fogm.set_shader_parameter("thick", 0.0)
+	beams.set_fog(kind == "fog")
 	wx_layer.visible = false
 	splash.emitting = false
 	torch.visible = false
@@ -1296,7 +1303,7 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 	if z.kind == "brute" or z.kind == "boss":
 		fx.shake(4.0 if z.kind == "brute" else 10.0)
 		fx.dust(sp, z.view.z_index, Color(0.4, 0.36, 0.3), 2.0, 1.5)
-	var gain := int(round(z.reward * (1.0 + 0.15 * lvl("malzeme"))))
+	var gain := int(round(z.reward * (1.0 + 0.15 * lvl("malzeme")) * Events.mod(game, "loot")))
 	if z.kind == "boss" or (z.kind == "brute" and rng.randf() < 0.25):
 		var pc := 2 if z.kind == "boss" else 1
 		stats["parts"] += pc
@@ -1852,7 +1859,6 @@ func _hero_fire(d, delta: float) -> void:
 		if ammo <= 0:
 			reload_t = hero_stats["reload"]
 			game.sfx.play("reload", -8.0)
-			game.hud.toast("Şarjör değişiyor…", Color(1, 0.9, 0.6), 0.8)
 
 
 func _muzzle_point(d) -> Vector2:
