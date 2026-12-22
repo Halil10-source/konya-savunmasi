@@ -270,6 +270,22 @@ func set_sheet(d, sheet: String) -> void:
 	d.view.use_sheet(hum.get_sheet(sheet))
 
 
+## Gece kararması başlarken çağrılır: ekibin sayfaları arka planda okunmaya başlar, siyah ekranda bekleme kısalır.
+func prefetch_crew() -> void:
+	for n in _crew_sheets():
+		if not hum.sheets.has(n) and HumanLib.Sheet.exists(n):
+			HumanLib.Sheet.request(n)
+
+
+func _crew_sheets() -> Array:
+	var need: Array = [game.sheet_name("survivor3", "sniper")]
+	for w in game.hero_guns():
+		need.append(_hero_sheet(w))      # silah değişince diskten yükleme olmasın
+	for c in game.defenders_tonight():
+		need.append(game.sheet_name(c["body"], game.member_stats(c)["weapon"]))
+	return need
+
+
 ## Bu gece görünecek sayfalar: türlerin alt kümesi (bellek sınırı), geceden geceye değişir; arka planda yüklenir.
 func _prepare_sheets(crew_names: Array) -> void:
 	var kinds := {}
@@ -350,12 +366,7 @@ func start_night(n: int) -> void:
 		plan.append(["boss", plan[-1][1] + 10.0])
 	plan_i = 0
 	total_enemies = plan.size()
-	var need: Array = [game.sheet_name("survivor3", "sniper")]
-	for w in game.hero_guns():
-		need.append(_hero_sheet(w))      # silah değişince diskten yükleme olmasın
-	for c in game.defenders_tonight():
-		need.append(game.sheet_name(c["body"], game.member_stats(c)["weapon"]))
-	_prepare_sheets(need)
+	_prepare_sheets(_crew_sheets())
 	for z in zombies:
 		if z.view:
 			z.view.queue_free()
@@ -843,6 +854,9 @@ func _spawn(_delta: float) -> void:
 			game.sfx.play("roar_boss", -13.0, 0.12)
 			game.sfx.play("growl", -8.0, 0.1)
 	while plan_i < plan.size() and t > 6.0 + plan[plan_i][1]:
+		var ns: Array = night_sheets.get(plan[plan_i][0], ["walker"])
+		if hum.only_ready(ns).is_empty() and hum.waiting(ns):
+			break      # sayfası arka planda yükleniyor: gelişi biraz gecikir, oyun takılmaz
 		_spawn_one(plan[plan_i][0])
 		plan_i += 1
 
@@ -875,6 +889,9 @@ func _spawn_one(kind: String) -> void:
 	z.kind = kind
 	z.spec = data.ZOMBIES[kind]
 	var sheet_list: Array = night_sheets.get(kind, ["walker"])
+	var in_mem: Array = hum.only_ready(sheet_list)
+	if not in_mem.is_empty():
+		sheet_list = in_mem
 	var sheet: String = sheet_list[rng.randi() % sheet_list.size()]
 	z.max_hp = z.spec["hp"] * data.night_hp(night_n)
 	z.hp = z.max_hp
