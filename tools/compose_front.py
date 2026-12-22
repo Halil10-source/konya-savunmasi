@@ -16,6 +16,25 @@ def load(p):
     return np.asarray(Image.open(p).convert("RGB"))
 
 
+def ragged(img, x0=865, y0=1117, y1=1184):
+    """Sahil tarafındaki yıkık duvarın dümdüz kesik sol ucu: tuğla sıraları basamak basamak kırılır, açılan yere
+    hemen solundaki zemin yansıtılır (piksel, tam ölçek)."""
+    rng = np.random.default_rng(4)
+    out = img.copy()
+    y = y0
+    while y < y1:
+        h = 7
+        t = (y - y0) / float(y1 - y0)
+        n = int(max(3, 44 * (1 - t) ** 1.3 + rng.integers(-5, 9)))
+        for yy in range(y, min(y + h, y1)):
+            src = img[yy, x0 - 2 - n:x0 - 2][::-1]
+            out[yy, x0 - 2:x0 - 2 + n] = src
+            e = x0 - 2 + n      # kırık tuğlanın yan yüzü: koyu ince kenar
+            out[yy, e:e + 3] = (img[yy, e:e + 3] * (0.55 if yy < y + h - 1 else 0.35)).astype(np.uint8)
+        y += h
+    return out
+
+
 base = {k: load(os.path.join(SRC, "s0", k + ".png")) for k in ("day", "night", "depth", "ground")}
 for st in range(4):
     d = os.path.join(SRC, "s%d" % st)
@@ -43,5 +62,7 @@ for st in range(4):
                 img[:h, :q] = c[:h, :q]
         elif st:
             print("eksik", crop); continue
+        if k in ("day", "night"):
+            img = ragged(img)
         Image.fromarray(img).save(os.path.join(o, k + ".png"), optimize=True)
     print("kademe", st, base["day"].shape, flush=True)
