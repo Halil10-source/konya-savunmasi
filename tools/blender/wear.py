@@ -468,7 +468,7 @@ class Char2(Char):
                 c = co + nrm * np.array([1, 1, 0.3]) * k * 0.008
                 c[:, 2] = np.where(c[:, 2] < 0.028, 0.0, c[:, 2])
                 return c
-            self.shell("boots", fb, mat, lambda p: 0.02 + (0.004 if p.z > ank + 0.05 else 0.0), smooth=60, fold=0.004, thick=0.008, src="body", shape=shoe)
+            self.shell("boots", fb, mat, lambda p: 0.02 + (0.004 if p.z > ank + 0.05 else 0.0), smooth=150, fold=0.004, thick=0.008, src="body", shape=shoe, sub=0)
             regions.append((self.face_in(FOOT | CALF, -1, bt - 0.02, need=0.5), "del"))
         if s.get("gloves"):
             mat = plain_mat(self.name + "_glove", s["gloves"], 0.65, nz=0.5)

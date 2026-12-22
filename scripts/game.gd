@@ -122,10 +122,12 @@ func sheet(name: String) -> Texture2D:
 
 
 func sheet_name(body: String, weapon: String) -> String:
-	var n := "%s_%s" % [body, weapon]
-	if char_meta.has(n):
-		return n
-	return body + "_rifle" if char_meta.has(body + "_rifle") else "survivor1_rifle"
+	# silah başına iki gövde render'ı var: survivor2 ve civilian, survivor1'in sayfasını başka kıyafet rengiyle giyer (crew.gd dress)
+	var b := "survivor3" if body == "survivor3" else "survivor1"
+	for n in [b + "_" + weapon, "survivor1_" + weapon, b + "_rifle"]:
+		if char_meta.has(n):
+			return n
+	return "survivor1_rifle"
 
 
 ## Üs görüntüsü trenin evresine göre değişir (her evre ayrı render).

@@ -14,6 +14,23 @@ func setup(front) -> void:
 	rng = front.rng
 
 
+## Kıyafet: aynı sayfayı giyen iki kişi ayırt edilsin (renk çarpanı, ton dönüşü). Portrelerle uyumlu:
+## survivor2 kızıl kareli gömlek/yeşil yelek, civilian hardal ceket/mavi-gri yelek; her bireyde küçük sapma.
+const CLOTH := {"survivor2": Vector4(1.0, 0.86, 0.80, 2.1), "civilian": Vector4(0.98, 0.93, 0.78, 3.1), "survivor3": Vector4(0.82, 0.92, 0.84, -1.0)}
+
+
+func dress(d) -> void:
+	if d.is_hero:
+		return
+	var body := String(d.member.get("body", "survivor1"))
+	var c := Vector4(1, 1, 1, rng.randf_range(-0.22, 0.22))
+	if not d.sheet.begins_with(body + "_") and CLOTH.has(body):
+		c = CLOTH[body]
+		c.w += rng.randf_range(-0.18, 0.18)
+	var b := rng.randf_range(0.88, 1.08)
+	d.view.param("cloth", Vector4(c.x * b, c.y * b, c.z * b, c.w))
+
+
 ## Mevziye vardı.
 func begin(d) -> void:
 	var kind := ""

@@ -147,7 +147,7 @@ def crew_clips(ch):
         out[cn] = crew_death(ch, A, seed, D3, "low" if cn == "die" else "high")
     # --- koşu: eğik, silah çapraz
     out["run"] = N([crew_run(i / 8.0) for i in range(8)], dirs=[-180, -135, -90, -45, 0, 45, 90, 135], loop=True)
-    if ch.name == "survivor3_sniper":
+    if ch.name in ("survivor1_sniper", "survivor3_sniper"):
         out.update(perch_clips(ch, fire))
     return out
 

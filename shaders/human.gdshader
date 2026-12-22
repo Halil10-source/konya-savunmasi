@@ -25,6 +25,7 @@ uniform float sill_y = 1e9;           // penceredeki adam: bu ekran çizgisinin 
 uniform float min_light = 0.34;
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
+uniform vec4 cloth = vec4(1.0, 1.0, 1.0, 0.0);   // kıyafet farkı: renk çarpanı, ton dönüşü (radyan); yüz, eller ve silah değişmez
 uniform vec4 cut = vec4(2.0);         // sol kol, sağ kol, sol bacak, sağ bacak: bu konumdan sonrası kopuk
 uniform vec2 cut2 = vec2(2.0, -1.0);  // baş; gövdenin altı (ikiye bölünme)
 uniform vec4 wnd = vec4(-1.0);        // iki yara: uzuv, konum
@@ -43,11 +44,13 @@ varying flat vec3 v_fx;
 varying flat vec3 v_fxd;
 varying flat float v_shadow;
 varying flat float v_cut;
+varying flat vec2 v_cl;
 
 void vertex() {
 	lp = VERTEX;
 	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 	v_shadow = MODEL_MATRIX[1].y > MODEL_MATRIX[0].x * 1.005 ? 1.0 : 0.0;
+	v_cl = vec2(cos(cloth.w), sin(cloth.w));
 	v_cut = min(min(min(cut.x, cut.y), min(cut.z, cut.w)), cut2.x) < 1.5 || cut2.y > 0.0 ? 1.0 : 0.0;
 	float ce = iso_params.x; float se = iso_params.y;
 	v_tint = vec3(1.0); v_dir = normalize(vec3(-0.35, 0.6, 0.7)); v_dk = 0.35; v_haze = vec3(0.0); v_fx = vec3(0.0); v_fxd = vec3(0.0, 0.0, 1.0);
@@ -197,6 +200,15 @@ void fragment() {
 		n.xy = texture(aux_tex, qx * TEXTURE_PIXEL_SIZE).rg * 2.0 - 1.0;
 		n.z = sqrt(max(0.05, 1.0 - dot(n.xy, n.xy)));
 		vec3 alb = col.rgb * tone;
+		if (cloth.w != 0.0 && limb < 5.5) {
+			// kumaş payı: gövde ve bacak tam, kol bileğe kadar, başta yalnız başlık; kızıl atkı ekibin ortak işareti, değişmez
+			float m = limb > 2.5 ? 1.0 : (limb > 0.5 ? 1.0 - smoothstep(0.58, 0.66, at) : smoothstep(0.56, 0.64, at));
+			if (limb > 2.5 && limb < 4.5) { m *= 1.0 - 0.8 * smoothstep(0.66, 0.8, at); }     // botlar deri kalır
+			m *= 1.0 - smoothstep(1.35, 1.75, alb.r / max(alb.g, 0.02));
+			vec3 r = alb * v_cl.x + (alb.zxy - alb.yzx) * 0.57735 * v_cl.y + vec3(dot(alb, vec3(0.33333))) * (1.0 - v_cl.x);
+			r = mix(vec3(dot(r, vec3(0.3, 0.59, 0.11))), r, 0.68);
+			alb = mix(alb, max(r, vec3(0.0)) * cloth.rgb, m);
+		}
 		alb = mix(alb, vec3(0.17, 0.012, 0.01) + alb * 0.12, clamp(gore, 0.0, 1.0));
 		alb = mix(alb, alb * 0.12 + vec3(0.012), char_k);
 		// haritayla aynı renk düzeni: beyaz bezler kir pas içinde (parlak tonlar bastırılır), renkler biraz doygun

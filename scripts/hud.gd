@@ -943,11 +943,11 @@ func _upgrade_card(uid: String, u: Dictionary) -> Control:
 
 
 # ------------------------------------------------------------------ ekip
-func _portrait(sheet: String) -> Control:
+func _portrait(body: String) -> Control:
 	var p := _plate("inset", 4)
-	# gövde başına bir fotoğraf (tools/blender/portraits.py); sayfa adı: gövde_silah
+	# gövde başına bir fotoğraf (tools/blender/portraits.py)
 	var t := TextureRect.new()
-	t.texture = load("res://assets/ui/portraits/%s.png" % sheet.get_slice("_", 0))
+	t.texture = load("res://assets/ui/portraits/%s.png" % body)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	t.custom_minimum_size = Vector2(84, 84)
@@ -982,7 +982,7 @@ func _fill_crew() -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		card.add_child(h)
-		h.add_child(_portrait(game.sheet_name(c["body"], st["weapon"])))
+		h.add_child(_portrait(c["body"]))
 		# kimlik ve rütbe
 		var idv := VBoxContainer.new()
 		idv.custom_minimum_size = Vector2(210, 0)

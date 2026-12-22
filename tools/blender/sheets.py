@@ -43,7 +43,8 @@ _nb.link(_bg.outputs[0], [n for n in wn_.nodes if n.type == "OUTPUT_WORLD"][0].i
 
 sc.cycles.use_adaptive_sampling = True
 sc.cycles.adaptive_threshold = 0.03
-sc.cycles.max_bounces = 4; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 2; sc.cycles.transparent_max_bounces = 12
+_bn = int(os.environ.get("BNC", "2"))
+sc.cycles.max_bounces = 4 if _bn > 1 else 1; sc.cycles.diffuse_bounces = _bn; sc.cycles.glossy_bounces = _bn; sc.cycles.transparent_max_bounces = 12
 sc.render.use_persistent_data = True
 
 
