@@ -137,6 +137,20 @@ var _shells := {}
 func shell_tex(kind: String) -> Texture2D:
 	if _shells.has(kind):
 		return _shells[kind]
+	if kind == "bile":      # irin topağı: düzensiz, yumuşak kenarlı, üstü ıslak parlak
+		var bi := Image.create(28, 20, false, Image.FORMAT_RGBA8)
+		for y in 20:
+			for x in 28:
+				var q := Vector2((x + 0.5) / 14.0 - 1.0, (y + 0.5) / 10.0 - 1.0)
+				var an := q.angle()
+				var edge := 0.72 + 0.12 * sin(an * 3.0 + 0.7) + 0.08 * sin(an * 5.0 + 2.1)
+				var al := clampf((edge - q.length()) * 5.0, 0.0, 1.0)
+				var lit := clampf(0.75 - q.y * 0.45, 0.35, 1.2)
+				var bc := Color(0.3, 0.27, 0.1) * lit
+				var hl := clampf(1.0 - q.distance_to(Vector2(0.1, -0.3)) * 4.0, 0.0, 1.0)
+				bi.set_pixel(x, y, Color(bc.r + hl * 0.3, bc.g + hl * 0.3, bc.b + hl * 0.22, al))
+		_shells[kind] = ImageTexture.create_from_image(bi)
+		return _shells[kind]
 	var w := 13 if kind == "he" else (10 if kind == "grenade" else 14)
 	var h := 6 if kind == "he" else (8 if kind == "grenade" else 7)
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -149,9 +163,6 @@ func shell_tex(kind: String) -> Texture2D:
 			if kind == "he":
 				rad = 1.0 if u < 0.62 else sqrt(maxf(0.0, 1.0 - pow((u - 0.62) / 0.38, 2.0)))
 				c = Color(0.86, 0.68, 0.3) if u < 0.18 else (Color(0.85, 0.72, 0.25) if u > 0.66 else Color(0.32, 0.36, 0.22))
-			elif kind == "bile":
-				rad = sqrt(maxf(0.0, 1.0 - pow(u * 2.0 - 1.0, 2.0))) * (0.75 + 0.25 * sin(u * 9.0))
-				c = Color(0.42, 0.42, 0.15)
 			elif kind == "grenade":
 				rad = sqrt(maxf(0.0, 1.0 - pow(u * 2.0 - 1.0, 2.0)))
 			else:

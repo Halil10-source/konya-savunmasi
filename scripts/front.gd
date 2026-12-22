@@ -1434,7 +1434,6 @@ func debug_fx() -> void:
 	for z in zombies:      # dalgıcın safrası: biri havada, biri yere çarpmış
 		if z.boss == "boss_sea" and z.alive():
 			_boss_spit(z)
-			shells[-1]["to"] = z.pos - Vector2(m(9.0), 0)
 			_bile_hit(z.pos - Vector2(m(5.0), m(2.0)), m(1.4))
 			break
 	if hero:
@@ -1698,8 +1697,18 @@ func _boss_spit(z) -> void:
 	var h = z.view.point("head")
 	var z0: float = z.z + m(2.7)
 	var from: Vector2 = z.pos + Vector2(-m(0.5), 0)
-	shells.append({"from": from, "z0": z0, "to": to, "t": 0.0, "dur": clampf(from.distance_to(to) / m(9.5), 0.6, 1.7), "radius": m(1.4), "dmg": 0.0, "by": null, "bile": true,
-		"spr": _shell_sprite("bile"), "tr": fx.boom.new_trail(0.7, 3.4, Color(0.5, 0.5, 0.16, 0.7))})
+	var dur := clampf(from.distance_to(to) / m(9.5), 0.6, 1.7)
+	shells.append({"from": from, "z0": z0, "to": to, "t": 0.0, "dur": dur, "radius": m(1.4), "dmg": 0.0, "by": null, "bile": true,
+		"spr": _shell_sprite("bile"), "tr": fx.boom.new_trail(0.16, 1.1, Color(0.3, 0.27, 0.1, 0.4))})
+	shells[-1]["spr"].scale *= 0.62
+	# ana kütlenin çevresinde dağılan damlalar: hasar vermez, yere düşünce lekeler
+	for i in 11:
+		var dr := _shell_sprite("bile")
+		dr.scale *= rng.randf_range(0.14, 0.42)
+		dr.modulate = Color(1, 1, 1, rng.randf_range(0.6, 0.95))
+		dr.visible = false
+		var off := Vector2(rng.randf_range(-0.5, 1.6), rng.randf_range(-0.8, 0.8)) * PM
+		shells.append({"from": from, "z0": z0 + m(rng.randf_range(-0.15, 0.1)), "to": to + off, "t": -rng.randf_range(0.0, 0.24), "dur": dur * rng.randf_range(0.94, 1.08), "drop": true, "spr": dr, "tr": {}})
 	if h != null:
 		fx.dust(h, z.view.z_index + 2, Color(0.42, 0.42, 0.14), 0.7, 0.7)
 	_snd("bloat", z.pos, z.z, -6.0, 0.1, 10)
@@ -2573,6 +2582,9 @@ func _update_shells(delta: float) -> void:
 	for i in range(shells.size() - 1, -1, -1):
 		var sh: Dictionary = shells[i]
 		sh["t"] += delta
+		if sh["t"] < 0.0:
+			continue
+		sh["spr"].visible = true
 		var k: float = clampf(sh["t"] / sh["dur"], 0.0, 1.0)
 		var p: Vector2 = sh["from"].lerp(sh["to"], k)
 		var arc: float = m(1.2) + sh["from"].distance_to(sh["to"]) * 0.17
@@ -2581,6 +2593,13 @@ func _update_shells(delta: float) -> void:
 		if k > 0.0 and np.distance_squared_to(sh["spr"].position) > 0.01:
 			sh["spr"].rotation = (np - sh["spr"].position).angle()
 		# iz: kare hızı düşse de kavis köşesiz kalsın diye aradaki noktalar da eklenir
+		if sh.has("drop"):
+			sh["spr"].position = np
+			if k >= 1.0:
+				sh["spr"].queue_free()
+				fx.dust(np, iso.sort_z(p, zz) + 2, Color(0.4, 0.4, 0.13), 0.35, 0.45)
+				shells.remove_at(i)
+			continue
 		var k0: float = sh.get("k", 0.0)
 		var steps := clampi(int(np.distance_to(sh["spr"].position) / 12.0), 1, 12) if k0 > 0.0 else 1
 		for q in range(1, steps + 1):
