@@ -100,15 +100,26 @@ func _streak() -> Texture2D:
 
 
 func _casing() -> Texture2D:
-	# pirinç kovan: 7x3, uzunlamasına parlak şerit
-	var img := Image.create(7, 3, false, Image.FORMAT_RGBA8)
-	for y in 3:
-		for x in 7:
-			var hl := 1.0 if y == 0 else (0.75 if y == 1 else 0.5)
-			var c := Color(0.95, 0.72, 0.3).darkened(0.0) * hl
-			if x == 0:
-				c = Color(0.6, 0.45, 0.2)
-			c.a = 1.0
+	# pirinç kovan: 28x10 çizilir, küçültülerek gösterilir (silindir gölgesi, dip tırnağı, isli ağız)
+	var img := Image.create(28, 10, false, Image.FORMAT_RGBA8)
+	for y in 10:
+		for x in 28:
+			var r := 1.0
+			if x < 2:
+				r = 0.98
+			elif x < 4:
+				r = 0.74      # tırnak oluğu
+			elif x > 20:
+				r = lerpf(0.92, 0.66, clampf((x - 20) / 3.0, 0.0, 1.0))
+			var v := (y + 0.5) / 5.0 - 1.0
+			var u := v / r
+			var a := clampf((r - absf(v)) * 5.0, 0.0, 1.0)
+			var n := sqrt(maxf(0.0, 1.0 - u * u))
+			var hl := 0.22 + 0.55 * n * clampf(0.75 - u * 0.55, 0.0, 1.0) + 0.75 * pow(maxf(0.0, 1.0 - absf(u + 0.42) * 2.6), 2.0)
+			var c := Color(0.72, 0.52, 0.24) * hl
+			if x > 24:
+				c = c.lerp(Color(0.08, 0.07, 0.06), 0.65)
+			c.a = a
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 
@@ -297,8 +308,9 @@ func casing(pos: Vector2, dir: Vector2, z: int, snd_name := "casing") -> void:
 	c.position = pos
 	c.z_index = z + 1
 	c.z_as_relative = false
-	c.scale = Vector2(0.85, 0.85)
-	c.modulate = _nightc(Color(1, 1, 1)).lightened(0.0)
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	c.scale = Vector2(0.17, 0.17) * (1.5 if snd_name == "shell" else 1.0)
+	c.modulate = _nightc(Color(1.15, 1.1, 1.05))
 	top_layer.add_child(c)
 	casings.append(c)
 	if casings.size() > MAX_CASINGS:
