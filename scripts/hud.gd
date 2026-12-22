@@ -981,7 +981,16 @@ func _upgrade_card(uid: String, u: Dictionary) -> Control:
 	var d := _label(u["desc"], 15, DIM)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD
 	d.custom_minimum_size = Vector2(300, 0)
-	v.add_child(d)
+	if u.has("hw"):      # kahramanın eline geçecek silah: resmi açıklamanın yanında
+		var dh := HBoxContainer.new()
+		dh.add_theme_constant_override("separation", 8)
+		d.custom_minimum_size = Vector2(220, 0)
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dh.add_child(d)
+		dh.add_child(_gun_pic(String(u["hw"]), Vector2(210, 68)))
+		v.add_child(dh)
+	else:
+		v.add_child(d)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var eff := _label("EN ÜST SEVİYE" if maxed else _effect(uid, lv), 16, GREEN if not maxed else AMBER, "bold")
