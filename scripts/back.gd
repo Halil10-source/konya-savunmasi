@@ -29,6 +29,7 @@ var top_layer: Node2D
 var decal_layer: Node2D
 var hulls := {}
 var labels := {}
+var contact_tex: Texture2D
 var hover := ""
 var sync_t := 1.0
 var people: Array = []
@@ -547,7 +548,21 @@ func _spawn(body: String, job: String, hurt: bool, cid := -1) -> void:
 	actor_layer.add_child(v)
 	v.setup(game.sheet(sheet_n), game.char_meta[sheet_n], false, false)
 	if v.shadow_spr:
-		v.shadow_spr.material.set_shader_parameter("shadow_alpha", 0.36)
+		v.shadow_spr.material.set_shader_parameter("shadow_alpha", 0.55)
+		# ayak dibindeki koyu değme gölgesi: kişi yere basar (aynı gölge gereci, engelin arkasında görünmez)
+		if contact_tex == null:
+			contact_tex = _contact()
+		var c := Sprite2D.new()
+		c.texture = contact_tex
+		c.top_level = true
+		c.z_index = -4093
+		c.z_as_relative = false
+		c.scale = Vector2(0.5, 0.23)
+		var cm: ShaderMaterial = v.shadow_spr.material.duplicate()
+		cm.set_shader_parameter("shadow_alpha", 0.72)
+		c.material = cm
+		v.add_child(c)
+		v.set_meta("contact", c)
 	# aynı gövdeden iki kişi birebir aynı durmasın: küçük ton farkı
 	var k := rng.randf_range(0.86, 1.06)
 	v.modulate = Color(PERSON_LIGHT.r * k, PERSON_LIGHT.g * k * rng.randf_range(0.96, 1.02), PERSON_LIGHT.b * k * rng.randf_range(0.92, 1.04))
@@ -570,6 +585,20 @@ func _spawn(body: String, job: String, hurt: bool, cid := -1) -> void:
 		p["left"] += 6.0
 	p["face"] = p["want"]
 	_place(p)
+
+
+func _contact() -> Texture2D:
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(0, 0, 0, 1), Color(0, 0, 0, 0.62), Color(0, 0, 0, 0)])
+	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	var tx := GradientTexture2D.new()
+	tx.gradient = g
+	tx.fill = GradientTexture2D.FILL_RADIAL
+	tx.fill_from = Vector2(0.5, 0.5)
+	tx.fill_to = Vector2(1.0, 0.5)
+	tx.width = 64
+	tx.height = 64
+	return tx
 
 
 func _spots(place: String) -> Array:
@@ -791,6 +820,8 @@ func _check() -> void:
 
 func _place(p: Dictionary) -> void:
 	(p["view"] as Object).call("place", iso, p["pos"], p["z"])
+	if (p["view"] as Object).has_meta("contact"):
+		((p["view"] as Object).get_meta("contact") as Sprite2D).position = (p["view"] as Node2D).position + Vector2(-1.0, -1.5)
 
 
 func _set_frame(p: Dictionary, f: int) -> void:
