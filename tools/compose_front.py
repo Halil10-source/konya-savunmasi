@@ -14,7 +14,7 @@ from PIL import Image
 
 SRC = sys.argv[1]
 BASE = sys.argv[2] if len(sys.argv) > 2 else SRC
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "scenes", "front")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src_art", "front")      # ardından: compose_places.py street
 SCALE, FEATHER = 1.8, 60.0
 
 
@@ -94,7 +94,7 @@ def main():
             print("yok", d); continue
         o = os.path.join(OUT, "s%d" % st)
         os.makedirs(o, exist_ok=True)
-        shutil.copy(os.path.join(d, "front.json"), os.path.join(o, "front.json"))
+        shutil.copy(os.path.join(d, "front.json"), os.path.join(OUT, "..", "..", "assets", "scenes", "front", "s%d" % st, "front.json"))
         for k in ("day", "night", "depth", "ground"):
             if k in base:
                 full = os.path.join(BASE, "s%dn" % st, k + ".png")

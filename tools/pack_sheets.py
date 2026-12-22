@@ -74,6 +74,16 @@ def kucult(d, C2):
     return o
 
 
+def sade(ia):
+    """Yardımcı dokunun gürültüsünü alır: normal 6'lık, gövde parlaklığı 8'lik basamaklarla (en çok 1.3 derece, gözle
+    görülmez). Uzuv koduna dokunulmaz. Kayıpsız dosya üçte bir küçülür."""
+    o = ia.copy()
+    o[..., :2] = np.clip((np.round((ia[..., :2].astype(np.int16) - 128) / 6.0) * 6 + 128), 0, 255).astype(np.uint8)
+    if (ia[..., 3] < 250).mean() > 0.05 and (ia[..., 3] > 1).any():
+        o[..., 3] = np.maximum(ia[..., 3] // 8 * 8, 1)
+    return o
+
+
 def sheet(name, files, out, C2=0):
     crew = None
     frames = []      # (klip, kare verisi)
@@ -166,7 +176,7 @@ def sheet(name, files, out, C2=0):
         im[y:y + h, x:x + w] = c; ia[y // 2:(y + h) // 2, x // 2:(x + w) // 2] = a; fi[y // 4:(y + h) // 4, x // 4:(x + w) // 4] = fl
         t[:] = (x, y, w, h, round(ox * 4), round(oy * 4))
     Image.fromarray(im).save(os.path.join(out, name + ".png"), optimize=False, compress_level=6)
-    Image.fromarray(ia).save(os.path.join(out, name + "_a.png"), compress_level=6)
+    Image.fromarray(sade(ia)).save(os.path.join(out, name + "_a.png"), compress_level=6)
     Image.fromarray(fi).save(os.path.join(out, name + "_f.png"), compress_level=6)
     names = PTS_CREW if crew else PTS_Z
     P = np.concatenate(pts_all)[:, [PT_NAMES.index(q) for q in names]]

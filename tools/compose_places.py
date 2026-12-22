@@ -1,19 +1,22 @@
-"""Yeni savaş alanlarını (peronlar, liman) gar aşamalarıyla birleştirir.
+"""Savaş alanı haritalarını oyunun okuduğu dosyalara çevirir.
 
-Her alan bir kez tam render edilir (build_front.py --place rails|harbor, kademe 0). Gar, teras ve siper gerisi o
-kademenin bitmiş sokak haritasından alınır (assets/scenes/front/s0..s3); birleşme çizgisi yolun kaldırım taşı
-boyunca, dünyada x = 0.7..1.3 m arasındadır. İki yanın zemini orada aynıdır. Derinlik ve zemin haritaları keskin birleşir.
-Kademe 3'te kalenin projektörleri sahayı da aydınlatır: sokağın 3. ve 2. kademe gecelerinin yumuşatılmış oranı.
+Kaynaklar src_art/front: sokağın dört gar kademesi (s0..s3, compose_front.py yazar) ve bir kez tam render edilen yeni
+alanlar (rails, harbor: build_front.py --place ..., kademe 0). Her görüntü .bin uzantılı WebP olur (day/night yüksek
+nitelikli, depth/ground kayıpsız). Yeni alanlarda gar, teras ve siper gerisi sokak haritasından gelir: birleşme çizgisi
+yolun kaldırım taşı boyunca, dünyada x = 0.7..1.3 m arasındadır, iki yanın zemini orada aynıdır. Alan bir kez saklanır,
+kademe başına yalnız birleşme şeridi eklenir; scripts/front_maps.gd üç parçayı yüklerken yan yana koyar.
+Kademe 3'te kalenin projektörleri sahayı da aydınlatır (night3): sokağın 3. ve 2. kademe gecelerinin yumuşatılmış oranı.
 
-  python tools/compose_places.py RENDER_DIR [rails harbor]
+  python tools/compose_places.py [street rails harbor]
 """
 import json, os, sys
 import numpy as np
 from PIL import Image
 
-SRC = sys.argv[1]
-ONLY = sys.argv[2:] or ["rails", "harbor"]
-FR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "scenes", "front")
+ONLY = sys.argv[1:] or ["street", "rails", "harbor"]
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+FR = os.path.join(ROOT, "src_art", "front")            # render kaynakları (oyuna girmez)
+OUT = os.path.join(ROOT, "assets", "scenes", "front")   # oyunun okuduğu dosyalar
 SX0, SY0, SCALE = -480, -400, 1.8
 MOON = {"rails": (1.2, 0.07), "harbor": (1.05, 0.03)}      # gece çarpanı, gündüz renginden ay ışığı payı
 
@@ -88,36 +91,60 @@ def up(a, shape):
     return np.stack([np.asarray(Image.fromarray(a[..., i]).resize((shape[1], shape[0]), Image.BICUBIC)) for i in range(a.shape[2])], -1)
 
 
+def webp(img, p, lossy):
+    """Oyunun yüklerken açtığı ham WebP (Godot'nun içe aktarmasına girmez; uzantı bu yüzden .bin)."""
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    im = Image.fromarray(img)
+    if lossy:
+        im.save(p, "WEBP", quality=97, method=6)
+    else:
+        im.save(p, "WEBP", lossless=True, exact=True, method=6)
+
+
+MAPS = (("day", True), ("night", True), ("depth", False), ("ground", False))
+
+
+def street():
+    for st in range(4):
+        for q, lossy in MAPS:
+            webp(load(os.path.join(FR, "s%d" % st, q + ".png")), os.path.join(OUT, "s%d" % st, q + ".bin"), lossy)
+    print("sokak tamam", flush=True)
+
+
 def main():
+    if "street" in ONLY:
+        street()
     k = None
     fg = flood_gain()
-    for pl in ONLY:
-        d = os.path.join(SRC, pl)
-        im = {q: load(os.path.join(d, q + ".png")) for q in ("day", "night", "depth", "ground")}
+    for pl in [p for p in ONLY if p != "street"]:
+        d = os.path.join(FR, pl)
+        im = {q: load(os.path.join(d, q + ".png")) for q, _ in MAPS}
         meta = json.load(open(os.path.join(d, "front.json")))
         if k is None:
             k = seam(im["day"].shape)[..., None]
+        # birleşme şeridi: solunda yalnız sokağın garı, sağında yalnız yeni alan vardır
+        xa = int(np.where((k[..., 0] > 0).any(0))[0][0]) // 8 * 8; xb = (int(np.where((k[..., 0] < 1).any(0))[0][-1]) + 8) // 8 * 8
+        b = im["night"].astype(np.float32) * MOON[pl][0] + im["day"].astype(np.float32) * np.array([0.9, 1.0, 1.2], np.float32) * MOON[pl][1]
+        b = hot(b, meta["fx"])      # ay ışığı: koyu balast ve betonda sürü seçilsin
+        full = {"day": im["day"].astype(np.float32), "night": b, "night3": np.clip(b * up(fg, b.shape), 0, 255), "depth": im["depth"], "ground": im["ground"]}
+        u8 = lambda a: np.clip(np.round(a), 0, 255).astype(np.uint8)
+        for q, lossy in MAPS + (("night3", True),):
+            webp(u8(full[q])[:, xb:], os.path.join(OUT, pl, q + ".bin"), lossy)
         for st in range(4):
-            o = os.path.join(FR, pl, "s%d" % st)
-            os.makedirs(o, exist_ok=True)
-            s_ = os.path.join(FR, "s%d" % st)
-            for q in ("day", "night"):
-                a, b = load(os.path.join(s_, q + ".png")).astype(np.float32), im[q].astype(np.float32)
-                if q == "night":      # ay ışığı: koyu balast ve betonda sürü seçilsin
-                    b = b * MOON[pl][0] + im["day"].astype(np.float32) * np.array([0.9, 1.0, 1.2], np.float32) * MOON[pl][1]
-                    b = hot(b, meta["fx"])
-                if q == "night" and st == 3:
-                    b = np.clip(b * up(fg, b.shape), 0, 255)
-                Image.fromarray(np.clip(np.round(a * (1 - k) + b * k), 0, 255).astype(np.uint8)).save(os.path.join(o, q + ".png"), optimize=True)
-            for q in ("depth", "ground"):
-                Image.fromarray(np.where(k > 0.5, im[q], load(os.path.join(s_, q + ".png")))).save(os.path.join(o, q + ".png"), optimize=True)
-            j = json.load(open(os.path.join(s_, "front.json")))
+            o, s_ = os.path.join(OUT, pl, "s%d" % st), os.path.join(FR, "s%d" % st)
+            for q, lossy in MAPS:
+                a, c = load(os.path.join(s_, q + ".png"))[:, xa:xb], full["night3" if q == "night" and st == 3 else q][:, xa:xb]
+                kk = k[:, xa:xb]
+                r = u8(a * (1 - kk) + c * kk) if lossy else np.where(kk > 0.5, c, a)
+                webp(r, os.path.join(o, q + ".bin"), lossy)
+            j = json.load(open(os.path.join(OUT, "s%d" % st, "front.json")))
             LIM = 1.5 * 40
+            j["seam"] = [xa, xb]
             j["fx"] = [f for f in j["fx"] if f["p"][0] < LIM] + [f for f in meta["fx"] if f["p"][0] >= LIM]
             at = lambda f: f["c"][0] if "c" in f else f["a"][0]      # daire ya da duvar
             j["obstacles"] = [f for f in j["obstacles"] if at(f) < LIM] + [f for f in meta["obstacles"] if at(f) >= LIM]
             json.dump(j, open(os.path.join(o, "front.json"), "w"), ensure_ascii=False)
-        print(pl, "tamam", flush=True)
+        print(pl, "tamam", xa, xb, flush=True)
 
 
 if __name__ == "__main__":

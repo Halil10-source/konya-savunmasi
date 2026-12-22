@@ -10,6 +10,7 @@ const Hud = preload("res://scripts/hud.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const Events = preload("res://scripts/events.gd")
 const Prefs = preload("res://scripts/prefs.gd")
+const Maps = preload("res://scripts/front_maps.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
 
@@ -159,18 +160,21 @@ var place_loaded := ""
 func _load_front_stage(k: int, pl := "street") -> void:
 	if k == front_stage_loaded and pl == place_loaded:
 		return
-	var root := "res://assets/scenes/front/" + ("" if pl == "street" else pl + "/")
-	var dir := root + "s%d" % k
-	if not ResourceLoader.exists(dir + "/day.png"):
-		dir = root + "s0"
-	if not ResourceLoader.exists(dir + "/day.png"):
+	if not Maps.exists("street", k):
+		k = 0
+	if not Maps.exists(pl, k):
 		pl = "street"
-		dir = "res://assets/scenes/front/s0"
 	place = pl
 	place_loaded = pl
-	for nm in ["day", "night", "depth", "ground"]:
-		tex["front_" + nm] = load("%s/%s.png" % [dir, nm])
-	var fj := _json(dir + "/front.json")
+	var fj := _json("res://assets/scenes/front/" + ("" if pl == "street" else pl + "/") + "s%d/front.json" % k)
+	if maps_next == null or not maps_next.is_for(pl, k):
+		_drop_maps()
+		maps_next = Maps.new()
+		maps_next.start(pl, k, fj.get("seam", []), true)
+	var mp: Dictionary = maps_next.textures()
+	maps_next = null
+	for nm in mp:
+		tex["front_" + nm] = mp[nm]
 	front_fx = fj.get("fx", [])
 	front_layout["obstacles"] = fj.get("obstacles", front_layout["obstacles"])
 	front_layout["road_dz"] = float(data.PLACES[pl]["dz"])
@@ -178,6 +182,30 @@ func _load_front_stage(k: int, pl := "street") -> void:
 	if front and front.map_spr:
 		front.map_spr.texture = tex["front_day"]
 		front.rebuild_fx()
+
+
+## Ekran kararırken arka planda açılır: gece başladığında harita hazırdır, geçiş donmaz.
+var maps_next: RefCounted
+
+
+func _prepare_maps() -> void:
+	var k: int = lv("gar")
+	var pl := tonight_place()
+	if not Maps.exists(pl, k) or (k == front_stage_loaded and pl == place_loaded) or (maps_next and maps_next.is_for(pl, k)):
+		return
+	_drop_maps()
+	maps_next = Maps.new()
+	maps_next.start(pl, k, _json("res://assets/scenes/front/" + ("" if pl == "street" else pl + "/") + "s%d/front.json" % k).get("seam", []))
+
+
+func _drop_maps() -> void:
+	if maps_next:
+		maps_next.wait()      # çalışan iş bitmeden nesne bırakılmaz
+	maps_next = null
+
+
+func _exit_tree() -> void:
+	_drop_maps()
 
 
 var front_fx: Array = []
@@ -692,6 +720,7 @@ func start_night() -> void:
 	save()
 	hud.close_panel()
 	front.prefetch_crew()
+	_prepare_maps()
 	hud.fade_through(Color(0, 0, 0), func():
 		mode = "night"
 		back.active = false
