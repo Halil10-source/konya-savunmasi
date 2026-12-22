@@ -117,7 +117,18 @@ def dirt(im):
     n = im["night"].astype(np.float32); nl = n @ np.array([0.3, 0.59, 0.11], np.float32)
     nm = np.asarray(Image.fromarray(ndi.median_filter(nl[::4, ::4], 13)).resize((L.shape[1], L.shape[0]), Image.BILINEAR))
     nk = 1 - w * (1 - np.minimum(1.0, (nm * (1.25 + 0.35 * r) + 6) / np.maximum(nl, 1.0)))
-    out["night"] = np.clip(n * nk[..., None] * tint, 0, 255).astype(np.uint8)
+    n = n * nk[..., None] * tint
+    # ıslak zeminde projektör yansıması boya lekesi gibi bembeyaz kesiliyordu: gündüz rengine göre fazlalık yumuşar,
+    # en parlak yerler de omuz eğrisiyle iner (parıltı kalır, patlamaz)
+    big = lambda a, k: np.asarray(Image.fromarray(ndi.median_filter(a[::6, ::6], k)).resize((L.shape[1], L.shape[0]), Image.BILINEAR))
+    nl = n @ np.array([0.3, 0.59, 0.11], np.float32)
+    bek = (L * 255 + 8) * ndi.gaussian_filter(big(nl / (L * 255 + 8), 19), 6)
+    f = np.maximum(0.0, nl - bek * 1.12)
+    y = nl - f + 26 * (1 - np.exp(-f / 60))
+    y = np.where(y > 150, 150 + 62 * (1 - np.exp(-(y - 150) / 90)), y)
+    yy = ndi.gaussian_filter(yer, 1.2)
+    n *= (1 - yy * (1 - np.minimum(1.0, y / np.maximum(nl, 1.0))))[..., None]
+    out["night"] = np.clip(n, 0, 255).astype(np.uint8)
     return out
 
 

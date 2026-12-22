@@ -20,6 +20,7 @@ var lights: Array = []          # {p, r, e, t, dur}
 var scorch: Array[Texture2D] = []
 var ring_tex: Texture2D
 var noise_tex: Texture2D
+var trail_mat: ShaderMaterial
 var warmed := 0
 
 
@@ -129,8 +130,8 @@ func blast(wpos: Vector2, z: float, size: float, heavy: bool) -> void:
 		tr.chain().tween_callback(r.queue_free)
 	# 3) toprak ve taş fıskiyesi
 	var dc: Color = fx._nightc(Color(0.36, 0.31, 0.26))
-	fx._particles(p + Vector2(0, -4), zz + 5, 26 if heavy else 16, 1.25, fx.chip_tex, fx._grad([dc.lightened(0.12), dc.darkened(0.2), Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)], [0.0, 0.85, 1.0]),
-		Vector2(170, 520) * sqrt(size), Vector2(0, -1), 58, Vector2(0, 980), Vector2(0.18, 0.55))
+	fx._particles(p + Vector2(0, -4), zz + 5, 26 if heavy else 16, 1.25, fx.clod_tex, fx._grad([Color(1.0, 0.78, 0.36), Color(0.72, 0.3, 0.1), dc, dc.darkened(0.2), Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)], [0.0, 0.09, 0.22, 0.85, 1.0]),
+		Vector2(170, 520) * sqrt(size), Vector2(0, -1), 58, Vector2(0, 980), Vector2(0.1, 0.34))
 	# 4) kızgın şarapnel çizgileri
 	fx._particles(p + Vector2(0, -6), zz + 7, 22 if heavy else 14, 0.26, fx.streak_tex, fx._grad([Color(1, 0.97, 0.85), Color(1, 0.62, 0.22, 0.9), Color(0.6, 0.2, 0.05, 0)], [0.0, 0.4, 1.0]),
 		Vector2(520, 1050) * sqrt(size), Vector2(0, -0.4), 180, Vector2(0, 240), Vector2(0.2, 0.42), true, 0.0)
@@ -166,7 +167,15 @@ func _throw_bit(a: Vector2, z: float, b: Vector2, h: float, dur: float, heat: fl
 ## life: dumanın havada kalma süresi; w: baş genişliği; heat: 0 ise köz parıltısı yok.
 func new_trail(life: float, w: float, col: Color, heat := 0.0) -> Dictionary:
 	var l := Line2D.new()
-	l.width = w * 3.4
+	l.width = w * 5.2      # kenarları gölgelendirici dağıtır
+	if noise_tex:
+		if trail_mat == null:
+			trail_mat = ShaderMaterial.new()
+			trail_mat.shader = load("res://shaders/trail.gdshader")
+			trail_mat.set_shader_parameter("noise_tex", noise_tex)
+		l.texture = noise_tex
+		l.texture_mode = Line2D.LINE_TEXTURE_STRETCH
+		l.material = trail_mat
 	var wc := Curve.new()
 	wc.add_point(Vector2(0, 1.0))
 	wc.add_point(Vector2(0.75, 0.55))

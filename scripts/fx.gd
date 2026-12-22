@@ -9,6 +9,7 @@ var iso
 var glow_tex: Texture2D
 var soft_tex: Texture2D
 var chip_tex: Texture2D
+var clod_tex: Texture2D
 var streak_tex: Texture2D
 var casing_tex: Texture2D
 var flash_texs: Array[Texture2D] = []
@@ -38,6 +39,7 @@ func _init() -> void:
 	glow_tex = _radial(64, [Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)], [0.0, 0.25, 1.0])
 	soft_tex = load("res://assets/fx/puff.png") if ResourceLoader.exists("res://assets/fx/puff.png") else _soft_blob(64)
 	chip_tex = _radial(8, [Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.0, 0.6, 1.0])
+	clod_tex = _clod()
 	streak_tex = _streak()
 	casing_tex = _casing()
 	for i in 3:
@@ -264,6 +266,23 @@ func _particles(pos: Vector2, z: int, amount: int, life: float, tex: Texture2D, 
 	return p
 
 
+## Kırık taş ya da toprak parçası: köşeli, bir yüzü aydınlık (nokta yerine). Döndürülerek ve ölçeklenerek kullanılır.
+func _clod() -> Texture2D:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	var rad := [7.4, 5.2, 7.0, 4.6, 6.6, 5.6, 7.6, 4.4]
+	for y in 16:
+		for x in 16:
+			var q := Vector2(x - 7.5, (y - 7.5) * 1.35)
+			var an := fposmod(q.angle(), TAU) / TAU * rad.size()
+			var i := int(an) % rad.size()
+			var edge := lerpf(rad[i], rad[(i + 1) % rad.size()], an - floorf(an))
+			var al := clampf(edge - q.length() + 0.5, 0.0, 1.0)
+			var face := 1.15 if q.y < q.x * 0.45 - 0.6 else 0.62
+			img.set_pixel(x, y, Color(face, face, face, al).clamp())
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
 func _grad(cols: Array, offs: Array = []) -> Gradient:
 	var g := Gradient.new()
 	g.colors = PackedColorArray(cols)
@@ -448,8 +467,8 @@ func ricochet(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0
 	var dc := _nightc(Color(0.46, 0.42, 0.36))
 	_sound("impact_dirt", pos, -17.0, 0.1, 40)
 	# toprak fışkırması: dar, yukarı ve mermi yönüne eğik
-	_particles(pos, z + 1, 9, 0.55, chip_tex, _grad([dc, Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)]),
-		Vector2(80, 220), Vector2(dir.x * 0.5, -1).normalized(), 18, Vector2(0, 700), Vector2(0.2, 0.45))
+	_particles(pos, z + 1, 9, 0.55, clod_tex, _grad([dc, Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)]),
+		Vector2(80, 220), Vector2(dir.x * 0.5, -1).normalized(), 18, Vector2(0, 700), Vector2(0.11, 0.24))
 	_particles(pos, z + 1, 3, 0.9, soft_tex, _grad([Color(dc.r, dc.g, dc.b, 0), Color(dc.r, dc.g, dc.b, 0.5), Color(dc.r, dc.g, dc.b, 0)], [0.0, 0.1, 1.0]),
 		Vector2(10, 40), Vector2(dir.x * 0.3, -1).normalized(), 30, Vector2(0, -10), Vector2(0.2, 0.45), false, 25.0)
 	if randf() < 0.55:
@@ -566,8 +585,8 @@ func debris(pos: Vector2, z: int, kind: String, amount := 1.0) -> void:
 	var c: Array = cols.get(kind, cols["wood"])
 	var c0 := _nightc(c[0])
 	var c1 := _nightc(c[1])
-	var sc := Vector2(0.35, 0.9) if kind != "sand" else Vector2(0.25, 0.55)
-	_particles(pos, z + 1, int(9 * amount), 0.8, chip_tex, _grad([c0, c1, Color(c1.r, c1.g, c1.b, 0)], [0.0, 0.8, 1.0]),
+	var sc := Vector2(0.18, 0.46) if kind != "sand" else Vector2(0.13, 0.28)
+	_particles(pos, z + 1, int(9 * amount), 0.8, clod_tex, _grad([c0, c1, Color(c1.r, c1.g, c1.b, 0)], [0.0, 0.8, 1.0]),
 		Vector2(90, 260), Vector2(0.4, -1).normalized(), 70, Vector2(0, 820), sc)
 	if kind == "metal":
 		sparks(pos, z, amount)

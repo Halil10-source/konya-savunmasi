@@ -51,5 +51,8 @@ void fragment() {
 	vec3 lit = c.rgb * (t * (amb + key * max(dot(n, v_dir), 0.0)) + vec3(0.10, 0.135, 0.20) * max(n.y * 0.7, 0.0));
 	lit += t * pow(max(dot(n, normalize(v_dir + vec3(0.0, 0.0, 1.0))), 0.0), 22.0) * 0.4 * inst.z * step(c.g * 2.2, c.r);
 	lit += c.rgb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));
+	// projektör altında kemik ve gömlek bembeyaz patlamasın: yumuşak tavan
+	float ml = max(lit.r, max(lit.g, lit.b));
+	if (ml > 0.5) { lit *= (0.5 + 0.3 * (1.0 - exp(-(ml - 0.5) / 0.4))) / ml; }
 	COLOR = vec4(mix(c.rgb, lit, night_amount), c.a * COLOR.a);
 }
