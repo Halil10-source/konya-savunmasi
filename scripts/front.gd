@@ -1548,7 +1548,8 @@ func _boss_arrive(z) -> void:
 		"boss_sea":
 			z.helm = int(HELM_N)
 			z.skill_cd = rng.randf_range(9.0, 12.0)
-	game.hud.toast("%s GELİYOR. %s" % [nm, tip], Color(1.0, 0.42, 0.3), 5.0)
+	if not zombies.any(func(o): return o.boss == z.boss and o.alive()):      # aynı türden ikincisi yalnız kükrer
+		game.hud.toast("%s GELİYOR. %s" % [nm, tip], Color(1.0, 0.42, 0.3), 5.0)
 	game.sfx.play("roar_boss", -7.0, 0.05)
 	game.prefs.buzz(260, 0.9)
 

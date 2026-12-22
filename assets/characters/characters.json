@@ -15,6 +15,14 @@
 ],
 "v": 2
 },
+"boss_rail": {
+"frames": 283,
+"size": [
+3328,
+3928
+],
+"v": 2
+},
 "brute": {
 "frames": 557,
 "size": [

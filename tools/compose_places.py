@@ -15,6 +15,7 @@ SRC = sys.argv[1]
 ONLY = sys.argv[2:] or ["rails", "harbor"]
 FR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "scenes", "front")
 SX0, SY0, SCALE = -480, -400, 1.8
+MOON = {"rails": (1.2, 0.07), "harbor": (1.05, 0.03)}      # gece çarpanı, gündüz renginden ay ışığı payı
 
 
 def load(p):
@@ -61,6 +62,28 @@ def flood_gain():
     return g
 
 
+def hot(img, fx):
+    """Ateşin dibinde beyaza patlayan tahta ve kum turuncuya çekilir. Elektrik kesintisinde shader sıcak ışığı renginden
+    tanır (weather.gdshaderinc wx_night): beyazlaşan yer lamba sanılıp karartılmasın."""
+    H, W = img.shape[:2]
+    e = np.radians(35.0); c5, s5 = np.cos(np.radians(5.0)), np.sin(np.radians(5.0))
+    for f in fx:
+        if f["kind"] != "fire":
+            continue
+        x, y, z = f["p"]
+        px = (c5 * x - s5 * y - SX0) * SCALE; py = (np.sin(e) * (s5 * x + c5 * y) - np.cos(e) * z - SY0) * SCALE
+        r = 115.0 * SCALE * f["s"] ** 0.5
+        x0, x1, y0, y1 = int(max(0, px - r)), int(min(W, px + r)), int(max(0, py - r)), int(min(H, py + r))
+        if x1 <= x0 or y1 <= y0:
+            continue
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        k = np.clip(1.5 * (1 - np.hypot(xx - px, yy - py) / r), 0, 1)[..., None]
+        q = img[y0:y1, x0:x1]
+        t = np.minimum(q, q[..., :1] * np.array([1.0, 0.76, 0.42], np.float32))
+        img[y0:y1, x0:x1] = q * (1 - k) + t * k
+    return img
+
+
 def up(a, shape):
     return np.stack([np.asarray(Image.fromarray(a[..., i]).resize((shape[1], shape[0]), Image.BICUBIC)) for i in range(a.shape[2])], -1)
 
@@ -80,15 +103,19 @@ def main():
             s_ = os.path.join(FR, "s%d" % st)
             for q in ("day", "night"):
                 a, b = load(os.path.join(s_, q + ".png")).astype(np.float32), im[q].astype(np.float32)
+                if q == "night":      # ay ışığı: koyu balast ve betonda sürü seçilsin
+                    b = b * MOON[pl][0] + im["day"].astype(np.float32) * np.array([0.9, 1.0, 1.2], np.float32) * MOON[pl][1]
+                    b = hot(b, meta["fx"])
                 if q == "night" and st == 3:
                     b = np.clip(b * up(fg, b.shape), 0, 255)
-                Image.fromarray(np.round(a * (1 - k) + b * k).astype(np.uint8)).save(os.path.join(o, q + ".png"), optimize=True)
+                Image.fromarray(np.clip(np.round(a * (1 - k) + b * k), 0, 255).astype(np.uint8)).save(os.path.join(o, q + ".png"), optimize=True)
             for q in ("depth", "ground"):
                 Image.fromarray(np.where(k > 0.5, im[q], load(os.path.join(s_, q + ".png")))).save(os.path.join(o, q + ".png"), optimize=True)
             j = json.load(open(os.path.join(s_, "front.json")))
             LIM = 1.5 * 40
             j["fx"] = [f for f in j["fx"] if f["p"][0] < LIM] + [f for f in meta["fx"] if f["p"][0] >= LIM]
-            j["obstacles"] = [f for f in j["obstacles"] if f["c"][0] < LIM] + [f for f in meta["obstacles"] if f["c"][0] >= LIM]
+            at = lambda f: f["c"][0] if "c" in f else f["a"][0]      # daire ya da duvar
+            j["obstacles"] = [f for f in j["obstacles"] if at(f) < LIM] + [f for f in meta["obstacles"] if at(f) >= LIM]
             json.dump(j, open(os.path.join(o, "front.json"), "w"), ensure_ascii=False)
         print(pl, "tamam", flush=True)
 

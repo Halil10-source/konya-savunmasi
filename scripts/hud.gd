@@ -432,11 +432,13 @@ func _build_night() -> void:
 	btn_molo.pressed.connect(func(): game.front.use_skill("molotov"))
 	br.add_child(btn_molo)
 	night_box.add_child(br)
-	# dev can çubuğu: görev şeridinin altında, yalnız dev sahadayken
+	# dev can çubuğu: ekranın alt ortasında, yalnız dev sahadayken (üstte uyarılar ve sürü yazısı var)
 	boss_box = VBoxContainer.new()
-	boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	boss_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	boss_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	boss_box.position = Vector2(0, 62)
+	boss_box.offset_top = -18.0
+	boss_box.offset_bottom = -18.0
 	boss_box.add_theme_constant_override("separation", 2)
 	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_boss = _center(_label("", 20, Color(1.0, 0.5, 0.36), "headm"))
@@ -693,8 +695,9 @@ func refresh_day() -> void:
 		lbl_train.text = s
 		btn_night.text = "GECE %d" % int(game.state["night"])
 		var pl: String = game.tonight_place()
-		if pl != "street" or game.state.get("places", []).size() > 1:
-			lbl_train.text += "\nBu gece: " + String(D.PLACES[pl]["name"])
+		var devil: bool = int(game.state["night"]) % 5 == 0
+		if pl != "street" or devil or game.state.get("places", []).size() > 1:
+			lbl_train.text += "\nBu gece: " + String(D.PLACES[pl]["name"]) + (", dev bekleniyor" if devil else "")
 	var dw: float = dock.get_combined_minimum_size().x
 	dock.offset_left = -dw / 2.0
 	dock.offset_right = dw / 2.0
