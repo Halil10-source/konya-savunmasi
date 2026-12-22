@@ -43,6 +43,8 @@ for f in glob.glob("assets/barricade/*.png.import"):
 
 # patlama/ateş kareleri önçarpılmış alfa taşır: kenar düzeltmesi rengi bozar, kapalı olmalı
 for f in glob.glob("assets/fx/*.png.import"):
+    if f.endswith("noise.png.import"):      # gürültü dokusu veri gibi okunur: kayıpsız kalır
+        continue
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 
 # sesler: kısa sesler QOA sıkıştırmalı WAV, döngüler/müzik döngülü OGG
