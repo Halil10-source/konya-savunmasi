@@ -17,7 +17,7 @@ func setup(front) -> void:
 ## Kıyafet: aynı sayfayı giyen iki kişi ayırt edilsin (boya rengi, boya payı). Renkler portrelerle uyumlu:
 ## Lamba ışığı turuncu olduğundan boyalar soluk ve koyu tutulur (yoksa pembe görünür).
 ## survivor2 pas kızılı gömlek, civilian hardal ceket, survivor3 haki gri; her bireyde küçük parlaklık sapması.
-const CLOTH := {"survivor2": Vector4(1.0, 0.76, 0.66, 0.9), "civilian": Vector4(0.92, 0.82, 0.62, 0.9), "survivor3": Vector4(0.80, 0.86, 0.74, 0.9)}
+const CLOTH := {"survivor2": Vector4(0.76, 0.5, 0.39, 0.9), "civilian": Vector4(0.92, 0.82, 0.62, 0.9), "survivor3": Vector4(0.80, 0.86, 0.74, 0.9)}
 
 
 func dress(d) -> void:
