@@ -36,11 +36,13 @@ import os
 os.remove("build/web/index.pck")
 hook = (
     "".join('<script src="%s"></script>\n' % nm for nm in names) +
-    '<script>window.__ST_PCK=(window.__ST_PCKP||[]).join("");(function(){const f=window.fetch.bind(window);window.fetch=function(u,o){'
-    'const s=typeof u==="string"?u:(u&&u.url)||"";'
-    'if(s.split("?")[0].endsWith("index.pck")&&window.__ST_PCK){'
-    'const b=atob(window.__ST_PCK),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);'
-    'return Promise.resolve(new Response(a,{status:200,headers:{"Content-Type":"application/octet-stream","Content-Length":String(a.length)}}));}'
+    # parçalar tek tek çözülür ve metni hemen bırakılır: büyük pakette bellek iki üç katına çıkmasın
+    '<script>(function(){const f=window.fetch.bind(window);window.fetch=function(u,o){'
+    'const s=typeof u==="string"?u:(u&&u.url)||"";const P=window.__ST_PCKP;'
+    'if(s.split("?")[0].endsWith("index.pck")&&P){'
+    'let n=0;const B=[];for(let k=0;k<P.length;k++){const b=atob(P[k]);P[k]="";const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);n+=a.length;B.push(a);}'
+    'window.__ST_PCKP=null;'
+    'return Promise.resolve(new Response(new Blob(B),{status:200,headers:{"Content-Type":"application/octet-stream","Content-Length":String(n)}}));}'
     'return f(u,o);};})();</script>\n'
 )
 if "index.pck.js" not in s:

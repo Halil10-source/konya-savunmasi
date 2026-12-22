@@ -172,7 +172,8 @@ func _fit() -> void:
 		cam.position = iso_back.map_rect().get_center()
 		return
 	var r: Rect2 = (iso_front if front.visible else iso_back).map_rect()
-	var z := minf(vs.x / (r.size.x * 0.95), vs.y / (r.size.y * 0.95))
+	# giriş ekranı: harita ekranı boşluksuz doldurur
+	var z := maxf(vs.x / (r.size.x * 0.97), vs.y / (r.size.y * 0.97))
 	if front.visible and mode != "title":
 		# oyun alanına bir tık yakın, sabit kamera (kaymaz, dönmez): boş blok kenarı kırpılır
 		z = minf(vs.x / FRONT_VIEW.size.x, vs.y / FRONT_VIEW.size.y)
@@ -180,7 +181,7 @@ func _fit() -> void:
 		cam.position = FRONT_VIEW.get_center()
 		return
 	cam.zoom = Vector2(z, z)
-	cam.position = r.get_center() + (Vector2(-40, 0) if front.visible else Vector2.ZERO)
+	cam.position = r.get_center()
 
 
 ## Gece görünen alan (oyun pikseli): istasyon terası soldan, deniz kenarı sağdan sığar.
