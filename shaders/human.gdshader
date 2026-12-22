@@ -239,8 +239,10 @@ void fragment() {
 			float key = mix(0.55, 1.35, v_dk);
 			float sp = pow(max(dot(n, normalize(v_dir + vec3(0.0, 0.0, 1.0))), 0.0), 18.0) * 0.25 * v_dk;
 			// ay: yukarı bakan yüzeylerde soğuk, çok hafif
-			vec3 moon = vec3(0.10, 0.135, 0.20) * max(n.y * 0.7 + n.z * 0.15, 0.0);
+			vec3 moon = vec3(0.10, 0.135, 0.20) * max(n.y * 0.7 + n.z * 0.15, 0.0) * (1.0 + 2.6 * weather.z);
 			vec3 nl = alb * (t * (amb + key * df) + moon) + t * sp;
+			// elektrik kesintisi: baş ve omuzda ay ışığı çizgisi, karanlıkta biçim seçilsin
+			nl += (0.35 + alb) * vec3(0.10, 0.135, 0.19) * weather.z * smoothstep(0.35, 0.95, n.y);
 			nl += alb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));
 			// haritanın karşıtlığı: koyular derin, ışık alan yüz belirgin
 			nl = mix(nl, nl * nl * 1.9 + nl * 0.3, 0.55) + v_haze * 0.03;

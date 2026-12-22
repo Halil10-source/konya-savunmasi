@@ -15,7 +15,7 @@ float wx_fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++)
 vec3 wx_night(vec3 nc, vec3 dc) {
 	// kesinti: dolunayın soluk mavisi; ateşe yakın yerlerin sıcak ışığı kısılmış olarak kalır
 	vec3 mc = mix(vec3(dot(dc, vec3(0.3, 0.59, 0.11))), dc, 0.55);
-	vec3 moon = vec3(0.012, 0.017, 0.03) + mc * (0.5 + 0.9 * mc) * vec3(0.3, 0.38, 0.56);
+	vec3 moon = vec3(0.012, 0.017, 0.03) + mc * (0.5 + 0.9 * mc) * vec3(0.4, 0.5, 0.7);
 	float warm = clamp((nc.r - nc.b * 1.5 - 0.12) * 2.2, 0.0, 0.4);
 	nc = mix(nc, mix(moon, nc, warm), weather.z * 0.94);
 	nc = mix(nc, dc * vec3(0.8, 0.86, 1.05), clamp(weather.w, 0.0, 1.0));
