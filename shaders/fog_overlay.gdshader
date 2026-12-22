@@ -15,11 +15,11 @@ float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 3; i++) { 
 void fragment() {
 	vec2 uv = UV;
 	vec2 c = uv - vec2(0.5, 0.48);
-	float vig = smoothstep(0.35, 0.85, length(c * vec2(1.0, 1.25)));
+	float vig = smoothstep(0.42, 0.92, length(c * vec2(1.0, 1.2)));
 	float f = fbm(uv * vec2(4.0, 6.0) + vec2(TIME * 0.025, sin(TIME * 0.05) * 0.2));
-	float edge = clamp(vig * 1.2 + smoothstep(0.75, 1.0, uv.y) * 0.6, 0.0, 1.0);
+	float edge = clamp(vig + smoothstep(0.8, 1.0, uv.y) * 0.35, 0.0, 1.0);
 	vec3 fogc = mix(vec3(0.6, 0.62, 0.64), vec3(0.12, 0.14, 0.19), night);
-	float a = edge * (0.35 + 0.5 * f) * strength;
+	float a = edge * (0.26 + 0.38 * f) * strength;
 	// gece: hafif genel yer sisi
 	a += night * 0.06 * f * strength;
 	float f2 = fbm(uv * vec2(2.2, 3.5) + vec2(TIME * 0.04, TIME * 0.011));

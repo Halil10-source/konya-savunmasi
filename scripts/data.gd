@@ -47,8 +47,22 @@ const WEAPONS := {
 		"dmg": 110.0, "rate": 0.5, "acc": 0.92, "range": 34.0, "mag": 5, "reload": 3.8, "turn": 130.0, "settle": 0.55, "pierce": 2, "sound": "sniper"},
 	"lmg": {"name": "Hafif makineli tüfek", "short": "MAKİNELİ", "desc": "Fişek kutulu ağır silah: uzun seri, ağır döner, uzun doldurur.",
 		"dmg": 13.0, "rate": 8.0, "acc": 0.48, "range": 25.0, "mag": 100, "reload": 6.0, "turn": 105.0, "settle": 0.4, "burst": 10, "sound": "mg"},
+	"glauncher": {"name": "Bombaatar tüfek", "short": "BOMBAATAR", "desc": "Altı atımlık toplu bombaatar: 40 mm bombayı kavisli atar, kalabalığı dağıtır. Dibindekine atamaz.",
+		"dmg": 62.0, "rate": 0.5, "acc": 0.9, "range": 21.0, "mag": 6, "reload": 5.2, "turn": 150.0, "settle": 0.35, "radius": 1.45, "min": 4.5, "sound": "thump"},
+	"flame": {"name": "Alev makinesi", "short": "ALEV", "desc": "Sırtta yakıt tüpü: siperin önünü alev duvarına çevirir, yananlar yanmaya devam eder. Menzili kısa.",
+		"dmg": 5.5, "rate": 9.0, "acc": 1.0, "range": 7.6, "mag": 54, "reload": 4.6, "turn": 170.0, "settle": 0.15, "burst": 18, "spread": 11.0, "sound": "flame"},
 }
-const WEAPON_ORDER := ["rifle", "shotgun", "smg", "sniper", "lmg"]
+const WEAPON_ORDER := ["rifle", "shotgun", "smg", "sniper", "lmg", "glauncher", "flame"]
+
+## Kahramanın silahları: gece ekrandaki düğmeyle değiştirilir. Atölye yükseltmeleri (hasar, hız, şarjör) hepsine işler.
+const HERO_GUNS := {
+	"rifle": {"name": "Piyade tüfeği", "short": "TÜFEK", "dmg": 24.0, "rate": 5.0, "mag": 30, "reload": 2.2, "turn": 420.0, "acc": 1.0, "kick": 1.0, "sound": "rifle"},
+	"shotgun": {"name": "Pompalı", "short": "POMPALI", "dmg": 15.0, "rate": 1.25, "mag": 8, "reload": 2.9, "turn": 460.0, "acc": 1.0, "kick": 1.8, "pellets": 9, "spread": 7.5, "range": 14.0, "sound": "shotgun"},
+	"lmg": {"name": "Ağır makineli", "short": "MAKİNELİ", "dmg": 19.0, "rate": 9.5, "mag": 100, "reload": 5.0, "turn": 230.0, "acc": 0.86, "kick": 0.7, "sound": "mg"},
+	"sniper": {"name": "Keskin nişancı", "short": "KESKİN", "dmg": 165.0, "rate": 0.95, "mag": 6, "reload": 3.0, "turn": 260.0, "acc": 1.1, "kick": 2.2, "pierce": 3, "sound": "sniper"},
+	"glauncher": {"name": "Bombaatar", "short": "BOMBAATAR", "dmg": 105.0, "rate": 1.1, "mag": 6, "reload": 4.0, "turn": 300.0, "acc": 1.0, "kick": 1.6, "radius": 1.8, "min": 4.0, "sound": "thump"},
+}
+const HERO_GUN_ORDER := ["rifle", "shotgun", "lmg", "sniper", "glauncher"]
 
 ## Rütbeler: gereken tecrübe (leş + gece), isabet/hasar/doldurma bonusu basamakla artar.
 const RANKS := [
@@ -66,6 +80,11 @@ const UPGRADES := {
 	"silah_hasar": {"b": "atolye", "g": "Silah", "name": "Namlu ve mermi", "desc": "Kahramanın tüfeği +%18 hasar.", "max": 6, "cost": [40, 70, 115, 180, 270, 400]},
 	"silah_hiz": {"b": "atolye", "g": "Silah", "name": "Tetik mekanizması", "desc": "Atış hızı +%14.", "max": 5, "cost": [50, 90, 150, 240, 360]},
 	"sarjor": {"b": "atolye", "g": "Silah", "name": "Geniş şarjör", "desc": "Şarjör +10 mermi, değiştirme %10 daha hızlı.", "max": 4, "cost": [45, 85, 150, 250]},
+	# atölye: kahramanın ek silahları (gece ekrandaki düğmeyle değiştirilir)
+	"hg_shotgun": {"b": "atolye", "g": "Kahraman silahı", "hw": "shotgun", "name": "Pompalı", "desc": "Yakına gelen sürüyü tek atışta savurur: 9 saçma. Gece düğmeyle eline alırsın.", "max": 1, "cost": [160]},
+	"hg_lmg": {"b": "atolye", "g": "Kahraman silahı", "hw": "lmg", "name": "Ağır makineli", "desc": "100 mermilik kutu: durmadan ateş, isabeti düşük, yavaş döner.", "max": 1, "cost": [340], "parts": [2]},
+	"hg_sniper": {"b": "atolye", "g": "Kahraman silahı", "hw": "sniper", "name": "Keskin nişancı", "desc": "Dürbünlü ağır tüfek: iri zombiyi deler, sırasındakileri de vurur.", "max": 1, "cost": [420], "parts": [3]},
+	"hg_glauncher": {"b": "atolye", "g": "Kahraman silahı", "hw": "glauncher", "name": "Bombaatar", "desc": "Altı atımlık toplu bombaatar: nişangâhın olduğu yere 40 mm bomba.", "max": 1, "cost": [560], "parts": [4]},
 	# atölye: vuruş etkileri
 	"kritik": {"b": "atolye", "g": "Vuruş", "name": "Kritik vuruş", "desc": "%7 şansla 2.5 kat hasar (kafa vuruşu).", "max": 4, "cost": [60, 110, 180, 280]},
 	"delici": {"b": "atolye", "g": "Vuruş", "name": "Delici mermi", "desc": "Mermi bir zombiyi daha deler geçer.", "max": 3, "cost": [90, 180, 320]},
@@ -75,6 +94,7 @@ const UPGRADES := {
 	# atölye: savunma
 	"siper": {"b": "atolye", "g": "Savunma", "name": "Siper kademesi", "desc": "Hurda → tahta → kum torbası → beton → çelik.", "max": 4, "cost": [80, 190, 360, 620]},
 	"tel": {"b": "atolye", "g": "Savunma", "name": "Dikenli tel", "desc": "Siperin önüne concertina tel: yavaşlatır, keser.", "max": 2, "cost": [110, 240]},
+	"gar": {"b": "atolye", "g": "Savunma", "name": "Gar onarımı", "desc": "Terası, burcu ve duvarları kademe kademe onar. Her kademe haritada görünür.", "max": 3, "cost": [140, 320, 620], "parts": [1, 3, 5]},
 	"mayin": {"b": "atolye", "g": "Tuzak", "name": "Mayın", "desc": "Her gece meydana 2 mayın daha gömülür.", "max": 3, "cost": [90, 170, 280]},
 	"varil": {"b": "atolye", "g": "Tuzak", "name": "Patlayıcı varil", "desc": "Vurulunca patlayan yakıt varilleri (gece başı 2).", "max": 2, "cost": [70, 150]},
 	"mg": {"b": "atolye", "g": "Otomatik", "name": "Makineli tüfek yuvası", "desc": "Terasın uçlarındaki yuvalara otomatik ağır makineli: meydanı tarar.", "max": 2, "cost": [220, 380]},
@@ -90,11 +110,15 @@ const UPGRADES := {
 	"w_smg": {"b": "silahhane", "g": "Silah türü", "w": "smg", "name": "Hafif makineli", "desc": "Ekibe hafif makineli verilebilir: kısa seriler, yüksek atış hızı.", "max": 1, "cost": [240], "parts": [2]},
 	"w_sniper": {"b": "silahhane", "g": "Silah türü", "w": "sniper", "name": "Keskin nişancı tüfeği", "desc": "Dürbünlü sürgülü tüfek: tek atışta iri zombiyi deler.", "max": 1, "cost": [320], "parts": [3]},
 	"w_lmg": {"b": "silahhane", "g": "Silah türü", "w": "lmg", "name": "Hafif makineli tüfek", "desc": "Fişek kutulu ağır silah: 100 mermilik uzun seriler.", "max": 1, "cost": [420], "parts": [4]},
+	"w_glauncher": {"b": "silahhane", "g": "Silah türü", "w": "glauncher", "name": "Bombaatar tüfek", "desc": "Ekibe toplu bombaatar verilebilir: kalabalığı dağıtır.", "max": 1, "cost": [520], "parts": [5]},
+	"w_flame": {"b": "silahhane", "g": "Silah türü", "w": "flame", "name": "Alev makinesi", "desc": "Ekibe alev makinesi verilebilir: siper önünde alev duvarı.", "max": 1, "cost": [460], "parts": [4]},
 	"wl_rifle": {"b": "silahhane", "g": "Silah bakımı", "w": "rifle", "name": "Tüfek: namlu ve nişangâh", "desc": "Tüfeklerin hasarı +%15, isabeti +%6, doldurma %8 hızlı.", "max": 3, "cost": [90, 170, 290]},
 	"wl_shotgun": {"b": "silahhane", "g": "Silah bakımı", "w": "shotgun", "need": "w_shotgun", "name": "Pompalı: sık saçma", "desc": "Pompalı hasarı +%15, saçma +1, doldurma %8 hızlı.", "max": 3, "cost": [110, 200, 330]},
 	"wl_smg": {"b": "silahhane", "g": "Silah bakımı", "w": "smg", "need": "w_smg", "name": "H. makineli: dengeleyici", "desc": "Hafif makineli hasarı +%15, isabeti +%6, seri +1.", "max": 3, "cost": [120, 220, 360]},
 	"wl_sniper": {"b": "silahhane", "g": "Silah bakımı", "w": "sniper", "need": "w_sniper", "name": "Keskin: el yapımı fişek", "desc": "Keskin nişancı hasarı +%15, bir zombi daha deler, nişan %10 hızlı oturur.", "max": 3, "cost": [150, 270, 430]},
 	"wl_lmg": {"b": "silahhane", "g": "Silah bakımı", "w": "lmg", "need": "w_lmg", "name": "Makineli: yedek namlu", "desc": "Makineli hasarı +%15, isabeti +%6, namlu değişimi %12 hızlı.", "max": 3, "cost": [170, 300, 470]},
+	"wl_glauncher": {"b": "silahhane", "g": "Silah bakımı", "w": "glauncher", "need": "w_glauncher", "name": "Bombaatar: dolu hazne", "desc": "Bomba hasarı +%15, patlama alanı +%8, doldurma %8 hızlı.", "max": 3, "cost": [190, 320, 490]},
+	"wl_flame": {"b": "silahhane", "g": "Silah bakımı", "w": "flame", "need": "w_flame", "name": "Alev: basınçlı tüp", "desc": "Alev hasarı +%15, menzil +0,7 m, doldurma %8 hızlı.", "max": 3, "cost": [170, 290, 450]},
 	# koğuş
 	"kapasite": {"b": "kogus", "g": "Koğuş", "name": "Yatak ve erzak", "desc": "+1 kişi kapasitesi (mevziye bir adam daha).", "max": 6, "cost": [50, 90, 140, 210, 300, 420]},
 	"egitim": {"b": "kogus", "g": "Koğuş", "name": "Atış eğitimi", "desc": "Adamların isabeti ve hasarı +%15.", "max": 4, "cost": [70, 130, 220, 340]},
@@ -108,6 +132,14 @@ const UPGRADES := {
 	"disiplin": {"b": "kogus", "g": "Koğuş", "name": "Ateş disiplini", "desc": "Adamlar %12 daha hızlı döner ve nişan alır, şarjör %10 hızlı değişir.", "max": 3, "cost": [90, 170, 290]},
 	"hurdaci": {"b": "depo", "g": "Depo", "name": "Hurdacı ekibi", "desc": "Her sabah +1 tren parçası bulma şansı (%35/seviye).", "max": 2, "cost": [160, 320]},
 }
+
+## Garın onarım kademeleri: haritadaki görünüm ve etkisi.
+const GAR := [
+	{"name": "Yıkık", "desc": "Delik duvarlar, dökülmüş burç, açık çatı."},
+	{"name": "Temizlenmiş", "desc": "Moloz atıldı, delikler tahtayla kapandı, iskele kuruldu. +1 yatak, ekip %10 az hasar alır."},
+	{"name": "Örülmüş", "desc": "Duvarlar örüldü, çelik siperlikler takıldı. Ekip %20 az hasar alır, siperde yavaş yavaş iyileşir."},
+	{"name": "Kale", "desc": "Çelik kaplama ve projektörler. Ekip %30 az hasar alır, isabet +%10, menzil +2 m."},
+]
 
 const BUILDINGS := {
 	"atolye": {"name": "Atölye", "desc": "Siper, tuzak, otomatik silah yuvaları ve kahramanın tüfeği burada elden geçer.", "icon": "wrench"},

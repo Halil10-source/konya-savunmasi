@@ -22,6 +22,7 @@ var lbl_left: Label
 var lbl_kills: Label
 var btn_gren: Button
 var btn_molo: Button
+var btn_gun: Button
 var hint: Label
 var reload_bar: ProgressBar
 var btn_night: Button
@@ -63,7 +64,7 @@ const STEEL := Color(0.72, 0.8, 0.88)
 const TABS := ["atolye", "silahhane", "ekip", "sefer", "kogus", "revir", "depo", "lokomotif"]
 const TAB_ICON := {"atolye": "wrench", "silahhane": "gun", "ekip": "crew", "sefer": "target", "kogus": "bed", "revir": "cross", "depo": "box", "lokomotif": "train"}
 const GROUP_ICON := {"Silah": "gun", "Vuruş": "target", "Savunma": "shield", "Tuzak": "skull", "Otomatik": "ammo", "Beceri": "target",
-	"Koğuş": "bed", "Revir": "cross", "Depo": "box", "Silah türü": "gun", "Silah bakımı": "wrench"}
+	"Koğuş": "bed", "Revir": "cross", "Depo": "box", "Silah türü": "gun", "Silah bakımı": "wrench", "Kahraman silahı": "gun"}
 
 
 func setup(p_game) -> void:
@@ -392,7 +393,12 @@ func _build_night() -> void:
 	var br := HBoxContainer.new()
 	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	br.position = Vector2(-340, -92)
+	br.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	br.add_theme_constant_override("separation", 12)
+	btn_gun = _button("TÜFEK", 17, "green", "gun")
+	btn_gun.custom_minimum_size = Vector2(172, 72)
+	btn_gun.pressed.connect(func(): game.front.next_hero_gun())
+	br.add_child(btn_gun)
 	btn_gren = _button("BOMBA 0", 17, "normal", "skull")
 	btn_gren.custom_minimum_size = Vector2(160, 72)
 	btn_gren.pressed.connect(func(): game.front.use_skill("grenade"))
@@ -430,6 +436,8 @@ func update_night(f) -> void:
 	btn_gren.disabled = f.grenades <= 0
 	btn_molo.disabled = f.molotovs <= 0
 	btn_gren.visible = game.lv("el_bombasi") > 0
+	btn_gun.visible = game.hero_guns().size() > 1
+	btn_gun.text = String(f.hero_stats.get("short", "TÜFEK"))
 	btn_molo.visible = game.lv("molotof") > 0
 	hurt_a = maxf(0.0, hurt_a - get_process_delta_time() * 1.5)
 	var a := hurt_a
@@ -783,6 +791,8 @@ func _fill_panel(id: String) -> void:
 			if id == "atolye":
 				var tier: int = game.lv("siper")
 				panel_body.add_child(_info_line("shield", "Şu anki siper: %s — %s" % [D.TIERS[tier]["name"], D.TIERS[tier]["desc"]]))
+				var gs: int = game.lv("gar")
+				panel_body.add_child(_info_line("shield", "Gar binası: %s — %s" % [D.GAR[gs]["name"], D.GAR[gs]["desc"]]))
 			if id == "kogus":
 				panel_body.add_child(_info_line("bed", "Yatak: %d / %d. Her sabah boş yatağa yeni bir sağ kalan gelir." % [game.crew().size(), game.capacity()]))
 			_fill_upgrades(id)
@@ -836,7 +846,8 @@ func _effect(uid: String, lv: int) -> String:
 		"sarjor": return "Şarjör %d → %d" % [D.HERO["mag"] + 10 * lv, D.HERO["mag"] + 10 * nx]
 		"kritik": return "Kritik şansı %%%d → %%%d" % [7 * lv, 7 * nx]
 		"siper": return "%s → %s" % [D.TIERS[lv]["name"], D.TIERS[mini(nx, D.TIERS.size() - 1)]["name"]]
-		"kapasite": return "Yatak %d → %d" % [1 + lv, 1 + nx]
+		"gar": return "%s → %s" % [D.GAR[lv]["name"], D.GAR[mini(nx, D.GAR.size() - 1)]["name"]]
+		"kapasite": return "Yatak %d → %d" % [game.capacity(), game.capacity() + 1]
 		"egitim": return "İsabet/hasar +%%%d → +%%%d" % [15 * lv, 15 * nx]
 		"zirh": return "Can %d → %d" % [int(D.SURVIVOR["hp"] * (1 + 0.25 * lv)), int(D.SURVIVOR["hp"] * (1 + 0.25 * nx))]
 		"can": return "Kahraman canı %d → %d" % [int(D.HERO["hp"] * (1 + 0.2 * lv)), int(D.HERO["hp"] * (1 + 0.2 * nx))]
@@ -849,6 +860,8 @@ func _effect(uid: String, lv: int) -> String:
 		"varil": return "Varil %d → %d" % [2 * lv, 2 * nx]
 		"tedavi": return "Kurtarma %%%d → %%%d" % [30 * lv, 30 * nx]
 		"hurdaci": return "Parça şansı %%%d → %%%d" % [35 * lv, 35 * nx]
+	if uid.begins_with("hg_"):
+		return "%s eline geçer" % game.data.UPGRADES[uid]["name"]
 	if uid.begins_with("wl_"):
 		return "Bakım %d → %d" % [lv, nx]
 	return "Seviye %d → %d" % [lv, nx]
