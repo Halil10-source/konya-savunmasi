@@ -267,26 +267,17 @@ static func night_speed(n: int) -> float:
 const TYPE_FROM := {"runner": 2, "crawler": 2, "bloater": 3, "brute": 3, "charred": 4, "soldier": 4, "climber": 5}
 
 
+## Hava sırası, 2. geceden başlar: kötü hava art arda gelmez, araya hep açık gece girer.
+const WEATHER_ORDER := ["clear", "rain", "clear", "fog", "clear", "storm", "clear", "blackout", "clear", "snow", "clear", "rain", "clear", "fog", "clear", "blackout"]
+
+
 ## Gecenin havası (gece numarasına bağlı, her oyunda aynı): ilk gece açık, son gece fırtına.
 static func weather_of(n: int, final: bool) -> String:
 	if final:
 		return "storm"
 	if n <= 1:
 		return "clear"
-	var r := RandomNumberGenerator.new()
-	r.seed = n * 7919 + 17
-	var x := r.randf()
-	if x < 0.36:
-		return "clear"
-	if x < 0.56:
-		return "rain"
-	if x < 0.7:
-		return "fog"
-	if x < 0.82:
-		return "snow"
-	if x < 0.9 and n >= 4:
-		return "storm"
-	return "blackout"
+	return WEATHER_ORDER[(n - 2) % WEATHER_ORDER.size()]
 
 
 const WEATHER_TEXT := {"rain": "Yağmurlu gece: zemin kaygan, ekip daha az isabet ettirir.", "storm": "Fırtına: sağanak, şimşek; ekip zor nişan alır.",
