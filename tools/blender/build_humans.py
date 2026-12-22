@@ -27,6 +27,7 @@ ap.add_argument("--dir", type=int, default=1)
 ap.add_argument("--metaonly", action="store_true", help="render yok: yalnız kare/namlu bilgisi (json)")
 ap.add_argument("--turrets", action="store_true", help="karakter yerine silah yuvası sayfalarını üret")
 ap.add_argument("--sheets", action="store_true", help="gece karakterleri: klip tabanlı, sıkı paketli sayfalar (sheets.py, clips.py)")
+ap.add_argument("--wear", action="store_true", help="cephe arkası iş sayfaları (*_work) gece kıyafetleriyle (wear.py)")
 ap.add_argument("--portraits", action="store_true", help="ekip ekranı portreleri (portraits.py)")
 ap.add_argument("--gibs", action="store_true", help="kopan uzuv atlası (gibs.py)")
 ap.add_argument("--clips", default="", help="--sheets ile yalnız bu klipler")
@@ -1588,7 +1589,16 @@ if args.sheets or args.gibs or args.portraits:
     print("DONE")
     sys.exit(0)
 
-for name, spec in SPECS.items():
+if args.wear:      # gündüz çalışan kişi gece mevzide görünen kişiyle aynı kıyafettedir; sırt çantası çıkar
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "wear.py")).read(), "wear.py", "exec"))
+    for _b in ("hero", "survivor1", "survivor2", "survivor3", "civilian"):
+        _sp = dict(SPECS["hero" if _b == "hero" else _b + "_rifle"], work=True, rucksack=None, backpack=None)
+        for _k in ("gun", "laser", "armor_vest", "pouches"):
+            _sp.pop(_k, None)
+        SPECS[_b + "_work"] = _sp
+    Char = Char2
+
+for name, spec in list(SPECS.items()):
     if only and name not in only:
         continue
     t0 = time.time()

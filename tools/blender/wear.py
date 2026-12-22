@@ -873,15 +873,15 @@ def _up(n, **kw):
 
 _LOOK = {
     "hero": dict(kneepads=(0.05, 0.05, 0.045), canteen=True, scarf=("hessian_230", (0.3, 0.24, 0.15)), soot=0.35, boot_top=0.3, helmet_brim=False, shirt=("rough_linen", (0.27, 0.29, 0.18)),
-                 pants=("ribbed_corduroy", (0.24, 0.23, 0.16)), vest=("caban", (0.17, 0.18, 0.12)), armor_vest=True, helmet=(0.2, 0.22, 0.14)),
+                 pants=("ribbed_corduroy", (0.24, 0.23, 0.16)), vest=("caban", (0.17, 0.18, 0.12)), armor_vest=True, helmet=(0.2, 0.22, 0.14), backpack=None, rucksack=((0.20, 0.185, 0.115), (0.17, 0.165, 0.15))),
     "survivor1": dict(hat=("beanie", "knitted_fleece", (0.16, 0.13, 0.1)), scarf=("jersey_melange", (0.34, 0.11, 0.08)), canteen=True, kneepads=(0.07, 0.06, 0.05), soot=0.35, bandage="l",
                       shirt=("denim_fabric_04", (0.24, 0.3, 0.42)), pants=("cotton_jersey", (0.2, 0.19, 0.18)), vest=("caban", (0.27, 0.23, 0.15)), jacket=True),
     "survivor2": dict(hat=("cap", "cotton_jersey", (0.2, 0.15, 0.1)), plaid=True, shirt=("poly_wool_herringbone", (0.42, 0.13, 0.09), {"plaid": (0.05, 0.05, 0.06)}), strap=(0.1, 0.07, 0.04), canteen=True, soot=0.3,
                       pants=("denim_fabric", (0.25, 0.27, 0.32)), jacket=True, bandage="r"),
     "survivor3": dict(scarf=("hessian_230", (0.36, 0.33, 0.24)), strap=(0.12, 0.1, 0.06), kneepads=(0.06, 0.06, 0.055), soot=0.3, jacket=True, shirt=("knitted_fleece", (0.3, 0.34, 0.27)),
-                      hat=("beanie", "knitted_fleece", (0.3, 0.1, 0.075)), hair=((0.13, 0.075, 0.04), "long"), hairlen=0.17, pants=("stretch_poplin", (0.21, 0.21, 0.24)), backpack=(0.24, 0.12, 0.08)),
+                      hat=("beanie", "knitted_fleece", (0.3, 0.1, 0.075)), hair=((0.13, 0.075, 0.04), "long"), hairlen=0.17, pants=("stretch_poplin", (0.21, 0.21, 0.24)), backpack=None, rucksack=((0.27, 0.165, 0.095), (0.26, 0.24, 0.19))),
     "civilian": dict(sleeve="long", jacket=True, shirt=("caban", (0.36, 0.29, 0.17)), hood=None, hat=("beanie", "knitted_fleece", (0.1, 0.14, 0.2)), scarf=None, bandage="r", soot=0.3, canteen=True, boot_top=0.3,
-                     pants=("denim_fabric", (0.2, 0.26, 0.38)), backpack=(0.17, 0.2, 0.25), boots=(0.16, 0.12, 0.09), beard=(0.12, 0.09, 0.07)),
+                     pants=("denim_fabric", (0.2, 0.26, 0.38)), backpack=None, rucksack=((0.20, 0.215, 0.19), (0.215, 0.085, 0.06)), boots=(0.16, 0.12, 0.09), beard=(0.12, 0.09, 0.07)),
     "walker": dict(gore=("ribs",), shirt=("stretch_poplin", (0.46, 0.49, 0.5))),
     "walker2": dict(gore=("neckhole",), hair=((0.075, 0.05, 0.035), "long"), skirt=("poly_wool_herringbone", (0.24, 0.09, 0.08)), skirt_z=0.5, sleeve="long", coat=None, shirt=("rough_linen", (0.17, 0.29, 0.28)), pants=("stretch_poplin", (0.2, 0.17, 0.15))),
     "walker3": dict(gore=("belly",), shirt=("caban", (0.2, 0.18, 0.16)), pants=("poly_wool_herringbone", (0.24, 0.22, 0.2)), hairloss=0.4, grey=0.3, hair=((0.17, 0.15, 0.13), "short")),
@@ -931,7 +931,7 @@ for _n, _k in _LOOK.items():
         for _w in ("rifle", "shotgun", "smg", "sniper", "lmg", "glauncher", "flame"):
             _s = dict(SPECS[_n], gun=_w, seed=zlib.crc32(_n.encode()) & 0xffff); _s.update(_k)
             if _w == "flame":
-                _s["backpack"] = None
+                _s["backpack"] = _s["rucksack"] = None
             SPECS["%s_%s" % (_n, _w)] = _s
     else:
         _up(_n, **_k)
@@ -940,11 +940,123 @@ for _w in ("shotgun", "lmg", "sniper", "glauncher"):
 for _n in list(SPECS):
     if _n.endswith(("_noarm", "_work")) or _n in ("survivor1", "survivor2", "survivor3", "civilian", "crawler"):
         del SPECS[_n]
+def _rucksack(self, col, roll=(0.21, 0.215, 0.17)):
+    """Kanvas asker çantası: dolgun gövde, sarkan kapak, deri kayışlar, ön ve yan cepler, üstte battaniye rulosu, teneke maşrapa."""
+    J = self.h.joints; jn = J["joint-neck"]; sd = float(self.s.get("seed", 41) % 97)
+    can = cloth2(self.name + "_ruck", "hessian_230", col, 0.3, dirt=0.9, wear=0.6, sheen=0.2, soot=0.5)
+    flap = cloth2(self.name + "_rflap", "hessian_230", tuple(c * 0.78 for c in col), 0.3, dirt=1.0, wear=0.8, sheen=0.2, soot=0.6)
+    wool = cloth2(self.name + "_rroll", "caban", roll, 0.3, dirt=0.8, wear=0.5, sheen=0.3, soot=0.4)
+    lth = plain_mat(self.name + "_rlth", (0.055, 0.032, 0.018), 0.6, nz=0.5)
+    mtl = plain_mat("ruck_metal", (0.34, 0.31, 0.25), 0.35, 0.85)
+
+    def add(bm, n, mt, smooth=True):
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        me = bpy.data.meshes.new(self.name + n); bm.to_mesh(me); bm.free()
+        for f in me.polygons:
+            f.use_smooth = smooth
+        me.materials.append(mt); o = bpy.data.objects.new(self.name + n, me); sc.collection.objects.link(o)
+        self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
+        return o
+
+    def nz(q, k, o=0.0):
+        return noise.noise(Vector((q[0] * k + sd + o, q[1] * k - sd, q[2] * k + o * 2)))
+
+    def sack(n, c, size, mt, p=3.0, taper=0.12, sag=0.10, wr=1.0, nu=26, nt=48):
+        """Dolu bez torba: üstte büzgü, altta ağırlıkla genişleme, kumaş kıvrımları."""
+        bm = bmesh.new(); rows = []
+        for i in range(nu + 1):
+            v = -1 + 2 * i / nu
+            k = max(0.02, 1 - abs(v) ** 5) ** 0.38 * (1 - taper * max(0.0, v)) * (1 + sag * math.exp(-((v + 0.5) / 0.4) ** 2))
+            row = []
+            for j in range(nt):
+                a = 2 * math.pi * j / nt; cs, sn = math.cos(a), math.sin(a)
+                r = (abs(cs) ** p + abs(sn) ** p) ** (-1 / p)
+                q = Vector((c[0] + size[0] / 2 * r * cs * k, c[1] + size[1] / 2 * r * sn * k, c[2] + size[2] / 2 * v))
+                d = 0.012 * nz(q, 11) + 0.009 * (0.35 - abs(nz((q[0], q[1], q[2] * 2.2), 16, 5))) + 0.004 * math.sin(a * 19 + 3 * nz(q, 6)) * math.exp(-((v - 0.72) / 0.22) ** 2)
+                row.append(bm.verts.new(q + Vector((cs, sn, 0)) * d * wr + Vector((0, 0, 0.012 * nz(q, 7, 3) * wr))))
+            rows.append(row)
+        for r0, r1 in zip(rows, rows[1:]):
+            for j in range(nt):
+                bm.faces.new((r0[j], r0[(j + 1) % nt], r1[(j + 1) % nt], r1[j]))
+        bm.faces.new(rows[0][::-1]); bm.faces.new(rows[-1])
+        return add(bm, n, mt)
+
+    def sheet(n, path, hw, mt, droop=0.03, th=0.007, na=17):
+        """Kenarları aşağı sarkan kapak: path orta çizgi (y, z), hw yarım genişlik."""
+        bm = bmesh.new(); rows = []
+        fine = []
+        for (y0, z0), (y1, z1) in zip(path, path[1:]):
+            fine += [(y0 + (y1 - y0) * t / 5, z0 + (z1 - z0) * t / 5) for t in range(5)]
+        fine.append(path[-1])
+        for i, (y, z) in enumerate(fine):
+            t = i / (len(fine) - 1); row = []
+            for j in range(na):
+                b = -1 + 2 * j / (na - 1)
+                q = Vector((b * hw * (1 - 0.06 * t), y, z - droop * abs(b) ** 3.5))
+                row.append(bm.verts.new(q + Vector((0, 0.010 * nz(q, 13) + 0.006 * nz(q, 30, 2), 0.010 * nz(q, 12, 4)))))
+            rows.append(row)
+        for r0, r1 in zip(rows, rows[1:]):
+            for j in range(na - 1):
+                bm.faces.new((r0[j], r0[j + 1], r1[j + 1], r1[j]))
+        o = add(bm, n, mt); m = o.modifiers.new("th", "SOLIDIFY"); m.thickness = th
+        return o
+
+    def belt(n, pts, w, side, mt, th=0.006):
+        """Yassı kayış: pts orta çizgi, side genişlik yönü."""
+        bm = bmesh.new(); rows = []; sv = Vector(side).normalized()
+        P = [Vector(p) for p in pts]
+        F = []
+        for a, b in zip(P, P[1:]):
+            F += [a.lerp(b, t / 4) for t in range(4)]
+        F.append(P[-1])
+        for i, q in enumerate(F):
+            t = (F[min(i + 1, len(F) - 1)] - F[max(i - 1, 0)]).normalized(); nr = sv.cross(t).normalized()
+            rows.append([bm.verts.new(q + sv * (x * w / 2) + nr * (y * th / 2)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        for r0, r1 in zip(rows, rows[1:]):
+            for j in range(4):
+                bm.faces.new((r0[j], r0[(j + 1) % 4], r1[(j + 1) % 4], r1[j]))
+        return add(bm, n, mt, False)
+    y, z = jn.y + 0.200, jn.z - 0.185
+    sack("_rk", (0, y, z), (0.30, 0.185, 0.40), can)
+    sack("_rkf", (0.0, y + 0.100, z - 0.075), (0.195, 0.085, 0.185), can, sag=0.14)
+    for sx in (-1, 1):
+        sack("_rks%d" % sx, (sx * 0.158, y + 0.005, z - 0.08), (0.075, 0.120, 0.180), can, p=2.6, wr=0.7, nt=32)
+        sheet("_rksf%d" % sx, [(y - 0.05, z + 0.012), (y + 0.0, z + 0.030), (y + 0.055, z + 0.014), (y + 0.072, z - 0.035)], 0.034, flap, 0.012, na=7).data.transform(Matrix.Translation(Vector((sx * 0.162, 0, 0))))
+    # kapak: sırttan üste, arkadan aşağı
+    sheet("_rkl", [(y - 0.085, z + 0.165), (y - 0.03, z + 0.212), (y + 0.04, z + 0.208), (y + 0.095, z + 0.165), (y + 0.112, z + 0.090), (y + 0.116, z + 0.030)], 0.156, flap, 0.040)
+    sheet("_rkfl", [(y + 0.085, z + 0.012), (y + 0.120, z + 0.022), (y + 0.150, z - 0.010), (y + 0.156, z - 0.060)], 0.092, flap, 0.018, na=11)
+    for x in (-0.075, 0.075):      # kapak kayışları ve tokaları
+        belt("_rkb%d" % (x > 0), [(x, y - 0.02, z + 0.222), (x, y + 0.045, z + 0.218), (x, y + 0.106, z + 0.168), (x, y + 0.124, z + 0.085), (x * 1.04, y + 0.127, z + 0.02), (x * 1.08, y + 0.118, z - 0.03)], 0.019, (1, 0, 0), lth)
+        belt("_rkt%d" % (x > 0), [(x, y + 0.131, z + 0.050), (x, y + 0.133, z + 0.026)], 0.028, (1, 0, 0), mtl, 0.008)
+    # battaniye rulosu: hafif eğri, ucunda sarım
+    zr, yr = z + 0.262, y + 0.005
+    pts = [Vector((x, yr + 0.012 * math.cos(x * 9), zr - 0.10 * x * x - 0.012 * x)) for x in [-0.215 + 0.43 * i / 16 for i in range(17)]]
+    rad_ = [0.045] + [0.060 + 0.0035 * math.sin(i * 2.3 + sd) for i in range(15)] + [0.046]
+    o = tube_mesh(self.name + "_rkr", pts, rad_, wool, 20, wob=0.05, seed=int(sd)); self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
+    for sx in (-1, 1):
+        for k, rr in enumerate((0.046, 0.030, 0.015)):
+            c = pts[0] if sx < 0 else pts[-1]
+            ring = [c + Vector((sx * (0.004 + 0.002 * k), rr * math.cos(t), rr * math.sin(t))) for t in [2 * math.pi * i / 14 for i in range(15)]]
+            o = tube_mesh(self.name + "_rkc%d%d" % (sx, k), ring, 0.0065, wool if k % 2 else flap, 5); self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
+        x = sx * 0.105; cz = zr - 0.10 * x * x - 0.012 * x
+        ring = [Vector((x, yr + 0.012 * math.cos(x * 9) + 0.065 * math.cos(t), cz + 0.065 * math.sin(t))) for t in [2 * math.pi * i / 16 for i in range(17)]]
+        belt("_rkrb%d" % sx, ring, 0.020, (1, 0, 0), lth)
+    # maşrapa: yan cepten sarkar
+    c = Vector((-0.205, y + 0.045, z + 0.02))
+    o = tube_mesh(self.name + "_rkm", [c + Vector((0, 0, d)) for d in (-0.04, -0.038, 0.0, 0.036, 0.04)], [0.030, 0.036, 0.037, 0.038, 0.034], mtl, 12); self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
+    # omuz askıları
+    for sx in (-1, 1):
+        belt("_rka%d" % sx, [(sx * 0.085, jn.y + 0.120, jn.z - 0.055), (sx * 0.095, jn.y + 0.075, jn.z + 0.012), (sx * 0.102, jn.y + 0.010, jn.z + 0.034), (sx * 0.108, jn.y - 0.065, jn.z + 0.004),
+                             (sx * 0.118, jn.y - 0.120, jn.z - 0.075), (sx * 0.135, jn.y - 0.130, jn.z - 0.170), (sx * 0.165, jn.y - 0.070, jn.z - 0.260), (sx * 0.170, jn.y + 0.050, jn.z - 0.320)], 0.036, (1, 0, 0), can, 0.012)
+
+
 _gear0 = Char2._gear
 
 
 def _gear2(self):
     _gear0(self)
+    if self.s.get("rucksack"):
+        _rucksack(self, *self.s["rucksack"])
     if self.s.get("gun") == "flame":
         _flame_tanks(self)
 

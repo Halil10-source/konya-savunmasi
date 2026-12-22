@@ -12,12 +12,14 @@ Kademe 3'te kalenin projektörleri sahayı da aydınlatır (night3): sokağın 3
 import json, os, sys
 import numpy as np
 from PIL import Image
+from scipy import ndimage as ndi
 
 ONLY = sys.argv[1:] or ["street", "rails", "harbor"]
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 FR = os.path.join(ROOT, "src_art", "front")            # render kaynakları (oyuna girmez)
 OUT = os.path.join(ROOT, "assets", "scenes", "front")   # oyunun okuduğu dosyalar
 SX0, SY0, SCALE = -480, -400, 1.8
+DEPTH_EPS = 60      # aynı yüzey sayılan derinlik farkı (16 bit)
 MOON = {"rails": (1.2, 0.07), "harbor": (1.05, 0.03)}      # gece çarpanı, gündüz renginden ay ışığı payı
 
 
@@ -91,6 +93,34 @@ def up(a, shape):
     return np.stack([np.asarray(Image.fromarray(a[..., i]).resize((shape[1], shape[0]), Image.BICUBIC)) for i in range(a.shape[2])], -1)
 
 
+def dirt(im):
+    """Yerdeki bembeyaz kağıt ve çakıllar gece piksel gibi parlıyordu: zeminde çevresinden çok açık, renksiz ufak
+    parçalar kirli kağıt tonuna iner. Tren, tekne, bina gibi yükselen nesneler (depth ile ground ayrı) değişmez."""
+    dec = lambda a: a[..., 0].astype(np.int32) * 256 + a[..., 1]
+    d = im["day"].astype(np.float32) / 255
+    L = d @ np.array([0.3, 0.59, 0.11], np.float32)
+    sat = d.max(2) - d.min(2)
+    m = ndi.median_filter(L[::4, ::4], 13)
+    m = np.asarray(Image.fromarray(m).resize((L.shape[1], L.shape[0]), Image.BILINEAR))
+    ss = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    yer = ndi.minimum_filter((np.abs(dec(im["depth"]) - dec(im["ground"])) <= DEPTH_EPS).astype(np.float32), 3)
+    w = ss(L - m, 0.10, 0.30) * ss(L, 0.36, 0.56) * (1 - ss(sat, 0.14, 0.24))
+    w = ndi.gaussian_filter(np.maximum(w, ndi.maximum_filter(w, 3) * 0.6), 0.6) * yer
+    # leke: aynı kağıdın içinde de ton oynar
+    r = np.random.default_rng(7).random((L.shape[0] // 5 + 2, L.shape[1] // 5 + 2)).astype(np.float32)
+    r = np.asarray(Image.fromarray(r).resize((L.shape[1], L.shape[0]), Image.BICUBIC))
+    hedef = np.minimum(1.0, (m + 0.13 + 0.10 * r) / np.maximum(L, 1e-3))
+    k = 1 - w * (1 - hedef)
+    tint = 1 - w[..., None] * np.array([0.0, 0.05, 0.17], np.float32)
+    out = dict(im)
+    out["day"] = np.clip(im["day"] * k[..., None] * tint, 0, 255).astype(np.uint8)
+    n = im["night"].astype(np.float32); nl = n @ np.array([0.3, 0.59, 0.11], np.float32)
+    nm = np.asarray(Image.fromarray(ndi.median_filter(nl[::4, ::4], 13)).resize((L.shape[1], L.shape[0]), Image.BILINEAR))
+    nk = 1 - w * (1 - np.minimum(1.0, (nm * (1.25 + 0.35 * r) + 6) / np.maximum(nl, 1.0)))
+    out["night"] = np.clip(n * nk[..., None] * tint, 0, 255).astype(np.uint8)
+    return out
+
+
 def webp(img, p, lossy):
     """Oyunun yüklerken açtığı ham WebP (Godot'nun içe aktarmasına girmez; uzantı bu yüzden .bin)."""
     os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -104,10 +134,29 @@ def webp(img, p, lossy):
 MAPS = (("day", True), ("night", True), ("depth", False), ("ground", False))
 
 
+def dead_lamp(im, name):
+    """Kırık sokak feneri ışık vermiyor ama camı akkor duruyordu (uzaktan beyaz kuş gibi): tozlu, sönük cam olur."""
+    x, y = (1848, 268) if name == "rails" else (1553, 253)
+    b = np.s_[y - 32:y + 32, x - 30:x + 30]
+    n = im["night"][b].astype(np.float32)
+    k = np.clip((n.min(-1) - 45) / 60, 0, 1)
+    k = np.maximum(k, ndi.maximum_filter(k, 3) * 0.7)[..., None]
+    for q, mul in (("night", (0.20, 0.175, 0.15)), ("day", (0.62, 0.60, 0.56))):
+        im[q] = im[q].copy()
+        im[q][b] = np.round(im[q][b] * (1 - k + k * np.array(mul, np.float32))).astype(np.uint8)
+    return im
+
+
+def maps(name):
+    im = dirt({q: load(os.path.join(FR, name, q + ".png")) for q, _ in MAPS})
+    return im if name == "harbor" else dead_lamp(im, name)
+
+
 def street():
     for st in range(4):
+        im = maps("s%d" % st)
         for q, lossy in MAPS:
-            webp(load(os.path.join(FR, "s%d" % st, q + ".png")), os.path.join(OUT, "s%d" % st, q + ".bin"), lossy)
+            webp(im[q], os.path.join(OUT, "s%d" % st, q + ".bin"), lossy)
     print("sokak tamam", flush=True)
 
 
@@ -118,7 +167,7 @@ def main():
     fg = flood_gain()
     for pl in [p for p in ONLY if p != "street"]:
         d = os.path.join(FR, pl)
-        im = {q: load(os.path.join(d, q + ".png")) for q, _ in MAPS}
+        im = maps(pl)
         meta = json.load(open(os.path.join(d, "front.json")))
         if k is None:
             k = seam(im["day"].shape)[..., None]
@@ -131,9 +180,9 @@ def main():
         for q, lossy in MAPS + (("night3", True),):
             webp(u8(full[q])[:, xb:], os.path.join(OUT, pl, q + ".bin"), lossy)
         for st in range(4):
-            o, s_ = os.path.join(OUT, pl, "s%d" % st), os.path.join(FR, "s%d" % st)
+            o, s_ = os.path.join(OUT, pl, "s%d" % st), maps("s%d" % st)
             for q, lossy in MAPS:
-                a, c = load(os.path.join(s_, q + ".png"))[:, xa:xb], full["night3" if q == "night" and st == 3 else q][:, xa:xb]
+                a, c = s_[q][:, xa:xb], full["night3" if q == "night" and st == 3 else q][:, xa:xb]
                 kk = k[:, xa:xb]
                 r = u8(a * (1 - kk) + c * kk) if lossy else np.where(kk > 0.5, c, a)
                 webp(r, os.path.join(o, q + ".bin"), lossy)

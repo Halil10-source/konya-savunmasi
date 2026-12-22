@@ -550,7 +550,7 @@ def run_portraits(only):
         if (only and body not in only) or (os.path.exists(f) and not os.environ.get("FORCE")):
             continue
         F = FACE[body]; rng = np.random.default_rng(100 + i)
-        sp = dict(SPECS[name], hair=None, beard=None, hat=None, helmet=None, backpack=None, extra=list(SPECS[name].get("extra", ())) + F["extra"], age=F["age"])
+        sp = dict(SPECS[name], hair=None, beard=None, hat=None, helmet=None, backpack=None, rucksack=None, extra=list(SPECS[name].get("extra", ())) + F["extra"], age=F["age"])
         if F.get("race"):
             sp["race"] = F["race"]
         ch = make_char(name, sp)

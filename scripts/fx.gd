@@ -162,7 +162,7 @@ func shell_tex(kind: String) -> Texture2D:
 			var c := Color(0.3, 0.33, 0.2)
 			if kind == "he":
 				rad = 1.0 if u < 0.62 else sqrt(maxf(0.0, 1.0 - pow((u - 0.62) / 0.38, 2.0)))
-				c = Color(0.86, 0.68, 0.3) if u < 0.18 else (Color(0.85, 0.72, 0.25) if u > 0.66 else Color(0.32, 0.36, 0.22))
+				c = Color(0.52, 0.42, 0.22) if u < 0.18 else (Color(0.46, 0.38, 0.17) if u > 0.72 else Color(0.21, 0.235, 0.15))
 			elif kind == "grenade":
 				rad = sqrt(maxf(0.0, 1.0 - pow(u * 2.0 - 1.0, 2.0)))
 			else:
@@ -592,9 +592,9 @@ func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null)
 	root.position = pos
 	(parent if parent else top_layer).add_child(root)
 	# simülasyondan gelen alev; kareler yüklenemezse parçacıkla
-	var fl: Sprite2D = boom.loop("fire1", Vector2(0, 2), z + 2, 0.95 * size, root, randf_range(0.9, 1.15)) if boom else null
+	var fl: Sprite2D = boom.loop("fire1", Vector2(0, 2), z + 2, 1.12 * size, root, randf_range(0.9, 1.15)) if boom else null
 	if fl:
-		fl.material.set_shader_parameter("dense", 0.45)
+		fl.material.set_shader_parameter("dense", 0.25)
 	else:
 		_fire_particles(root, z, size)
 	var em := CPUParticles2D.new()

@@ -562,21 +562,115 @@ def razor_wire(pts, r, mat, seed=1, pitch=0.16):
     return tube("razor", out, 0.007, mat, raw=True, res=1, bez=False)
 
 
+def _shroud_mat(mat, seed):
+    """Kefen bezi: aynı kumaş, yere değen yerde çamur, başta ve gövdede sızıp kurumuş kan."""
+    m = mat.copy(); m.name = "%s_kefen%d" % (mat.name, seed)
+    nt = m.node_tree; N, K = nt.nodes, nt.links
+    pr = next(n for n in N if n.type == "BSDF_PRINCIPLED")
+    rs = random.Random(seed * 13 + 5)
+    tc = N.new("ShaderNodeTexCoord"); sep = N.new("ShaderNodeSeparateXYZ"); K.new(tc.outputs["Object"], sep.inputs[0])
+
+    def math_(op, a, b=0.0, c=None, clamp=False):
+        n = N.new("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+        for q, v in zip(n.inputs, (a, b, c)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                q.default_value = v
+            else:
+                K.new(v, q)
+        return n.outputs[0]
+
+    def noise(sc, det=5.0, off=0.0):
+        mp = N.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (off, off * 0.7, 0); K.new(tc.outputs["Object"], mp.inputs[0])
+        n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = sc; n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = 0.62
+        K.new(mp.outputs[0], n.inputs["Vector"])
+        return n.outputs[0]
+
+    src = pr.inputs["Base Color"].links[0].from_socket if pr.inputs["Base Color"].links else None
+
+    def over(f, col):
+        nonlocal src
+        mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
+        K.new(f, mx.inputs[0])
+        if src:
+            K.new(src, mx.inputs[6])
+        else:
+            mx.inputs[6].default_value = pr.inputs["Base Color"].default_value
+        mx.inputs[7].default_value = (*col, 1)
+        src = mx.outputs[2]
+    if src:      # yıkanmamış bez: mavi beyaz değil, sararmış ve isli
+        mu = N.new("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs[0].default_value = 1.0
+        K.new(src, mu.inputs[6]); mu.inputs[7].default_value = (0.66, 0.55, 0.40, 1); src = mu.outputs[2]
+    # rutubet ve kir halkaları
+    over(math_("MULTIPLY", math_("SUBTRACT", noise(5.0, 6.0, seed * 1.7), 0.47, None, True), 4.2, None, True), (0.105, 0.080, 0.052))
+    # çamur: alt kenar
+    low = math_("SUBTRACT", 1.0, math_("DIVIDE", sep.outputs[2], 0.13), None, True)
+    over(math_("MULTIPLY", math_("ADD", low, math_("SUBTRACT", noise(16.0), 0.55)), 1.25, None, True), (0.050, 0.038, 0.027))
+    # kan: baş, göğüs ya da karın; kenarı koyu, içi kahverengi kırmızı
+    for (cx, r) in ((rs.uniform(-0.86, -0.72), rs.uniform(0.13, 0.20)), (rs.uniform(-0.42, 0.05), rs.uniform(0.12, 0.24)), (rs.uniform(0.2, 0.5), rs.uniform(0.0, 0.12))):
+        if r < 0.05:
+            continue
+        dx = math_("SUBTRACT", sep.outputs[0], cx); dy = math_("SUBTRACT", sep.outputs[1], rs.uniform(-0.09, 0.09))
+        d = math_("SQRT", math_("ADD", math_("MULTIPLY", dx, dx), math_("MULTIPLY", dy, dy)))
+        d = math_("ADD", d, math_("MULTIPLY", math_("SUBTRACT", noise(7.0, 6.0, cx * 9), 0.5), 0.42))
+        over(math_("MULTIPLY", math_("SUBTRACT", r, d, None, True), 14.0, None, True), (0.080, 0.017, 0.010))
+        over(math_("MULTIPLY", math_("SUBTRACT", r * 0.62, d, None, True), 12.0, None, True), (0.030, 0.005, 0.004))
+    K.new(src, pr.inputs["Base Color"])
+    return m
+
+
+_KEF = {}
+
+
 def shroud(x, y, rot, mat, seed=1, L=1.75):
-    """Beze sarılmış ceset."""
-    X, T = np.meshgrid(np.linspace(0, 1, 40), np.linspace(0, 1, 25), indexing="ij")
-    w = 0.13 + 0.12 * np.exp(-((X - 0.25) / 0.13) ** 2) + 0.08 * np.exp(-((X - 0.55) / 0.2) ** 2) + 0.02 * np.exp(-((X - 0.06) / 0.05) ** 2)
-    w *= np.clip(np.minimum(X, 1 - X) * 18, 0.15, 1) ** 0.5
+    """Beze sarılıp iple bağlanmış ceset: baş, omuz, kalça, diz ve ayak ucu kumaşın altından belli olur."""
+    nx, nt_ = 190, 96
+    X, T = np.meshgrid(np.linspace(0, 1, nx), np.linspace(0, 1, nt_), indexing="ij")
+    kx = [0, 0.012, 0.05, 0.10, 0.145, 0.19, 0.26, 0.36, 0.46, 0.54, 0.64, 0.74, 0.84, 0.90, 0.95, 0.985, 1.0]
+    kw = [0.012, 0.060, 0.098, 0.100, 0.082, 0.165, 0.225, 0.205, 0.180, 0.192, 0.170, 0.140, 0.118, 0.098, 0.094, 0.070, 0.012]     # yarım genişlik
+    kh = [0.012, 0.090, 0.180, 0.195, 0.120, 0.165, 0.225, 0.215, 0.178, 0.182, 0.165, 0.172, 0.120, 0.105, 0.190, 0.160, 0.012]     # yükseklik
+    fine = np.linspace(0, 1, 400)
+    sm = lambda v: np.convolve(np.pad(np.interp(fine, kx, v), 9, mode="edge"), np.hanning(19) / np.hanning(19).sum(), "valid")
+    w, h = np.interp(X, fine, sm(kw)), np.interp(X, fine, sm(kh))
+    rs = np.random.default_rng(seed * 7 + 1)
     a = np.pi * T
-    n = (fbm(X * 6, T * 3, 1.5, 4, seed) - 0.5) * 0.05
-    Y = np.cos(a) * (w + n) * 1.15
-    Z = np.sin(a) ** 0.8 * (w * 0.95 + n)
+    ropes = [0.147, 0.40 + rs.uniform(-0.03, 0.03), 0.665 + rs.uniform(-0.03, 0.03), 0.885]
+    # bağ yerlerinde büzgü, aralarda uzun kıvrımlar, tepede üst üste binen bez kenarı
+    n = np.zeros_like(X)
+    for q in ropes:
+        g = np.exp(-np.abs(X - q) / 0.045)
+        n -= 0.020 * np.exp(-((X - q) / 0.014) ** 2)
+        n += 0.013 * g * np.sin(a * 13 + 3.0 * fbm(X * 5, T * 6, 1.0, 2, seed + 3) * 3 + q * 40) * np.clip(np.abs(X - q) / 0.012, 0, 1)
+    rid = 1 - np.abs(2 * fbm(X * 7 + 2.6 * T, T * 9 - 2.0 * X, 1.0, 3, seed) - 1)
+    n += (rid - 0.72) * 0.060
+    rid2 = 1 - np.abs(2 * fbm(X * 17 - 5.0 * T, T * 14 + 7.0 * X, 1.0, 3, seed + 9) - 1)
+    n += (rid2 - 0.72) * 0.022
+    hem = 0.56 + 0.07 * np.sin(X * 5 + seed) + 0.02 * np.sin(X * 23 + seed)
+    n += 0.014 * (1 / (1 + np.exp((T - hem) * 90))) * np.clip(np.minimum(X, 1 - X) * 20, 0, 1)
+    n *= np.clip(np.minimum(X, 1 - X) * 30, 0, 1)
+    Y = np.cos(a) * (w + n) * (1.0 + 0.10 * np.clip(1 - np.sin(a) * 2.2, 0, 1))      # yerde bez hafif yayılır
+    Z = np.clip(np.sin(a), 0, 1) ** 0.72 * (h + n)
+    sway = 0.022 * np.sin(X * 4.2 + seed * 1.3)
     id_ = np.arange(X.size).reshape(X.shape)
     f = np.stack([id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]], -1).reshape(-1, 4)
-    o = raw_mesh("shroud", np.stack([(X - 0.5) * L, Y, Z], -1).reshape(-1, 3), f, mat, None, True)
-    for q in (0.2, 0.5, 0.8):
-        ww = 0.16 if q != 0.2 else 0.22
-        r = tube("rope", [((q - 0.5) * L, -ww * 1.2, 0.0), ((q - 0.5) * L, 0, ww * 1.05), ((q - 0.5) * L, ww * 1.2, 0.0)], 0.01, mat); r.parent = o
+    key = (mat.name, seed)
+    if key not in _KEF:
+        _KEF[key] = _shroud_mat(mat, seed)
+    o = raw_mesh("shroud", np.stack([(X - 0.5) * L, Y + sway, Z], -1).reshape(-1, 3), f, _KEF[key], None, True)
+    ip = bpy.data.materials.get("kefen_ip")
+    if ip is None:
+        ip = bpy.data.materials.new("kefen_ip"); ip.use_nodes = True
+        b = next(q for q in ip.node_tree.nodes if q.type == "BSDF_PRINCIPLED"); b.inputs["Base Color"].default_value = (0.16, 0.115, 0.065, 1); b.inputs["Roughness"].default_value = 0.95
+    for q in ropes:
+        i = int(round(q * (nx - 1)))
+        for dq in (-1, 1):
+            k = min(nx - 1, max(0, i + dq))
+            pts = [((X[k, t] - 0.5) * L, (Y[k, t] + sway[k, t]) * 1.012, Z[k, t] * 1.012 + 0.004) for t in range(0, nt_, 5)]
+            r = tube("rope", pts, 0.0075, ip); r.parent = o
+        t0 = int(nt_ * 0.42)      # düğüm ve sarkan uç
+        c = ((X[i, t0] - 0.5) * L, Y[i, t0] + sway[i, t0], Z[i, t0] + 0.012)
+        r = tube("rope", [(c[0] - 0.02, c[1] - 0.015, c[2]), (c[0] + 0.012, c[1] + 0.012, c[2] + 0.012), (c[0] + 0.05, c[1] + 0.05, c[2] + 0.004), (c[0] + 0.07, c[1] + 0.10, c[2] - 0.012)], 0.007, ip); r.parent = o
     return put(o, x, y, 0.0, rot)
 
 
