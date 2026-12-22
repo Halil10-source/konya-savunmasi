@@ -55,6 +55,14 @@
 ],
 "v": 2
 },
+"civilian_lmg": {
+"frames": 396,
+"size": [
+3136,
+1976
+],
+"v": 2
+},
 "civilian_rifle": {
 "frames": 396,
 "size": [
@@ -365,6 +373,14 @@
 "act": 4,
 "dead": -1
 },
+"survivor2_lmg": {
+"frames": 396,
+"size": [
+3008,
+2040
+],
+"v": 2
+},
 "survivor2_rifle": {
 "frames": 396,
 "size": [
@@ -446,8 +462,8 @@
 "survivor3_lmg": {
 "frames": 396,
 "size": [
-2368,
-2552
+2048,
+2960
 ],
 "v": 2
 },

@@ -1094,6 +1094,7 @@ func _fill_crew() -> void:
 		sv.add_child(_stat_row("İsabet", st["acc"], 1.0, "%%%d" % int(st["acc"] * 100)))
 		sv.add_child(_stat_row("Menzil", st["range"], 34.0, "%d m" % int(st["range"])))
 		sv.add_child(_stat_row("Şarjör", float(st["mag"]), 100.0, "%d · %.1f sn" % [st["mag"], st["reload"]]))
+		sv.add_child(_gun_pic(String(st["weapon"]), Vector2(200, 62)))
 		h.add_child(sv)
 		# silah seçimi
 		var wv := VBoxContainer.new()
@@ -1287,16 +1288,19 @@ func _fill_armory() -> void:
 		v.add_theme_constant_override("separation", 3)
 		card.add_child(v)
 		var h := HBoxContainer.new()
-		h.add_child(_icon("gun", 24, AMBER if unlocked else DIM))
-		var nm := _label("  " + game.data.up(W["name"]), 20, PAPER if unlocked else DIM, "head")
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(nm)
-		h.add_child(_label("%d kişide" % int(carry.get(w, 0)) if unlocked else "KİLİTLİ", 15, GREEN if unlocked else RED, "bold"))
-		v.add_child(h)
-		var d := _label(W["desc"], 15, DIM)
+		h.add_theme_constant_override("separation", 10)
+		var hv := VBoxContainer.new()
+		hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hv.add_theme_constant_override("separation", 0)
+		hv.add_child(_label(game.data.up(W["name"]), 20, PAPER if unlocked else DIM, "head"))
+		hv.add_child(_label("%d kişide" % int(carry.get(w, 0)) if unlocked else "KİLİTLİ", 15, GREEN if unlocked else RED, "bold"))
+		var d := _label(W["desc"], 14, DIM)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD
-		d.custom_minimum_size = Vector2(300, 0)
-		v.add_child(d)
+		d.custom_minimum_size = Vector2(220, 58)      # üç satırlık yer: kartlar aynı boyda
+		hv.add_child(d)
+		h.add_child(hv)
+		h.add_child(_gun_pic(w, Vector2(236, 92), unlocked))
+		v.add_child(h)
 		var sg := GridContainer.new()
 		sg.columns = 2
 		sg.add_theme_constant_override("h_separation", 14)
@@ -1310,6 +1314,21 @@ func _fill_armory() -> void:
 		if D.UPGRADES.has(key):
 			v.add_child(_mini_buy(key))
 		grid.add_child(card)
+
+
+## Silahın yandan resmi (tools/blender/guncards.py); kilitliyse karaltı.
+func _gun_pic(w: String, size: Vector2, unlocked := true) -> Control:
+	var t := TextureRect.new()
+	var f := "res://assets/ui/guns/%s.png" % w
+	if ResourceLoader.exists(f):
+		t.texture = load(f)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = size
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not unlocked:
+		t.modulate = Color(0.16, 0.15, 0.14, 0.9)
+	return t
 
 
 ## Kart içi satın alma satırı: etki, bedel, düğme.
