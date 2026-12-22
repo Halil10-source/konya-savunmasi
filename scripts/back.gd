@@ -959,12 +959,10 @@ func _end_departure() -> void:
 		depart_spr.queue_free()
 		depart_spr = null
 		step = -1            # derinlik ve engeller adım görüntüsüyle yeniden kurulsun
-		game.back_step_loaded = -1
 
 
 func play_departure(done: Callable) -> void:
 	active = false
-	game.back_step_loaded = -1
 	_clear_people()
 	for id in labels:
 		(labels[id] as Control).visible = false

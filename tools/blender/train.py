@@ -928,7 +928,20 @@ def tender(TN):
             g.rivets((x, yy, zb + 0.14), (x, yy, zt - 0.06), 0.085, (0, s, 0), 0.0145)
         g.box((x0 + x1) / 2, s * (w + 0.015), zt, x1 - x0, 0.05, 0.05)
         g.flush()
-    g = Geo("t_in", T["dark"], parent=TN); g.box(-3.2, 0, 1.85, 5.3, 2.4, 1.2); g.flush()
+    if S >= 16:
+        g = Geo("t_in", T["dark"], parent=TN); g.box(-3.2, 0, 1.75, 5.3, 2.4, 1.2); g.flush()
+    else:            # boş kömürlük: eğimli taban, bölme sacı, dipte pas pulu, kömür kırığı, çöp
+        g = Geo("t_in", T["rust_dk"] if S < 15 else T["black"], parent=TN)
+        g.box(-3.2, 0, zb + 0.05, 5.3, 2.4, 0.06); g.box(-4.02, 0, (zb + zt) / 2, 0.02, 2 * w - 0.06, zt - zb)
+        sl = lambda x: 1.45 + (-0.6 - x) / 3.4 * 0.62
+        g.poly([(-0.58, -w + 0.03, sl(-0.58)), (-0.58, w - 0.03, sl(-0.58)), (-4.0, w - 0.03, sl(-4.0)), (-4.0, -w + 0.03, sl(-4.0))], (0, 0, -0.02))
+        for x in (-1.3, -2.2, -3.1):
+            g.box(x, 0, sl(x) + 0.02, 0.05, 2 * w - 0.08, 0.04)
+        r3 = random.Random(61)
+        for k in range(230 if S < 15 else 40):
+            x, y = -0.65 - abs(r3.gauss(0, 1.3)) % 3.2, r3.uniform(-1, 1) * (w - 0.12); vs, fs = camp._rock(r3); s_ = r3.uniform(0.03, 0.13); R = Euler((r3.uniform(0, 6), r3.uniform(0, 6), r3.uniform(0, 6))).to_matrix()
+            g.use(r3.choice([T["coal"], T["coal"], T["rust_dk"], camp.MAT["brick"], camp.MAT["pebble"]]) if S < 15 else T["coal"]); c = Vector((x, y, sl(x) + s_ * 0.3)); g.add([tuple(c + R @ (Vector(q) * s_)) for q in vs], fs)
+        g.flush()
     # uçlar, üst sac, kömürlük tahta/sac yükseltmesi
     g = Geo("t_top", m_, parent=TN, bevel=0.008)
     for x in (x0, x1):
@@ -954,8 +967,6 @@ def tender(TN):
     for k in range(6):
         g.cyl((x0 - 0.06, -0.75, 1.15 + k * 0.28), (x0 - 0.06, -0.42, 1.15 + k * 0.28), 0.012, n=6)
     g.flush()
-    if S < 15:       # kömürlükte kalan pas ve moloz
-        g = Geo("t_bunk", T["rust_dk"], parent=TN); g.box(-2.3, 0, 2.2, 3.4, 2.5, 0.5); g.flush()
     if S == 15 or S >= 15:
         g = Geo("t_patch", T["primer"] if S == 15 else T["black"], parent=TN, bevel=0.006)
         for (px, pz, pw, ph) in ((-4.35, 1.98, 1.15, 0.98), (-1.55, 1.55, 0.42, 0.4), (-2.75, 2.2, 0.32, 0.32)):

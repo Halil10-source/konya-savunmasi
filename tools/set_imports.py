@@ -12,15 +12,22 @@ def setp(path, **kv):
 
 
 maps = []
-for d in ["front", "back"]:
-    for k in ["day", "dusk", "night"]:
-        maps.append("assets/scenes/%s/%s.png.import" % (d, k))
-maps += glob.glob("assets/scenes/back/s*/day.png.import") + glob.glob("assets/scenes/back/s*/noloco.png.import") + glob.glob("assets/scenes/back/s*/loco.png.import")
+for k in ["day", "dusk", "night"]:
+    maps.append("assets/scenes/front/%s.png.import" % k)
+# üs: durağan kamp (base), 25 tren adımı katmanı (tNN), kalkış katmanı (loco)
+maps += ["assets/scenes/back/base.png.import", "assets/scenes/back/loco.png.import"] + glob.glob("assets/scenes/back/t[0-9][0-9].png.import")
 for f in maps:
     if os.path.exists(f):
         setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+if os.path.exists("assets/scenes/back/loco_d.png.import"):
+    setp("assets/scenes/back/loco_d.png.import", **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+# üs derinlikleri oyunda işlemcide birleştirilir (Image.blit_rect): doku değil Image olarak içe aktarılır
+for f in glob.glob("assets/scenes/back/base_d.png") + glob.glob("assets/scenes/back/t[0-9][0-9]_d.png"):
+    im = f + ".import"
+    if not os.path.exists(im) or 'importer="image"' not in open(im).read():
+        open(im, "w").write('[remap]\n\nimporter="image"\ntype="Image"\n\n[deps]\n\nsource_file="res://%s"\n\n[params]\n' % f)
 # karakter sayfaları büyük (16 yön x 20 kare): diskte kayıplı WebP (~1 MB); ekranda ~1:1 çizildiği için mipmap yok
 # (bellek %33 az). Normal sayfaları (_n) oyunda kullanılmıyor, dışa aktarımdan çıkarılır.
 for f in glob.glob("assets/characters/*.png.import"):

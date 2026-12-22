@@ -1,7 +1,6 @@
 {
  "loop": [
   "amb_night",
-  "amb_day",
   "rain",
   "storm",
   "train_idle",

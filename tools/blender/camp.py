@@ -9,6 +9,7 @@ import bpy
 from mathutils import Vector, Matrix, Euler
 from common import *
 from geo import *
+from geo import _rng, _tex
 import ruins
 import stock
 
@@ -39,7 +40,7 @@ PATHS = [   # (noktalar, genişlik m, derinlik)
 ]
 PUDDLES = [(1.9, -4.6, 0.95, 0.6, 0.3), (-7.0, 0.3, 1.3, 0.55, 0.2), (12.9, -0.2, 0.9, 0.55, 0.9), (-3.2, 10.4, 1.25, 0.6, -0.2), (6.6, 10.6, 1.0, 0.5, 0.2),
            (14.6, 8.2, 1.2, 0.6, 0.1), (-13.6, -2.6, 1.0, 0.6, 0.4), (-12.6, 9.6, 1.1, 0.5, 0.1), (3.0, -7.9, 0.7, 0.4, 0.1), (-15.5, 2.2, 1.1, 0.5, 0.2),
-           (15.8, 1.6, 0.9, 0.5, 0.5), (-1.5, 13.2, 1.4, 0.5, 0.1), (17.5, 5.6, 1.1, 0.4, 0.2)]
+           (15.8, 1.6, 0.9, 0.5, 0.5), (-0.4, 13.6, 1.1, 0.5, 0.1), (17.5, 5.6, 1.1, 0.4, 0.2)]
 ASH = [(FIRE[0], FIRE[1], 1.5), (5.2, -3.2, 1.0), (-13.5, -9.0, 3.5), (14.8, -9.0, 1.6), (9.6, 11.2, 1.0), (1.0, -11.5, 1.8)]
 OIL = [(3.0, 5.3, 2.4), (7.5, 5.3, 2.2), (-3.0, 5.3, 2.0), (7.8, -4.4, 1.7), (0.5, 7.6, 1.0), (6.0, 7.9, 0.9)]
 
@@ -75,7 +76,7 @@ def materials():
     M["wood_red"] = mat_wood("c_wred", "weathered_planks", 1.5, (0.62, 0.53, 0.46), dirt=0.55, paint=(0.22, 0.06, 0.035), paint_amt=0.6)
     M["canvas"] = mat_cloth("c_canvas", (0.125, 0.125, 0.075), dirt=0.6, folds=0.6)
     M["canvas2"] = mat_cloth("c_canvas2", (0.19, 0.165, 0.11), dirt=0.6, folds=0.6)
-    M["tarp_blue"] = mat_cloth("c_tarp_b", (0.05, 0.11, 0.18), "rough_linen", 0.5, dirt=0.6, rough=0.6, folds=0.8)
+    M["tarp_blue"] = mat_cloth("c_tarp_b", (0.05, 0.088, 0.125), "rough_linen", 0.5, dirt=0.95, rough=0.6, folds=0.8)
     M["tarp_green"] = mat_cloth("c_tarp_g", (0.06, 0.085, 0.045), "rough_linen", 0.5, dirt=0.55, rough=0.65, folds=0.8)
     M["blanket_r"] = mat_cloth("c_blr", (0.22, 0.05, 0.04), "knitted_fleece", 0.5, folds=0.5)
     M["blanket_g"] = mat_cloth("c_blg", (0.12, 0.13, 0.125), "caban", 0.5, folds=0.5)
@@ -89,7 +90,7 @@ def materials():
         {"asset": "concrete_floor_damaged_01", "size": 2.0, "tint": (0.62, 0.6, 0.56), "scale": 0.6, "lo": 0.48, "hi": 0.6},
         {"asset": "dirt", "size": 2.0, "tint": (0.6, 0.53, 0.46), "scale": 0.5, "lo": 0.5, "hi": 0.62, "cavity": 1.0},
         {"asset": "worn_mossy_plasterwall", "size": 2.0, "tint": (0.6, 0.62, 0.5), "scale": 0.45, "lo": 0.58, "hi": 0.68}], grime=0.6, puddles=(0.5, 0.66, 0.7))
-    M["stone"] = mat_layered("c_stone", ("old_sandstone_02", 2.2, (0.8, 0.72, 0.6)), [
+    M["stone"] = mat_layered("c_stone", ("old_sandstone_02", 2.2, (0.56, 0.60, 0.64)), [
         {"asset": "damaged_plaster", "size": 2.0, "tint": (0.72, 0.68, 0.6), "scale": 0.4, "lo": 0.5, "hi": 0.6},
         {"asset": "broken_brick_wall", "size": 1.8, "tint": (0.62, 0.5, 0.44), "scale": 0.38, "lo": 0.62, "hi": 0.66, "bump": 1.5},
         {"asset": "worn_mossy_plasterwall", "size": 2.0, "tint": (0.45, 0.45, 0.36), "scale": 0.5, "lo": 0.6, "hi": 0.7}], grime=0.8)
@@ -108,7 +109,69 @@ def materials():
     M["paint_r"] = mat_paint("c_paint_r", (0.42, 0.03, 0.02), 0.75)
     M["paint_b"] = mat_paint("c_paint_b", (0.03, 0.03, 0.03), 0.75)
     M["section"] = M["soil"]
+    M["grave"] = mat_layered("c_grave", ("brown_mud", 1.1, (0.46, 0.38, 0.31)), [
+        {"asset": "brown_mud_rocks_01", "size": 1.0, "tint": (0.42, 0.35, 0.28), "scale": 1.6, "lo": 0.48, "hi": 0.6}], grime=0.4)
+    M["paper"] = mat_cloth("c_paper", (0.24, 0.215, 0.175), "rough_linen", 0.5, dirt=0.7, folds=0.4)
+    M["print"] = mat_print()
     return M
+
+
+def mat_print():
+    """Çamurdaki ayak ve tekerlek izi: koyu, ıslak, kenarı düzensiz saydamlaşan leke."""
+    b = MB("c_print")
+    vec = b.node("ShaderNodeTexCoord").outputs["Object"]
+    b.set("Base Color", b.mix(b.noise(vec, 9.0, 4.0, 0.6), (0.010, 0.008, 0.006), (0.032, 0.024, 0.017)))
+    b.set("Roughness", 0.34)
+    b.set("Alpha", b.math("MULTIPLY", _rng(b, b.noise(vec, 5.0, 5.0, 0.65), 0.36, 0.56), 0.72))
+    return b.mat
+
+
+def prints(H):
+    """Yollarda bot izleri (sol/sağ, adım 0.7 m) ve el arabası izi."""
+    rs = random.Random(907)
+    g = Geo("prints", MAT["print"], sharp=80, coll=ground_coll)
+
+    def sole(x, y, a, l=0.29, w=0.052):
+        c, s_ = math.cos(a), math.sin(a)
+        for (cx, rl, rw) in ((l * 0.17, l * 0.31, w), (-l * 0.33, l * 0.15, w * 0.82)):
+            pts = []
+            for k in range(10):
+                t = 2 * PI * k / 10; u, v = cx + math.cos(t) * rl, math.sin(t) * rw
+                px, py = x + c * u - s_ * v, y + s_ * u + c * v; pts.append((px, py, H(px, py) + 0.012))
+            g.add(pts, [tuple(range(10))])
+
+    def walk(P_, off, back, skip=0.12):
+        d_, nxt, side = 0.0, 0.3, 1
+        for a, b_ in zip(P_[:-1], P_[1:]):
+            L = math.hypot(b_[0] - a[0], b_[1] - a[1]); an = math.atan2(b_[1] - a[1], b_[0] - a[0])
+            while nxt <= d_ + L and L > 1e-6:
+                t = (nxt - d_) / L; side = -side
+                o = off + side * 0.1 + rs.gauss(0, 0.03)
+                if rs.random() > skip:
+                    sole(a[0] + (b_[0] - a[0]) * t - math.sin(an) * o, a[1] + (b_[1] - a[1]) * t + math.cos(an) * o, an + (PI if back else 0) + side * 0.12 + rs.gauss(0, 0.06))
+                nxt += rs.uniform(0.62, 0.76)
+            d_ += L
+    for (p, w, d) in PATHS:
+        P_ = smooth_path(p)
+        for k in range(5 if w > 1.3 else 3):
+            walk(P_, rs.uniform(-0.42, 0.42) * w, rs.random() < 0.5, 0.2)
+    for k in range(16):      # avluda gelişigüzel izler
+        x, y, a = rs.uniform(-4, 6), rs.uniform(-4.6, -1.0), rs.uniform(0, 6.3); q = [(x, y)]
+        for j in range(5):
+            a += rs.gauss(0, 0.25); x += math.cos(a) * 0.8; y += math.sin(a) * 0.8; q.append((x, y))
+        walk(q, 0, False)
+    for (p, w, d) in PATHS[:2]:          # el arabası / traktör izi
+        P_ = smooth_path(p)
+        for o in (-0.5, 0.5):
+            for a, b_ in zip(P_[:-1], P_[1:]):
+                an = math.atan2(b_[1] - a[1], b_[0] - a[0]); n = max(1, int(math.hypot(b_[0] - a[0], b_[1] - a[1]) / 0.12))
+                for j in range(n):
+                    if rs.random() < 0.18:
+                        continue
+                    x, y = a[0] + (b_[0] - a[0]) * j / n - math.sin(an) * o, a[1] + (b_[1] - a[1]) * j / n + math.cos(an) * o
+                    c, s_ = math.cos(an), math.sin(an)
+                    g.add([(x + c * u - s_ * v, y + s_ * u + c * v, H(x, y) + 0.01) for (u, v) in ((-0.035, -0.06), (0.03, -0.06), (0.05, 0.06), (-0.015, 0.06))], [(0, 1, 2, 3)])
+    g.flush()
 
 
 def mat_coal():
@@ -1217,8 +1280,8 @@ def depo(H):
     e = anchor("depo", xc, c["y"], 0.21)
     inf = stock.freight(MAT, L, parent=e, seed=5, opening=1.8, door_shift=1.55)
     stock.roof(MAT, L, inf["W"], inf["zt"], inf["rise"], MAT["corr_b"], parent=e, seed=7, seams=0.75, vents=0, holes=[(-1.4, 0.2, 0.7, 0.08)])
-    text("TCDD", (-1.85, inf["f"] + 0.0, 2.35), (1, 0, 0), (0, 0, 1), 0.34, MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 1, parent=e); text("DEPO", (1.62, inf["f"] + 0.135, 2.0), (1, 0, 0), (0, 0, 1), 0.36, MAT["paint_w"], "Oswald-Bold.ttf", 0.3, 2, parent=e)
-    text("G 1174  12,5 t", (-1.8, inf["f"] + 0.0, 1.62), (1, 0, 0), (0, 0, 1), 0.13, MAT["paint_w"], "Oswald-Medium.ttf", 0.0, 1, parent=e)
+    text("TCDD", (-1.85, inf["f"] + 0.075, 2.3), (1, 0, 0), (0, 0, 1), 0.34, MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 1, parent=e); text("DEPO", (1.62, inf["f"] + 0.135, 2.0), (1, 0, 0), (0, 0, 1), 0.36, MAT["paint_w"], "Oswald-Bold.ttf", 0.3, 2, parent=e)
+    text("G 1174  12,5 t", (-1.8, inf["f"] + 0.075, 1.62), (1, 0, 0), (0, 0, 1), 0.13, MAT["paint_w"], "Oswald-Medium.ttf", 0.0, 1, parent=e)
     g = Geo("d_dark", MAT["dark"], parent=e); g.box(0, -0.9, 2.05, L - 0.2, 0.05, 1.9); g.flush()
     rs = random.Random(17)
     z0 = inf["z0"] + 0.03
@@ -1318,18 +1381,18 @@ def graves(H):
     rs = random.Random(41)
     for k, (x, y, a) in enumerate(((-5.9, 12.3, 0.05), (-4.75, 12.45, -0.06), (-3.55, 12.55, 0.03), (-2.3, 12.85, 0.1))):
         fresh = k >= 2
-        mound(x, y + 0.1, 0.95, 0.26 if fresh else 0.17, MAT["soil"], 60 + k, squash=(0.42, 0.95), rough=0.6, n=0)
+        mound(x, y + 0.1, 0.95, 0.24 if fresh else 0.16, MAT["grave"], 60 + k, squash=(0.44, 0.95), rough=0.22, n=0)
         z = H(x, y - 0.95)
-        g = Geo("cross", MAT["wood_dk"] if not fresh else MAT["plank"], bevel=0.008)
+        g = Geo("cross", MAT["wood"] if not fresh else MAT["wood_new"], bevel=0.008)
         ln = rs.uniform(-0.1, 0.1)
         g.T = Matrix.Translation((x, y - 0.98, z)) @ Euler((rs.uniform(-0.08, 0.05), ln, a)).to_matrix().to_4x4()
         if k in (0, 2):
-            g.box(0, 0, 0.45, 0.09, 0.035, 1.1); g.box(0, 0.02, 0.72, 0.52, 0.03, 0.09, Matrix.Rotation(rs.uniform(-0.05, 0.05), 3, "Y"))
+            g.box(0, 0, 0.55, 0.1, 0.04, 1.3); g.box(0, 0.025, 0.84, 0.66, 0.035, 0.1, Matrix.Rotation(rs.uniform(-0.05, 0.05), 3, "Y"))
         else:        # tahta mezar tahtası (yuvarlak başlı)
             g.poly([(-0.17, 0, -0.1), (0.17, 0, -0.1), (0.17, 0, 0.68), (0.1, 0, 0.8), (0, 0, 0.84), (-0.1, 0, 0.8), (-0.17, 0, 0.68)], (0, 0.035, 0))
         g.flush()
         nm = ["ALİ", "HASAN", "ZEYNEP", "?"][k]
-        text(nm, (x, y - 0.98 + 0.05, z + (0.72 if k in (0, 2) else 0.55)), (1, 0, 0), (0, 0, 1), 0.1, MAT["paint_b"] if k in (2, 1) else MAT["paint_w"], "Oswald-Bold.ttf", 0.4, k)
+        text(nm, (x, y - 0.98 + 0.05, z + (0.84 if k in (0, 2) else 0.55)), (1, 0, 0), (0, 0, 1), 0.1, MAT["paint_b"] if k in (2, 1) else MAT["paint_w"], "Oswald-Bold.ttf", 0.4, k)
         g = Geo("grave_stones", MAT["pebble"], sharp=20, coll=ground_coll)
         for j in range(14):
             t = 2 * PI * j / 14; vs, fs = _rock(rs); s = rs.uniform(0.1, 0.17); c = Vector((x + math.cos(t) * 0.5, y + 0.1 + math.sin(t) * 1.0, H(x, y) + 0.03))
@@ -1580,8 +1643,8 @@ def dress(H, K):
     barrel(9.3, -1.0 + 0.55 - 0.9 + 11.0 + 0.2, 0.0, "rust_dk", fire=True)
     barrel(-12.4, 1.2, 0.0, "rust", fire=True)
     model("wheelchair_01", 17.0, 7.6, 0.0, 2.0, 0.95, tilt=(0.0, 1.45), sink=0.05)
-    for (n, x, y, z, a, s) in (("metal_trash_can", -4.2, 10.9, 0.0, 0.4, 0.9), ("trashbag", 2.6, -9.6, 0.0, 0.3, 1.1), ("trashbag", 2.95, -9.2, 0.0, 1.3, 0.95), ("cardboard_box_01", -12.4, -6.4, 0.0, 0.3, 1.1),
-                               ("old_tyre", 13.9, 10.1, 0.08, 0.2, 1.0), ("barrel_03", -6.6, 9.9, 0.0, 0.3, 0.95), ("Barrel_01", -6.0, 10.1, 0.0, 0.3, 0.95), ("sofa_02", -4.4, -0.2 - 4.8, 0.0, 1.2, 0.95),
+    for (n, x, y, z, a, s) in (("trashbag", 2.6, -9.6, 0.0, 0.3, 1.1), ("trashbag", 2.95, -9.2, 0.0, 1.3, 0.95), ("cardboard_box_01", -12.4, -6.4, 0.0, 0.3, 1.1),
+                               ("old_tyre", 13.9, 10.1, 0.08, 0.2, 1.0), ("barrel_03", -6.6, 10.15, 0.0, 0.3, 0.95), ("sofa_02", -4.4, -0.2 - 4.8, 0.0, 1.2, 0.95),
                                ("old_military_crate", 1.9, 10.9, 0.0, 0.2, 1.0), ("plastic_crate_02", -3.5, 9.5, 0.0, 0.5, 1.0), ("boombox", -3.95, -4.25, 0.02, 1.2, 0.0001)):
         if s > 0.01:
             model(n, x, y, z, a, s, tilt=(PI / 2, 0.0) if n == "old_tyre" else (0, 0), part="_b$" if n == "old_military_crate" else None)
@@ -1589,6 +1652,8 @@ def dress(H, K):
     model("covered_car", 18.6, -6.9, -0.05, 0.5, 1.0)
     model("dead_tree_trunk_02", -13.2, 12.6, 0.1, 0.3, 1.0); model("dead_tree_trunk", 5.2, 13.4, 0.05, 0.1, 1.0)
     dead_tree(-16.0, -8.6, 5.6, 4); dead_tree(20.0, 0.4, 5.0, 9)
+    barrel(-6.55, 9.5, 0.0, "rust")
+    prints(H)
     # çamurda kalaslar
     g = Geo("mud_planks", MAT["plank"], bevel=0.008, seg=1, coll=ground_coll)
     for (x, y, a, n) in ((1.95, -4.6, 1.75, 3), (-6.9, 0.35, 0.1, 3), (12.9, -0.2, 1.4, 3), (-3.2, 10.2, 0.2, 2), (-8.4, 12.75, 0.05, 3), (0.0, -5.75, 0.05, 2), (7.5, -7.35, 0.02, 2)):
@@ -1617,38 +1682,38 @@ def dress(H, K):
         c = Vector((x, y, H(x, y) + s * 0.12)); R = Euler((rs.uniform(0, 6), rs.uniform(0, 6), rs.uniform(0, 6))).to_matrix()
         g.use(MAT[rs.choice(["chunk", "chunk2", "brick", "brick", "stone"])]); g.add([tuple(c + R @ (Vector(v) * s * (1.2 if j % 2 else 0.9))) for j, v in enumerate(vs)], fs)
     g.flush()
-    g = Geo("litter", MAT["cloth_w"], sharp=80, coll=ground_coll)
-    for k in range(150):
+    g = Geo("litter", MAT["paper"], sharp=80, coll=ground_coll)
+    for k in range(85):
         x, y = rs.uniform(-18, 19), rs.uniform(-11, 15)
         if not clear(x, y):
             continue
-        a = rs.uniform(0, 6.3); w, h = rs.uniform(0.09, 0.22), rs.uniform(0.07, 0.16); z = H(x, y) + 0.02; c, s = math.cos(a), math.sin(a)
-        g.use(MAT[rs.choice(["cloth_w", "wood", "rust", "osb", "tarp_blue"])])
+        a = rs.uniform(0, 6.3); w, h = rs.uniform(0.06, 0.15), rs.uniform(0.05, 0.11); z = H(x, y) + 0.02; c, s = math.cos(a), math.sin(a)
+        g.use(MAT[rs.choice(["paper", "paper", "wood", "rust_dk", "wood_dk", "corr_b"])])
         g.add([(x + c * px - s * py, y + s * px + c * py, z + rs.uniform(0, 0.03)) for (px, py) in ((-w, -h), (w, -h), (w, h), (-w, h))], [(0, 1, 2, 3)])
     g.flush()
     # ---- otlar: yollar ve avlu dışında, ray aralarında, duvar diplerinde
     n = 0
-    for k in range(5200):
+    for k in range(9000):
         x, y = rs.uniform(-21, 23), rs.uniform(-13, 18)
-        if not in_view(np.float64(x), np.float64(y), 0.4) or not clear(x, y, -0.1):
+        if not in_view(np.float64(x), np.float64(y), 0.4) or not clear(x, y, 0.0) or (-6.6 < x < -1.7 and 11.1 < y < 13.6 and rs.random() < 0.8):
             continue
         d = pdist(x, y)
         yard = math.hypot((x - 1.0) / 6.5, (y + 3.2) / 2.6) < 1.0 or math.hypot((x - 3.5) / 8.5, (y - 8.4) / 1.8) < 1.0
         near = min(abs(y - T1), abs(y - T2))
-        p = 0.42
+        p = 0.6
         if d < 0.75 or yard:
-            p = 0.03
+            p = 0.02
         elif d < 1.2:
             p = 0.22
         elif near < 1.9:
             p = 0.13 if abs(y - T1) < 1.9 else 0.5
         cl = _n2(x, y)
         if rs.random() < p * (0.35 + 1.5 * cl):
-            K.tuft(x, y, H(x, y) - 0.01, big=rs.uniform(0.7, 1.15) * (0.8 + 0.6 * cl)); n += 1
+            K.tuft(x, y, H(x, y) - 0.01, big=rs.uniform(0.95, 1.6) * (0.8 + 0.6 * cl)); n += 1
     for k in range(60):        # çalılar
         x, y = rs.uniform(-20, 22), rs.uniform(-12.5, 17)
         if in_view(np.float64(x), np.float64(y), 0.4) and clear(x, y, 0.2) and pdist(x, y) > 1.5 and min(abs(y - T1), abs(y - T2)) > 2.0 and not (math.hypot((x - 1.0) / 6.8, (y + 3.2) / 3) < 1.1):
-            nm = rs.choice(["shrub_01", "shrub_02", "shrub_03", "shrub_04"])
+            nm = rs.choice(["shrub_02", "shrub_03", "shrub_04"])
             K.gm(nm, x, y, H(x, y), part={"shrub_02": "^shrub_02_%s$" % rs.choice("abcd"), "shrub_03": "^shrub_03_%s$" % rs.choice("abcd")}.get(nm), scale=rs.uniform(0.9, 1.6) * (0.35 if nm == "shrub_02" else 1.0))
     print("ot", n, flush=True)
 

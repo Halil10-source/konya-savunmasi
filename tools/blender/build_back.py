@@ -162,12 +162,30 @@ def clear_objs(before):
         bpy.data.meshes.remove(me)
 
 
-STEP_BOX = lambda k: (-750.0, -190.0, 1330.0, 520.0) if k >= 21 else (-400.0, -190.0, 980.0, 520.0)      # oyun pikseli
+def step_box(before, pad=16):
+    """Sonradan eklenen nesnelerin ve yere düşen gölgelerinin ekran kutusu (oyun pikseli, 4'ün katı)."""
+    bpy.context.view_layer.update()
+    sun = next(o for o in bpy.data.objects if o.type == "LIGHT" and o.data.type == "SUN")
+    d = (sun.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()
+    us, vs = [], []
+    for o in bpy.data.objects:
+        if o in before or o.type != "MESH" or o.hide_render or not o.data.vertices:
+            continue
+        for c in o.bound_box:
+            p = o.matrix_world @ Vector(c)
+            q = p + d * (max(0.0, p.z) / -d.z)
+            for (w, z) in ((p, p.z), (q, 0.0)):
+                x, y = w.x / M, -w.y / M
+                us.append((x - y) * A); vs.append((x + y) * A * SE - z / M * CE)
+    X, Y, W, HH = VIEW
+    x0, y0 = max(X, min(us) - pad), max(Y, min(vs) - pad); x1, y1 = min(X + W, max(us) + pad), min(Y + HH, max(vs) + pad)
+    x0, y0 = X + math.floor((x0 - X) / 4) * 4, Y + math.floor((y0 - Y) / 4) * 4
+    return (x0, y0, math.ceil((x1 - x0) / 4) * 4, math.ceil((y1 - y0) / 4) * 4)
 
 
 def fast():
     sc.cycles.max_bounces = 4; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 2
-    sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.025
+    sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.02
     sc.render.use_persistent_data = False
     sc.render.threads_mode = "AUTO"
 
@@ -226,18 +244,19 @@ sc.render.image_settings.file_format = "PNG"
 OUTF = lambda n: os.path.join(args.out, n)
 if "base" in only and not os.path.exists(OUTF("base.png")):
     with Lock():
-        render(OUTF("base.png"), args.samples)
+        render(OUTF("base.png"), int(args.samples * 1.4))
 if "depth" in only and not os.path.exists(OUTF("base_d.png")):
     with Lock():
         render_depth("base_d", False, args.out); render_depth("ground", True, args.out)
 before = set(bpy.data.objects)
+sc.render.use_persistent_data = True       # durağan sahne bellekte kalır, adımlar arası yalnız tren eşitlenir
 
 
 def step_layer(k, name, with_props=True):
     """k. adımın farkı: saydam kenarlı renk katmanı + aynı kırpımda derinlik."""
     camp.FXP[:] = []; train.PROPS[:] = []
     train.build(k, camp); rotate_new(before)
-    box = STEP_BOX(k); set_crop(box)
+    box = step_box(before); set_crop(box); print("KUTU", k, box, flush=True)
     tmp = OUTF("_tmp_%s.png" % name)
     render(tmp, args.samples)
     a = load_img(tmp)[..., :3]
@@ -280,7 +299,7 @@ if "loco" in only and not os.path.exists(OUTF("loco.png")):
                 o.hide_render = True
         ter = bpy.data.objects["terrain"]; ter.is_shadow_catcher = True
         sc.render.film_transparent = True; sc.render.image_settings.color_mode = "RGBA"
-        box = (-750.0, -190.0, 1330.0, 520.0); set_crop(box)
+        box = step_box(before); set_crop(box)
         render(OUTF("_loco.png"), args.samples)
         a = load_img(OUTF("_loco.png")); os.remove(OUTF("_loco.png"))
         ter.hide_render = True
