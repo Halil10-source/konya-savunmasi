@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Web sürümünü build/web klasörüne çıkarır.
 # Kullanım: GODOT=/yol/godot tools/build_web.sh
+# İndirme küçük kalsın diye projenin kopyasında, dokular `tools/set_imports.py --web` ile ayarlandıktan sonra çalıştırılır.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
@@ -12,7 +13,7 @@ s = open(p, encoding="utf-8").read()
 s = s.replace('<html lang="en">', '<html lang="tr">', 1)
 meta = ('<meta name="claude:search" content="Son Tren: Haydarpaşa. İstanbul\'da, Haydarpaşa Garı önünde geçen izometrik bir zombi siper savunma oyunu. '
         'Gece kahraman terasta sabit durur, oyuncu nişangâhı sürükler, ateş otomatiktir; adamlar mevzilerden, makineli tüfekler yuvalardan ateş eder. '
-        'Zombiler denizden, yollardan ve sahilden gelir, siperi kademe kademe parçalar. Gündüz raylardaki vagon üssünde atölye, koğuş, revir, depo ve lokomotif yükseltilir: '
+        'Zombiler yıkık caddenin ucundan gelir, siperi kademe kademe parçalar. Gündüz raylardaki vagon üssünde atölye, koğuş, revir, depo ve lokomotif yükseltilir: '
         'hurdadan çeliğe siper, dikenli tel, mayın, varil, el bombası, molotof, kritik, delici, seri ve yanıcı mermi. Blender\'da render edilmiş gerçekçi diorama görünümlü bir Godot oyunu.">')
 if 'claude:search' not in s:
     s = s.replace('</title>', '</title>\n\t\t' + meta, 1)

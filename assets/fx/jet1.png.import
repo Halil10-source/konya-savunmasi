@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ckm7mgmy23mtn"
-path="res://.godot/imported/jet1.png-a655c565890dfca73e73ff79e6296dcb.ctex"
+path.bptc="res://.godot/imported/jet1.png-a655c565890dfca73e73ff79e6296dcb.bptc.ctex"
+path.astc="res://.godot/imported/jet1.png-a655c565890dfca73e73ff79e6296dcb.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/fx/jet1.png"
-dest_files=["res://.godot/imported/jet1.png-a655c565890dfca73e73ff79e6296dcb.ctex"]
+dest_files=["res://.godot/imported/jet1.png-a655c565890dfca73e73ff79e6296dcb.bptc.ctex", "res://.godot/imported/jet1.png-a655c565890dfca73e73ff79e6296dcb.astc.ctex"]
 
 [params]
 
-compress/mode=1
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.92
 compress/uastc_level=0

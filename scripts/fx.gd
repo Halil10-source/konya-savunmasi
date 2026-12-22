@@ -22,6 +22,7 @@ var decal_mat: ShaderMaterial
 var shake_amt := 0.0
 var boom: Node2D
 var night := 0.0
+var dark := 0.0      # elektrik kesintisi: duman, toz ve kovanlar da kararır
 var gore                # gore.gd: kan ve kopan parçalar (front.gd kurar)
 var snd := Callable()   # (ad, ekran noktası, dB, perde oynaması, ara ms): konumlu ses
 var decals: Array = []
@@ -259,11 +260,13 @@ func _grad(cols: Array, offs: Array = []) -> Gradient:
 
 func _nightc(c: Color) -> Color:
 	# gece parçacıkları da karanlıkta görünsün: hafif mavi ve koyu
-	return c.lerp(Color(c.r * 0.45, c.g * 0.5, c.b * 0.62, c.a), night * 0.7)
+	c = c.lerp(Color(c.r * 0.45, c.g * 0.5, c.b * 0.62, c.a), night * 0.7)
+	return c.lerp(Color(c.r * 0.34, c.g * 0.4, c.b * 0.56, c.a), dark * night)
 
 
 # ------------------------------------------------------------------ silah
-func muzzle(pos: Vector2, dir: Vector2, z: int, big := false, eject := true, hero := false) -> void:
+## case_from/case_drop: kovanın çıktığı yer ve yerden yüksekliği (px). Verilmezse namlunun yarım metre gerisi.
+func muzzle(pos: Vector2, dir: Vector2, z: int, big := false, eject := true, hero := false, case_from := Vector2.INF, case_drop := 0.0) -> void:
 	var a := dir.angle()
 	var k := 1.2 if big else (0.9 if hero else 0.8)
 	# alev: rastgele yıldız biçimi, ölçeği ve açısı her atışta biraz farklı
@@ -290,7 +293,7 @@ func muzzle(pos: Vector2, dir: Vector2, z: int, big := false, eject := true, her
 	_particles(pos + dir * 4, z + 2, 3, 0.18, chip_tex, _grad([Color(1, 0.85, 0.5), Color(1, 0.4, 0.1, 0)]),
 		Vector2(150, 320), dir, 12, Vector2.ZERO, Vector2(0.12, 0.22), true)
 	if eject:
-		casing(pos - dir * 9 + Vector2(0, 2), dir, z)
+		casing(case_from if case_from != Vector2.INF else pos - dir * 17 + Vector2(0, 1), dir, z, "casing", case_drop)
 
 
 ## Boş kovan: sağa-yukarı fırlar, dönerek düşer, yerde iki kez seker, bir süre parlayıp söner.
@@ -299,7 +302,7 @@ func _sound(n: String, p: Vector2, db: float, pv := 0.1, gap := 28) -> void:
 		snd.call(n, p, db, pv, gap)
 
 
-func casing(pos: Vector2, dir: Vector2, z: int, snd_name := "casing") -> void:
+func casing(pos: Vector2, dir: Vector2, z: int, snd_name := "casing", drop_px := 0.0) -> void:
 	var side := Vector2(-dir.y, dir.x)
 	if side.y > 0.0:
 		side = -side
@@ -317,9 +320,9 @@ func casing(pos: Vector2, dir: Vector2, z: int, snd_name := "casing") -> void:
 		var old = casings.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
-	var v0 := (side * randf_range(45, 70) + Vector2(-dir.x * 20, -randf_range(70, 110)))
-	var drop := randf_range(14, 22)
-	var t1 := randf_range(0.32, 0.42)
+	var v0 := (side.rotated(randf_range(-0.5, 0.5)) * randf_range(35, 95) + Vector2(-dir.x * randf_range(5, 45), -randf_range(60, 110)))
+	var drop := (drop_px if drop_px > 0.0 else 22.0) + randf_range(-7, 9)
+	var t1 := randf_range(0.32, 0.46)
 	var land := pos + Vector2(v0.x * t1, drop)
 	var spin := randf_range(18, 30) * (1.0 if randf() < 0.5 else -1.0)
 	var tw := c.create_tween()

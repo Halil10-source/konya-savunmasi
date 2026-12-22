@@ -15,15 +15,16 @@ func setup(front) -> void:
 
 
 ## Kıyafet: aynı sayfayı giyen iki kişi ayırt edilsin (boya rengi, boya payı). Renkler portrelerle uyumlu:
+## Lamba ışığı turuncu olduğundan boyalar soluk ve koyu tutulur (yoksa pembe görünür).
 ## survivor2 pas kızılı gömlek, civilian hardal ceket, survivor3 haki gri; her bireyde küçük parlaklık sapması.
-const CLOTH := {"survivor2": Vector4(1.36, 0.87, 0.74, 0.9), "civilian": Vector4(1.2, 0.97, 0.66, 0.9), "survivor3": Vector4(0.98, 1.02, 0.88, 0.9)}
+const CLOTH := {"survivor2": Vector4(1.0, 0.76, 0.66, 0.9), "civilian": Vector4(0.92, 0.82, 0.62, 0.9), "survivor3": Vector4(0.80, 0.86, 0.74, 0.9)}
 
 
 func dress(d) -> void:
 	if d.is_hero:
 		return
 	var body := String(d.member.get("body", "survivor1"))
-	var c := Vector4(rng.randf_range(0.94, 1.1), 1.0, rng.randf_range(0.86, 1.06), 0.3)
+	var c := Vector4(rng.randf_range(0.82, 0.94), 0.86, rng.randf_range(0.76, 0.9), 0.45)
 	if not d.sheet.begins_with(body + "_") and CLOTH.has(body):
 		c = CLOTH[body]
 	var b := rng.randf_range(0.82, 1.08)
