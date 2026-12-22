@@ -236,6 +236,8 @@ static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 		for i in cnt:
 			var kind := _pick_kind(n, rng)
 			plan.append([kind, t])
+			if i == h0 and horde >= 5:
+				plan[-1].append("horde")      # üçüncü alan: sürünün ilki, oyun uyarı verir
 			if i >= h0 and i < h0 + horde:
 				t += rng.randf_range(0.08, 0.3)
 			else:
