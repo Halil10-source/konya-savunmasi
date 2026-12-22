@@ -155,6 +155,30 @@
 ],
 "v": 2
 },
+"survivor1_flame": {
+"frames": 396,
+"size": [
+2240,
+2080
+],
+"v": 2
+},
+"survivor1_glauncher": {
+"frames": 396,
+"size": [
+2688,
+1760
+],
+"v": 2
+},
+"survivor1_lmg": {
+"frames": 396,
+"size": [
+2816,
+2168
+],
+"v": 2
+},
 "survivor1_rifle": {
 "frames": 396,
 "size": [
@@ -168,6 +192,14 @@
 "size": [
 2880,
 2064
+],
+"v": 2
+},
+"survivor1_smg": {
+"frames": 396,
+"size": [
+2624,
+1712
 ],
 "v": 2
 },
@@ -258,6 +290,34 @@
 "wrap": 18,
 "wrench": 24,
 "wrench_n": 4
+},
+"survivor3_sniper": {
+"frames": 610,
+"perch_aim": [
+300,
+4,
+6
+],
+"perch_fire": [
+324,
+9,
+6
+],
+"perch_look": [
+378,
+5,
+6
+],
+"perch_reload": [
+408,
+6,
+6
+],
+"size": [
+3712,
+2416
+],
+"v": 2
 },
 "survivor3_work": {
 "act": 4,
