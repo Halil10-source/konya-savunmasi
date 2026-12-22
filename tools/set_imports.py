@@ -1,11 +1,14 @@
 """Doku içe aktarma ayarları: harita görüntüleri kayıplı + mipmap, sprite sayfaları mipmap,
 derinlik görüntüleri kayıpsız ve mipmapsiz (bayt değerleri bozulmamalı)."""
-import glob, re, os
+import glob, re, os, sys
+WEB = "--web" in sys.argv      # web kopyası: dokular ekran kartında açık durur ama indirme beşte bire iner
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 
 def setp(path, **kv):
     s = open(path).read()
+    if WEB and kv.get("compress/mode") == 2 and not path.endswith(".wav.import"):
+        kv = dict(kv, **{"compress/mode": 1, "compress/lossy_quality": 0.88})
     for k, v in kv.items():
         s = re.sub(r"^%s=.*$" % re.escape(k), "%s=%s" % (k, v), s, flags=re.M)
     open(path, "w").write(s)
