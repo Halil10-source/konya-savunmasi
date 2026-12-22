@@ -278,7 +278,7 @@ func prefetch_crew() -> void:
 
 
 func _crew_sheets() -> Array:
-	var need: Array = [game.sheet_name("survivor3", "sniper")]
+	var need: Array = [game.sheet_name("survivor1", "sniper")]
 	for w in game.hero_guns():
 		need.append(_hero_sheet(w))      # silah değişince diskten yükleme olmasın
 	for c in game.defenders_tonight():
@@ -434,9 +434,9 @@ func start_night(n: int) -> void:
 		var pc: Array = L["perch"]["p"]
 		var sn := Defender.new()
 		sn.perch = true
-		sn.member = {"body": "survivor3", "weapon": "sniper", "xp": 400}
+		sn.member = {"body": "survivor1", "weapon": "sniper", "xp": 400}      # sırt çantasız: çanta pencere kenarına taşıyordu
 		sn.ws = game.member_stats(sn.member)
-		sn.sheet = game.sheet_name("survivor3", "sniper")
+		sn.sheet = game.sheet_name("survivor1", "sniper")
 		sn.post = Vector2(pc[0], pc[1])
 		sn.post_z = pc[2]
 		sn.max_hp = 999.0
@@ -455,7 +455,7 @@ func start_night(n: int) -> void:
 		sn.view.param("min_light", 0.46)
 		crew.dress(sn)
 		sn.view.set_shadow(false)
-		# denizliğin altı duvarın arkasında; üstünde derinlik testi yok, tüfek pencere yanağından dışarı uzanabilir
+		# duvarın arkasında kalan yeri gölgeleyici keser; yalnız tüfek denizliğin üstünden dışarı uzanabilir
 		var sill := float(L["perch"]["sill"])
 		sn.view.param("sill_y", iso.screen(sn.post + Vector2(m(0.3), 0), sill).y)
 		sn.view.visible = false

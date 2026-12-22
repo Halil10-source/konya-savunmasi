@@ -21,7 +21,7 @@ uniform float k = 0.0;                // A -> B geçişi
 uniform float flow_on = 0.0;
 uniform float foot_z = 0.0;
 uniform float bias = 12.0;
-uniform float sill_y = 1e9;           // penceredeki adam: bu ekran çizgisinin altı duvarın arkasında, üstü derinlikten bağımsız
+uniform float sill_y = 1e9;           // penceredeki adam: tüfeği bu ekran çizgisinin üstünde duvarın önüne uzanabilir
 uniform float min_light = 0.34;
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
@@ -173,7 +173,9 @@ void fragment() {
 	} else {
 		float occ = 1.0;
 		if (sill_y < 1e8) {
-			if (cpos.y > sill_y) { discard; }
+			// taş söve ve eğik denizlik derinlik dokusundan: önünde duvar olan yer görünmez; yalnız öne uzanan tüfek (uzuv kodu 6) denizliği aşar
+			float wall = dec(texelFetch(map_depth, texel(map_depth, cpos), 0)) * iso_params.w + iso_params.z;
+			if (wall < mine - bias && (limb < 5.5 || cpos.x < foot.x)) { discard; }
 			occ = 0.62 + 0.38 * smoothstep(0.0, 9.0, sill_y - cpos.y);
 		} else {
 			// dört yayılmış nokta: torbanın, sandığın kenarı basamak basamak kesilmez; tel, kablo gibi bir piksellik
