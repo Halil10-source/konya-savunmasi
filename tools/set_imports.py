@@ -8,7 +8,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 def setp(path, **kv):
     s = open(path).read()
     if WEB and kv.get("compress/mode") == 2 and not path.endswith(".wav.import"):
-        kv = dict(kv, **{"compress/mode": 1, "compress/lossy_quality": 0.88})
+        kv = dict(kv, **{"compress/mode": 1, "compress/lossy_quality": 0.82})
     for k, v in kv.items():
         s = re.sub(r"^%s=.*$" % re.escape(k), "%s=%s" % (k, v), s, flags=re.M)
     open(path, "w").write(s)
@@ -25,7 +25,7 @@ for f in maps:
         # ekran kartında sıkışık (ASTC 4x4 / BC7): bellek dörtte bir, sahne geçişinde WebP çözme beklemesi yok
         # tren katmanları ve gündüz haritası (aynı anda yalnız biri bellekte) dosyada yer kaplamasın: yüksek nitelikli WebP
         small = re.search(r"back/(t\d\d|loco)\.png|front/s\d/day\.png", f)
-        setp(f, **{"compress/mode": 1 if small else 2, "compress/lossy_quality": 0.88 if WEB else 0.95, "compress/high_quality": "true", "mipmaps/generate": "true"})
+        setp(f, **{"compress/mode": 1 if small else 2, "compress/lossy_quality": 0.82 if WEB else 0.95, "compress/high_quality": "true", "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 if os.path.exists("assets/scenes/back/loco_d.png.import"):
