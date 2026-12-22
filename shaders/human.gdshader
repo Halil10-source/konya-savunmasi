@@ -21,7 +21,9 @@ uniform float k = 0.0;                // A -> B geçişi
 uniform float flow_on = 0.0;
 uniform float foot_z = 0.0;
 uniform float bias = 12.0;
-uniform float sill_y = 1e9;           // penceredeki adam: tüfeği bu ekran çizgisinin üstünde duvarın önüne uzanabilir
+// penceredeki adam: x sol pervazın kenarı, y denizliğin oradaki ekran yüksekliği, z denizliğin eğimi, w tüfeğin torbaya
+// dayandığı yer. Gövde ve bacak denizliğin ardında kalır, kollar üstüne uzanır, tüfek dışarı çıkar; w >= 1e8: kapalı
+uniform vec4 sill = vec4(0.0, 0.0, 0.0, 1e9);
 uniform float min_light = 0.34;
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
@@ -172,11 +174,15 @@ void fragment() {
 		COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.2, 0.8, col.a) * mix(0.42, 0.16 + 0.4 * v_dk, night_amount) * (1.0 - 0.75 * h) / (1.0 + air * 0.02) * fade);
 	} else {
 		float occ = 1.0;
-		if (sill_y < 1e8) {
-			// taş söve ve eğik denizlik derinlik dokusundan: önünde duvar olan yer görünmez; yalnız öne uzanan tüfek (uzuv kodu 6) denizliği aşar
-			float wall = dec(texelFetch(map_depth, texel(map_depth, cpos), 0)) * iso_params.w + iso_params.z;
-			if (wall < mine - bias && (limb < 5.5 || cpos.x < foot.x)) { discard; }
-			occ = 0.62 + 0.38 * smoothstep(0.0, 9.0, sill_y - cpos.y);
+		if (sill.w < 1e8) {
+			float sl = sill.y + (cpos.x - sill.x) * sill.z;
+			bool leg = limb > 2.5 && limb < 4.5;
+			if (!leg && cpos.x > sill.w) { sl += 40.0; }
+			else if (limb > 0.5 && limb < 2.5) { sl += 9.0; }
+			float vis = clamp(sl - cpos.y + 0.5, 0.0, 1.0) * clamp((cpos.x - sill.x) * 1.3, 0.0, 1.0);
+			if (vis < 0.02) { discard; }
+			col.a *= vis;
+			occ = 0.66 + 0.34 * smoothstep(0.0, 8.0, sl - cpos.y);
 		} else {
 			// dört yayılmış nokta: torbanın, sandığın kenarı basamak basamak kesilmez; tel, kablo gibi bir piksellik
 			// nesneler (tek nokta) adamın üstünde kesik çizgi bırakmaz

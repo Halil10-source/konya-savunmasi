@@ -437,8 +437,8 @@ func start_night(n: int) -> void:
 		sn.member = {"body": "survivor1", "weapon": "sniper", "xp": 400}      # sırt çantasız: çanta pencere kenarına taşıyordu
 		sn.ws = game.member_stats(sn.member)
 		sn.sheet = game.sheet_name("survivor1", "sniper")
-		sn.post = Vector2(pc[0], pc[1])
 		sn.post_z = pc[2]
+		sn.post = iso.ground(Vector2(-288.0, -162.0), sn.post_z)      # haritadaki pencere açıklığının ortası (ekran)
 		sn.max_hp = 999.0
 		sn.hp = sn.max_hp
 		sn.dmg = sn.ws["dmg"]
@@ -452,12 +452,11 @@ func start_night(n: int) -> void:
 		sn.state = "walk"
 		sn.cd = 0.3
 		sn.view = _new_view(sn.sheet)
-		sn.view.param("min_light", 0.46)
+		sn.view.param("min_light", 0.62)
 		crew.dress(sn)
 		sn.view.set_shadow(false)
-		# duvarın arkasında kalan yeri gölgeleyici keser; yalnız tüfek denizliğin üstünden dışarı uzanabilir
-		var sill := float(L["perch"]["sill"])
-		sn.view.param("sill_y", iso.screen(sn.post + Vector2(m(0.3), 0), sill).y)
+		# pencerenin haritadaki çizgileri: sol pervaz, eğimli denizlik; tüfek torbanın üstünden dışarı uzanır
+		sn.view.param("sill", Vector4(-307.8, -178.8, -0.407, -287.0))
 		sn.view.visible = false
 		defenders.append(sn)
 	# otomatik silah yuvaları (yuvalar haritada hazır; satın alınan silah yerine konur)

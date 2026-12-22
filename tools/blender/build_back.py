@@ -64,8 +64,10 @@ def set_crop(crop):
     x, y, w, h = crop
     X, Y, W, HH = VIEW
     sc.render.use_border = True; sc.render.use_crop_to_border = True
-    sc.render.border_min_x = (x - X) / W; sc.render.border_max_x = (x - X + w) / W
-    sc.render.border_max_y = 1 - (y - Y) / HH; sc.render.border_min_y = 1 - (y - Y + h) / HH
+    # çeyrek piksel pay: kesirli yuvarlama kırpımı bir satır büyütmesin/kaydırmasın
+    ex, ey = 0.25 / sc.render.resolution_x, 0.25 / sc.render.resolution_y
+    sc.render.border_min_x = max(0.0, (x - X) / W + ex); sc.render.border_max_x = min(1.0, (x - X + w) / W + ex)
+    sc.render.border_max_y = min(1.0, 1 - (y - Y) / HH + ey); sc.render.border_min_y = max(0.0, 1 - (y - Y + h) / HH + ey)
 
 
 # ------------------------------------------------------------------ yürünebilir alan (ışın taraması)
@@ -369,6 +371,8 @@ def step_layer(k, name):
     tmp = OUTF("_tmp_%s.png" % name)
     for b in boxes:
         set_crop(b); render(tmp, args.samples); r = load_img(tmp)[..., :3]; X, Y, w, h = px_box(b)
+        if r.shape[:2] != (h, w):
+            raise SystemExit("KIRPIM %s beklenen %s" % (r.shape, (h, w)))
         if prev is None:
             A_[Y:Y + h, X:X + w] = r
         else:
