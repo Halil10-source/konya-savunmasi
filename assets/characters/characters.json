@@ -79,6 +79,14 @@
 ],
 "v": 2
 },
+"civilian_smg": {
+"frames": 396,
+"size": [
+2624,
+1800
+],
+"v": 2
+},
 "civilian_sniper": {
 "frames": 466,
 "size": [
@@ -160,8 +168,8 @@
 "hero_lmg": {
 "frames": 313,
 "size": [
-2624,
-1920
+2752,
+1816
 ],
 "v": 2
 },
@@ -176,8 +184,8 @@
 "hero_sniper": {
 "frames": 358,
 "size": [
-2176,
-2512
+2560,
+2168
 ],
 "v": 2
 },
@@ -373,6 +381,14 @@
 "act": 4,
 "dead": -1
 },
+"survivor2_glauncher": {
+"frames": 396,
+"size": [
+2688,
+1744
+],
+"v": 2
+},
 "survivor2_lmg": {
 "frames": 396,
 "size": [
@@ -478,8 +494,8 @@
 "survivor3_shotgun": {
 "frames": 452,
 "size": [
-2880,
-2024
+3072,
+1928
 ],
 "v": 2
 },
@@ -492,10 +508,30 @@
 "v": 2
 },
 "survivor3_sniper": {
-"frames": 466,
+"frames": 610,
+"perch_aim": [
+300,
+4,
+6
+],
+"perch_fire": [
+324,
+9,
+6
+],
+"perch_look": [
+378,
+5,
+6
+],
+"perch_reload": [
+408,
+6,
+6
+],
 "size": [
-2944,
-2304
+3392,
+2712
 ],
 "v": 2
 },

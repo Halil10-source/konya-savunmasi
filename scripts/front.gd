@@ -85,6 +85,7 @@ var view_r := 880.0        # ekranın sağ kenarı (tuval), biraz içeriden
 var hero_ammo := {}
 var swap_t := 0.0
 var amb_fires: Array = []
+var flares: Array = []
 var lamp_glows: Array = []
 var night_amt := 0.0
 var rng := RandomNumberGenerator.new()
@@ -188,11 +189,12 @@ func setup(p_game) -> void:
 
 ## Haritadaki sürekli ışıklar ve ateşler (gar onarıldıkça sayısı ve yeri değişir).
 func rebuild_fx() -> void:
-	for n in amb_fires + lamp_glows:
+	for n in amb_fires + lamp_glows + flares:
 		if is_instance_valid(n):
 			n.queue_free()
 	amb_fires.clear()
 	lamp_glows.clear()
+	flares.clear()
 	for f in game.front_fx:
 		var p := Vector2(f["p"][0], f["p"][1])
 		var sp: Vector2 = iso.screen(p, f["p"][2])
@@ -209,10 +211,11 @@ func rebuild_fx() -> void:
 					g.scale = Vector2(1.5, 0.9) * s
 					g.set_meta("a", 0.22)
 				"flare":
-					# yerde yanan işaret fişeği: geniş kızıl hâle, içinde akkor çekirdek
+					# yerde yanan işaret fişeği: gövde ve kıvılcım fx.flare'de, burada hâle ile akkor çekirdek
+					flares.append(fx.flare(sp, iso.sort_z(p, 0) + 2, s))
 					g.modulate = Color(1.0, 0.1, 0.05, 0.4)
-					g.scale = Vector2(1.7, 1.15) * s
-					g.set_meta("flare", 0.32)
+					g.scale = Vector2(1.25, 0.8) * s
+					g.set_meta("flare", 0.26)
 					var core: Sprite2D = fx.lamp_glow(sp, false)
 					core.modulate = Color(1.0, 0.62, 0.5, 1.0)
 					core.scale = Vector2(0.16, 0.13) * s

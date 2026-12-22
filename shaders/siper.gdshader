@@ -46,6 +46,8 @@ void fragment() {
 		float f = lum(textureLod(map_night, fuv, 5.0).rgb) / max(lum(textureLod(map_day, fuv, 5.0).rgb), 0.04);
 		nc *= clamp(0.62 + f * 0.75, 0.7, 1.25) * gain;
 		nc /= 1.0 + max(0.0, lum(nc) - 0.36) * 1.3;      // projektör altındaki açık renk kapaklar parlamasın
+		// ışıklı yoldan seken ışık: zombiye bakan gölgeli yüz simsiyah kalmasın, tahta ve sac seçilsin
+		nc += col.rgb * vec3(0.30, 0.315, 0.35) * clamp(f * 1.6, 0.55, 1.1) * (1.0 - smoothstep(0.03, 0.20, lum(nc)));
 		vec3 n = wx_night(nc, col.rgb) + col.rgb * fx_light(cpos);
 		col.rgb = mix(col.rgb, n, night_amount);
 	}

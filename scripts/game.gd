@@ -959,7 +959,7 @@ func _process(delta: float) -> void:
 						state["lv"]["hg_" + w] = 1
 				for i in nm:
 					var c := _new_member(i)
-					c["weapon"] = ws[i]
+					c["weapon"] = ws[i % ws.size()]
 					c["xp"] = i * 60
 					state["crew"].append(c)
 				state["parts"] = 6

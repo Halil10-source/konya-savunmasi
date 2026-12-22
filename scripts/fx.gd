@@ -666,6 +666,68 @@ func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null)
 	return root
 
 
+## Yerde yanan işaret fişeği: karton gövde, akkor uç, ucundan fışkıran kıvılcım, kızıla boyanmış duman.
+func flare(pos: Vector2, z: int, size := 1.0) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	top_layer.add_child(root)
+	var ax := Vector2(-0.93, 0.36)      # gövdenin uzandığı yön; uç (0,0)
+	var body := Node2D.new()
+	body.z_index = z
+	body.z_as_relative = false
+	body.draw.connect(func():
+		var n := Vector2(-ax.y, ax.x)
+		var ln := 15.0 * size
+		body.draw_line(Vector2(1, 2.6), ax * ln + Vector2(1, 2.6), Color(0, 0, 0, 0.45), 4.0 * size, true)
+		body.draw_line(ax * 2.0, ax * ln, Color(0.30, 0.035, 0.025), 3.4 * size, true)
+		body.draw_line(ax * 2.0 - n * 0.9 * size, ax * ln - n * 0.9 * size, Color(0.75, 0.16, 0.10), 0.9 * size, true)
+		body.draw_line(ax * ln * 0.62, ax * ln * 0.74, Color(0.55, 0.50, 0.42), 3.5 * size, true)
+		body.draw_line(Vector2.ZERO, ax * 3.2 * size, Color(0.05, 0.035, 0.03), 3.5 * size, true))
+	root.add_child(body)
+	for k in 2:      # kısa parlak püskürtü ve uzağa sıçrayan seyrek kıvılcım
+		var p := CPUParticles2D.new()
+		p.z_index = z + 2
+		p.z_as_relative = false
+		p.amount = maxi(4, int([16, 7][k] * q))
+		p.lifetime = [0.26, 0.8][k]
+		p.texture = [streak_tex, chip_tex][k]
+		p.angle_min = [-62.0, 0.0][k]
+		p.angle_max = [-26.0, 90.0][k]
+		p.direction = -ax + Vector2(0, -0.55)
+		p.spread = [24.0, 48.0][k]
+		p.initial_velocity_min = [30.0, 45.0][k] * size
+		p.initial_velocity_max = [70.0, 110.0][k] * size
+		p.gravity = Vector2(0, [40.0, 190.0][k])
+		p.scale_amount_min = [0.10, 0.12][k] * size
+		p.scale_amount_max = [0.20, 0.22][k] * size
+		p.color_ramp = _grad([Color(1, 0.95, 0.88, 1), Color(1, 0.35, 0.22, 0.9), Color(0.9, 0.08, 0.03, 0)], [0.0, 0.4, 1.0])
+		p.material = add_mat
+		root.add_child(p)
+	var sm := CPUParticles2D.new()
+	sm.z_index = z + 1
+	sm.z_as_relative = false
+	sm.amount = maxi(5, int(12 * q))
+	sm.lifetime = 3.2
+	sm.preprocess = 3.0
+	sm.texture = soft_tex
+	sm.position = Vector2(2, -4) * size
+	sm.direction = Vector2(0.25, -1)
+	sm.spread = 9
+	sm.initial_velocity_min = 13 * size
+	sm.initial_velocity_max = 22 * size
+	sm.gravity = Vector2(5, -3)
+	sm.angle_min = 0
+	sm.angle_max = 360
+	sm.scale_amount_min = 0.30 * size
+	sm.scale_amount_max = 0.55 * size
+	var ss := Curve.new()
+	ss.add_point(Vector2(0, 0.3)); ss.add_point(Vector2(1, 1.9))
+	sm.scale_amount_curve = ss
+	sm.color_ramp = _grad([Color(0.95, 0.2, 0.14, 0), Color(0.85, 0.17, 0.12, 0.5), Color(0.36, 0.1, 0.09, 0.34), Color(0.12, 0.1, 0.1, 0)], [0.0, 0.08, 0.45, 1.0])
+	root.add_child(sm)
+	return root
+
+
 ## Alev makinesinin püskürttüğü alev: atıcı başına tek sprite, ateş kesilince söner.
 var _jets := {}
 
