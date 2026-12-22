@@ -26,6 +26,7 @@ uniform float min_light = 0.34;
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
 uniform vec4 cloth = vec4(1.0, 1.0, 1.0, 0.0);   // kıyafet farkı: boya rengi (parlaklığı 1), boya payı; yüz, eller ve silah değişmez
+uniform vec4 pants = vec4(1.0, 1.0, 1.0, 0.0);   // pantolon boyası (ekip): renk = kumaş parlaklığının çarpanı, pay; bot ve dizlik kendi renginde
 uniform vec4 cut = vec4(2.0);         // sol kol, sağ kol, sol bacak, sağ bacak: bu konumdan sonrası kopuk
 uniform vec2 cut2 = vec2(2.0, -1.0);  // baş; gövdenin altı (ikiye bölünme)
 uniform vec4 wnd = vec4(-1.0);        // iki yara: uzuv, konum
@@ -207,6 +208,12 @@ void fragment() {
 			m *= limb < 0.5 ? 0.45 : (limb < 2.5 ? 1.0 : (limb < 4.5 ? 0.22 : mix(0.3, 1.0, smoothstep(1.0, 1.25, alb.b / max(alb.r, 0.02)))));   // gövdede mavi kalan gömlek omzu da boyanır
 			// boya: kumaşın açık koyu dokusu kalır, yalnız rengi değişir (lekeli kumaşta karışık tonlar çıkmaz)
 			alb = mix(alb, dot(alb, vec3(0.3, 0.59, 0.11)) * cloth.rgb, m * cloth.w);
+		}
+		if (pants.w > 0.0 && limb > 2.5 && limb < 4.5) {
+			// koyu kumaş: kıvrım gölgesi parlaklıktan gelir; turuncu lambada çıplak bacak gibi görünmesin
+			float lm = dot(alb, vec3(0.3, 0.59, 0.11));
+			float pk = pants.w * (1.0 - smoothstep(0.7, 0.8, at)) * smoothstep(0.05, 0.12, lm);
+			alb = mix(alb, lm * pants.rgb, pk);
 		}
 		alb = mix(alb, vec3(0.17, 0.012, 0.01) + alb * 0.12, clamp(gore, 0.0, 1.0));
 		alb = mix(alb, alb * 0.12 + vec3(0.012), char_k);

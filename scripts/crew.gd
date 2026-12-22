@@ -17,18 +17,25 @@ func setup(front) -> void:
 ## Kıyafet: aynı sayfayı giyen iki kişi ayırt edilsin (boya rengi, boya payı). Renkler portrelerle uyumlu:
 ## Lamba ışığı turuncu olduğundan boyalar soluk ve koyu tutulur (yoksa pembe görünür).
 ## survivor2 pas kızılı gömlek, civilian hardal ceket, survivor3 haki gri; her bireyde küçük parlaklık sapması.
-const CLOTH := {"survivor2": Vector4(0.76, 0.5, 0.39, 0.9), "civilian": Vector4(0.92, 0.82, 0.62, 0.9), "survivor3": Vector4(0.80, 0.86, 0.74, 0.9)}
+const CLOTH := {"survivor1": Vector4(0.44, 0.5, 0.62, 0.8), "survivor2": Vector4(0.76, 0.5, 0.39, 0.9), "civilian": Vector4(0.8, 0.68, 0.47, 0.9), "survivor3": Vector4(0.44, 0.48, 0.38, 0.9)}
+## Pantolonlar koyu: zeytin, kömür, soluk lacivert, koyu kahve (sıra ile, yan yana iki kişi aynı giymez)
+const PANTS := [Vector3(0.36, 0.38, 0.25), Vector3(0.31, 0.31, 0.33), Vector3(0.27, 0.32, 0.43), Vector3(0.38, 0.31, 0.25)]
 
 
 func dress(d) -> void:
 	if d.is_hero:
 		return
 	var body := String(d.member.get("body", "survivor1"))
-	var c := Vector4(rng.randf_range(0.82, 0.94), 0.86, rng.randf_range(0.76, 0.9), 0.45)
-	if not d.sheet.begins_with(body + "_") and CLOTH.has(body):
-		c = CLOTH[body]
-	var b := rng.randf_range(0.82, 1.08)
+	var c: Vector4 = CLOTH.get(body, CLOTH["survivor1"])
+	if body == "survivor3" and d.sheet.begins_with("survivor3_"):
+		c.w = 0.45                                  # kendi kazağı zaten yeşil, yalnız koyulur
+	var b := rng.randf_range(0.86, 1.1)
 	d.view.param("cloth", Vector4(c.x * b, c.y * b, c.z * b, c.w))
+	var i: int = f.defenders.find(d)
+	if i < 0:
+		i = f.defenders.size() + 1
+	var q: Vector3 = PANTS[i % PANTS.size()] * rng.randf_range(0.9, 1.12)
+	d.view.param("pants", Vector4(q.x, q.y, q.z, 0.95))
 
 
 ## Mevziye vardı.
