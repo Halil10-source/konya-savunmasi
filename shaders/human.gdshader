@@ -29,6 +29,7 @@ uniform vec4 cut = vec4(2.0);         // sol kol, sağ kol, sol bacak, sağ baca
 uniform vec2 cut2 = vec2(2.0, -1.0);  // baş; gövdenin altı (ikiye bölünme)
 uniform vec4 wnd = vec4(-1.0);        // iki yara: uzuv, konum
 uniform float char_k = 0.0;           // yanık karartması
+uniform float fade = 1.0;             // sönme
 uniform float air = 0.0;              // havada: yerdeki gölge küçülür (yükseklik px)
 
 varying vec2 lp;
@@ -144,7 +145,7 @@ void fragment() {
 	if (v_shadow > 0.5) {
 		if (scene < mine - bias || limb > 8.0 && col.a < 0.3) { discard; }
 		float h = clamp(length(cpos - foot) / 70.0, 0.0, 1.0);
-		COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.2, 0.8, col.a) * mix(0.42, 0.16 + 0.4 * v_dk, night_amount) * (1.0 - 0.75 * h) / (1.0 + air * 0.02));
+		COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.2, 0.8, col.a) * mix(0.42, 0.16 + 0.4 * v_dk, night_amount) * (1.0 - 0.75 * h) / (1.0 + air * 0.02) * fade);
 	} else {
 		float occ = 1.0;
 		if (sill_y < 1e8) {
@@ -188,6 +189,6 @@ void fragment() {
 		// harita render'ındaki ince tane
 		lit *= 1.0 + (wx_hash(floor(cpos * 1.6)) - 0.5) * 0.07;
 		// gölge pikselleri (kod yok, yarı saydam siyah) ışıktan etkilenmez
-		COLOR = vec4(mix(col.rgb * 0.5, lit, body), col.a);
+		COLOR = vec4(mix(col.rgb * 0.5, lit, body), col.a * fade);
 	}
 }

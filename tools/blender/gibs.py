@@ -2,7 +2,7 @@
 ve ortak parçalar (kaburga, bağırsak, et, kemik). Kesit yüzeyi et + kemikle kapatılır. Her parça 12 takla karesi.
 build_humans.py --gibs ile çalışır; ham kareler <out>/raw/gibs__<parça>.npz, paketleme pack_sheets.py --gibs."""
 
-GIB_VARS = ["walker", "walker5", "walker7", "soldier", "runner", "brute"]
+GIB_VARS = ["walker", "walker5", "walker7", "soldier", "runner", "brute", "office", "bride"]
 # parça: (uzuv kodu aralıkları {uzuv: (t0, t1)}, kesik noktaları [(uzuv, t)])
 CUTS = {
     "arm": ({1: (0.2, 1)}, [(1, 0.2)]), "fore": ({1: (0.52, 1)}, [(1, 0.52)]), "hand": ({1: (0.76, 1)}, [(1, 0.76)]),
@@ -30,13 +30,14 @@ def cut_piece(B, spec, out):
         code = np.rint(v * 255) - 1; limb = np.floor(code / 36); t = (code - limb * 36) / 35
         co = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(n, 3)
         keep = np.zeros(n, bool)
+        if os.environ.get("GIBDBG"):
+            print("  mesh", key, n, {int(l_): np.histogram(t[limb == l_], 10, (0, 1))[0].tolist() for l_ in np.unique(limb)})
         jag = np.array([noise.noise(Vector(p) * 30.0) for p in co]) * 0.025
         for li, (t0, t1) in ranges.items():
             keep |= (limb == li) & (t + jag >= t0) & (t <= t1 + (jag if t1 < 1 else 1))
         for (li, tc) in cuts:
-            m_ = (limb == li) & (np.abs(t - tc) < 0.05)
-            if key.startswith("body") or key == "body":
-                centers[(li, tc)].append(co[m_])
+            m_ = (limb == li) & (np.abs(t - tc) < 0.12)
+            centers[(li, tc)].append((0 if key.startswith("body") else 1, co[m_], t[m_]))
         bm = bmesh.new(); bm.from_mesh(me)
         bm.verts.ensure_lookup_table()
         kill = [f for f in bm.faces if not all(keep[q.index] for q in f.verts)]
@@ -46,21 +47,29 @@ def cut_piece(B, spec, out):
             bm.free(); bpy.data.meshes.remove(me); continue
         bm.to_mesh(me); bm.free()
         ob = bpy.data.objects.new("gib", me); out.objects.link(ob); obs.append(ob)
-    fl, bn = flesh_mat(), bone_mat()
-    for (li, tc), pts in centers.items():
-        pts = np.concatenate(pts) if pts else np.zeros((0, 3))
-        if len(pts) < 4:
+    fl, bn = flesh_mat("flesh_g", (0.15, 0.009, 0.008), 0.22), bone_mat("bone_g", 0.85)
+    for (li, tc), L_ in centers.items():
+        use = [e for e in L_ if e[0] == 0 and len(e[1]) > 8] or [e for e in L_ if len(e[1]) > 8]
+        if not use:
             continue
-        c = pts.mean(0); r_ = float(np.sqrt(((pts - c) ** 2).sum(1)).mean())
-        # kesit düzlemi: nokta bulutunun en ince ekseni
-        w, vec = np.linalg.eigh(np.cov((pts - c).T)); nrm = Vector(vec[:, 0])
+        pts = np.concatenate([e[1] for e in use]); tt = np.concatenate([e[2] for e in use])
+        lo_, hi_ = pts[tt < tc], pts[tt >= tc]
+        if len(lo_) < 3 or len(hi_) < 3:
+            continue
+        nrm = Vector(hi_.mean(0) - lo_.mean(0)).normalized()
+        nn_ = np.array(nrm); near = np.abs(tt - tc) < 0.05
+        sl = pts[near] if near.sum() > 5 else pts
+        c = sl.mean(0); q_ = sl - c; q_ = q_ - np.outer(q_ @ nn_, nn_); r_ = float(np.median(np.sqrt((q_ ** 2).sum(1)))) * 1.06
+        keep_hi = any(l_ == li and abs(a_ - tc) < 1e-6 for l_, (a_, b_) in ranges.items())
+        if not keep_hi:
+            nrm = -nrm      # nrm: kesikten parçanın içine
         q = nrm.to_track_quat("Z", "Y").to_matrix().to_4x4()
-        o = blob("cap", r_ * 1.0, (1.05, 1.05, 0.45), fl, li * 3 + tc * 9, 0.4); o.matrix_world = Matrix.Translation(Vector(c)) @ q
+        o = blob("cap", r_ * 1.0, (1.0, 1.0, 0.42), fl, li * 3 + tc * 9, 0.4); o.matrix_world = Matrix.Translation(Vector(c)) @ q
         mv_link(o, out); obs.append(o)
         if li != 0:
             side = 1 if li != 5 else 1
-            b_ = tube_mesh("bone", [Vector(c) - nrm * r_ * 0.9, Vector(c), Vector(c) + nrm * r_ * 0.9], [r_ * 0.3, r_ * 0.26, r_ * 0.33], bn, 8, wob=0.2, seed=li); mv_link(b_, out); obs.append(b_)
-        for k_ in range(4):     # sarkan lif ve deri şeritleri
+            b_ = tube_mesh("bone", [Vector(c) - nrm * r_ * 0.85, Vector(c), Vector(c) + nrm * r_ * 0.6], [r_ * 0.2, r_ * 0.24, r_ * 0.3], bn, 8, wob=0.2, seed=li); mv_link(b_, out); obs.append(b_)
+        for k_ in range(2):     # sarkan lif ve deri şeritleri
             d_ = Vector((rs.uniform(-1, 1), rs.uniform(-1, 1), rs.uniform(-1, 1))).normalized()
             p0 = Vector(c) + d_ * r_ * 0.6
             s_ = tube_mesh("str", [p0, p0 + d_ * r_ * 0.5 + nrm * r_ * rs.uniform(-0.6, 0.6), p0 + d_ * r_ * 0.7 + nrm * r_ * rs.uniform(-1.2, 1.2) + Vector((0, 0, -0.02))], [r_ * 0.16, r_ * 0.11, 0.002], fl, 5, wob=0.3, seed=k_)
@@ -75,7 +84,7 @@ def mv_link(o, coll):
 
 
 def common_pieces():
-    fl, bn, gt = flesh_mat(), bone_mat(), gut_mat()
+    fl, bn, gt = flesh_mat("flesh_g", (0.15, 0.009, 0.008), 0.22), bone_mat("bone_g", 0.85), gut_mat()
     P = {}
 
     def coll(n):
@@ -109,7 +118,7 @@ def common_pieces():
     return P
 
 
-def render_gib(name, coll, px):
+def render_gib(name, coll, px, cuts=()):
     """Parçayı ağırlık merkezine al, eğik bir eksende 12 karede takla attır."""
     pts = []
     for ob in coll.objects:
@@ -144,13 +153,29 @@ def render_gib(name, coll, px):
     for e in inst:
         bpy.data.objects.remove(e)
     a_ = res["aux"]; msk = a_[..., 3] > 0.5; r2 = np.where(msk[..., None], np.rint(a_[..., :2].astype(np.float64)), 0); n_ = r2 % 1024.0
+    # kesiğin yanındaki giysi ve deri kana bulanır (uzuv koduna göre), üstte seyrek sıçrama
+    code = np.where(msk, np.clip(a_[..., 2], 0, 1) * 255, 0).round() - 1; lim_ = np.floor(code / 36); t_ = (code - lim_ * 36) / 35
+    rs = np.random.RandomState(len(name))
+
+    def vn(q):      # yumuşak değer gürültüsü (kare başına farklı; parça hızla döndüğü için fark edilmez)
+        m = C // q + 2; g = rs.rand(R_FR, m, m).astype(np.float32); u = np.arange(C) / q; i = u.astype(int); f = u - i; f = f * f * (3 - 2 * f)
+        r_ = g[:, i] * (1 - f)[None, :, None] + g[:, i + 1] * f[None, :, None]
+        return r_[:, :, i] * (1 - f) + r_[:, :, i + 1] * f
+    nz = vn(7) * 0.6 + vn(3) * 0.4
+    g_ = np.zeros(msk.shape, np.float32)
+    for li, tc in cuts:
+        dd_ = np.abs(t_ - tc) * (0.55 if li != 5 else 0.8)
+        g_ = np.maximum(g_, np.where((lim_ == li) & (code >= 0), np.clip(1.15 - dd_ / 0.075 + (nz - 0.5) * 2.2, 0, 1), 0))
+    g_ = np.maximum(g_, np.where(code >= 0, np.clip((nz - 0.7) * 9, 0, 0.8), 0) if cuts else 0)[..., None] * 0.9
+    rgb = np.clip(res["color"][..., :3], 0, 1); lum = rgb.mean(-1, keepdims=True)
+    res["color"][..., :3] = rgb * (1 - g_) + g_ * (np.array([0.27, 0.022, 0.02]) * (0.3 + 1.3 * lum))
     aux = np.stack([np.where(msk, n_[..., 0] / 1023 * 255, 128), np.where(msk, n_[..., 1] / 1023 * 255, 128), msk * 255.0], -1).round().astype(np.uint8)
     np.savez_compressed(os.path.join(RAW, "gibs__%s.npz" % name), color=(np.clip(res["color"], 0, 1) * 255 + .5).astype(np.uint8), aux=aux, C=C, ss=px / PX, r=r_)
     print("GIB", name, C, "%.2f" % r_, flush=True)
 
 
 def run_gibs():
-    px = PX * SS
+    px = PX * float(os.environ.get("SS", "2.25"))
     done = lambda n: os.path.exists(os.path.join(RAW, "gibs__%s.npz" % n))
     for v in GIB_VARS:
         if only and v not in only or all(done(v + "_" + p) for p in CUTS):
@@ -163,11 +188,8 @@ def run_gibs():
                 continue
             c = bpy.data.collections.new("g")
             cut_piece(B, spec, c)
-            for ob in c.objects:
-                if "mv" not in ob.data.attributes:
-                    pass
             bpy.context.view_layer.update()
-            render_gib(v + "_" + p, c, px)
+            render_gib(v + "_" + p, c, px, spec[1])
     if not only or "common" in only:
         for n, c in common_pieces().items():
             bpy.context.view_layer.update()

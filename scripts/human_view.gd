@@ -23,7 +23,9 @@ var _ra := -2
 var _rb := -2
 var _flow := -1.0
 var _k := -1.0
+var _fl := Color(1, 1, 1, 0)
 var size_k := 1.0
+var _fade := 1.0
 
 
 func setup(sheet, with_shadow := true) -> void:
@@ -201,6 +203,11 @@ func point_at(nm: String, c: String, f: int, a: float) -> Variant:
 	return position + Vector2(sh.pts[i], sh.pts[i + 1]) * size_k / 16.0
 
 
+## ActorView ile aynı ad: lazer çıkışı ve namlu için.
+func gun_point(nm: String, _f := -1) -> Variant:
+	return point(nm)
+
+
 func place(iso, wpos: Vector2, z: float) -> void:
 	position = iso.screen(wpos, z)
 	z_index = iso.sort_z(wpos, z)
@@ -217,7 +224,16 @@ func set_shadow(on: bool) -> void:
 
 
 func set_flash(c: Color) -> void:
-	mat.set_shader_parameter("flash", c)
+	if c != _fl:
+		_fl = c
+		mat.set_shader_parameter("flash", c)
+
+
+## Sönme (ceset kaybolurken, sahneye girerken): gölge de aynı malzemeyi kullandığı için birlikte söner.
+func set_fade(a: float) -> void:
+	if a != _fade:
+		_fade = a
+		mat.set_shader_parameter("fade", a)
 
 
 func param(n: String, v: Variant) -> void:

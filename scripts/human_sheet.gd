@@ -26,9 +26,9 @@ static func open(n: String) -> RefCounted:
 	var s = load("res://scripts/human_sheet.gd").new()
 	s.name = n
 	s.ss = float(js["ss"])
-	s.tex = load(DIR + n + ".png")
-	s.aux = load(DIR + n + "_a.png")
-	s.flow = load(DIR + n + "_f.png")
+	s.tex = _tex(DIR + n + ".png")
+	s.aux = _tex(DIR + n + "_a.png")
+	s.flow = _tex(DIR + n + "_f.png")
 	s.tab = _i16(js["tab"])
 	s.pts = _i16(js["pt"])
 	var names: Array = js["pts"]
@@ -39,6 +39,25 @@ static func open(n: String) -> RefCounted:
 		var q: Dictionary = js["clips"][c]
 		s.clips[c] = {"f0": int(q["f0"]), "n": int(q["n"]), "nd": int(q["nd"]), "a0": float(q["a0"]), "da": float(q["da"]), "loop": bool(q["loop"]), "stride": float(q.get("stride", 0.0))}
 	return s
+
+
+static func request(n: String) -> void:
+	for e in ["", "_a", "_f"]:
+		ResourceLoader.load_threaded_request(DIR + n + e + ".png")
+
+
+static func ready(n: String) -> bool:
+	for e in ["", "_a", "_f"]:
+		if ResourceLoader.load_threaded_get_status(DIR + n + e + ".png") == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return false
+	return true
+
+
+static func _tex(p: String) -> Texture2D:
+	var st := ResourceLoader.load_threaded_get_status(p)
+	if st == ResourceLoader.THREAD_LOAD_LOADED or st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return ResourceLoader.load_threaded_get(p)
+	return load(p)
 
 
 static func _i16(b64: String) -> PackedInt32Array:

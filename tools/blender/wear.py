@@ -272,7 +272,7 @@ class Char2(Char):
         rs = random.Random(self.s.get("seed", 5) + len(gname))
         sd = rs.uniform(0, 50)
         if holes:
-            kill = [f for f in bm.faces if any((f.calc_center_median() - q).length < r_ * (1 + 0.35 * _nz(f.calc_center_median(), (14, 14, 14), sd)) for q, r_ in holes)]
+            kill = [f for f in bm.faces if any((f.calc_center_median() - q).length < r_ * (1 + 0.35 * _nz(f.calc_center_median(), (14, 14, 14), sd)) for q, r_ in holes) and self._arm_d(f.calc_center_median()) > 0.095]
             bmesh.ops.delete(bm, geom=kill, context="FACES")
         if tear > 0:
             vals = {f: _nz(f.calc_center_median(), (6, 6, 5), sd) + 0.45 * _nz(f.calc_center_median(), (21, 21, 17), sd * 2) for f in bm.faces}
@@ -346,6 +346,14 @@ class Char2(Char):
         if len(spec) > 2:
             opt.update(spec[2])
         return cloth2(self.name + "_" + key, spec[0], spec[1], **opt)
+
+    def _arm_d(self, p):
+        """Dinlenme pozunda kol eksenine uzaklık: gövde deliği kolu yemesin."""
+        R_ = self.h.arm.data.bones; d = 9.0
+        for sd in ("l", "r"):
+            a, b = R_["upperarm_" + sd].head_local, R_["hand_" + sd].head_local
+            a = a.lerp(b, 0.12); v = b - a; t = max(0.0, min(1.0, (p - a).dot(v) / v.length_squared)); d = min(d, (p - a - v * t).length)
+        return d
 
     def _hide_body(self, regions):
         """Giysinin altında kalan deriyi biraz içeri çek (delikten dışarı taşmasın), botun içini sil."""
@@ -550,7 +558,11 @@ class Char2(Char):
         me = self.body.data
         bm = bmesh.new(); bm.from_mesh(me)
         rl = bm.verts.layers.float_vector.get("rest")
-        kill = [f for f in bm.faces if any((sum((v[rl] for v in f.verts), Vector()) / len(f.verts) - q).length < r_ for q, r_ in holes)]
+        kill = []
+        for f in bm.faces:
+            c = sum((v[rl] for v in f.verts), Vector()) / len(f.verts)
+            if any((c - q).length < r_ for q, r_ in holes) and self._arm_d(c) > 0.09:
+                kill.append(f)
         bmesh.ops.delete(bm, geom=kill, context="FACES"); bm.to_mesh(me); bm.free()
 
     def _hair(self):

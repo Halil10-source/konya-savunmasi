@@ -150,11 +150,48 @@ def sheet(name, files, out):
     print("%-22s %4dx%-4d kare %4d doluluk %.0f%%  %.1f MB" % (name, W, H, len(frames), 100 * area / (W * H), W * H * (4 + 1 + 3 / 16) / 1e6), flush=True)
 
 
+def gibs(raw, out):
+    """Kopan parçalar: gibs__*.npz -> gibs.png, gibs_n.png (yarı çöz. normal), gibs.json."""
+    fr, own, meta, ss = [], [], {}, 1.0
+    for f in sorted(glob.glob(os.path.join(raw, "gibs__*.npz"))):
+        n = os.path.basename(f)[6:-4]; d = np.load(f); C = int(d["C"]); ss = float(d["ss"]); hs = []
+        meta[n] = {"f": [], "r": round(float(d["r"]), 3)}
+        for i in range(len(d["color"])):
+            c, a = d["color"][i], d["aux"][i]
+            m = c[..., 3] > 8; ys = np.where(m.any(1))[0]; xs = np.where(m.any(0))[0]
+            x0, x1, y0, y1 = max(0, xs[0] - 1), min(C, xs[-1] + 2), max(0, ys[0] - 1), min(C, ys[-1] + 2)
+            x0 -= x0 % 4; y0 -= y0 % 4; w = min((x1 - x0 + 3) // 4 * 4, C - x0); h = min((y1 - y0 + 3) // 4 * 4, C - y0)
+            c = c[y0:y0 + h, x0:x0 + w]; c = np.dstack([dilate_rgb(c[..., :3], c[..., 3], 5), c[..., 3]])
+            k = a[..., 2] > 0; idx = ndi.distance_transform_edt(~k, return_indices=True, return_distances=False); a = a[idx[0], idx[1]][y0:y0 + h, x0:x0 + w]
+            a = a.reshape(h // 2, 2, w // 2, 2, 3).astype(np.float32).mean((1, 3)).round().astype(np.uint8)
+            fr.append((c, a)); own.append(n); hs.append(ys[-1] - ys[0]); meta[n]["f"].append([0, 0, int(w), int(h), int(x0 - C // 2), int(y0 - C // 2)])
+        meta[n]["rest"] = [int(i) for i in np.argsort(hs)[:4]]
+    sizes = [(c.shape[1] + 4, c.shape[0] + 4) for c, _ in fr]; best = None
+    for W in range(512, 4097, 64):
+        if W * 4096 < sum(w * h for w, h in sizes):
+            continue
+        pos, H = pack(sizes, W); H = (H + 7) // 8 * 8
+        if H <= 4096 and (best is None or max(W, H) * 1e-3 + W * H < best[0]) and H < W * 2.2:
+            best = (W * H, W, H, pos)
+    _, W, H, pos = best
+    im = np.zeros((H, W, 4), np.uint8); nm = np.full((H // 2, W // 2, 3), 128, np.uint8); cnt = {}
+    for (c, a), n, (x, y) in zip(fr, own, pos):
+        h, w = c.shape[:2]; im[y:y + h, x:x + w] = c; nm[y // 2:(y + h) // 2, x // 2:(x + w) // 2] = a
+        i = cnt.get(n, 0); cnt[n] = i + 1; meta[n]["f"][i][:2] = [int(x), int(y)]
+    Image.fromarray(im).save(os.path.join(out, "gibs.png")); Image.fromarray(nm).save(os.path.join(out, "gibs_n.png"))
+    json.dump({"ss": ss, "size": [W, H], "p": meta}, open(os.path.join(out, "gibs.json"), "w"), separators=(",", ":"))
+    print("gibs", W, H, len(fr), "%.1f MB" % (W * H * 4.75 / 1e6))
+
+
 def main():
     raw, out = sys.argv[1], sys.argv[2]
+    if "--gibs" in sys.argv:
+        return gibs(raw, out)
     os.makedirs(out, exist_ok=True)
     g = {}
     for f in glob.glob(os.path.join(raw, "*__*.npz")):
+        if os.path.basename(f).startswith("gibs__") or f.endswith(".tmp.npz"):
+            continue
         g.setdefault(os.path.basename(f).split("__")[0], []).append(f)
     for n in sorted(sys.argv[3:] or g):
         sheet(n, g[n], out)
