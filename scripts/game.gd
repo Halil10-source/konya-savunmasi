@@ -618,6 +618,7 @@ func _on_night_end(won: bool) -> void:
 		mode = "over"
 		hud.show_gameover(n)
 		return
+	front.goal_settle()
 	var st: Dictionary = front.stats.duplicate()
 	st["combo"] = front.best_combo
 	st["bar"] = front.bar.total_frac()
@@ -679,6 +680,8 @@ func _on_night_end(won: bool) -> void:
 	state["parts"] = int(state.get("parts", 0)) + pg
 	extra.append("Tren parçası +%d (elde %d)." % [pg, state["parts"]])
 	_train_morning(extra)
+	if not front.goal.is_empty():
+		extra.push_front("Gece görevi (%s): %s" % [front.goal["text"], "başarıldı, +%d hurda." % front.goal["scrap"] if front.goal_done else "olmadı."])
 	mode = "results"
 	hud.show_results(n, st, extra)
 	save()

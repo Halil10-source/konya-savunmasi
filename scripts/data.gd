@@ -189,6 +189,29 @@ const TRAIN_STEPS := [
 const STEPS_PER_PHASE := 4
 
 ## Gecenin düşman listesi: [tip, gecikme] çiftleri (dalga dalga).
+## Gece görevleri: her gece bir tane, başarınca hurda (her üçüncüsünde ayrıca tren parçası).
+## key: front.stats alanı; base/per: hedef = base + per × gece; need: bu yükseltmelerden biri açık olmalı.
+const GOALS := [
+	{"key": "head", "text": "%d kafadan vuruş", "base": 4.0, "per": 0.5, "cap": 20},
+	{"key": "combo", "text": "Kahramanla art arda %d isabet", "base": 7.0, "per": 0.6, "cap": 30},
+	{"key": "hero", "text": "Kahramanla %d leş", "base": 6.0, "per": 1.0, "cap": 40},
+	{"key": "boom", "text": "Patlamayla %d leş", "base": 3.0, "per": 0.7, "cap": 25, "need": ["el_bombasi", "bombaatar", "varil", "mayin", "w_glauncher", "hg_glauncher"]},
+	{"key": "burn", "text": "Ateşle %d leş", "base": 3.0, "per": 0.5, "cap": 20, "need": ["molotof", "yanici", "w_flame"]},
+	{"key": "wall", "text": "Siperi %%%d üstünde tut", "fix": 60},
+]
+
+
+## Gecenin görevi: sıra gece numarasından gelir, aynı görev art arda çıkmaz.
+static func goal_of(n: int, lv: Callable) -> Dictionary:
+	var ok: Array = []
+	for g in GOALS:
+		if not g.has("need") or (g["need"] as Array).any(func(u): return int(lv.call(u)) > 0):
+			ok.append(g)
+	var g: Dictionary = ok[(n * 5 + n / 4) % ok.size()]
+	var target: int = int(g["fix"]) if g.has("fix") else mini(int(g["cap"]), int(round(float(g["base"]) + float(g["per"]) * n)))
+	return {"key": g["key"], "n": target, "text": String(g["text"]) % target, "scrap": 25 + 9 * n, "parts": 1 if n % 3 == 0 else 0}
+
+
 static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 	var plan := []
 	var waves := 3 if n < 4 else (4 if n < 12 else 5)

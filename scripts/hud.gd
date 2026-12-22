@@ -23,6 +23,7 @@ var lbl_kills: Label
 var btn_gren: Button
 var btn_molo: Button
 var btn_gun: Button
+var lbl_goal: Label
 var hint: Label
 var reload_bar: ProgressBar
 var btn_night: Button
@@ -390,6 +391,13 @@ func _build_night() -> void:
 	tr.add_child(k2[0])
 	lbl_kills = k2[1]
 	night_box.add_child(tr)
+	# gece görevi: üst ortada ince şerit
+	var gc := _chip("target", "", AMBER, 16)
+	lbl_goal = gc[1]
+	gc[0].set_anchors_preset(Control.PRESET_CENTER_TOP)
+	gc[0].grow_horizontal = Control.GROW_DIRECTION_BOTH
+	gc[0].position = Vector2(0, 10)
+	night_box.add_child(gc[0])
 	var br := HBoxContainer.new()
 	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	br.position = Vector2(-340, -92)
@@ -429,6 +437,11 @@ func update_night(f) -> void:
 		lbl_ammo.text = "%d / %d" % [f.ammo, f.hero_stats["mag"]]
 		reload_bar.visible = false
 	lbl_left.text = "Kalan %d" % f.remaining()
+	if not f.goal.is_empty():
+		var cur: int = int(f.stats[f.goal["key"]])
+		var done: bool = f.goal_done
+		lbl_goal.text = "%s   %s" % [f.goal["text"], "TAMAM" if done else ("%%%d" % cur if f.goal["key"] == "wall" else "%d/%d" % [mini(cur, f.goal["n"]), f.goal["n"]])]
+		lbl_goal.add_theme_color_override("font_color", GREEN if done else (RED if f.goal["key"] == "wall" and cur < int(f.goal["n"]) else PAPER))
 	lbl_kills.text = "Leş %d" % f.stats["kills"]
 	lbl_scrap.text = "%d  +%d" % [int(game.state["scrap"]), f.stats["scrap"]]
 	btn_gren.text = "BOMBA %d" % f.grenades
@@ -481,6 +494,8 @@ func show_night(n: int) -> void:
 	var wtxt: String = game.data.WEATHER_TEXT.get(game.front.weather, "")
 	if wtxt != "":
 		sub = wtxt + "\n" + sub
+	if not game.front.goal.is_empty():
+		sub += "\nGÖREV: %s  (+%d hurda)" % [game.front.goal["text"], game.front.goal["scrap"]]
 	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" else 2.2)
 
 
@@ -1478,6 +1493,8 @@ func show_results(n: int, st: Dictionary, extra: Array) -> void:
 			col = STEEL
 		elif es.contains("terfi") or es.contains("tamamlandı") or es.contains("EVRE"):
 			col = GREEN
+		elif es.begins_with("Gece görevi"):
+			col = GREEN if es.contains("başarıldı") else DIM
 		elif es.begins_with("Tren"):
 			col = STEEL
 		var l := _label("•  " + es, 17, col, "bold")
