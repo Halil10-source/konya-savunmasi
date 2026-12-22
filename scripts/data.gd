@@ -225,21 +225,40 @@ static func goal_of(n: int, lv: Callable) -> Dictionary:
 static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 	var plan := []
 	var waves := 3 if n < 4 else (4 if n < 12 else 5)
-	var total := mini(150, 16 + n * 6)
+	var total := mini(170, 14 + int(n * 7 * float(tune["count"])))
 	var t := 2.0
 	for w in waves:
 		var cnt := int(total / waves * (0.8 + 0.2 * w))
 		var gap := maxf(0.35, 1.6 - n * 0.09 - w * 0.12)
+		# dalganın ortasında sürü: üçte biri (gece ilerledikçe yarısı) omuz omuza gelir
+		var horde := int(cnt * clampf(0.2 + n * 0.025, 0.2, 0.5)) if n > 1 else 0
+		var h0 := int((cnt - horde) * 0.6)
 		for i in cnt:
 			var kind := _pick_kind(n, rng)
 			plan.append([kind, t])
-			t += gap * rng.randf_range(0.5, 1.5)
+			if i >= h0 and i < h0 + horde:
+				t += rng.randf_range(0.08, 0.3)
+			else:
+				t += gap * rng.randf_range(0.5, 1.5)
 		if n % 5 == 0 and w == waves - 1:
 			plan.append(["boss", t + 2.0])
 			if n >= 20:
 				plan.append(["boss", t + 8.0])
 		t += 9.0
 	return plan
+
+
+## Denge denemesinde (tools/balance.gd) eğriyi çarpmak için; oyunda hep 1.
+static var tune := {"hp": 1.0, "speed": 1.0, "count": 1.0}
+
+
+## Zombi canı ve hızı geceyle artar: ilk geceler kolay, 5. geceden sonra siper gerçekten sınanır.
+static func night_hp(n: int) -> float:
+	return 1.0 + (0.2 * (n - 1) + 0.013 * (n - 1) * (n - 1)) * float(tune["hp"])
+
+
+static func night_speed(n: int) -> float:
+	return 1.0 + minf(0.3, 0.02 * (n - 1)) * float(tune["speed"])
 
 
 ## Gecenin zombi karışımı: ilk gecelerde yalnız yürüyenler, sonra türler sırayla katılır (TYPE_FROM).

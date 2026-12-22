@@ -806,9 +806,9 @@ func _spawn_one(kind: String) -> void:
 	if sheet_list.is_empty():
 		sheet_list = ["walker"]
 	var sheet: String = sheet_list[rng.randi() % sheet_list.size()]
-	z.max_hp = z.spec["hp"] * (1.0 + 0.09 * (night_n - 1))
+	z.max_hp = z.spec["hp"] * data.night_hp(night_n)
 	z.hp = z.max_hp
-	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15) * (0.88 if weather == "snow" else 1.0)
+	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15) * data.night_speed(night_n) * (0.88 if weather == "snow" else 1.0)
 	z.r = m(z.spec["r"])
 	z.reward = z.spec["reward"]
 	z.pos = p

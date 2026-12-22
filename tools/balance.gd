@@ -1,0 +1,106 @@
+## Denge denemesi: oyunu baştan oynayan basit bir robot. Ekransız, gerçek zamandan hızlı çalışır.
+## godot --headless --fixed-fps 30 --path . -s tools/balance.gd -- [--nights=12] [--skill=0.7]
+extends SceneTree
+
+const WANT := ["silah_hasar", "siper", "kapasite", "silah_hiz", "gar", "kapasite", "siper", "sarjor", "can", "malzeme", "w_shotgun", "el_bombasi", "silah_hasar",
+	"mg", "egitim", "tel", "kapasite", "w_smg", "varil", "silah_hiz", "kritik", "bombaatar", "siper", "gar", "wl_rifle", "w_lmg", "zirh", "kapasite", "silah_hasar", "mayin", "mg_hasar", "delici",
+	"hg_lmg", "w_glauncher", "egitim", "silah_hasar", "w_sniper", "siper", "gar", "mg", "kapasite", "wl_rifle", "agl_hasar", "silah_hiz", "egitim", "malzeme", "can", "w_flame", "wl_lmg", "kritik"]
+
+var g
+var nights := 12
+var skill := 0.7
+var wi := 0
+var last_mode := ""
+var t0 := 0.0
+var clock := 0.0
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--nights="):
+			nights = int(a.get_slice("=", 1))
+		elif a.begins_with("--skill="):
+			skill = float(a.get_slice("=", 1))
+		elif a.begins_with("--tune="):
+			var q := a.get_slice("=", 1).split(",")
+			load("res://scripts/data.gd").tune = {"hp": float(q[0]), "speed": float(q[1]), "count": float(q[2])}
+	g = load("res://main.tscn").instantiate()
+	root.add_child(g)
+	print("gece;sonuç;süre;leş;hurda;siper%;en_dusuk%;ekip;hayatta;görev;cepte")
+
+
+func _process(delta: float) -> bool:
+	clock += delta
+	if g == null or not g.is_node_ready():
+		return false
+	if g.mode == "title" or g.mode == "":
+		if clock > 1.0:
+			g.state = g._default_state()
+			g._enter_day()
+		return false
+	if g.mode != last_mode:
+		var was: String = last_mode
+		last_mode = g.mode
+		t0 = clock
+		if was == "night":
+			var f = g.front
+			print("%d;%s;%d;%d;%d;%d;%d;%d;%d;%s;%s" % [f.night_n, "kazandı" if g.mode != "over" else "KAYBETTİ", int(f.t), f.stats["kills"], f.stats["scrap"], int(f.bar.total_frac() * 100),
+				int(f.stats["wall"]), f.defenders.size() - 1, g.crew().size(), "+" if f.goal_done else "-", str(int(g.state["scrap"]))])
+			if g.mode == "over" or f.night_n >= nights:
+				quit()
+				return true
+	match g.mode:
+		"results":
+			if clock - t0 > 0.5:
+				g.go_day()
+		"day":
+			if clock - t0 > 0.5:
+				_shop()
+				g.start_night()
+				t0 = clock + 1000.0
+		"night":
+			_aim(delta)
+	return false
+
+
+func _shop() -> void:
+	if g.repair_cost() > 0 and g.repair_cost() <= int(g.state["scrap"]):
+		g.repair()
+	while wi < WANT.size() and g.can_buy(WANT[wi]):
+		g.buy(WANT[wi])
+		wi += 1
+	# ekip silahları: açılan en iyi silahları dağıt
+	var open: Array = []
+	for w in ["lmg", "glauncher", "sniper", "smg", "shotgun", "flame"]:
+		if g.lv("w_" + w) > 0:
+			open.append(w)
+	var i := 0
+	for c in g.crew():
+		if i < open.size():
+			g.set_weapon(int(c["id"]), open[i])
+		i += 1
+
+
+## İnsan gibi: en yakındakine gecikmeli döner, her seferinde tam üstüne gelmez.
+var off := Vector2.ZERO
+var off_t := 0.0
+func _aim(delta: float) -> void:
+	var f = g.front
+	if not f.running or f.hero == null:
+		return
+	off_t -= delta
+	if off_t <= 0.0:
+		off_t = 0.7
+		off = Vector2.from_angle(randf() * TAU) * f.m(1.6) * (1.0 - skill)
+	var best = null
+	var bd := INF
+	for z in f.zombies:
+		if z.alive() and z.state != "enter":
+			var d: float = z.pos.x - (2000.0 if z.state == "breach" or z.state == "attack" else 0.0)
+			if d < bd:
+				bd = d
+				best = z
+	if best:
+		f.aim = f.aim.lerp(best.pos + off, minf(1.0, delta * lerpf(2.5, 8.0, skill)))
+	if f.grenades > 0 and best and f.zombies.size() > 9 and f.has_method("use_skill_at"):
+		f.use_skill_at("grenade", best.pos)
