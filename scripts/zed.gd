@@ -403,7 +403,7 @@ func die(z, dirw: Vector2, how: String) -> void:
 					z.die_clip = "die_head"
 		if z.die_clip == "die_knee":
 			z.die_ts = KNEE_T
-	z.die_deg += rng.randf_range(-16.0, 16.0)
+	z.die_deg += rng.randf_range(-48.0, 48.0)
 	v.pose(z.die_clip, _tab(z.die_ts, z.dead_t), z.die_deg, 0.1 if not z.legless else 0.2)
 
 

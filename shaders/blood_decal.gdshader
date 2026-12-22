@@ -14,7 +14,7 @@ global uniform float night_amount;
 #include "res://shaders/weather.gdshaderinc"
 #include "res://shaders/fxlight.gdshaderinc"
 
-uniform sampler2D atlas : filter_linear, repeat_disable;
+uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
 uniform vec4 cells[24];
 uniform float now = 0.0;
 

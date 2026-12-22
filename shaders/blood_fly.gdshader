@@ -14,7 +14,7 @@ global uniform vec4 iso_params;
 global uniform float night_amount;
 #include "res://shaders/maplight.gdshaderinc"
 
-uniform sampler2D atlas : filter_linear, repeat_disable;
+uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
 uniform vec4 cells[40];
 uniform float now = 0.0;
 
@@ -46,7 +46,7 @@ void vertex() {
 	alpha = INSTANCE_CUSTOM.z;
 	if (kind == 0.0 || kind == 3.0) {
 		ex = sp > 1.0 ? vel / sp : vec2(1.0, 0.0);
-		wh = vec2(sz * (0.7 + min(sp / 260.0, 1.4)), sz);
+		wh = vec2(sz * (0.6 + min(sp / 420.0, 0.95) * (0.6 + 0.8 * seed)), sz * (0.75 + 0.35 * seed));
 		alpha *= 1.0 - smoothstep(0.9, 1.0, t / life) * (kind == 3.0 ? 1.0 : 0.0);
 	} else {
 		float a = seed * 6.28 + (kind == 1.0 ? seed - 0.5 : (seed - 0.5) * 38.0) * t;

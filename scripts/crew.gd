@@ -47,7 +47,7 @@ func _clip(d, n: String) -> String:
 
 func shot(d) -> void:
 	d.fire_t = 0.0
-	if d.perch:
+	if d.perch and d.view.has("perch_fire"):
 		d.view.pose("perch_fire", 0.0, _deg(d), 0.03)
 	else:
 		d.view.pose(_clip(d, "fire"), 0.0, _deg(d), 0.03)
@@ -58,7 +58,7 @@ func _deg(d) -> float:
 
 
 func muzzle(d) -> Variant:
-	return d.view.point_at("mz", "perch_fire" if d.perch else _clip(d, "fire"), 0, _deg(d))
+	return d.view.point_at("mz", "perch_fire" if d.perch and d.view.has("perch_fire") else _clip(d, "fire"), 0, _deg(d))
 
 
 ## Atış klibinin kesirli karesi; -1: bitti. İlk dört kare tepme, sonrası pompa/sürgü çekişi.
@@ -245,6 +245,9 @@ func _perch(d, dt: float) -> void:
 	var v = d.view
 	var a := _deg(d)
 	d.st_t -= dt
+	if not v.has("perch_aim"):
+		v.pose("aim_hi", _breath(d, dt), a, 0.14)      # nişancı sayfası henüz yoksa
+		return
 	var fr := _fire_frame(d, "perch_fire")
 	if fr >= 0.0:
 		v.pose("perch_fire", fr, a, 0.05)

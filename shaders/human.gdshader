@@ -166,6 +166,9 @@ void fragment() {
 		vec3 alb = col.rgb * tone;
 		alb = mix(alb, vec3(0.17, 0.012, 0.01) + alb * 0.12, clamp(gore, 0.0, 1.0));
 		alb = mix(alb, alb * 0.12 + vec3(0.012), char_k);
+		// haritayla aynı renk düzeni: beyaz bezler kir pas içinde (parlak tonlar bastırılır), renkler biraz doygun
+		float al = dot(alb, vec3(0.3, 0.59, 0.11));
+		alb = mix(vec3(al), alb, 1.22) * mix(1.0, 0.60, smoothstep(0.28, 0.8, al));
 		alb = mix(alb, flash.rgb, flash.a);
 		vec3 lit = alb;
 		if (night_amount > 0.001) {
@@ -180,7 +183,8 @@ void fragment() {
 			vec3 moon = vec3(0.10, 0.135, 0.20) * max(n.y * 0.7 + n.z * 0.15, 0.0);
 			vec3 nl = alb * (t * (amb + key * df) + moon) + t * sp;
 			nl += alb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));
-			nl += v_haze * 0.05;
+			// haritanın karşıtlığı: koyular derin, ışık alan yüz belirgin
+			nl = mix(nl, nl * nl * 2.1 + nl * 0.28, 0.55) + v_haze * 0.03;
 			lit = mix(alb, nl, night_amount);
 		} else {
 			lit = alb * (0.72 + 0.42 * max(dot(n, v_dir), 0.0));

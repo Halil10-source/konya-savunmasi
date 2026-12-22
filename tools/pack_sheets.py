@@ -143,9 +143,9 @@ def sheet(name, files, out):
     json.dump(js, open(os.path.join(out, name + ".json"), "w"), separators=(",", ":"))
     mp = os.path.join(out, "characters.json")
     meta = json.load(open(mp)) if os.path.exists(mp) else {}
-    q = clips.get("aim") or clips.get("idle")
-    dd = q["nd"] // 2 if crew else 0
-    meta[name] = {"v": 2, "size": [W, H], "frames": len(frames), "portrait": [int(v) for v in tab[q["f0"] + dd * q["n"]][:4]]}
+    meta[name] = {"v": 2, "size": [W, H], "frames": len(frames)} | ({"portrait": meta[name]["portrait"]} if "portrait" in meta.get(name, {}) else {})
+    if "perch_aim" in clips:       # penceredeki nişancının klipleri: [ilk kare, kare sayısı, yön sayısı]
+        meta[name].update({k: [clips[k]["f0"], clips[k]["n"], clips[k]["nd"]] for k in clips if k.startswith("perch_")})
     json.dump(meta, open(mp, "w"), indent=0, ensure_ascii=False, sort_keys=True)
     print("%-22s %4dx%-4d kare %4d doluluk %.0f%%  %.1f MB" % (name, W, H, len(frames), 100 * area / (W * H), W * H * (4 + 1 + 3 / 16) / 1e6), flush=True)
 
@@ -183,8 +183,23 @@ def gibs(raw, out):
     print("gibs", W, H, len(fr), "%.1f MB" % (W * H * 4.75 / 1e6))
 
 
+def portraits(raw, out):
+    """Ekip ekranı portreleri: OUT/raw/portraits/<sayfa>.png -> portraits.png; konumlar characters.json'a yazılır."""
+    fs = sorted(glob.glob(os.path.join(raw, "portraits", "*.png")))
+    c = Image.open(fs[0]).size[0]; cols = 8
+    im = Image.new("RGBA", (cols * c, (len(fs) + cols - 1) // cols * c)); mp = os.path.join(out, "characters.json")
+    meta = json.load(open(mp))
+    for i, f in enumerate(fs):
+        n = os.path.basename(f)[:-4]; x, y = i % cols * c, i // cols * c
+        im.paste(Image.open(f).convert("RGBA"), (x, y)); meta.setdefault(n, {"v": 2})["portrait"] = [x, y, c, c]
+    im.save(os.path.join(out, "portraits.png")); json.dump(meta, open(mp, "w"), indent=0, ensure_ascii=False, sort_keys=True)
+    print("portre", len(fs), im.size)
+
+
 def main():
     raw, out = sys.argv[1], sys.argv[2]
+    if "--portraits" in sys.argv:
+        return portraits(raw, out)
     if "--gibs" in sys.argv:
         return gibs(raw, out)
     os.makedirs(out, exist_ok=True)

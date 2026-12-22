@@ -216,11 +216,12 @@ func drop(kind: String, p: Vector2, z: float, h: float, v: Vector2, vh: float, s
 
 ## Yönlü püskürme: dirw yer yönü (sıfırsa her yöne), n damla, spd hız (px/s), up düşey hız, cone rad.
 func spray(p: Vector2, z: float, h: float, dirw: Vector2, n: int, spd: float, up: float, cone := 0.6, size := 9.0, mist := 2) -> void:
-	for i in n:
+	for i in int(n * 1.35):
 		var d: Vector2 = Vector2.from_angle(dirw.angle() + randfn(0.0, cone * 0.6)) if dirw != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
 		var k := randf_range(0.25, 1.0)
-		var s := size * randf_range(0.6, 1.5) * (1.25 - 0.5 * k)
-		drop("drop", p, z, h * randf_range(0.9, 1.1), d * spd * k, up * randf_range(-0.2, 1.0), s, 1.0, s * randf_range(0.7, 1.3) if randf() < 0.42 else 0.0)
+		# çoğu ince damla, birkaçı iri: hepsi aynı boyda olunca iğne yağmuru gibi durur
+		var s := size * (0.34 + 1.05 * pow(randf(), 2.4)) * (1.2 - 0.4 * k)
+		drop("drop", p, z, h * randf_range(0.86, 1.12), d * spd * k, up * randf_range(-0.25, 1.0), s, 1.0, s * randf_range(0.9, 1.7) if randf() < 0.42 else 0.0)
 	for i in mist:
 		var d2: Vector2 = dirw.rotated(randf_range(-cone, cone)) if dirw != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
 		drop("mist", p, z, h, d2 * spd * randf_range(0.3, 0.9), up * 0.4, size * randf_range(1.8, 3.4), 0.5)
