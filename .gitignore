@@ -2,6 +2,6 @@
 build/
 *.tmp
 assets/characters/_tmp/
-tools/blender/__pycache__/
+__pycache__/
 *.apk
-tools/blender/tex/
+tools/blender/tex
