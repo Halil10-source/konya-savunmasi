@@ -69,5 +69,6 @@ static func _i16(b64: String) -> PackedInt32Array:
 	return out
 
 
+## Ekran kartında tuttuğu yer: renk sıkışık (ASTC/BC7, 1 bayt), yarı çözünürlüklü RGBA ve çeyrek çözünürlüklü RGB sıkışmamış.
 func bytes() -> int:
-	return int(tex.get_width() * tex.get_height() * (4.0 + 1.0 + 3.0 / 16.0))
+	return int(tex.get_width() * tex.get_height() * (1.0 + 1.0 + 3.0 / 16.0))

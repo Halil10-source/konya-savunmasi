@@ -949,8 +949,9 @@ func _portrait(sheet: String) -> Control:
 	var t := TextureRect.new()
 	t.texture = load("res://assets/ui/portraits/%s.png" % sheet.get_slice("_", 0))
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	t.custom_minimum_size = Vector2(84, 84)
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL      # yüksek çerçeveyi doldurur
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(t)
 	return p

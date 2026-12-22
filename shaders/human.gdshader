@@ -104,6 +104,10 @@ vec3 cut_at(ivec2 q) {
 	return r;
 }
 
+float scene_at(ivec2 i, ivec2 mx) {
+	return dec(texelFetch(map_depth, clamp(i, ivec2(0), mx), 0)) * iso_params.w + iso_params.z;
+}
+
 void fragment() {
 	vec2 qa = lp - oab.xy;
 	vec2 qb = lp - oab.zw;
@@ -151,7 +155,6 @@ void fragment() {
 	// derinlik testi: harita engelleri (torba, araç, duvar) adamı örter
 	float ce = iso_params.x;
 	float se = iso_params.y;
-	float scene = dec(texelFetch(map_depth, texel(map_depth, cpos), 0)) * iso_params.w + iso_params.z;
 	float mine;
 	float grounded = 0.0;
 	if (v_shadow > 0.5 || cpos.y > foot.y + 1.0) {
@@ -161,6 +164,7 @@ void fragment() {
 		mine = -(ce * foot.y / se + foot_z / se) - max(0.0, (foot.y - cpos.y) / ce) * se;
 	}
 	if (v_shadow > 0.5) {
+		float scene = dec(texelFetch(map_depth, texel(map_depth, cpos), 0)) * iso_params.w + iso_params.z;
 		if (scene < mine - bias || limb > 8.0 && col.a < 0.3) { discard; }
 		float h = clamp(length(cpos - foot) / 70.0, 0.0, 1.0);
 		COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.2, 0.8, col.a) * mix(0.42, 0.16 + 0.4 * v_dk, night_amount) * (1.0 - 0.75 * h) / (1.0 + air * 0.02) * fade);
@@ -170,7 +174,18 @@ void fragment() {
 			if (cpos.y > sill_y) { discard; }
 			occ = 0.62 + 0.38 * smoothstep(0.0, 9.0, sill_y - cpos.y);
 		} else {
-			if (scene < mine - bias) { discard; }
+			// dört yayılmış nokta: torbanın, sandığın kenarı basamak basamak kesilmez; tel, kablo gibi bir piksellik
+			// nesneler (tek nokta) adamın üstünde kesik çizgi bırakmaz
+			ivec2 dz = textureSize(map_depth, 0);
+			vec2 ts = vec2(dz) / map_rect.zw;
+			vec2 dp = (cpos - map_rect.xy) * ts;
+			vec2 o = max(ts * 0.95, vec2(0.95));
+			ivec2 mx = dz - ivec2(1);
+			float lim = mine - bias;
+			vec4 sc = step(vec4(lim), vec4(scene_at(ivec2(dp + vec2(-o.x, -o.y)), mx), scene_at(ivec2(dp + vec2(o.x, -o.y * 0.6)), mx), scene_at(ivec2(dp + vec2(-o.x * 0.6, o.y)), mx), scene_at(ivec2(dp + o), mx)));
+			float vis = dot(sc, vec4(0.25));
+			if (vis < 0.2) { discard; }
+			col.a *= smoothstep(0.1, 0.7, vis);
 			// hemen altındaki piksel torbanın arkasındaysa: torbaya yaslanma karanlığı
 			if (grounded < 0.5) {
 				float s2 = dec(texelFetch(map_depth, texel(map_depth, cpos + vec2(0.0, 5.0)), 0)) * iso_params.w + iso_params.z;
