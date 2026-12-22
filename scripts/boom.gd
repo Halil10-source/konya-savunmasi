@@ -263,7 +263,8 @@ func _process(delta: float) -> void:
 	for b in blasts:
 		if not b["on"]:
 			continue
-		b["t"] = float(b["t"]) + delta * float(b["speed"])
+		# ateş topu çabuk şişip söner, duman ağır ağır dağılır
+		b["t"] = float(b["t"]) + delta * float(b["speed"]) * (1.45 if float(b["t"]) < 0.4 else 0.85)
 		var me: Dictionary = books[b["book"]]["meta"]
 		var fr: Array = me["frames"]
 		var ft: float = 1.0 + float(b["t"]) * float(me["fps"])

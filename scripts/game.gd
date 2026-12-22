@@ -792,9 +792,16 @@ func _process(delta: float) -> void:
 				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 2, "mg_hiz": 1, "agl_hasar": 1, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
 				var nm := int(OS.get_environment("ST_MEN")) if OS.get_environment("ST_MEN") != "" else 5
 				state["lv"]["gar"] = int(OS.get_environment("ST_GAR")) if OS.get_environment("ST_GAR") != "" else 0
-				state["lv"].merge({"w_shotgun": 1, "w_smg": 1, "w_sniper": 1, "w_lmg": 1})
+				state["lv"].merge({"w_shotgun": 1, "w_smg": 1, "w_sniper": 1, "w_lmg": 1, "w_glauncher": 1, "w_flame": 1})
 				state["crew"] = []
-				var ws := ["rifle", "shotgun", "lmg", "sniper", "smg", "rifle", "shotgun"]
+				var ws: Array = ["rifle", "shotgun", "lmg", "sniper", "smg", "rifle", "shotgun"]
+				if OS.get_environment("ST_ARM") != "":      # denemede ekibin silahları: "flame,glauncher"
+					var arm := OS.get_environment("ST_ARM").split(",")
+					for i in ws.size():
+						ws[i] = arm[i % arm.size()]
+				if OS.get_environment("ST_HG") != "":
+					for w in data.HERO_GUN_ORDER:
+						state["lv"]["hg_" + w] = 1
 				for i in nm:
 					var c := _new_member(i)
 					c["weapon"] = ws[i]
