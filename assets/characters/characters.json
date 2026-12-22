@@ -45,6 +45,14 @@
 ],
 "v": 2
 },
+"hero_glauncher": {
+"frames": 313,
+"size": [
+2432,
+1632
+],
+"v": 2
+},
 "hero_lmg": {
 "frames": 313,
 "size": [
@@ -58,6 +66,14 @@
 "size": [
 1984,
 2416
+],
+"v": 2
+},
+"hero_sniper": {
+"frames": 358,
+"size": [
+2176,
+2512
 ],
 "v": 2
 },
