@@ -29,6 +29,7 @@ ap.add_argument("--parts", default="all")
 ap.add_argument("--name", default="")
 ap.add_argument("--steps", default="", help="virgüllü adım listesi (üretim)")
 ap.add_argument("--lock", default="", help="paylaşılan render kilidi dosyası (iş başına alınır)")
+ap.add_argument("--full", action="store_true", help="artımlı çizim yok: adımın bütün kutusu çizilir")
 args = ap.parse_args(sys.argv[1:])
 args_hdr = float(os.environ.get("ST_HDR", "0.0"))
 os.makedirs(args.out, exist_ok=True)
@@ -162,25 +163,71 @@ def clear_objs(before):
         bpy.data.meshes.remove(me)
 
 
-def step_box(before, pad=16):
-    """Sonradan eklenen nesnelerin ve yere düşen gölgelerinin ekran kutusu (oyun pikseli, 4'ün katı)."""
+def obj_box(o, d):
+    """Nesnenin ve yere düşen gölgesinin ekran kutusu (oyun pikseli). Işık: etki çevresi."""
+    if o.type == "LIGHT":
+        p = o.matrix_world.translation; r = 1.6
+        pts = [p + Vector((i, j, l)) * r for i in (-1, 1) for j in (-1, 1) for l in (-1, 1)]
+    else:
+        pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    us, vs = [], []
+    for p in pts:
+        q = p + d * (max(0.0, p.z) / -d.z)
+        for (w, z) in ((p, p.z), (q, 0.0)):
+            x, y = w.x / M, -w.y / M
+            us.append((x - y) * A); vs.append((x + y) * A * SE - z / M * CE)
+    return (min(us), min(vs), max(us), max(vs))
+
+
+def new_parts(before):
+    """Adımda eklenen parçalar: imza (biçim, yer, yüzey) -> ekran kutusu."""
     bpy.context.view_layer.update()
     sun = next(o for o in bpy.data.objects if o.type == "LIGHT" and o.data.type == "SUN")
     d = (sun.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()
-    us, vs = [], []
+    out = {}
     for o in bpy.data.objects:
-        if o in before or o.type != "MESH" or o.hide_render or not o.data.vertices:
+        if o in before or o.hide_render or o.type not in ("MESH", "LIGHT", "FONT", "CURVE") or (o.type == "MESH" and not o.data.vertices):
             continue
-        for c in o.bound_box:
-            p = o.matrix_world @ Vector(c)
-            q = p + d * (max(0.0, p.z) / -d.z)
-            for (w, z) in ((p, p.z), (q, 0.0)):
-                x, y = w.x / M, -w.y / M
-                us.append((x - y) * A); vs.append((x + y) * A * SE - z / M * CE)
+        h = [o.type, tuple(round(v, 3) for r in o.matrix_world for v in r)]
+        if o.type == "MESH":
+            v = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get("co", v)
+            mi = np.empty(len(o.data.polygons), np.int32); o.data.polygons.foreach_get("material_index", mi)
+            h += [zlib.crc32(np.round(v, 3).tobytes()), zlib.crc32(mi.tobytes())]
+        elif o.type == "LIGHT":
+            h += [round(o.data.energy, 3), tuple(round(c, 3) for c in o.data.color)]
+        else:
+            h += [str(getattr(o.data, "body", "")), round(getattr(o.data, "bevel_depth", 0.0), 4)]
+        h += [tuple(m.name if m else "" for m in getattr(o.data, "materials", []) or [])]
+        h += [tuple((m.type, round(getattr(m, "width", 0.0), 4), round(getattr(m, "thickness", 0.0), 4)) for m in o.modifiers)]
+        out[str(h)] = obj_box(o, d)
+    return out
+
+
+def fit_box(boxes, pad=16):
+    """Kutuların birleşimi: görüşe kırpılmış, 4'ün katı."""
     X, Y, W, HH = VIEW
-    x0, y0 = max(X, min(us) - pad), max(Y, min(vs) - pad); x1, y1 = min(X + W, max(us) + pad), min(Y + HH, max(vs) + pad)
+    x0, y0 = max(X, min(b[0] for b in boxes) - pad), max(Y, min(b[1] for b in boxes) - pad)
+    x1, y1 = min(X + W, max(b[2] for b in boxes) + pad), min(Y + HH, max(b[3] for b in boxes) + pad)
     x0, y0 = X + math.floor((x0 - X) / 4) * 4, Y + math.floor((y0 - Y) / 4) * 4
     return (x0, y0, math.ceil((x1 - x0) / 4) * 4, math.ceil((y1 - y0) / 4) * 4)
+
+
+def split_boxes(boxes, extra=9000.0):
+    """Değişen parçaları az alan kaplayan birkaç kutuda toplar. extra: ayrı bir render'ın sabit bedeli (px²)."""
+    X, Y, W, HH = VIEW
+    R = [fit_box([b], 12) for b in boxes if b[2] > X and b[3] > Y and b[0] < X + W and b[1] < Y + HH]
+    uni = lambda a, b: (min(a[0], b[0]), min(a[1], b[1]), max(a[0] + a[2], b[0] + b[2]) - min(a[0], b[0]), max(a[1] + a[3], b[1] + b[3]) - min(a[1], b[1]))
+    while len(R) > 1:
+        g, i, j = min((uni(R[i], R[j])[2] * uni(R[i], R[j])[3] - R[i][2] * R[i][3] - R[j][2] * R[j][3], i, j) for i in range(len(R)) for j in range(i))
+        if g > extra:
+            break
+        u = uni(R[i], R[j]); R = [r for n, r in enumerate(R) if n not in (i, j)] + [u]
+    return R
+
+
+def step_box(before, pad=16):
+    """Sonradan eklenen bütün parçaların ve gölgelerinin ekran kutusu."""
+    return fit_box(list(new_parts(before).values()), pad)
 
 
 def fast():
@@ -225,6 +272,21 @@ if "sheet" in only:         # bütün adımların küçük önizlemesi (tek sür
         render(os.path.join(args.out, "s%02d.jpg" % k), args.samples); clear_objs(before)
     sys.exit()
 
+if "boxes" in only:         # render yok: her adımda değişen yerin büyüklüğü
+    import train
+    H = camp.build(args.parts); light(); apply_rotation(); setup_camera(*VIEW, args.scale)
+    before = set(bpy.data.objects); prev = None
+    for k in range(25):
+        camp.FXP[:] = []; train.PROPS[:] = []
+        train.build(k, camp); rotate_new(before); q = new_parts(before)
+        full = fit_box(list(q.values()))
+        if prev is not None:
+            ch = [q[i] for i in q if i not in prev] + [prev[i] for i in prev if i not in q]
+            b = fit_box(ch); R = split_boxes(ch); ar = sum(r[2] * r[3] for r in R)
+            print("DEGISEN", k, "parca", len(ch), "/", len(q), "tek kutu %.2f" % (b[2] * b[3] / (full[2] * full[3])), "bolunmus %.2f" % (ar / (full[2] * full[3])), "kutu", len(R), int(ar), flush=True)
+        prev = q; clear_objs(before)
+    sys.exit()
+
 # ---- asıl üretim
 H = camp.build("all")
 base_fx = list(camp.FXP)
@@ -264,20 +326,61 @@ before = set(bpy.data.objects)
 sc.render.use_persistent_data = True       # durağan sahne bellekte kalır, adımlar arası yalnız tren eşitlenir
 
 
-def step_layer(k, name, with_props=True):
-    """k. adımın farkı: saydam kenarlı renk katmanı + aynı kırpımda derinlik."""
+def px_box(box):
+    S_ = args.scale
+    return int(round((box[0] - VIEW[0]) * S_)), int(round((box[1] - VIEW[1]) * S_)), int(round(box[2] * S_)), int(round(box[3] * S_))
+
+
+def whole(k):
+    """Bitmiş bir adımın bütün görüntüsü (renk 0..1, derinlik 8 bit) ve kırpımı."""
+    a = load_img(OUTF("base.png"))[..., :3].copy(); d = np.round(load_img(OUTF("base_d.png"))[..., :3] * 255).astype(np.uint8)
+    X, Y, w, h = json.load(open(OUTF("_t%02d.json" % k)))["crop"]
+    t = load_img(OUTF("t%02d.png" % k)); al = t[..., 3:4]
+    a[Y:Y + h, X:X + w] = a[Y:Y + h, X:X + w] * (1 - al) + t[..., :3] * al
+    d[Y:Y + h, X:X + w] = np.round(load_img(OUTF("t%02d_d.png" % k))[..., :3] * 255).astype(np.uint8)
+    return a, d, [X, Y, w, h]
+
+
+def paste_soft(a, r, X, Y, ramp=16.0):
+    """r kutusunu a'ya kenarları yumuşatarak yerleştirir (görüş sınırındaki kenarlar sert kalır)."""
+    h, w = r.shape[:2]; H_, W_ = a.shape[:2]; i, j = np.arange(w) + 0.5, np.arange(h) + 0.5; big = 1e9
+    fx_ = np.minimum(i if X > 0 else big, (w - i) if X + w < W_ else big) / ramp; fy_ = np.minimum(j if Y > 0 else big, (h - j) if Y + h < H_ else big) / ramp
+    m = np.clip(np.minimum(np.broadcast_to(fx_, (w,))[None, :], np.broadcast_to(fy_, (h,))[:, None]), 0, 1)[..., None]
+    a[Y:Y + h, X:X + w] = a[Y:Y + h, X:X + w] * (1 - m) + r * m
+
+
+def step_layer(k, name):
+    """k. adımın farkı: saydam kenarlı renk katmanı + aynı kırpımda derinlik.
+    Önceki adım hazırsa yalnız değişen parçaların (ve gölgelerinin) kutuları çizilip onun üstüne konur."""
+    t0 = time.time(); prev = None
+    if k > 0 and os.path.exists(OUTF("t%02d.png" % (k - 1))) and not args.full:
+        camp.FXP[:] = []; train.PROPS[:] = []
+        train.build(k - 1, camp); rotate_new(before); prev = new_parts(before); clear_objs(before)
     camp.FXP[:] = []; train.PROPS[:] = []
-    train.build(k, camp); rotate_new(before)
-    box = step_box(before); set_crop(box); print("KUTU", k, box, flush=True)
+    train.build(k, camp); rotate_new(before); now = new_parts(before)
+    if prev is None:
+        A_, D_, reg = load_img(OUTF("base.png"))[..., :3].copy(), np.round(load_img(OUTF("base_d.png"))[..., :3] * 255).astype(np.uint8), None
+        boxes = [fit_box(list(now.values()))]; dbox = boxes[0]
+    else:
+        A_, D_, reg = whole(k - 1)
+        ch = [now[i] for i in now if i not in prev] + [prev[i] for i in prev if i not in now]
+        boxes = split_boxes(ch); dbox = fit_box(ch)
+    print("KUTU", k, "artimli" if prev is not None else "tam", len(boxes), int(sum(b[2] * b[3] for b in boxes)), flush=True)
     tmp = OUTF("_tmp_%s.png" % name)
-    render(tmp, args.samples)
-    a = load_img(tmp)[..., :3]
-    S_ = args.scale; X, Y = int(round((box[0] - VIEW[0]) * S_)), int(round((box[1] - VIEW[1]) * S_))
-    h, w = a.shape[:2]
+    for b in boxes:
+        set_crop(b); render(tmp, args.samples); r = load_img(tmp)[..., :3]; X, Y, w, h = px_box(b)
+        if prev is None:
+            A_[Y:Y + h, X:X + w] = r
+        else:
+            paste_soft(A_, r, X, Y)
+        os.remove(tmp)
+    set_crop(dbox); render_depth("_tmpd_" + name, False, args.out)
+    X, Y, w, h = px_box(dbox)
+    D_[Y:Y + h, X:X + w] = np.round(load_img(OUTF("_tmpd_%s.png" % name))[..., :3] * 255).astype(np.uint8); os.remove(OUTF("_tmpd_%s.png" % name))
+    R = [px_box(b) for b in boxes] + [px_box(dbox)] + ([reg] if reg else [])
+    X, Y = min(r[0] for r in R), min(r[1] for r in R); w, h = max(r[0] + r[2] for r in R) - X, max(r[1] + r[3] for r in R) - Y
+    a, d8 = A_[Y:Y + h, X:X + w], D_[Y:Y + h, X:X + w]
     b_ = load_img(OUTF("base.png"))[Y:Y + h, X:X + w, :3]
-    render_depth("_tmpd_" + name, False, args.out)
-    d = load_img(OUTF("_tmpd_%s.png" % name)); os.remove(OUTF("_tmpd_%s.png" % name)); os.remove(tmp)
-    d8 = np.round(d[..., :3] * 255).astype(np.uint8)
     bd = np.round(load_img(OUTF("base_d.png"))[Y:Y + h, X:X + w, :3] * 255).astype(np.uint8)
     dv = lambda q: q[..., 0].astype(np.int32) * 256 + q[..., 1]
     diff = blur(np.abs(a - b_).max(-1), 2) > 0.022
@@ -286,11 +389,12 @@ def step_layer(k, name, with_props=True):
     al = np.clip(blur(blur(m_.astype(np.float32), 5) > 0.02, 5).astype(np.float32) * 1.15, 0, 1)
     ys, xs = np.where(al > 0.004)
     y0, y1 = max(0, ys.min() // 4 * 4), min(h, (ys.max() // 4 + 1) * 4); x0, x1 = max(0, xs.min() // 4 * 4), min(w, (xs.max() // 4 + 1) * 4)
-    out = np.dstack([np.round(a * 255), np.round(al * 255)]).astype(np.uint8)[y0:y1, x0:x1]
-    write_png8(OUTF(name + ".png"), out); write_png8(OUTF(name + "_d.png"), np.ascontiguousarray(d8[y0:y1, x0:x1]))
-    J = json.load(open(OUTF("_t%02d.json" % k))); J["crop"] = [X + x0, Y + y0, x1 - x0, y1 - y0]
+    out = np.dstack([np.round(np.clip(a, 0, 1) * 255), np.round(al * 255)]).astype(np.uint8)[y0:y1, x0:x1]
+    write_png8(OUTF(name + "_d.png"), np.ascontiguousarray(d8[y0:y1, x0:x1]))
+    J = json.load(open(OUTF("_t%02d.json" % k))); J["crop"] = [int(X + x0), int(Y + y0), int(x1 - x0), int(y1 - y0)]
     json.dump(J, open(OUTF("_t%02d.json" % k), "w"), ensure_ascii=False)
-    print("KATMAN", name, J["crop"], flush=True)
+    write_png8(OUTF(name + ".png"), out)         # en son: varlığı adımın bittiğini gösterir
+    print("KATMAN", name, J["crop"], "toplam %.0fs" % (time.time() - t0), flush=True)
     clear_objs(before)
 
 
