@@ -15,7 +15,7 @@ maps = []
 for d in ["front", "back"]:
     for k in ["day", "dusk", "night"]:
         maps.append("assets/scenes/%s/%s.png.import" % (d, k))
-maps += glob.glob("assets/scenes/back/s*/day.png.import") + glob.glob("assets/scenes/back/s*/noloco.png.import") + glob.glob("assets/scenes/back/s*/loco.png.import")
+maps += glob.glob("assets/scenes/front/s*/day.png.import") + glob.glob("assets/scenes/front/s*/night.png.import") + glob.glob("assets/scenes/back/s*/day.png.import") + glob.glob("assets/scenes/back/s*/noloco.png.import") + glob.glob("assets/scenes/back/s*/loco.png.import")
 for f in maps:
     if os.path.exists(f):
         setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "true"})
@@ -33,6 +33,10 @@ for f in glob.glob("assets/gibs/*.png.import"):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "true" if "blood" in f else "false"})
 for f in glob.glob("assets/props/*.png.import") + glob.glob("assets/barricade/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
+
+# patlama/ateş kareleri önçarpılmış alfa taşır: kenar düzeltmesi rengi bozar, kapalı olmalı
+for f in glob.glob("assets/fx/*.png.import"):
+    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 
 # sesler: kısa sesler QOA sıkıştırmalı WAV, döngüler/müzik döngülü OGG
 for f in glob.glob("assets/sfx/*.wav.import"):
