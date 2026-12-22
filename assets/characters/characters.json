@@ -55,6 +55,22 @@
 ],
 "v": 2
 },
+"civilian_flame": {
+"frames": 396,
+"size": [
+1920,
+2424
+],
+"v": 2
+},
+"civilian_glauncher": {
+"frames": 396,
+"size": [
+2688,
+1824
+],
+"v": 2
+},
 "civilian_lmg": {
 "frames": 396,
 "size": [
@@ -160,8 +176,8 @@
 "hero_glauncher": {
 "frames": 313,
 "size": [
-2432,
-1632
+2304,
+1768
 ],
 "v": 2
 },
@@ -381,6 +397,14 @@
 "act": 4,
 "dead": -1
 },
+"survivor2_flame": {
+"frames": 396,
+"size": [
+2816,
+1656
+],
+"v": 2
+},
 "survivor2_glauncher": {
 "frames": 396,
 "size": [
@@ -470,8 +494,8 @@
 "survivor3_glauncher": {
 "frames": 396,
 "size": [
-2560,
-1824
+2688,
+1752
 ],
 "v": 2
 },
@@ -502,8 +526,8 @@
 "survivor3_smg": {
 "frames": 396,
 "size": [
-2496,
-1776
+2624,
+1720
 ],
 "v": 2
 },
