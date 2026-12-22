@@ -63,14 +63,25 @@ def ij(x, y):
     return int((x - x0) / cell), int((y - y0) / cell)
 
 
-def near(seen, x, y, rmax=1.3):
+def clear(raw, ax, ay, bx, by):
+    """İki nokta arasındaki doğru engel hücresinden geçmiyor."""
+    n = max(1, int(math.hypot(bx - ax, by - ay) / 0.02))
+    for q in range(n + 1):
+        i, j = ij(ax + (bx - ax) * q / n, ay + (by - ay) * q / n)
+        if raw[j][i]:
+            return False
+    return True
+
+
+def near(seen, x, y, rmax=1.3, raw=None):
+    """En yakın erişilir hücre; raw verilirse arada engel olmayanı."""
     best, bd = None, rmax
     ci, cj = ij(x, y); k = int(rmax / cell) + 1
     for j in range(max(0, cj - k), min(nh, cj + k + 1)):
         for i in range(max(0, ci - k), min(nw, ci + k + 1)):
             if seen[j][i]:
                 d = math.hypot(x0 + (i + 0.5) * cell - x, y0 + (j + 0.5) * cell - y)
-                if d < bd:
+                if d < bd and (raw is None or clear(raw, x, y, x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell)):
                     best, bd = (i, j), d
     return best
 
@@ -82,12 +93,15 @@ def fix(sp, raw, seen, tag):
     if "z" in sp:          # iskele üstü: sabit durur, yürünmez
         out["p"] = [round(x * PX, 1), round(y * PX, 1)]; out["z"] = round(sp["z"] * PX, 1); out["face"] = [round((sp["face"][0] - x), 3), round((sp["face"][1] - y), 3)]
         return out
-    v = near(seen, x, y)
+    i, j = ij(x, y)
+    v = None if raw[j][i] else near(seen, x, y, 1.3, raw)
+    move = v is None         # durak engelin içinde ya da yolla arasında engel var: yolun ulaştığı yana kaydırılır
+    if move:
+        v = near(seen, x, y)
     if v is None:
         print("ULAŞILMAZ", tag, sp["p"]); return None
     vx, vy = x0 + (v[0] + 0.5) * cell, y0 + (v[1] + 0.5) * cell
-    i, j = ij(x, y)
-    if raw[j][i]:
+    if move:
         print("engelde, kaydırıldı", tag, sp["p"], "->", (round(vx, 2), round(vy, 2))); x, y = vx, vy
     out["face"] = [round(sp["face"][0] - x, 3), round(sp["face"][1] - y, 3)]
     out["p"] = [round(x * PX, 1), round(y * PX, 1)]; out["via"] = [round(vx * PX, 1), round(vy * PX, 1)]
