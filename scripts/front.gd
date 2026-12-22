@@ -298,6 +298,11 @@ func _prepare_sheets(crew_names: Array) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = night_n * 7919 + 13
 	night_sheets.clear()
+	# her savunmacının kendi sayfası var: ekip kalabalıksa zombi kılıkları birer azalır, telefonun doku belleği taşmaz
+	var uniq := {}
+	for n in crew_names:
+		uniq[n] = true
+	var crowded := uniq.size() > 7
 	var order: Array = kinds.keys()
 	order.sort_custom(func(a, _b): return a == "walker")
 	for k in order:
@@ -316,6 +321,8 @@ func _prepare_sheets(crew_names: Array) -> void:
 		if all.is_empty():
 			all = ["walker"]
 		var cap: int = {"walker": 5}.get(k, 3) if OS.get_environment("ST_KIND") == "" else 9
+		if cap < 9 and crowded:
+			cap -= 1
 		if k == "walker" and all.size() > cap:      # üçü alanın kendi ölüleri, ikisi başka yerden gelenler
 			var looks: Array = data.PLACES[game.place]["looks"]
 			var own := all.filter(func(q): return looks.has(q))

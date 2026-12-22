@@ -71,35 +71,43 @@
 ],
 "v": 2
 },
-"civilian_work": {
-"act": 4,
-"anchor": [
-75.0,
-117.0
+"civilian_sniper": {
+"frames": 466,
+"size": [
+2752,
+2568
 ],
-"carry": 8,
-"carry_n": 8,
+"v": 2
+},
+"civilian_work": {
+"frame": 175,
+"scale": 0.5714285714285714,
+"anchor": [
+87.5,
+136.5
+],
 "cols": 35,
-"dead": -1,
 "dirs": 8,
-"frame": 150,
-"hammer": 16,
-"hammer_n": 6,
-"idle": 34,
-"idle_n": 1,
-"scale": 0.6666666666666666,
-"sit": 32,
-"sit_n": 2,
-"talk": 28,
-"talk_n": 4,
+"wrap": 18,
+"work": true,
 "walk": 0,
 "walk_n": 8,
+"carry": 8,
+"carry_n": 8,
+"hammer": 16,
+"hammer_n": 6,
 "weld": 22,
 "weld_n": 2,
-"work": true,
-"wrap": 18,
 "wrench": 24,
-"wrench_n": 4
+"wrench_n": 4,
+"talk": 28,
+"talk_n": 4,
+"sit": 32,
+"sit_n": 2,
+"idle": 34,
+"idle_n": 1,
+"act": 4,
+"dead": -1
 },
 "climber": {
 "frames": 581,
@@ -128,8 +136,8 @@
 "hero": {
 "frames": 313,
 "size": [
-2432,
-1808
+1920,
+2328
 ],
 "v": 2
 },
@@ -152,8 +160,8 @@
 "hero_shotgun": {
 "frames": 349,
 "size": [
-1984,
-2416
+2688,
+1824
 ],
 "v": 2
 },
@@ -166,34 +174,34 @@
 "v": 2
 },
 "hero_work": {
-"act": 4,
+"frame": 175,
+"scale": 0.5714285714285714,
 "anchor": [
-75.0,
-117.0
+87.5,
+136.5
 ],
-"carry": 8,
-"carry_n": 8,
 "cols": 35,
-"dead": -1,
 "dirs": 8,
-"frame": 150,
-"hammer": 16,
-"hammer_n": 6,
-"idle": 34,
-"idle_n": 1,
-"scale": 0.6666666666666666,
-"sit": 32,
-"sit_n": 2,
-"talk": 28,
-"talk_n": 4,
+"wrap": 18,
+"work": true,
 "walk": 0,
 "walk_n": 8,
+"carry": 8,
+"carry_n": 8,
+"hammer": 16,
+"hammer_n": 6,
 "weld": 22,
 "weld_n": 2,
-"work": true,
-"wrap": 18,
 "wrench": 24,
-"wrench_n": 4
+"wrench_n": 4,
+"talk": 28,
+"talk_n": 4,
+"sit": 32,
+"sit_n": 2,
+"idle": 34,
+"idle_n": 1,
+"act": 4,
+"dead": -1
 },
 "office": {
 "frames": 557,
@@ -328,34 +336,34 @@
 "v": 2
 },
 "survivor1_work": {
-"act": 4,
+"frame": 175,
+"scale": 0.5714285714285714,
 "anchor": [
-75.0,
-117.0
+87.5,
+136.5
 ],
-"carry": 8,
-"carry_n": 8,
 "cols": 35,
-"dead": -1,
 "dirs": 8,
-"frame": 150,
-"hammer": 16,
-"hammer_n": 6,
-"idle": 34,
-"idle_n": 1,
-"scale": 0.6666666666666666,
-"sit": 32,
-"sit_n": 2,
-"talk": 28,
-"talk_n": 4,
+"wrap": 18,
+"work": true,
 "walk": 0,
 "walk_n": 8,
+"carry": 8,
+"carry_n": 8,
+"hammer": 16,
+"hammer_n": 6,
 "weld": 22,
 "weld_n": 2,
-"work": true,
-"wrap": 18,
 "wrench": 24,
-"wrench_n": 4
+"wrench_n": 4,
+"talk": 28,
+"talk_n": 4,
+"sit": 32,
+"sit_n": 2,
+"idle": 34,
+"idle_n": 1,
+"act": 4,
+"dead": -1
 },
 "survivor2_rifle": {
 "frames": 396,
@@ -390,34 +398,34 @@
 "v": 2
 },
 "survivor2_work": {
-"act": 4,
+"frame": 175,
+"scale": 0.5714285714285714,
 "anchor": [
-75.0,
-117.0
+87.5,
+136.5
 ],
-"carry": 8,
-"carry_n": 8,
 "cols": 35,
-"dead": -1,
 "dirs": 8,
-"frame": 150,
-"hammer": 16,
-"hammer_n": 6,
-"idle": 34,
-"idle_n": 1,
-"scale": 0.6666666666666666,
-"sit": 32,
-"sit_n": 2,
-"talk": 28,
-"talk_n": 4,
+"wrap": 18,
+"work": true,
 "walk": 0,
 "walk_n": 8,
+"carry": 8,
+"carry_n": 8,
+"hammer": 16,
+"hammer_n": 6,
 "weld": 22,
 "weld_n": 2,
-"work": true,
-"wrap": 18,
 "wrench": 24,
-"wrench_n": 4
+"wrench_n": 4,
+"talk": 28,
+"talk_n": 4,
+"sit": 32,
+"sit_n": 2,
+"idle": 34,
+"idle_n": 1,
+"act": 4,
+"dead": -1
 },
 "survivor3_flame": {
 "frames": 396,
@@ -476,34 +484,34 @@
 "v": 2
 },
 "survivor3_work": {
-"act": 4,
+"frame": 175,
+"scale": 0.5714285714285714,
 "anchor": [
-75.0,
-117.0
+87.5,
+136.5
 ],
-"carry": 8,
-"carry_n": 8,
 "cols": 35,
-"dead": -1,
 "dirs": 8,
-"frame": 150,
-"hammer": 16,
-"hammer_n": 6,
-"idle": 34,
-"idle_n": 1,
-"scale": 0.6666666666666666,
-"sit": 32,
-"sit_n": 2,
-"talk": 28,
-"talk_n": 4,
+"wrap": 18,
+"work": true,
 "walk": 0,
 "walk_n": 8,
+"carry": 8,
+"carry_n": 8,
+"hammer": 16,
+"hammer_n": 6,
 "weld": 22,
 "weld_n": 2,
-"work": true,
-"wrap": 18,
 "wrench": 24,
-"wrench_n": 4
+"wrench_n": 4,
+"talk": 28,
+"talk_n": 4,
+"sit": 32,
+"sit_n": 2,
+"idle": 34,
+"idle_n": 1,
+"act": 4,
+"dead": -1
 },
 "walker": {
 "frames": 557,

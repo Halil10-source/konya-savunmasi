@@ -1085,6 +1085,7 @@ func _fill_crew() -> void:
 		h.add_child(idv)
 		# değerler
 		var sv := VBoxContainer.new()
+		sv.custom_minimum_size = Vector2(246, 0)      # silah düğmeleri her satırda aynı hizada başlasın
 		sv.add_theme_constant_override("separation", 1)
 		var W: Dictionary = D.WEAPONS[st["weapon"]]
 		sv.add_child(_label(game.data.up(W["name"]), 16, STEEL, "headm"))
