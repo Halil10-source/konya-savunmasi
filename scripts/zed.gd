@@ -10,6 +10,8 @@ const STUMP := {"al": 0, "ar": 1, "ll": 2, "lr": 3}
 ## Yürüyüşün adım içindeki hızlanıp yavaşlaması (topallayan, sendeleyen öne atılır gibi yürür).
 const SURGE := {"walker": 0.42, "walker2": 0.16, "walker3": 0.3, "walker4": 0.5, "walker5": 0.16, "walker6": 0.3, "walker7": 0.42, "soldier": 0.4,
 	"brute": 0.3, "boss": 0.34, "bloater": 0.28, "charred": 0.35, "fireman": 0.28, "bride": 0.18, "office": 0.35, "coat": 0.3}
+## Fazla temiz duran giysiler sokağın kirine çekilir.
+const GRIME := {"walker7": Vector3(0.82, 0.74, 0.64), "walker2": Vector3(0.92, 0.88, 0.84)}
 ## Kopan parçanın giysisi: sayfa -> gibs.json ön eki
 const GIB_OF := {"walker": "walker", "walker2": "office", "walker3": "walker5", "walker4": "soldier", "walker5": "walker5", "walker6": "bride", "walker7": "walker7",
 	"runner": "runner", "runner2": "runner", "runner3": "walker5", "brute": "brute", "boss": "brute", "bloater": "office", "climber": "walker5", "charred": "walker5",
@@ -37,7 +39,7 @@ func begin(z) -> void:
 	var v = z.view
 	var l := rng.randf_range(0.8, 1.14)
 	var w := rng.randf_range(-0.05, 0.05)
-	v.param("tone", Vector3(l * (1.0 + w), l, l * (1.0 - w * 1.4)))
+	v.param("tone", Vector3(l * (1.0 + w), l, l * (1.0 - w * 1.4)) * GRIME.get(z.sheet, Vector3.ONE))
 	if z.kind != "boss":
 		v.set_size_k(rng.randf_range(0.93, 1.07))
 	v.param("min_light", 0.3)
