@@ -225,10 +225,12 @@ static func goal_of(n: int, lv: Callable) -> Dictionary:
 static func night_plan(n: int, rng: RandomNumberGenerator, place := "street") -> Array:
 	var plan := []
 	var waves := 3 if n < 4 else (4 if n < 12 else 5)
-	var total := mini(170, 14 + int(n * 7 * float(tune["count"])))
+	var total := mini(170, 14 + int(minf(n, 11.0 + (n - 11.0) * 0.45) * 7 * float(tune["count"])))      # 11. geceden sonra kalabalık daha yavaş artar, tür ve can ağırlaşır
 	var t := 2.0
 	for w in waves:
 		var cnt := int(total / waves * (0.8 + 0.2 * w))
+		if n % 5 == 0 and w == waves - 1:
+			cnt = int(cnt * (0.85 if n < 10 else 0.62))      # son dalgada dev var: yanındaki sürü daha seyrek
 		var gap := maxf(0.35, 1.6 - n * 0.09 - w * 0.12)
 		# dalganın ortasında sürü: üçte biri (gece ilerledikçe yarısı) omuz omuza gelir
 		var horde := int(cnt * clampf(0.2 + n * 0.025, 0.2, 0.5)) if n > 1 else 0
@@ -261,12 +263,12 @@ static var tune := {"hp": 1.0, "speed": 1.0, "count": 1.0, "dmg": 1.0}
 
 ## Zombi canı ve hızı geceyle artar: ilk geceler kolay, 5. geceden sonra siper gerçekten sınanır.
 static func night_hp(n: int) -> float:
-	return 1.0 + 0.2 * (n - 1) * float(tune["hp"]) + 0.013 * (n - 1) * (n - 1) * lerpf(1.0, float(tune["hp"]), 0.35)
+	return 1.0 + 0.2 * (n - 1) * float(tune["hp"]) + 0.013 * minf((n - 1) * (n - 1), 169.0 + (n - 14) * 14.0) * lerpf(1.0, float(tune["hp"]), 0.35)
 
 
 ## Zombinin vuruşu da geceyle ağırlaşır (ilk iki gece aynı). w: zorluğun payı (sipere tam, adamlara üçte bir).
 static func night_dmg(n: int, w := 1.0) -> float:
-	return (1.0 + 0.045 * maxf(0.0, minf(n, 24) - 2.0)) * lerpf(1.0, float(tune["dmg"]), clampf((n - 1) / 3.0, 0.0, 1.0) * w)
+	return (1.0 + 0.045 * maxf(0.0, minf(n, 10.0 + (n - 10.0) * 0.4) - 2.0)) * lerpf(1.0, float(tune["dmg"]), clampf((n - 1) / 3.0, 0.0, 1.0) * w)
 
 
 static func night_speed(n: int) -> float:
@@ -288,7 +290,7 @@ const PLACES := {
 		"mix": {"runner": 1.1, "climber": 1.2}, "looks": ["office", "bride", "walker5", "fireman", "walker2", "coat"]},
 	"rails": {"name": "Peronlar", "boss": "boss_rail", "boss_name": "YOL USTASI", "boss_tip": "Koşup sipere toslar: hücumunu yoğun ateşle ya da patlayıcıyla kes.", "dz": -0.06,
 		"intro": "Trenin önünü açmak için peronlar savunulacak. Sürü artık raylardan geliyor.",
-		"mix": {"soldier": 1.5, "brute": 1.25, "charred": 1.3, "bloater": 0.7, "climber": 0.8}, "looks": ["walker7", "walker", "walker3", "coat", "office"]},
+		"mix": {"soldier": 1.35, "brute": 1.1, "charred": 1.3, "bloater": 0.7, "climber": 0.8}, "looks": ["walker7", "walker", "walker3", "coat", "office"]},
 	"harbor": {"name": "Liman sahası", "boss": "boss_sea", "boss_name": "DALGIÇ", "boss_tip": "Pirinç başlığı kurşun geçirmez: önce başlığı kır, sonra kafaya vur.", "dz": -0.02,
 		"intro": "Kömür ve yağ limandaki konteynerlerde. Rıhtım bu gece tutulacak.",
 		"mix": {"bloater": 1.7, "crawler": 1.4, "runner": 0.85, "soldier": 0.7}, "looks": ["walker4", "walker7", "walker6", "walker3", "fireman"]},

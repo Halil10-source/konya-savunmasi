@@ -1,5 +1,6 @@
 ## Denge denemesi: oyunu baştan oynayan basit bir robot. Ekransız, gerçek zamandan hızlı çalışır.
 ## godot --headless --fixed-fps 30 --path . -s tools/balance.gd -- [--nights=12] [--skill=0.7] [--diff=1] [--tune=can,hız,sayı,vuruş]
+##   --dump=GECE:dosya  o gecenin sabahındaki kaydı yazar;  --load=dosya --tries=6  o sabahtan başlayıp aynı geceyi defalarca oynar
 extends SceneTree
 
 const WANT := ["silah_hasar", "siper", "kapasite", "silah_hiz", "gar", "kapasite", "siper", "sarjor", "can", "malzeme", "w_shotgun", "el_bombasi", "silah_hasar",
@@ -16,6 +17,9 @@ var wi := 0
 var last_mode := ""
 var t0 := 0.0
 var clock := 0.0
+var dump := ""
+var from := {}
+var tries := 6
 
 
 func _initialize() -> void:
@@ -29,6 +33,12 @@ func _initialize() -> void:
 			tune = {"hp": float(q[0]), "speed": float(q[1]), "count": float(q[2]), "dmg": float(q[3])}
 		elif a.begins_with("--diff="):
 			diff = int(a.get_slice("=", 1))
+		elif a.begins_with("--dump="):
+			dump = a.get_slice("=", 1)
+		elif a.begins_with("--load="):
+			from = str_to_var(FileAccess.get_file_as_string(a.get_slice("=", 1)))
+		elif a.begins_with("--tries="):
+			tries = int(a.get_slice("=", 1))
 	g = load("res://main.tscn").instantiate()
 	root.add_child(g)
 	print("gece;sonuç;süre;leş;hurda;siper%;en_dusuk%;ekip;hayatta;görev;cepte")
@@ -41,10 +51,14 @@ func _process(delta: float) -> bool:
 	if g.mode == "title" or g.mode == "":
 		if clock > 1.0:
 			g.state = g._default_state()
+			if not from.is_empty():
+				g.state = from["state"].duplicate(true)
+				wi = from["wi"]
 			g.set_difficulty(diff, false)
 			if not tune.is_empty():
 				load("res://scripts/data.gd").tune = tune
 			g.prefs.d["tips"] = false
+			g.sfx.set_muted(true)      # onlarca kat hızlı koşarken motorun ses iş parçacığıyla yarışmasın
 			g._enter_day()
 		return false
 	if g.mode != last_mode:
@@ -55,6 +69,22 @@ func _process(delta: float) -> bool:
 			var f = g.front
 			print("%d;%s;%d;%d;%d;%d;%d;%d;%d;%s;%s" % [f.night_n, "kazandı" if g.mode != "over" else "KAYBETTİ", int(f.t), f.stats["kills"], f.stats["scrap"], int(f.bar.total_frac() * 100),
 				int(f.stats["wall"]), f.defenders.size() - 1, g.crew().size(), "+" if f.goal_done else "-", str(int(g.state["scrap"]))])
+			if g.mode == "over":      # neden kaybedildi: sahada kim kaldı, kahramanın canı, siperin parçaları
+				var left := {}
+				for z in f.zombies:
+					if z.alive():
+						left[z.kind] = int(left.get(z.kind, 0)) + 1
+				print("  kayıp: saha %s, gelecek %d, kahraman %d, siper %s, hava %s, yer %s" % [left, f.plan.size() - f.plan_i, int(f.hero.hp) if f.hero else -1, f.bar.segs.map(func(q): return int(100.0 * q["hp"] / q["max"])), f.weather, g.place])
+			if not from.is_empty():
+				tries -= 1
+				if tries <= 0:
+					quit()
+					return true
+				g.state = from["state"].duplicate(true)
+				g._enter_day()
+				last_mode = "day"
+				t0 = clock
+				return false
 			fails = fails + 1 if g.mode == "over" else 0
 			if fails > 3 or (g.mode != "over" and f.night_n >= nights):
 				quit()
@@ -77,6 +107,11 @@ func _process(delta: float) -> bool:
 							can.append(i)
 					print("  olay %s: %s" % [ev["title"], g.Events.pick(g, can.pick_random())[1]])
 				_shop()
+				if dump != "" and int(g.state["night"]) == int(dump.get_slice(":", 0)):
+					var fa := FileAccess.open(dump.substr(dump.find(":") + 1), FileAccess.WRITE)
+					fa.store_string(var_to_str({"state": g.state, "wi": wi}))
+					fa.close()
+					dump = ""
 				g.start_night()
 				t0 = clock + 1000.0
 		"night":

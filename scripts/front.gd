@@ -950,7 +950,7 @@ func _spawn_one(kind: String) -> void:
 	z.dmg = z.spec["dmg"] * dmg_k * mercy_k
 	z.dmg_def = z.spec["dmg"] * data.night_dmg(night_n, 0.3) * mercy_k
 	if kind == "boss":      # devin canı ve vuruşu daha yavaş büyür: gece tek vuruşta bitmesin
-		z.max_hp = z.spec["hp"] * pow(data.night_hp(night_n), 0.72) * mercy_k * (0.76 if night_n < 10 else (0.9 if night_n < 15 else 1.0))      # ilk dev tanışma niyetine
+		z.max_hp = z.spec["hp"] * pow(data.night_hp(night_n), 0.72) * mercy_k * (0.76 if night_n < 10 else (0.88 if night_n < 15 else (0.7 if night_n < 20 else 0.6)))      # ilk dev tanışma niyetine
 		z.dmg = z.spec["dmg"] * lerpf(1.0, dmg_k, 0.4) * mercy_k
 	if OS.get_environment("ST_KIND").contains(":"):
 		z.max_hp *= float(OS.get_environment("ST_KIND").get_slice(":", 1))
@@ -1431,6 +1431,12 @@ func debug_fx() -> void:
 		if z.alive() and z.state != "enter" and z.kind != "boss":
 			zs.append(z)
 	zs.sort_custom(func(a, b): return a.pos.x < b.pos.x)
+	for z in zombies:      # dalgıcın safrası: biri havada, biri yere çarpmış
+		if z.boss == "boss_sea" and z.alive():
+			_boss_spit(z)
+			shells[-1]["to"] = z.pos - Vector2(m(9.0), 0)
+			_bile_hit(z.pos - Vector2(m(5.0), m(2.0)), m(1.4))
+			break
 	if hero:
 		var mp := _muzzle_point(hero)
 		fx.muzzle(mp, Vector2(1, 0.3).normalized(), hero.view.z_index + 1, false, true, true)
@@ -1705,7 +1711,7 @@ func _bile_hit(p: Vector2, r: float) -> void:
 	_snd("bloat", p, z0, -5.0, 0.1, 10)
 	for d in defenders:
 		if d.alive() and d.pos.distance_to(p) < r and absf(d.z - z0) < m(1.3):
-			_hurt_def(d, 20.0 * data.night_dmg(night_n, 0.3) * mercy_k, null)
+			_hurt_def(d, (12.0 if d.is_hero else 18.0) * data.night_dmg(night_n, 0.3) * mercy_k, null)
 	if absf(p.x - bar.x) < m(1.5):
 		bar.damage(bar.seg_at(p.y), 70.0 * dmg_k * mercy_k, p.y)
 
@@ -1724,7 +1730,8 @@ func _boss_roar(z, txt: String) -> void:
 
 
 func _hurt_def(d, amount: float, z) -> void:
-	d.hp -= amount * (1.0 - 0.1 * lvl("gar"))
+	# tek vuruş kahramanı deviremez: dev terasa çıktığında oyuncunun üç vuruşluk zamanı vardır
+	d.hp -= minf(amount * (1.0 - 0.1 * lvl("gar")), d.max_hp * (0.36 if d.is_hero else 0.75))
 	d.flash = 0.12
 	var sp: Vector2 = iso.screen(d.pos, d.z)
 	var hd: Vector2 = (d.pos - z.pos).normalized() if z != null else Vector2(0, -1)

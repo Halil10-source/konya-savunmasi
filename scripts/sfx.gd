@@ -206,9 +206,15 @@ func _process(delta: float) -> void:
 		if mus_lin[i] <= 0.001:
 			if p.playing and not mus_on:
 				p.stop()
-			p.volume_db = -80.0
+			_vol(p, -80.0)
 		else:
-			p.volume_db = MUS_DB[i] + linear_to_db(mus_lin[i])
+			_vol(p, MUS_DB[i] + linear_to_db(mus_lin[i]))
+
+
+## Yalnız duyulur bir fark varsa yazar: her yazış motorun ses iş parçacığıyla paylaşılan yeni bir kayıt açar.
+func _vol(p: AudioStreamPlayer, db: float) -> void:
+	if absf(p.volume_db - db) > 0.08:
+		p.volume_db = db
 
 
 func _fade_to(p: AudioStreamPlayer, db: float, t: float, stop_after := false) -> void:

@@ -279,7 +279,7 @@ def rails(G):
                              ("cardboard_box_01", 14.6, -10.9, PZ, dict(rot=0.5)), ("korean_public_payphone_01", 7.6, -13.55, PZ + 0.9, dict(rot=0.0))):
         gm(n, x, y, z, ground=False, **kw)
     text("PERON 1", 5.7, -13.84, PZ + 2.75, 0.5, MAT["pk"]); text("X", 12.2, -13.84, PZ + 1.0, 1.1, MAT["pr"], "PermanentMarker-Regular.ttf")
-    text("GELMEYİN", 9.0, PY + 0.06, 0.12, 0.5, MAT["pr"], "PermanentMarker-Regular.ttf", rot=0.03)
+    text("GELME", 9.0, PY + 0.06, 0.12, 0.5, MAT["pr"], "PermanentMarker-Regular.ttf", rot=0.03)
 
     # ------------------------------------------------------------------ terk edilmiş katar (kuzey hattı): ekspres vagonu, yanık vagon, devrik yük vagonu
     e = empty("express", 17.3, TN, 0.11, rx=0.03)
@@ -561,7 +561,7 @@ def harbor(G):
         gm(R.choice(("cement_bag", "compost_bags", "cardboard_box_01", "wooden_crate_01", "wooden_crate_02", "plastic_crate_01")), 9.7 + R.uniform(-0.5, 3.6), -6.75 + R.uniform(-0.7, 0.5), 0.0, rot=R.uniform(0, 6), ground=False)
     for (x, r) in ((3.9, 1.3), (5.6, 1.3), (7.3, 1.3), (8.9, 1.2), (10.4, 1.0), (12.0, 1.0), (13.4, 0.9), (23.6, 1.3), (25.3, 1.3), (27.0, 1.3), (28.6, 1.3)):
         Q.obst(x, -7.6, r)
-    text("GİRME", 5.4, YC + W2 / 2 + 0.05, 0.35, 0.72, MAT["pr"], "PermanentMarker-Regular.ttf", rot=0.05)
+    text("KAÇ", 5.4, YC + W2 / 2 + 0.05, 0.35, 0.72, MAT["pr"], "PermanentMarker-Regular.ttf", rot=0.05)
     text("X", 27.6, YC + 0.1 + W2 / 2 + 0.06, 0.5, 1.3, MAT["pr"], "PermanentMarker-Regular.ttf")
     # portal vinç ayağı: kutu kiriş, merdiven, projektör
     g = Geo("gantry", CON["yellow"], bevel=0.02)
