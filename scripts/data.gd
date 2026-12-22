@@ -58,7 +58,7 @@ const WEAPON_ORDER := ["rifle", "shotgun", "smg", "sniper", "lmg", "glauncher", 
 const HERO_GUNS := {
 	"rifle": {"name": "Piyade tüfeği", "short": "TÜFEK", "dmg": 24.0, "rate": 5.0, "mag": 30, "reload": 2.2, "turn": 420.0, "acc": 1.0, "kick": 1.0, "sound": "rifle"},
 	"shotgun": {"name": "Pompalı", "short": "POMPALI", "dmg": 15.0, "rate": 1.25, "mag": 8, "reload": 2.9, "turn": 460.0, "acc": 1.0, "kick": 1.8, "pellets": 9, "spread": 7.5, "range": 14.0, "sound": "shotgun"},
-	"lmg": {"name": "Ağır makineli", "short": "MAKİNELİ", "dmg": 19.0, "rate": 9.5, "mag": 100, "reload": 5.0, "turn": 230.0, "acc": 0.86, "kick": 0.7, "sound": "mg"},
+	"lmg": {"name": "Ağır makineli", "short": "MAKİNELİ", "dmg": 21.0, "rate": 9.5, "mag": 100, "reload": 5.0, "turn": 230.0, "acc": 0.86, "kick": 0.7, "sound": "mg"},
 	"sniper": {"name": "Keskin nişancı", "short": "KESKİN", "dmg": 165.0, "rate": 0.95, "mag": 6, "reload": 3.0, "turn": 260.0, "acc": 1.1, "kick": 2.2, "pierce": 3, "sound": "sniper"},
 	"glauncher": {"name": "Bombaatar", "short": "BOMBAATAR", "dmg": 105.0, "rate": 1.1, "mag": 6, "reload": 4.0, "turn": 300.0, "acc": 1.0, "kick": 1.6, "radius": 1.8, "min": 4.0, "sound": "thump"},
 }

@@ -55,6 +55,13 @@ func _process(delta: float) -> bool:
 				g.go_day()
 		"day":
 			if clock - t0 > 0.5:
+				if g.state.has("event"):      # sabah olayı: gücü yeten cevaplardan rastgele biri
+					var ev: Dictionary = g.Events.by_id(g.state["event"]["id"])
+					var can := []
+					for i in ev["opts"].size():
+						if g.Events.can_pick(g, ev["opts"][i]):
+							can.append(i)
+					print("  olay %s: %s" % [ev["title"], g.Events.pick(g, can.pick_random())[1]])
 				_shop()
 				g.start_night()
 				t0 = clock + 1000.0

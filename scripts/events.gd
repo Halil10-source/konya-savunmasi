@@ -1,0 +1,233 @@
+## Sabah olayları: telsiz çağrıları, kapıya gelenler, gardaki küçük ikilemler. Her olayın iki üç cevabı ve açık bir bedeli var.
+## Seçimin etkisi: hurda, parça, ilaç, bomba, siper, ekip ya da yalnız o gece süren bir hâl (state["mod"]).
+extends RefCounted
+
+## img: olay kartının başındaki kare, ön sahnenin haritasından kesilir [gündüz/gece, u, v] (oyun pikseli).
+## need: scrap, meds (en az), room (ekipte yer), crew (en az kişi), hurt (yaralı var). min: en erken gece.
+## Cevap: t (düğme), fx (etki), say (sonuç); p varsa zar atılır: tutmazsa fx2/say2.
+const LIST := [
+	{"id": "yabanci", "tag": "KAPIDA", "title": "Kapıya dayanan adam", "min": 2, "need": {"room": true}, "img": ["day", -230, -150],
+		"text": "Şafakta peronun ucunda biri belirdi. Üstü başı çamur, omzunda eski bir tüfek. “Bir tas çorbaya nöbet tutarım,” diyor.",
+		"opts": [
+			{"t": "İçeri al", "need": {"scrap": 20}, "fx": {"scrap": -20, "member": 14}, "say": "{n} ekibe katıldı. Gece üç saat konuşmadan siperi izledi; bu işi daha önce de yapmış."},
+			{"t": "Yoluna gönder", "fx": {"scrap": 15}, "say": "Tek kelime etmeden döndü. Duvarın dibine bıraktığı torbadan işe yarar hurda çıktı."}]},
+	{"id": "bodrum", "tag": "TELSİZ", "title": "Bodrumdaki sesler", "min": 3, "img": ["day", 380, -240],
+		"text": "Cızırtının arasından bir kadın sesi: “Yeldeğirmeni’nde bodrumdayız, üç kişiyiz. Suyumuz bitti.” Gidersek gürültümüz sürüyü peşimize takar.",
+		"opts": [
+			{"t": "Gidip çıkar", "fx": {"parts": 2, "member": 0, "mod": {"count": 1.25}}, "say": "Üçü de kurtuldu. Yanlarında lokomotif atölyesinden kaçırdıkları parçalar vardı. Ama gece kalabalık geçecek."},
+			{"t": "Telsizi kapat", "fx": {"mod": {"acc": 0.92}}, "say": "O gün kimse kimsenin yüzüne bakmadı. Bu gece eller biraz titreyecek."}]},
+	{"id": "tuccar", "tag": "RIHTIM", "title": "Takacı Şükrü", "min": 2, "need": {"scrap": 45}, "img": ["day", 560, 150],
+		"text": "Motoru öksüren bir taka rıhtıma yanaştı. Şükrü brandayı kaldırıyor: “Para geçmez artık. Hurdan varsa konuşalım.”",
+		"opts": [
+			{"t": "İki parça al", "need": {"scrap": 60}, "fx": {"scrap": -60, "parts": 2}, "say": "Pazarlık uzun sürdü ama parçalar sağlam. Şükrü el sallayıp sisin içinde kayboldu."},
+			{"t": "İlaç al", "need": {"scrap": 45}, "fx": {"scrap": -45, "meds": 2}, "say": "Tarihi geçmiş ama kapağı açılmamış. Revir bir süre rahat eder."},
+			{"t": "Bir şey alma", "fx": {}, "say": "“Yine gelirim,” dedi. Gelir mi, bilinmez."}]},
+	{"id": "mavna", "tag": "KEŞİF", "title": "Batık mavnadaki sandık", "min": 3, "need": {"crew": 2}, "img": ["day", 0, 210],
+		"text": "{a} mavnanın ambarında mühürlü bir askeri sandık görmüş. Ambar yarı yarıya su dolu, karanlıkta bir şeyler kıpırdıyor.",
+		"opts": [
+			{"t": "Dalıp çıkar", "p": 0.65, "fx": {"gren": 3}, "say": "{a} sandığı sırtında getirdi: üç el bombası, kupkuru.", "fx2": {"gren": 1, "injure": 2}, "say2": "Sandık çıktı ama {a} bacağından yaralandı. İki gün yatacak."},
+			{"t": "Dokunma", "fx": {}, "say": "Bazı kapaklar kapalı kalmalı."}]},
+	{"id": "kavga", "tag": "GARDA", "title": "Son konserve", "min": 3, "need": {"crew": 2}, "img": ["night", -250, -130],
+		"text": "{a} ile {b} bir kutu fasulye yüzünden birbirine girdi. Kimse uyumadı, herkes taraf tutuyor.",
+		"opts": [
+			{"t": "Sofra kur", "need": {"scrap": 35}, "fx": {"scrap": -35, "mod": {"acc": 1.12}}, "say": "Kazan kaynadı, biri türkü söyledi. Bu gece herkes omuz omuza duracak."},
+			{"t": "İkisini de işe koş", "fx": {"scrap": 25, "mod": {"acc": 0.95}}, "say": "Öğlene kadar enkazdan demir söktüler. Barışmadılar ama yoruldular."}]},
+	{"id": "suru", "tag": "KEŞİF", "title": "Söğütlüçeşme’de sürü", "min": 5, "need": {"scrap": 40}, "img": ["day", 560, -215],
+		"text": "Gözcü nefes nefese döndü: tramvay hattında yüzlercesi toplanmış, burunları bize dönük. Akşama buradalar.",
+		"opts": [
+			{"t": "Üst geçidi yık", "need": {"scrap": 40}, "fx": {"scrap": -40, "mod": {"count": 0.75}}, "say": "Beton gürültüyle indi. Yarısı öte yanda kaldı."},
+			{"t": "Gelsinler", "fx": {"mod": {"count": 1.2, "loot": 1.45}}, "say": "Üstlerindekiler işimize yarar. Şarjörleri doldurun."}]},
+	{"id": "jenerator", "tag": "GARDA", "title": "Jeneratör öksürüyor", "min": 4, "img": ["day", -400, -90],
+		"text": "Projektörleri besleyen jeneratör tekliyor. {a} başında: “Ya şimdi açarım içini ya da gece ışıkları kısarız.”",
+		"opts": [
+			{"t": "Tamir et", "need": {"scrap": 30}, "fx": {"scrap": -30, "mod": {"acc": 1.1}}, "say": "Motor bir horladı, sonra düzeldi. Bu gece cadde gündüz gibi olacak."},
+			{"t": "Işıkları kıs", "fx": {"mod": {"count": 0.88, "acc": 0.94}}, "say": "Karanlık bizi de saklar. Daha azı gelir ama nişan almak zorlaşır."}]},
+	{"id": "mektup", "tag": "BULUNTU", "title": "Cepteki mektup", "min": 2, "img": ["day", 220, -40],
+		"text": "Siperin önündeki leşlerden birinin cebinden zarf çıktı. “Rıhtım Caddesi 14, kömürlük. Döşemenin altında. Beni beklemeyin.”",
+		"opts": [
+			{"t": "Adrese git", "p": 0.6, "fx": {"scrap": 55, "parts": 1}, "say": "Döşemenin altında özenle sarılmış aletler ve bir manometre. Teşekkürler, her kimsen.", "fx2": {"scrap": 10}, "say2": "Bizden önce gelmişler. Döşeme sökük, kömürlük boş."},
+			{"t": "Zarfı duvara as", "fx": {"mod": {"acc": 1.06}}, "say": "Herkes önünden geçerken okudu. Niye burada olduğumuzu hatırladık."}]},
+	{"id": "hekim", "tag": "KAPIDA", "title": "Yaralı hekim", "min": 4, "need": {"meds": 1}, "img": ["day", -400, -395],
+		"text": "Numune’den kaçan bir doktor. Kolu sarılı, ateşi var. “Bana bir kutu ilaç verin, adamlarınızı ayağa kaldırayım.”",
+		"opts": [
+			{"t": "İlacı ver", "need": {"meds": 1}, "fx": {"meds": -1, "heal": true, "mod": {"acc": 1.05}}, "say": "İki saat sonra kolları sıvadı. Revirde yatan kalmadı."},
+			{"t": "Yatak göster", "fx": {"meds": 1}, "say": "Gece sessizce gitti. Yastığının altına bir kutu ilaç bırakmış."}]},
+	{"id": "lodos", "tag": "HAVA", "title": "Lodos geliyor", "min": 3, "img": ["day", 560, 50],
+		"text": "Deniz kurşun rengi, martılar içeri kaçıyor. Siperdeki tahtalar şimdiden gıcırdıyor.",
+		"opts": [
+			{"t": "Siperi berkit", "need": {"scrap": 25}, "fx": {"scrap": -25, "bar": 0.4}, "say": "Bütün gün halat gerip torba yığdık. Siper dimdik ayakta."},
+			{"t": "Sahili tara", "fx": {"scrap": 40}, "say": "Dalga ne getirdiyse topladık: zincir, bidon, bir sandalın yarısı."}]},
+	{"id": "ambar", "tag": "GARDA", "title": "Kilitli ambar", "min": 2, "img": ["day", 150, -250],
+		"text": "3 numaralı ambarın kilidini sonunda kırdık. Tavan çökmek üzere; içeriden tek seferde ne taşıyabilirsek o.",
+		"opts": [
+			{"t": "Makine parçaları", "fx": {"parts": 2}, "say": "Yağlı kâğıda sarılı iki parça. Arkamızdan tavan indi."},
+			{"t": "Bakır kablolar", "fx": {"scrap": 65}, "say": "Makaraları yuvarlayarak çıkardık. Arkamızdan tavan indi."}]},
+	{"id": "kopek", "tag": "GARDA", "title": "Peronda bir köpek", "min": 3, "once": true, "img": ["night", 560, 150],
+		"text": "Üç bacaklı bir sokak köpeği kazanın yanına kıvrıldı. Uzaktan gelen her sese kulak kabartıyor.",
+		"opts": [
+			{"t": "Besle, adı Makas", "need": {"scrap": 15}, "fx": {"scrap": -15, "dog": true}, "say": "Makas artık bizimle. Sürü yaklaşınca önce o havlar: ekip her gece biraz daha isabetli."},
+			{"t": "Kovala", "fx": {}, "say": "Gitti. Akşam herkes biraz daha sessizdi."}]},
+]
+
+
+static func by_id(id: String) -> Dictionary:
+	for e in LIST:
+		if e["id"] == id:
+			return e
+	return {}
+
+
+static func _ok(g, need: Dictionary) -> bool:
+	var s: Dictionary = g.state
+	if int(s["scrap"]) < int(need.get("scrap", 0)) or int(s.get("meds", 0)) < int(need.get("meds", 0)):
+		return false
+	if g.crew().size() < int(need.get("crew", 0)):
+		return false
+	return not (need.get("room", false) and g.crew().size() >= g.capacity())
+
+
+static func can_pick(g, opt: Dictionary) -> bool:
+	return _ok(g, opt.get("need", {}))
+
+
+## Sabah zarı: şartı tutan, son dönemde çıkmamış olaylardan biri. Boş dönerse o sabah olay yok.
+static func roll(g) -> void:
+	g.state.erase("event")
+	if randf() > 0.8:
+		return
+	var seen: Array = g.state.get("ev_seen", [])
+	var pool := []
+	for e in LIST:
+		if int(g.state["night"]) >= int(e["min"]) and not seen.has(e["id"]) and _ok(g, e.get("need", {})):
+			pool.append(e["id"])
+	if pool.is_empty():
+		return
+	open(g, pool[randi() % pool.size()])
+
+
+static func open(g, id: String) -> void:
+	var names := []
+	for c in g.crew():
+		if int(c.get("injured", 0)) == 0:
+			names.append([c["name"], int(c["id"])])
+	names.shuffle()
+	var a: Array = names[0] if names.size() > 0 else ["Biri", -1]
+	var b: Array = names[1] if names.size() > 1 else ["öteki", -1]
+	g.state["event"] = {"id": id, "a": a[0], "a_id": a[1], "b": b[0]}
+
+
+static func fill(ev: Dictionary, text: String, extra := {}) -> String:
+	var d := {"a": ev["a"], "b": ev["b"]}
+	d.merge(extra)
+	return text.format(d)
+
+
+## Etkinin kısa özeti (düğmenin altında): oyuncu neyi göze aldığını görür.
+static func hint(opt: Dictionary) -> String:
+	var a := _parts(opt.get("fx", {}))
+	if opt.has("p"):
+		return "%%%d: %s" % [int(float(opt["p"]) * 100), ", ".join(a)]
+	return ", ".join(a) if not a.is_empty() else "etkisi yok"
+
+
+static func _pct(k: float) -> String:
+	var v := int(round((k - 1.0) * 100))
+	return "%s%%%d" % ["+" if v > 0 else "-", absi(v)]
+
+
+static func _parts(fx: Dictionary) -> Array:
+	var a := []
+	for k in [["scrap", "hurda"], ["parts", "parça"], ["meds", "ilaç"], ["gren", "bomba"]]:
+		if fx.has(k[0]):
+			a.append("%+d %s" % [int(fx[k[0]]), k[1]])
+	if fx.has("member"):
+		a.append("+1 kişi (yer yoksa +30 hurda)" if int(fx["member"]) == 0 else "+1 kişi")
+	if fx.has("bar"):
+		a.append("siper +%%%d" % int(float(fx["bar"]) * 100))
+	if fx.has("heal"):
+		a.append("yaralılar iyileşir")
+	if fx.has("injure"):
+		a.append("bir yaralı")
+	if fx.has("dog"):
+		a.append("kalıcı isabet +%4")
+	var m: Dictionary = fx.get("mod", {})
+	if m.has("count"):
+		a.append("bu gece zombi " + _pct(float(m["count"])))
+	if m.has("acc"):
+		a.append("bu gece isabet " + _pct(float(m["acc"])))
+	if m.has("loot"):
+		a.append("bu gece hurda " + _pct(float(m["loot"])))
+	return a
+
+
+## Seçimi uygular; sonuç metnini ve etkinin özetini döndürür.
+static func pick(g, i: int) -> Array:
+	var ev: Dictionary = g.state["event"]
+	var e := by_id(ev["id"])
+	var o: Dictionary = e["opts"][i]
+	var win: bool = not o.has("p") or randf() < float(o["p"])
+	var fx: Dictionary = o["fx"] if win else o["fx2"]
+	var say: String = o["say"] if win else o["say2"]
+	var s: Dictionary = g.state
+	s["scrap"] = maxi(0, int(s["scrap"]) + int(fx.get("scrap", 0)))
+	s["parts"] = int(s.get("parts", 0)) + int(fx.get("parts", 0))
+	s["meds"] = maxi(0, int(s.get("meds", 0)) + int(fx.get("meds", 0)))
+	s["bonus_gren"] = int(s.get("bonus_gren", 0)) + int(fx.get("gren", 0))
+	var nm := ""
+	if fx.has("member"):
+		if g.crew().size() < g.capacity():
+			var c: Dictionary = g._new_member(int(s.get("crew_seq", 0)))
+			c["xp"] = int(fx["member"])
+			s["crew"].append(c)
+			nm = c["name"]
+		else:
+			s["scrap"] = int(s["scrap"]) + 30      # yer yoksa komşu gara gönderilir, karşılığı hurda
+	if fx.has("bar"):
+		for k in s["bar_hp"].size():
+			s["bar_hp"][k] = minf(1.0, float(s["bar_hp"][k]) + float(fx["bar"]))
+	if fx.has("heal"):
+		for c in g.crew():
+			c.erase("injured")
+	if fx.has("injure"):
+		for c in g.crew():
+			if int(c["id"]) == int(ev["a_id"]):
+				c["injured"] = int(fx["injure"])
+	if fx.has("dog"):
+		s["dog"] = true
+	if fx.has("mod"):
+		s["mod"] = fx["mod"]
+	var seen: Array = s.get("ev_seen", [])
+	seen.append(ev["id"])
+	while seen.size() > 7:      # eskiler yeniden çıkabilir; bir kez olanlar hep listede kalır
+		var k := 0
+		while k < seen.size() and by_id(seen[k]).get("once", false):
+			k += 1
+		seen.remove_at(mini(k, seen.size() - 1))
+	s["ev_seen"] = seen
+	s.erase("event")
+	g.save()
+	return [fill(ev, say, {"n": nm}), _parts(fx)]
+
+
+## O geceye özgü çarpan (count, acc, loot); etkisi yoksa 1.
+static func mod(g, k: String) -> float:
+	var v: float = float(g.state.get("mod", {}).get(k, 1.0))
+	return v * 1.04 if k == "acc" and g.state.get("dog", false) else v
+
+
+## Gece planını seyreltir ya da kalabalıklaştırır (boss dokunulmaz).
+static func scale_plan(plan: Array, k: float, rng: RandomNumberGenerator) -> Array:
+	if is_equal_approx(k, 1.0):
+		return plan
+	var out := []
+	for p in plan:
+		if p[0] == "boss" or p.size() > 2:
+			out.append(p)
+		elif k < 1.0:
+			if rng.randf() < k:
+				out.append(p)
+		else:
+			out.append(p)
+			if rng.randf() < k - 1.0:
+				out.append([p[0], float(p[1]) + rng.randf_range(0.2, 0.6)])
+	return out

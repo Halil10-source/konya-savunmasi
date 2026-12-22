@@ -3,6 +3,7 @@
 ## aşınmış boyalı düğmeler, tehlike şeridi, şablon yazı (assets/ui, tools/make_ui.py).
 extends CanvasLayer
 
+const Events = preload("res://scripts/events.gd")
 var game
 var root: Control
 var top: Control
@@ -1503,6 +1504,84 @@ func show_results(n: int, st: Dictionary, extra: Array) -> void:
 	var b := _button("GÜNDÜZE GEÇ", 24, "primary", "sun")
 	b.custom_minimum_size = Vector2(280, 68)
 	b.pressed.connect(func(): game.go_day())
+	v.add_child(_ccenter(b))
+
+
+## Sabah olayı: haritadan kesilmiş görüntü, kısa metin ve bedeli açık yazılmış cevaplar.
+func show_event() -> void:
+	var ev: Dictionary = game.state["event"]
+	var e: Dictionary = Events.by_id(ev["id"])
+	if e.is_empty():
+		game.state.erase("event")
+		return
+	var v := _event_card(e)
+	v.add_child(_event_text(Events.fill(ev, e["text"])))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	for i in e["opts"].size():
+		var o: Dictionary = e["opts"][i]
+		var c := VBoxContainer.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_theme_constant_override("separation", 5)
+		var b := _button(game.data.up(o["t"]), 19, "primary" if i == 0 else "normal")
+		b.custom_minimum_size = Vector2(0, 64)
+		b.disabled = not Events.can_pick(game, o)
+		b.pressed.connect(func(): _event_done(e, i))
+		c.add_child(b)
+		var l := _center(_label(Events.hint(o), 15, DIM, "bold"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		c.add_child(l)
+		h.add_child(c)
+	v.add_child(h)
+	game.sfx.play("radio", -10.0)
+
+
+func _event_card(e: Dictionary) -> VBoxContainer:
+	var v := _screen_box(0.62)
+	var im: Array = e["img"]
+	var iso = game.iso_front
+	var at := AtlasTexture.new()
+	at.atlas = game.tex["front_" + String(im[0])]
+	at.region = Rect2((float(im[1]) - iso.sx0) * iso.img_scale, (float(im[2]) - iso.sy0) * iso.img_scale, 410.0 * iso.img_scale, 88.0 * iso.img_scale)
+	var t := TextureRect.new()
+	t.texture = at
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.custom_minimum_size = Vector2(0, 158)
+	t.modulate = Color(1.15, 1.08, 0.98)
+	v.add_child(t)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var tag := _plate("inset", 8)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag.add_child(_label(e["tag"], 15, AMBER, "bold"))
+	h.add_child(tag)
+	h.add_child(_label(e["title"], 34, PAPER, "head"))
+	v.add_child(h)
+	return v
+
+
+func _event_text(s: String) -> Label:
+	var l := _label(s, 20, Color(0.88, 0.84, 0.76))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.custom_minimum_size = Vector2(700, 0)
+	return l
+
+
+func _event_done(e: Dictionary, i: int) -> void:
+	var r: Array = Events.pick(game, i)
+	var v := _event_card(e)
+	v.add_child(_event_text(r[0]))
+	if not r[1].is_empty():
+		var l := _center(_label(", ".join(r[1]), 21, AMBER, "head"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		v.add_child(l)
+	var b := _button("GÜNE BAŞLA", 22, "primary", "sun")
+	b.custom_minimum_size = Vector2(260, 64)
+	b.pressed.connect(func():
+		screen.visible = false
+		refresh_day())
 	v.add_child(_ccenter(b))
 
 
