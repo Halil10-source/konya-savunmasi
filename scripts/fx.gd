@@ -558,8 +558,9 @@ func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null)
 	root.position = pos
 	(parent if parent else top_layer).add_child(root)
 	# simülasyondan gelen alev; kareler yüklenemezse parçacıkla
-	if boom and boom.loop("fire1", Vector2(0, 2), z + 2, 0.95 * size, root, randf_range(0.9, 1.15)) != null:
-		pass
+	var fl: Sprite2D = boom.loop("fire1", Vector2(0, 2), z + 2, 0.95 * size, root, randf_range(0.9, 1.15)) if boom else null
+	if fl:
+		fl.material.set_shader_parameter("dense", 0.45)
 	else:
 		_fire_particles(root, z, size)
 	var em := CPUParticles2D.new()
@@ -627,6 +628,7 @@ func flame_jet(who, from: Vector2, dir: Vector2, z: int) -> void:
 			return
 		j = {"spr": s, "k0": s.scale.x}
 		s.modulate.a = 0.0
+		s.material.set_shader_parameter("dense", 0.85)
 		_jets[who] = j
 	var sp: Sprite2D = j["spr"]
 	var me: Dictionary = boom.books["jet1"]["meta"]
@@ -644,7 +646,7 @@ func flame_jet(who, from: Vector2, dir: Vector2, z: int) -> void:
 	tw.tween_interval(0.16)
 	tw.tween_property(sp, "modulate:a", 0.0, 0.2)
 	j["tw"] = tw
-	boom.add_light(from + dir * 0.55, 260.0, 0.85 + 0.25 * randf(), 0.22)
+	boom.add_light(from + dir * 0.6 + Vector2(0, 26), 250.0, 0.42 + 0.14 * randf(), 0.22)
 
 
 func clear_jets() -> void:

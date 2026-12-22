@@ -75,6 +75,7 @@ var reload_t := 0.0
 var hero_stats := {}
 ## Kahramanın elindeki silah, diğerlerinin hazne durumu ve silah değiştirme süresi.
 var hero_gun := "rifle"
+var view_r := 880.0        # ekranın sağ kenarı (tuval), biraz içeriden
 var hero_ammo := {}
 var swap_t := 0.0
 var amb_fires: Array = []
@@ -536,6 +537,7 @@ func _process(delta: float) -> void:
 	laser.queue_redraw()
 	if not running:
 		return
+	view_r = game.cam.position.x + game.get_viewport_rect().size.x / game.cam.zoom.x * 0.5 - 30.0
 	t += delta
 	# alacakaranlıktan geceye
 	night_amt = minf(1.0, night_amt + delta / 7.0)
@@ -1339,6 +1341,15 @@ func debug_fx() -> void:
 		var w := Vector2(bar.x + m(3.0 + i * 0.8), bar.segs[0]["cy"] + m(2.0 + i * 1.3))
 		var gz := height_at(w)
 		fx.ricochet(iso.screen(w, gz), Vector2(1, 0), iso.sort_z(w, gz), w, gz)
+	if OS.get_environment("ST_ARM").contains("flame") and hero:
+		# alev makinesi denemesi: siperin önünden caddeye 4 sn püskürt
+		for i in 40:
+			get_tree().create_timer(i * 0.1).timeout.connect(func():
+				var a := Vector2(m(1.0), m(1.5))
+				var b := a + Vector2.from_angle(-0.25 + i * 0.012) * m(7.6)
+				fx.flame_jet(self, iso.screen(a, m(1.2)), iso.screen(b, 0.0) - iso.screen(a, m(1.2)), iso.sort_z(a, 0.0) + 5)
+				if i % 12 == 3:
+					_fire_area(b, m(0.8), 2.6, 14.0, 2))
 	if zs.size() > 3:
 		fx.explosion(zs[3].pos + Vector2(m(1.5), 0), zs[3].z, m(2.5), true)
 
@@ -1665,14 +1676,23 @@ func _shotgun(d, steady: float) -> void:
 		stats["hits"] += 1
 
 
+## Ateş hattı: zombi ekrana girmeden kimse ateş etmez; keskin nişancılar kenardan, ötekiler caddenin ortasından başlar.
+const FIRE_X := 17.5
+
+
+func _in_fire_zone(z, long_range: bool) -> bool:
+	return (long_range or z.pos.x < m(FIRE_X)) and iso.screen(z.pos, z.z).x < view_r
+
+
 func _pick_target(d):
 	var best = null
 	var bs := INF
+	var far: bool = d.perch or d.ws.get("weapon", "") == "sniper"
 	for z in zombies:
 		if not z.alive() or z.state == "enter" and z.z < -m(0.5):
 			continue
 		var dd: float = d.pos.distance_to(z.pos)
-		if dd > d.rng_px or dd < m(float(d.ws.get("min", 0.0))):
+		if dd > d.rng_px or dd < m(float(d.ws.get("min", 0.0))) or not _in_fire_zone(z, far):
 			continue
 		var score := dd
 		if d.ws.has("radius") and float(d.ws["radius"]) > 0.0:
@@ -1748,7 +1768,7 @@ func _hero_fire(d, delta: float) -> void:
 	var best = null
 	var bd := aim_r
 	for z in zombies:
-		if not z.alive() or (z.state == "enter" and z.z < -m(0.6)):
+		if not z.alive() or (z.state == "enter" and z.z < -m(0.6)) or not _in_fire_zone(z, true):
 			continue
 		var dd: float = z.pos.distance_to(aim)
 		if dd < bd + z.r:
@@ -2035,7 +2055,7 @@ func _throw(kind: String, target: Vector2) -> void:
 	else:
 		molotovs -= 1
 	var s := _shell_sprite("grenade" if kind == "grenade" else "molotov")
-	var tr: Dictionary = fx.boom.new_trail(0.5, 1.5, Color(0.6, 0.6, 0.58, 0.3), 0.25) if kind == "grenade" else fx.boom.new_trail(0.45, 3.2, Color(0.95, 0.42, 0.12, 0.55), 1.0)
+	var tr: Dictionary = fx.boom.new_trail(0.8, 2.3, Color(0.74, 0.72, 0.68, 0.5), 0.5) if kind == "grenade" else fx.boom.new_trail(0.45, 3.2, Color(0.95, 0.42, 0.12, 0.55), 1.0)
 	var from: Vector2 = hero.pos
 	throws.append({"kind": kind, "from": from, "to": target, "t": 0.0, "dur": 0.85, "spr": s, "tr": tr})
 	game.sfx.play("throw", -10.0)
@@ -2173,7 +2193,7 @@ func _turret_target(tu: Dictionary, rng_px: float):
 		if not z.alive() or (z.state == "enter" and z.z < -m(0.5)):
 			continue
 		var d: float = tu["pos"].distance_to(z.pos)
-		if d > rng_px or (tu["kind"] == "agl" and d < m(4.0)):
+		if d > rng_px or (tu["kind"] == "agl" and d < m(4.0)) or not _in_fire_zone(z, false):
 			continue
 		var score := d
 		if tu["kind"] == "agl":
@@ -2197,7 +2217,7 @@ func _turret_target(tu: Dictionary, rng_px: float):
 func _launch_shell(from: Vector2, z0: float, to: Vector2, speed: float, radius: float, dmg: float, by = null) -> void:
 	var dur := clampf(from.distance_to(to) / speed, 0.5, 1.4)
 	shells.append({"from": from, "z0": z0, "to": to, "t": 0.0, "dur": dur, "radius": radius, "dmg": dmg, "by": by,
-		"spr": _shell_sprite("he"), "tr": fx.boom.new_trail(0.7, 1.9, Color(0.66, 0.65, 0.62, 0.42), 0.75)})
+		"spr": _shell_sprite("he"), "tr": fx.boom.new_trail(1.0, 2.9, Color(0.74, 0.72, 0.68, 0.6), 0.95)})
 
 
 func _shell_sprite(kind: String) -> Sprite2D:
@@ -2220,8 +2240,14 @@ func _update_shells(delta: float) -> void:
 		var np: Vector2 = iso.screen(p, zz)
 		if k > 0.0 and np.distance_squared_to(sh["spr"].position) > 0.01:
 			sh["spr"].rotation = (np - sh["spr"].position).angle()
+		# iz: kare hızı düşse de kavis köşesiz kalsın diye aradaki noktalar da eklenir
+		var k0: float = sh.get("k", 0.0)
+		var steps := clampi(int(np.distance_to(sh["spr"].position) / 12.0), 1, 12) if k0 > 0.0 else 1
+		for q in range(1, steps + 1):
+			var kq := lerpf(k0, k, float(q) / steps)
+			fx.boom.trail_to(sh["tr"], iso.screen(sh["from"].lerp(sh["to"], kq), lerpf(sh["z0"], height_at(sh["to"]), kq) + sin(kq * PI) * arc))
+		sh["k"] = k
 		sh["spr"].position = np
-		fx.boom.trail_to(sh["tr"], np)
 		if k >= 1.0:
 			sh["spr"].queue_free()
 			fx.boom.end_trail(sh["tr"])
