@@ -17,6 +17,13 @@ TEXTURES = [
     # karakter giysileri
     "denim_fabric", "denim_fabric_04", "caban", "cotton_jersey", "rough_linen", "jersey_melange", "ribbed_corduroy",
     "poly_wool_herringbone", "hessian_230", "brown_leather", "fabric_leather_02", "knitted_fleece", "stretch_poplin",
+    # gündüz üssü (camp.py, train.py): çamur, otlu balast, boyası dökülmüş ahşap/sac, brandalar, kazan sacı
+    "brown_mud", "brown_mud_03", "mud_forest", "tarred_gravel", "gravel_road", "withered_grass", "sparse_grass", "rocks_ground_06",
+    "container_side", "corrugated_iron", "corrugated_iron_02", "corrugated_iron_03", "box_profile_metal_sheet", "rust_coarse_01",
+    "rusty_metal", "rusty_metal_04", "rusty_metal_05", "green_metal_rust", "blue_metal_plate", "metal_plate", "metal_plate_02",
+    "rusty_painted_metal", "wood_peeling_paint_weathered", "weathered_peeling_timber", "distressed_painted_planks",
+    "weathered_plank_siding", "wooden_planks", "wood_planks_dirt", "oriented_strand_board", "bitumen", "hessian_380",
+    "broken_brick_wall", "red_brick_03", "factory_brick", "rough_plaster_brick_02", "red_brick_plaster_patch_02",
 ]
 MAPS = {"Diffuse": "diff", "nor_gl": "nor", "Rough": "rough"}
 HDRIS = ["moonlit_golf", "kloppenheim_04"]
@@ -30,6 +37,21 @@ MODELS = [
     "portable_searchlight", "flood_lights", "portable_generator", "Barrel_01", "Barrel_02", "barrel_03", "barrel_stove",
     "cement_bag", "compost_bags", "plastic_crate_01", "hand_truck", "boulder_01", "rock_07", "street_lamp_01",
     "street_lamp_02", "covered_car", "stone_fire_pit", "metal_toolbox", "old_military_compressor", "wooden_barrels_01",
+    # gündüz üssü: atölye, revir, koğuş, depo ve tren onarımı eşyaları
+    "portable_welding_cart", "bench_vice_01", "drill_press_01", "old_drill_press", "overhead_crane", "steel_frame_shelves_01",
+    "steel_frame_shelves_02", "steel_frame_shelves_03", "worn_metal_rack", "old_bed_frame", "medical_box", "vintage_crutches_01",
+    "tool_cart", "metal_tool_chest", "wooden_picnic_table", "painted_wooden_bench", "wooden_table_02", "wooden_stool_01",
+    "metal_stool_02", "folding_wooden_stool", "plastic_monobloc_chair_01", "sofa_02", "ladder_sectioned_01", "wooden_ladder",
+    "wooden_ladder_02", "small_lpg_tank", "plastic_jerrycan", "industrial_storage_cart", "industrial_pastic_container",
+    "plastic_container", "plastic_crate_02", "plastic_crate_03", "wooden_crate_02", "wooden_bucket_01", "wooden_bucket_02",
+    "modular_pipes", "modular_industrial_pipes_01", "modular_electric_cables", "exterior_aircon_unit", "power_box_01",
+    "utility_box_02", "hanging_industrial_lamp", "caged_hanging_light", "vintage_oil_lamp", "Lantern_01", "security_light",
+    "vintage_radio_transceiver", "boombox", "sledgehammer_01", "rusted_spade_01", "picke_dirty_01", "wooden_axe", "crowbar_01",
+    "pipe_wrench", "cross_pein_hammer", "adjustable_wrench", "bolt_cutters_01", "handsaw_wood", "tire_pump", "oil_tin",
+    "small_oil_can_01", "can_rusted", "russian_food_cans_01", "metal_jug", "pot_enamel_01", "watering_can_metal_01",
+    "bolt_action_rifle_7_62", "tree_small_02", "tree_stump_01", "root_cluster_01", "bark_debris_01", "rock_moss_set_01",
+    "shrub_01", "shrub_02", "shrub_03", "shrub_04", "dead_quiver_trunk", "namaqualand_boulder_05", "rubber_boots",
+    "plastic_broom", "wooden_broom", "standing_chalkboard_01", "lateral_sea_marker", "rusted_wheel_rim_02", "modular_fire_escape",
 ]
 
 
