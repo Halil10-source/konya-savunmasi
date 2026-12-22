@@ -25,8 +25,11 @@ for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.g
 # (bellek %33 az). Normal sayfaları (_n) oyunda kullanılmıyor, dışa aktarımdan çıkarılır.
 for f in glob.glob("assets/characters/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
-for f in glob.glob("assets/props/*.png.import") + glob.glob("assets/barricade/*.png.import"):
+for f in glob.glob("assets/props/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
+# siper atlasları (gündüz + gece): ekran kartında sıkışık durur, bellek dörtte bire iner
+for f in glob.glob("assets/barricade/*.png.import"):
+    setp(f, **{"compress/mode": 2, "mipmaps/generate": "true"})
 
 # patlama/ateş kareleri önçarpılmış alfa taşır: kenar düzeltmesi rengi bozar, kapalı olmalı
 for f in glob.glob("assets/fx/*.png.import"):
