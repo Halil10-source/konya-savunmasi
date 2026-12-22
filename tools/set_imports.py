@@ -1,36 +1,48 @@
 """Doku içe aktarma ayarları: harita görüntüleri kayıplı + mipmap, sprite sayfaları mipmap,
 derinlik görüntüleri kayıpsız ve mipmapsiz (bayt değerleri bozulmamalı)."""
-import glob, re, os
+import glob, re, os, sys
+WEB = "--web" in sys.argv      # web kopyası: dokular ekran kartında açık durur ama indirme beşte bire iner
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 
 def setp(path, **kv):
     s = open(path).read()
+    if WEB and kv.get("compress/mode") == 2 and not path.endswith(".wav.import"):
+        kv = dict(kv, **{"compress/mode": 1, "compress/lossy_quality": 0.88})
     for k, v in kv.items():
         s = re.sub(r"^%s=.*$" % re.escape(k), "%s=%s" % (k, v), s, flags=re.M)
     open(path, "w").write(s)
 
 
 maps = []
-for d in ["front", "back"]:
-    for k in ["day", "dusk", "night"]:
-        maps.append("assets/scenes/%s/%s.png.import" % (d, k))
-maps += glob.glob("assets/scenes/front/s*/day.png.import") + glob.glob("assets/scenes/front/s*/night.png.import") + glob.glob("assets/scenes/back/s*/day.png.import") + glob.glob("assets/scenes/back/s*/noloco.png.import") + glob.glob("assets/scenes/back/s*/loco.png.import")
+for k in ["day", "dusk", "night"]:
+    maps.append("assets/scenes/front/%s.png.import" % k)
+maps += glob.glob("assets/scenes/front/s*/day.png.import") + glob.glob("assets/scenes/front/s*/night.png.import")
+# üs: durağan kamp (base), 25 tren adımı katmanı (tNN), kalkış katmanı (loco)
+maps += ["assets/scenes/back/base.png.import", "assets/scenes/back/loco.png.import"] + glob.glob("assets/scenes/back/t[0-9][0-9].png.import")
 for f in maps:
     if os.path.exists(f):
-        setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "true"})
+        # ekran kartında sıkışık (ASTC 4x4 / BC7): bellek dörtte bir, sahne geçişinde WebP çözme beklemesi yok
+        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+if os.path.exists("assets/scenes/back/loco_d.png.import"):
+    setp("assets/scenes/back/loco_d.png.import", **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+# üs derinlikleri oyunda işlemcide birleştirilir (Image.blit_rect): doku değil Image olarak içe aktarılır
+for f in glob.glob("assets/scenes/back/base_d.png") + glob.glob("assets/scenes/back/t[0-9][0-9]_d.png"):
+    im = f + ".import"
+    if not os.path.exists(im) or 'importer="image"' not in open(im).read():
+        open(im, "w").write('[remap]\n\nimporter="image"\ntype="Image"\n\n[deps]\n\nsource_file="res://%s"\n\n[params]\n' % f)
 # karakter sayfaları: gece sayfalarının rengi ekran kartında sıkışık durur (ASTC 4x4 / BC7: piksel başına 1 bayt,
-# renk farkı 40 dB üstü); telefonda bir gecenin bütün sayfaları aynı anda bellekte kalabilsin diye. _work sayfaları kayıplı WebP.
+# renk farkı 40 dB üstü); telefonda bir gecenin bütün sayfaları aynı anda bellekte kalabilsin diye.
 for f in glob.glob("assets/characters/*.png.import"):
     if f.endswith(("_a.png.import", "_f.png.import")):
         # yardımcı dokular (normal + uzuv kodu, akış): bayt değerleri bozulmamalı
         setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
-    elif os.path.exists(f.replace(".png.import", ".json")):
-        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false"})
-    else:
+    elif f.endswith("_n.png.import"):
         setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
+    else:
+        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false"})
 for f in glob.glob("assets/ui/portraits/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
 for f in glob.glob("assets/gibs/*.png.import"):
@@ -43,6 +55,11 @@ for f in glob.glob("assets/barricade/*.png.import"):
 
 # patlama/ateş kareleri önçarpılmış alfa taşır: kenar düzeltmesi rengi bozar, kapalı olmalı
 for f in glob.glob("assets/fx/*.png.import"):
+    if f.endswith("noise.png.import"):      # gürültü dokusu veri gibi okunur: kayıpsız kalır
+        continue
+    if re.search(r"/(blast|fire|jet)\d+\.png", f):      # büyük kare kitapları ekran kartında sıkışık
+        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+        continue
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 
 # sesler: kısa sesler QOA sıkıştırmalı WAV, döngüler/müzik döngülü OGG

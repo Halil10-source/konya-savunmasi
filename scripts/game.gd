@@ -11,7 +11,6 @@ const Sfx = preload("res://scripts/sfx.gd")
 const Events = preload("res://scripts/events.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
-const BACK_STAGES := 6
 
 var data
 var iso_front
@@ -59,7 +58,8 @@ func _ready() -> void:
 	iso_back = Iso.new()
 	iso_back.load_dict(back_layout["iso"])
 	_load_front_stage(0)
-	_load_back_stage(0)
+	tex["back_day"] = load("res://assets/scenes/back/base.png")
+	tex["back_ground"] = load("res://assets/scenes/back/ground.png")
 	tex["barricade"] = load("res://assets/barricade/barricade.png")
 	tex["props"] = load("res://assets/props/props.png")
 	tex["turrets"] = load("res://assets/props/turrets.png")
@@ -131,26 +131,9 @@ func sheet_name(body: String, weapon: String) -> String:
 	return "survivor1_rifle"
 
 
-## Üs görüntüsü trenin evresine göre değişir (her evre ayrı render).
-var back_stage_loaded := -1
-
-
-func back_stage() -> int:
-	var st: int = int(state.get("train", {}).get("step", 0)) if not state.is_empty() else 0
-	return clampi(st / data.STEPS_PER_PHASE, 0, BACK_STAGES - 1)
-
-
-func _load_back_stage(k: int) -> void:
-	if k == back_stage_loaded:
-		return
-	var dir := "res://assets/scenes/back/s%d" % k
-	if not ResourceLoader.exists(dir + "/day.png"):
-		dir = "res://assets/scenes/back/s0"
-	for nm in ["day", "depth", "ground"]:
-		tex["back_" + nm] = load("%s/%s.png" % [dir, nm])
-	back_stage_loaded = k
-	if back and back.map_spr:
-		back.map_spr.texture = tex["back_day"]
+## Trenin bitmiş adım sayısı (0..24): üs sahnesindeki tren katmanını seçer.
+func back_step() -> int:
+	return int(state.get("train", {}).get("step", 0)) if not state.is_empty() else 0
 
 
 ## Gar binası onarıldıkça cephe haritası değişir: 0 yıkık, 1 temizlenmiş, 2 örülmüş, 3 kale.
@@ -182,6 +165,12 @@ func _json(p: String) -> Dictionary:
 
 func _fit() -> void:
 	var vs := get_viewport_rect().size
+	if back.visible and not front.visible:
+		# üs: görüntü 16:9'dan 20.5:9'a kadar ekranı boşluksuz doldurur
+		var zb := maxf(vs.x / float(back_layout["view_w"]), vs.y / float(back_layout["view_h"]))
+		cam.zoom = Vector2(zb, zb)
+		cam.position = iso_back.map_rect().get_center()
+		return
 	var r: Rect2 = (iso_front if front.visible else iso_back).map_rect()
 	var z := minf(vs.x / (r.size.x * 0.95), vs.y / (r.size.y * 0.95))
 	if front.visible and mode != "title":
@@ -201,6 +190,7 @@ const FRONT_VIEW := Rect2(-420.0, -318.0, 1320.0, 610.0)
 func set_night_look(n: float) -> void:
 	(backdrop.material as ShaderMaterial).set_shader_parameter("night", n)
 	(fog.material as ShaderMaterial).set_shader_parameter("night", n)
+	(fog.material as ShaderMaterial).set_shader_parameter("strength", 0.4 if back.visible else 1.0)
 
 
 # ------------------------------------------------------------------ durum
@@ -245,7 +235,6 @@ func set_weapon(cid: int, w: String) -> void:
 		if int(c["id"]) == cid:
 			c["weapon"] = w
 	sfx.play("reload_done", -6.0)
-	back.enter_day()
 	save()
 
 
@@ -578,7 +567,7 @@ func _enter_day() -> void:
 	front.visible = false
 	front.set_process(false)
 	back.visible = true
-	_load_back_stage(back_stage())
+	back.set_step(back_step())
 	back.apply_globals()
 	back.enter_day()
 	set_night_look(0.0)
@@ -587,7 +576,7 @@ func _enter_day() -> void:
 	if state.has("event"):
 		hud.show_event()
 	front.clear_weather()
-	sfx.ambience(true, -11.0, "day")
+	sfx.ambience(false)     # gündüz arka plan sesi yok: yalnız kampta görülen işlerin kısa sesleri
 	sfx.music_stop()
 	sfx.weather("")
 	save()
@@ -703,12 +692,12 @@ func _departure(n: int) -> void:
 		front.visible = false
 		front.set_process(false)
 		back.visible = true
-		_load_back_stage(BACK_STAGES - 1)
+		back.set_step(data.TRAIN_STEPS.size())
 		back.apply_globals()
 		set_night_look(0.0)
 		_fit()
 		hud.show_ending()
-		sfx.ambience(true, -16.0, "day")
+		sfx.ambience(false)
 		hud.ending_caption("ŞAFAK", "Son gece bitti. %d kişi trene bindi." % (men + 1))
 		back.play_departure(func():
 			hud.fade_through(Color(0, 0, 0), func():
@@ -737,7 +726,7 @@ func buy(uid: String) -> void:
 		var nc := _new_member(int(state.get("crew_seq", 0)))
 		state["crew"].append(nc)
 		hud.toast("%s ekibe katıldı." % nc["name"], Color(0.9, 0.95, 1.0))
-		back.enter_day()
+		back.sync_crew()
 	elif u.has("w") and uid.begins_with("w_"):
 		hud.toast("Yeni silah: %s. Koğuştan ekibe dağıt." % data.WEAPONS[u["w"]]["name"], Color(1, 0.85, 0.5), 3.0)
 	back.refresh_labels()
@@ -788,7 +777,9 @@ func _process(delta: float) -> void:
 	if OS.get_environment("ST_FX") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "night"], [26.0, "fx"], [26.06, "fs1"], [26.35, "fs2"], [27.2, "fs3"], [29.5, "fs4"], [30.0, "quit"]]
 	if OS.get_environment("ST_END") != "":
-		plan = [[2.0, "title"], [2.5, "new"], [5.0, "end"], [8.0, "e1"], [12.0, "e2"], [14.5, "e3"], [16.5, "e4"], [24.0, "e5"], [25.0, "quit"]]
+		plan = [[2.0, "title"], [2.5, "new"], [5.0, "end"], [9.0, "e1"], [14.0, "e2"], [19.5, "e3"], [23.5, "e4"], [34.0, "e5"], [35.0, "quit"]]
+	if OS.get_environment("ST_DAY") != "":      # üs denemesi: ST_DAY saniye boyunca gündüz
+		plan = [[0.3, "new"], [2.5, "day"], [float(OS.get_environment("ST_DAY")), "quit"]]
 	if OS.get_environment("ST_SEFER") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "p_sefer"], [5.3, "sel"], [6.0, "s_sefer"], [6.3, "go"], [7.0, "s_sefer2"], [7.2, "morning"], [8.0, "p_ekip"], [8.8, "s_ekip"], [9.0, "quit"]]
 	if OS.get_environment("ST_EVENT") != "":      # sabah olayı kartı
@@ -893,4 +884,5 @@ func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(shots_dir.path_join(name + ".png"))
-	print("SHOT ", name)
+	print("SHOT %s  doku %d MB, bellek %d MB, çizim %d, düğüm %d" % [name, Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
+		OS.get_static_memory_usage() / 1048576.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
