@@ -15,6 +15,7 @@ uniform vec3 tint = vec3(1.0);
 uniform float detail = 0.0;     // ince doku: simülasyon karesinin yumuşak yüzeyini kıvrım kıvrım böler
 uniform float seed = 0.0;
 uniform sampler2D noise_tex : repeat_enable, filter_linear;
+uniform float crowd = 1.0;      // üst üste binen patlamalarda duman payı düşer: arkadaki zombi görünür kalır
 uniform float dense = 0.0;      // alevin arkasını örtmesi: parlak yer zemini göstermez
 
 varying vec4 md;
@@ -72,5 +73,7 @@ void fragment() {
 	c.rg += vec2(0.1, 0.13) * crest * dense;
 	c.rgb = mix(smk * mix(vec3(1.0), vec3(0.4, 0.46, 0.58), weather.z), c.rgb, keep);
 	c.a = max(c.a, smoothstep(0.08, 0.75, c.r) * dense);
-	COLOR = vec4(c.rgb * tint * md.rgb, c.a * body) * fade * md.a;
+	// alev sönünce duman tül gibi açılır: sokak ve zombiler arkasından seçilir
+	float thin = detail > 0.0 ? mix(1.0, 0.46 * crowd, smoothstep(8.0, 24.0, age)) : 1.0;
+	COLOR = vec4(c.rgb * tint * md.rgb, c.a * body) * fade * thin * md.a;
 }

@@ -950,3 +950,276 @@ def _gear2(self):
 
 
 Char2._gear = _gear2
+
+
+# ================================================================ bölge bossları: demiryolu ustası ve dalgıç
+def iron_mat(name, tint, rust=0.6, paint=None, scale=0.55, metal=0.6, rough=0.55, blood=0.5):
+    """Dökme/sac metal: pas dokusu, dökülmüş boya, kan sıçraması."""
+    m, nb, b = new_mat(name)
+    r = nb.rest()
+    tx = nb.img(os.path.join(TEX, "rusty_metal_02", "diff.jpg"), r, scale=1.0 / scale)
+    bw = nb.node("ShaderNodeRGBToBW"); nb.link(tx, bw.inputs[0])
+    lum = nb.math("MULTIPLY_ADD", bw.outputs[0], 1.3, 0.45)
+    comb = nb.node("ShaderNodeCombineColor")
+    for i in range(3):
+        nb.link(lum, comb.inputs[i])
+    col = nb.mix(1.0, tint, comb.outputs[0], "MULTIPLY")
+    if paint:
+        pm = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 9.0, 6.0, 0.7), 0.44, clamp=True), 14.0, clamp=True)
+        col = nb.mix(pm, col, paint)
+    k = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 14.0, 7.0, 0.72), 0.62 - 0.3 * rust, clamp=True), 6.0, clamp=True)
+    col = nb.mix(k, col, nb.mix(0.72, tx, (0.075, 0.036, 0.02), "MIX"))
+    rough_ = rough
+    if blood > 0:
+        col, rough_ = blood2(nb, col, rough, blood)
+    nb.link(col, b.inputs["Base Color"])
+    if isinstance(rough_, float):
+        b.inputs["Roughness"].default_value = rough_
+    else:
+        nb.link(rough_, b.inputs["Roughness"])
+    nb.link(nb.math("MULTIPLY", nb.math("SUBTRACT", 1.0, k), metal), b.inputs["Metallic"])
+    bump = nb.node("ShaderNodeBump", i_Strength=0.35, i_Distance=0.004)
+    nb.link(nb.noise(r, 60.0, 5.0), bump.inputs["Height"]); nb.link(bump.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+class _Kit:
+    """Gövdeye oturan sert parçalar. Ölçüler iskelet uzayında (ölçeksiz insan, metre)."""
+
+    def __init__(self, ch):
+        self.ch = ch; self.J = ch.h.joints; self.n = 0
+        me = ch.body.data
+        rl = me.attributes["rest"].data if "rest" in me.attributes else None
+        P_ = np.array([(rl[i].vector if rl else v.co)[:] for i, v in enumerate(me.vertices)])
+        self.P = P_[np.abs(P_[:, 0]) < 0.42]
+
+    def front(self, x, z, back=False):
+        """(x, z) hizasında gövdenin ön (ya da arka) yüzü."""
+        q = self.P[(np.abs(self.P[:, 0] - x) < 0.035) & (np.abs(self.P[:, 2] - z) < 0.035)]
+        if not len(q):
+            return self.J["joint-neck"].y
+        return float(q[:, 1].max() if back else q[:, 1].min())
+
+    def add(self, ob, bone, smooth=True):
+        for p in ob.data.polygons:
+            p.use_smooth = smooth
+        self.ch._rest_attr(ob); self.ch.bone_obj(ob, bone, Matrix()); self.n += 1
+        return ob
+
+    def mesh(self, vs, fs, mat, bone, thick=0.0, bev=0.0, smooth=False):
+        me = bpy.data.meshes.new("%s_k%d" % (self.ch.name, self.n)); me.from_pydata([tuple(v) for v in vs], [], fs); me.update()
+        me.materials.append(mat); o = bpy.data.objects.new(me.name, me); sc.collection.objects.link(o)
+        if thick:
+            so = o.modifiers.new("t", "SOLIDIFY"); so.thickness = thick; so.offset = 1.0
+        if bev:
+            bv = o.modifiers.new("b", "BEVEL"); bv.width = bev; bv.segments = 2; bv.limit_method = "ANGLE"
+        return self.add(o, bone, smooth)
+
+    def box(self, c, d, mat, bone, R3=None, bev=0.006):
+        R3 = R3 or Matrix.Identity(3); c = Vector(c)
+        v = [c + R3 @ Vector((sx * d[0] / 2, sy * d[1] / 2, sz * d[2] / 2)) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+        f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+        return self.mesh(v, f, mat, bone, bev=bev)
+
+    def tube(self, pts, r, mat, bone, segs=10):
+        o = tube_mesh("%s_k%d" % (self.ch.name, self.n), [Vector(p) for p in pts], r, mat, segs)
+        return self.add(o, bone)
+
+    def ball(self, c, r, scl, mat, bone, rough=0.0, sub=3):
+        o = blob("%s_k%d" % (self.ch.name, self.n), r, scl, mat, self.n * 1.0, rough, sub)
+        for v in o.data.vertices:
+            v.co += Vector(c)
+        return self.add(o, bone)
+
+    def lathe(self, c, axis, prof, mat, bone, segs=28, close=True):
+        """prof: [(eksen boyunca, yarıçap)]"""
+        ax = Vector(axis).normalized(); x = ax.orthogonal().normalized(); y = ax.cross(x); c = Vector(c); vs = []; fs = []
+        for (h_, r_) in prof:
+            vs += [c + ax * h_ + (x * math.cos(a) + y * math.sin(a)) * r_ for a in [2 * math.pi * j / segs for j in range(segs)]]
+        for i in range(len(prof) - 1):
+            for j in range(segs):
+                a, b_ = i * segs + j, i * segs + (j + 1) % segs
+                fs.append((a, b_, b_ + segs, a + segs))
+        if close:
+            fs.append(tuple(range(segs))[::-1]); fs.append(tuple((len(prof) - 1) * segs + j for j in range(segs)))
+        return self.mesh(vs, fs, mat, bone, smooth=True)
+
+    def plate(self, x0, x1, z0, z1, mat, bone, thick=0.012, off=0.018, back=False, n=9, cut=0.0, rivets=None, seed=1):
+        """Gövdeye uyan eğri sac: kenarları hafif kırpık, perçinli."""
+        rs = random.Random(seed); m_ = 7
+        Y = np.zeros((n, m_)); s = 1 if back else -1
+        for i in range(n):
+            for j in range(m_):
+                Y[i, j] = self.front(x0 + (x1 - x0) * i / (n - 1), z0 + (z1 - z0) * j / (m_ - 1), back)
+        for _ in range(3):                # sac, bedenin her girintisine girmez
+            Q = np.pad(Y, 1, mode="edge"); A = (Q[1:-1, 1:-1] * 2 + Q[2:, 1:-1] + Q[:-2, 1:-1] + Q[1:-1, 2:] + Q[1:-1, :-2]) / 6
+            Y = np.maximum(Y, A) if back else np.minimum(Y, A)
+        vs = []
+        for i in range(n):
+            for j in range(m_):
+                x, z = x0 + (x1 - x0) * i / (n - 1), z0 + (z1 - z0) * j / (m_ - 1)
+                if i in (0, n - 1): x += rs.uniform(-cut, cut)
+                if j in (0, m_ - 1): z += rs.uniform(-cut, cut)
+                vs.append((x, Y[i, j] + s * off, z))
+        fs = [(i * m_ + j, (i + 1) * m_ + j, (i + 1) * m_ + j + 1, i * m_ + j + 1) for i in range(n - 1) for j in range(m_ - 1)]
+        if back:
+            fs = [f[::-1] for f in fs]
+        o = self.mesh(vs, fs, mat, bone, thick=thick, bev=0.003)
+        for (i, j) in (rivets if rivets is not None else [(i, j) for i in range(1, n - 1, 2) for j in (0, m_ - 1)]):
+            x, y, z = vs[i * m_ + j]
+            z += 0.018 if j == 0 else (-0.018 if j == m_ - 1 else 0)
+            self.ball((x, y + s * (thick + 0.002), z), 0.009, (1, 0.7, 1), mat, bone, sub=1)
+        return o
+
+    def chain(self, pts, mat, bone, r=0.007, link=0.032):
+        """Zincir: art arda dik açılı halkalar."""
+        P_ = [Vector(p) for p in pts]; L_ = [0.0]
+        for a, b_ in zip(P_, P_[1:]):
+            L_.append(L_[-1] + (b_ - a).length)
+        n = int(L_[-1] / (link * 0.78)); up = Vector((0.13, 0.27, 0.95))
+        for k in range(n):
+            d = (k + 0.5) * L_[-1] / n; i = max(q for q in range(len(L_) - 1) if L_[q] <= d)
+            t = (P_[i + 1] - P_[i]).normalized(); c = P_[i].lerp(P_[i + 1], (d - L_[i]) / max(1e-6, L_[i + 1] - L_[i]))
+            x = t.cross(up).normalized(); y = t.cross(x); w = x if k % 2 else y
+            self.tube([c + t * math.cos(a) * link * 0.62 + w * math.sin(a) * link * 0.4 for a in [2 * math.pi * q / 10 for q in range(11)]], r, mat, bone, 5)
+
+
+def _boss_rail_gear(ch):
+    """Yol ustası: ray lamasından göğüslük, omuzda ray parçası, zincir, kırmızı işaret feneri, elde yol balyozu."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist
+    STEEL = iron_mat("br_steel", (0.21, 0.205, 0.2), 0.38); HAZ = iron_mat("br_haz", (0.2, 0.19, 0.18), 0.3, paint=(0.46, 0.27, 0.025)); DARK = iron_mat("br_dark", (0.09, 0.085, 0.08), 0.5)
+    WOOD = plain_mat("br_wood", (0.2, 0.115, 0.055), 0.7, nz=0.8, scale=22, bumpv=0.3); GLASS = plain_mat("br_glass", (0.55, 0.02, 0.01), 0.15, nz=0.1, bumpv=0)
+    em = GLASS.node_tree.nodes.get("Principled BSDF")
+    if em:
+        em.inputs["Emission Color"].default_value = (1.0, 0.05, 0.02, 1); em.inputs["Emission Strength"].default_value = 1.6
+    z1 = jn.z - 0.1
+    K.plate(-0.17, 0.165, z1 - 0.2, z1, HAZ, "spine_03", 0.014, 0.022, cut=0.012, seed=3)
+    K.plate(-0.15, 0.15, z1 - 0.36, z1 - 0.215, STEEL, "spine_02", 0.012, 0.02, cut=0.008, seed=4)
+    K.plate(-0.17, 0.17, z1 - 0.3, z1 + 0.02, STEEL, "spine_03", 0.012, 0.02, back=True, cut=0.012, seed=5)
+    for (x0, x1, z) in ((-0.2, 0.2, w - 0.02),):      # bel çevresinde lamalar
+        for k in range(5):
+            xa = x0 + (x1 - x0) * k / 5
+            K.plate(xa + 0.004, xa + (x1 - x0) / 5 - 0.004, z - 0.2 + 0.03 * abs(k - 2), z + 0.02, STEEL if k % 2 else DARK, "pelvis", 0.009, 0.03, n=4, cut=0.006, rivets=[(1, 6)], seed=8 + k)
+    # omuzlar: sol omuzda travers bağlantı sacları, sağ omuzda kesilmiş ray
+    for s_, sd in (("l", 1), ("r", -1)):
+        sh = J["joint-%s-shoulder" % s_]; d = 1 if sh.x > 0 else -1
+        for k in range(3):
+            R3 = Euler((0, math.radians(d * (18 + 24 * k)), 0)).to_matrix()
+            K.box((sh.x + d * (0.015 + 0.04 * k), sh.y - 0.005, sh.z + 0.085 - 0.045 * k), (0.105, 0.2 - 0.02 * k, 0.014), HAZ if k == 0 else STEEL, "upperarm_" + s_ if k else "clavicle_" + s_, R3, 0.004)
+            for yy in (-0.07, 0.07):
+                K.ball(Vector((sh.x + d * (0.015 + 0.04 * k), sh.y - 0.005 + yy, sh.z + 0.085 - 0.045 * k)) + R3 @ Vector((d * 0.03, 0, 0.011)), 0.011, (1, 1, 0.7), DARK, "upperarm_" + s_ if k else "clavicle_" + s_, sub=1)
+    sr = J["joint-r-shoulder"]; d = 1 if sr.x > 0 else -1
+    prof = [(-0.055, 0), (0.055, 0), (0.055, 0.012), (0.012, 0.022), (0.01, 0.085), (0.034, 0.095), (0.034, 0.13), (-0.034, 0.13), (-0.034, 0.095), (-0.01, 0.085), (-0.012, 0.022), (-0.055, 0.012)]
+    y0, y1, n = sr.y - 0.2, sr.y + 0.26, len(prof)
+    vs = [(sr.x * 0.72 + px, yy, sr.z + 0.105 + pz) for yy in (y0, y1) for (px, pz) in prof]
+    K.mesh(vs, [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(j, (j + 1) % n, n + (j + 1) % n, n + j) for j in range(n)], STEEL, "clavicle_r")
+    # göğüsten çapraz zincir ve bel feneri
+    pts = []
+    for k in range(15):
+        u = k / 14.0; x, z = 0.17 - 0.36 * u, jn.z - 0.02 - 0.42 * u
+        pts.append((x, K.front(x, z) - 0.05, z))
+    K.chain(pts, DARK, "spine_03", 0.0075, 0.036)
+    lx, lz = 0.2, w - 0.13; ly = K.front(0.15, w - 0.05) - 0.03
+    K.lathe((lx, ly, lz), (0, 0, 1), [(0, 0.045), (0.012, 0.05), (0.02, 0.038)], DARK, "pelvis", 18); K.lathe((lx, ly, lz + 0.02), (0, 0, 1), [(0, 0.032), (0.03, 0.04), (0.065, 0.03)], GLASS, "pelvis", 16)
+    K.lathe((lx, ly, lz + 0.085), (0, 0, 1), [(0, 0.04), (0.02, 0.034), (0.035, 0.016), (0.05, 0.014)], DARK, "pelvis", 16)
+    K.tube([(lx + 0.045 * math.cos(a), ly, lz + 0.09 + 0.07 * math.sin(a)) for a in [math.radians(180 * q / 8) for q in range(9)]], 0.004, DARK, "pelvis", 5)
+    # balyoz: sağ avuçta, sapı ön kola dik
+    hd, el = J["joint-r-hand"], J["joint-r-elbow"]
+    f = (hd - el).normalized(); g_ = hd + f * 0.075
+    side = Vector((0, -1, 0)); side = (side - f * side.dot(f)).normalized()
+    a, b_ = g_ - side * 0.3, g_ + side * 0.62
+    K.tube([a.lerp(b_, t) for t in (0, 0.25, 0.5, 0.75, 1.0)], [0.02, 0.0165, 0.0165, 0.018, 0.02], WOOD, "hand_r", 10)
+    up = side.cross(f).normalized(); hc = b_ - side * 0.03; ax = f
+    K.lathe(hc - ax * 0.13, ax, [(0, 0.05), (0.012, 0.06), (0.05, 0.062), (0.075, 0.048), (0.185, 0.048), (0.21, 0.062), (0.248, 0.06), (0.26, 0.05)], STEEL, "hand_r", 8)
+
+
+def _boss_sea_gear(ch):
+    """Dalgıç: pirinç başlık (üç lomboz, ızgara), göğüs çanağı, kurşun ağırlıklar, kopuk hava hortumu, yosun ve ağ."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist; hc = ch.headc
+    BRASS = iron_mat("bs_brass", (0.52, 0.31, 0.1), 0.18, paint=(0.115, 0.185, 0.14), metal=0.75, rough=0.38, blood=0.35); LEAD = iron_mat("bs_lead", (0.13, 0.135, 0.14), 0.2, metal=0.5)
+    GL = plain_mat("bs_glass", (0.012, 0.03, 0.028), 0.06, 0.2, nz=0.2, bumpv=0, coat=0.5); HOSE = plain_mat("bs_hose", (0.045, 0.04, 0.035), 0.6, nz=0.5); WEED = plain_mat("bs_weed", (0.03, 0.055, 0.018), 0.35, nz=0.7, scale=40)
+    ROPE = plain_mat("bs_rope", (0.24, 0.19, 0.11), 0.9, nz=0.6, scale=50)
+    c = Vector((0, hc.y + 0.012, hc.z + 0.012)); R_ = 0.178
+    K.ball(c, R_, (1.0, 1.04, 1.06), BRASS, "head", 0.015, 4)
+    K.lathe((0, c.y, jn.z + 0.018), (0, 0, 1), [(0, 0.148), (0.012, 0.168), (0.03, 0.168), (0.036, 0.15), (0.05, 0.15), (0.056, 0.163), (0.072, 0.163), (0.08, 0.14)], BRASS, "head", 32)
+    for (a, e, r) in ((0, -4, 0.066), (62, -2, 0.05), (-62, -2, 0.05), (0, 52, 0.046)):       # lombozlar
+        d = Vector((math.sin(math.radians(a)) * math.cos(math.radians(e)), -math.cos(math.radians(a)) * math.cos(math.radians(e)), math.sin(math.radians(e))))
+        q = c + d * (R_ * 1.0)
+        K.lathe(q - d * 0.02, d, [(0, r + 0.016), (0.035, r + 0.016), (0.046, r + 0.008), (0.046, r - 0.004), (0.026, r - 0.006)], BRASS, "head", 24, close=False)
+        K.lathe(q + d * 0.004, d, [(0, r), (0.004, r)], GL, "head", 20)
+        x = d.orthogonal().normalized(); y = d.cross(x)
+        for k in range(8):
+            t = 2 * math.pi * k / 8
+            K.ball(q + d * 0.026 + (x * math.cos(t) + y * math.sin(t)) * (r + 0.008), 0.0075, (1, 1, 1), BRASS, "head", sub=1)
+        if a != 0 or e < 0:               # koruma ızgarası
+            for k in (-1, 0, 1):
+                h_ = r * (0.95 if k == 0 else 0.8)
+                K.tube([q + d * 0.042 + x * k * r * 0.5 - y * h_, q + d * 0.052 + x * k * r * 0.5, q + d * 0.042 + x * k * r * 0.5 + y * h_], 0.0055, BRASS, "head", 6)
+    K.lathe(c + Vector((0, 0.12, 0.14)), (0, 0.65, 0.75), [(0, 0.026), (0.03, 0.026), (0.035, 0.034), (0.055, 0.034), (0.06, 0.02)], BRASS, "head", 14)
+    # kopuk hava hortumu: başlığın ardından sarkıp savrulur
+    p0 = c + Vector((0, 0.165, 0.185)); pts = [p0 + Vector((0.05 * math.sin(k * 0.7), 0.05 + 0.055 * k - 0.004 * k * k, 0.03 + 0.03 * k - 0.0145 * k * k)) for k in range(9)]
+    K.tube(pts, 0.021, HOSE, "head", 10)
+    # göğüs çanağı: omuzlara oturan bakır yaka
+    vs = []; fs = []; n, m_ = 36, 6
+    for j in range(m_):
+        u = j / (m_ - 1.0)
+        for i in range(n):
+            a = 2 * math.pi * i / n; rx, ry = 0.14 + 0.1 * u, 0.14 + 0.055 * u
+            x, y = rx * math.sin(a), jn.y + 0.005 - ry * math.cos(a)
+            z = jn.z + 0.03 - 0.045 * u - (0.12 * u ** 1.6) * abs(math.cos(a)) ** 1.5
+            if math.cos(a) > 0.2: y = min(y, K.front(max(-0.2, min(0.2, x)), z) - 0.03 * u)
+            vs.append((x, y, z))
+    for j in range(m_ - 1):
+        for i in range(n):
+            fs.append((j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n))
+    K.mesh(vs, fs, BRASS, "spine_03", thick=0.008, smooth=True)
+    for i in range(0, n, 3):
+        p = Vector(vs[(m_ - 1) * n + i]); K.lathe(p + Vector((0, -0.004 if math.cos(2 * math.pi * i / n) > 0 else 0.004, 0.008)), (0, -math.cos(2 * math.pi * i / n) * 0.8, 0.6), [(0, 0.012), (0.012, 0.012), (0.014, 0.006), (0.022, 0.006)], BRASS, "spine_03", 6)
+    # kurşun ağırlıklar ve kemer
+    zc = jn.z - 0.25; yf = K.front(0, zc)
+    K.box((0, yf - 0.045, zc), (0.2, 0.05, 0.15), LEAD, "spine_03", None, 0.014)
+    for sx in (-1, 1):
+        K.tube([(sx * 0.08, yf - 0.055, zc + 0.07), (sx * 0.12, yf - 0.04, jn.z - 0.08), (sx * 0.15, jn.y - 0.06, jn.z + 0.01), (sx * 0.14, jn.y + 0.08, jn.z - 0.01)], 0.011, ROPE, "spine_03", 7)
+    ring = []
+    for k in range(17):
+        a = 2 * math.pi * k / 16; x = 0.2 * math.sin(a)
+        ring.append((x * 1.08, (K.front(x * 0.9, w) - 0.03) if math.cos(a) >= 0 else (K.front(x * 0.9, w, True) + 0.03), w - 0.0))
+    K.tube(ring, 0.018, HOSE, "pelvis", 8)
+    for k in (0, 1, 2, 3, 13, 14, 15):
+        p = Vector(ring[k]); a = 2 * math.pi * k / 16
+        K.box(p + Vector((0.012 * math.sin(a), -0.014 * math.cos(a), -0.005)), (0.062, 0.04, 0.095), LEAD, "pelvis", Euler((0, 0, a)).to_matrix(), 0.01)
+    for s_ in ("l", "r"):                 # kurşun tabanlı çizmeler
+        ft = J["joint-%s-ankle" % s_]
+        K.box((ft.x * 1.02, ft.y - 0.05, 0.015), (0.125, 0.31, 0.04), LEAD, "foot_" + s_, None, 0.012); K.box((ft.x * 1.02, ft.y - 0.165, 0.05), (0.118, 0.09, 0.05), BRASS, "foot_" + s_, None, 0.02)
+        wr = J["joint-%s-hand" % s_]; el = J["joint-%s-elbow" % s_]; ax = (wr - el).normalized()
+        K.lathe(wr - ax * 0.055, ax, [(0, 0.047), (0.008, 0.054), (0.03, 0.054), (0.038, 0.047)], BRASS, "lowerarm_" + s_, 18, close=False)
+    # yosun ve ağ sarkıntıları
+    rs = random.Random(5)
+    for k in range(20):
+        bone, x, z = rs.choice((("head", rs.uniform(-0.15, 0.15), jn.z + 0.04), ("spine_03", rs.uniform(-0.2, 0.2), jn.z - 0.12), ("pelvis", rs.uniform(-0.18, 0.18), w - 0.02), ("spine_03", rs.uniform(-0.2, 0.2), jn.z - 0.02)))
+        bk = rs.random() < 0.35; y = K.front(x, min(z, jn.z - 0.06), bk) + (0.045 if bk else -0.05)
+        L_ = rs.uniform(0.12, 0.34); q = rs.uniform(0, 6)
+        K.tube([(x + 0.018 * math.sin(q + t * 5), y + 0.012 * math.cos(q + t * 4), z - L_ * t) for t in np.linspace(0, 1, 8)], [0.007 * (1.25 - t) for t in np.linspace(0, 1, 8)], WEED, bone, 5)
+
+
+_gear1 = Char2._gear
+
+
+def _gear3(self):
+    _gear1(self)
+    if self.s.get("rig") == "rail":
+        _boss_rail_gear(self)
+    elif self.s.get("rig") == "sea":
+        _boss_sea_gear(self)
+
+
+Char2._gear = _gear3
+SPECS["boss_rail"] = {"zombie": 1.0, "gender": 1, "muscle": 1.0, "weight": 1.0, "height": 1.0, "skin": ZSK_GREY, "rot": 0.6, "shirt": ("cotton_jersey", (0.11, 0.13, 0.18)), "sleeve": "short", "jacket": True,
+                      "pants": ("hessian_230", (0.17, 0.18, 0.2), {"stripes": [(0.34, 0.39, (0.75, 0.74, 0.62))]}), "boots": (0.06, 0.05, 0.04), "boot_top": 0.26, "belt": True, "gloves": (0.11, 0.085, 0.055),
+                      "helmet": (0.62, 0.34, 0.015), "helmet_brim": True, "beard": (0.07, 0.06, 0.05), "tear": 0.3, "cloth_blood": 1.2, "soot": 0.7, "splats": 9, "wounds": 9, "blood": 1.0, "tilt": 4, "seed": 303, "gore": ("jaw",), "mouthblood": 1.4,
+                      "gait2": "stomp", "rig": "rail", "extra": [("torso/torso-scale-horiz-incr.target.gz", 1.7), ("torso/torso-scale-depth-incr.target.gz", 1.0), ("torso/torso-vshape-incr.target.gz", 1.0), ("stomach/stomach-pregnant-incr.target.gz", 0.5)], "scale": 1.78}
+SPECS["boss_sea"] = {"zombie": 1.0, "gender": 1, "muscle": 0.8, "weight": 1.0, "height": 1.0, "skin": (0.36, 0.42, 0.4), "rot": 0.9, "shirt": ("hessian_230", (0.34, 0.3, 0.2)), "sleeve": "long", "jacket": True,
+                     "pants": ("hessian_230", (0.32, 0.28, 0.19)), "boots": (0.07, 0.065, 0.06), "boot_top": 0.24, "tear": 0.35, "cloth_blood": 1.0, "soot": 0.5, "splats": 6, "wounds": 6, "blood": 0.8, "tilt": 3, "seed": 317,
+                     "gore": ("belly",), "gait2": "stomp", "rig": "sea", "extra": [("torso/torso-scale-horiz-incr.target.gz", 1.5), ("torso/torso-scale-depth-incr.target.gz", 0.9), ("stomach/stomach-pregnant-incr.target.gz", 1.2)], "scale": 1.8}
+FRAME_MUL["boss_rail"] = 2.35
+FRAME_MUL["boss_sea"] = 2.25

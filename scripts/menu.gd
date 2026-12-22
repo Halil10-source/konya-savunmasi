@@ -1,0 +1,270 @@
+## Duraklatma, ayarlar, zorluk seçimi ve onay sayfaları. Açıkken oyun durur; geri tuşu bir önceki sayfaya döner.
+extends Control
+
+var hud
+var game
+var pages: Array = []            # açık sayfalar (Callable), en sondaki görünür
+var body: VBoxContainer
+var plate: PanelContainer
+
+
+func setup(p_hud) -> void:
+	hud = p_hud
+	game = hud.game
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0, 0, 0, 0.72)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cc)
+	plate = hud._plate("plate", 24)
+	(plate.get_theme_stylebox("panel") as StyleBoxTexture).modulate_color = Color(0.62, 0.6, 0.58)
+	cc.add_child(plate)
+	visible = false
+
+
+func is_open() -> bool:
+	return visible
+
+
+func open(page: Callable) -> void:
+	pages = [page]
+	_draw_page()
+
+
+func push(page: Callable) -> void:
+	pages.append(page)
+	_draw_page()
+
+
+func back() -> void:
+	pages.pop_back()
+	if pages.is_empty():
+		close()
+	else:
+		_draw_page()
+
+
+func close() -> void:
+	pages.clear()
+	visible = false
+	get_tree().paused = false
+
+
+func _draw_page() -> void:
+	visible = true
+	get_tree().paused = true
+	if body:
+		plate.remove_child(body)
+		body.queue_free()
+	body = VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	plate.add_child(body)
+	plate.custom_minimum_size = Vector2(0, 0)
+	pages[-1].call()
+	plate.reset_size()
+
+
+func _title(t: String, col = null) -> void:
+	body.add_child(hud._center(hud._label(t, 36, hud.AMBER if col == null else col, "head")))
+	body.add_child(hud._hazard(8))
+
+
+func _wide(text: String, kind: String, icon: String, cb: Callable) -> Button:
+	var b: Button = hud._button(text, 21, kind, icon)
+	b.custom_minimum_size = Vector2(380, 62)
+	b.pressed.connect(cb)
+	body.add_child(b)
+	return b
+
+
+# ------------------------------------------------------------------ sayfalar
+func pause_page() -> void:
+	_title("DURAKLATILDI")
+	var night: bool = game.mode == "night"
+	body.add_child(hud._center(hud._label("Gece %d · %s" % [int(game.state["night"]), game.data.DIFFS[game.difficulty()]["name"]] if night else "Gün %d · %s" % [int(game.state["night"]), game.data.DIFFS[game.difficulty()]["name"]], 17, hud.DIM, "bold")))
+	_wide("DEVAM ET", "primary", "check", close)
+	_wide("AYARLAR", "normal", "gear", func(): push(settings_page))
+	if night:
+		_wide("GECEYİ BIRAK", "normal", "sun", func(): push(confirm_page.bind("GECEYİ BIRAK", "Bu gecenin ilerlemesi silinir, akşamüstüne dönersin.", "GÜNDÜZE DÖN", func():
+			close()
+			game.leave_night())))
+	_wide("ANA MENÜ", "normal", "train", func():
+		if night:
+			push(confirm_page.bind("ANA MENÜ", "Bu gecenin ilerlemesi silinir. Kayıt bu akşamdan devam eder.", "ANA MENÜYE DÖN", game.to_title))
+		else:
+			game.to_title())
+
+
+func confirm_page(title: String, text: String, yes: String, cb: Callable) -> void:
+	_title(title)
+	var l: Label = hud._center(hud._label(text, 19, hud.PAPER))
+	l.custom_minimum_size = Vector2(520, 0)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	body.add_child(l)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	var a: Button = hud._button(yes, 20, "primary")
+	a.custom_minimum_size = Vector2(250, 62)
+	a.pressed.connect(cb)
+	var b: Button = hud._button("VAZGEÇ", 20, "normal")
+	b.custom_minimum_size = Vector2(200, 62)
+	b.pressed.connect(back)
+	h.add_child(a)
+	h.add_child(b)
+	body.add_child(h)
+
+
+func settings_page() -> void:
+	var p: Dictionary = game.prefs.d
+	_title("AYARLAR")
+	_slider("Efekt sesi", "sfx", 0.0, 1.0, func(): game.sfx.play("click", -4.0))
+	_slider("Müzik", "mus", 0.0, 1.0)
+	_slider("Gece parlaklığı", "light", 0.8, 1.5)
+	_choice("Titreşim", ["KAPALI", "AÇIK"], int(p["vib"]), func(i): game.prefs.put("vib", i == 1); game.prefs.buzz(40))
+	_choice("Efekt yoğunluğu", ["AZ", "ORTA", "YÜKSEK"], int(p["gfx"]), func(i): game.prefs.put("gfx", i))
+	_choice("Kare hızı", ["30 (pil)", "60"], 0 if int(p["fps"]) == 30 else 1, func(i): game.prefs.put("fps", 30 if i == 0 else 60))
+	if not game.state.is_empty() and game.mode != "title":
+		_choice("Zorluk", game.data.DIFFS.map(func(q): return game.data.up(q["name"])), game.difficulty(), func(i): game.set_difficulty(i))
+	_choice("İpuçları", ["KAPALI", "AÇIK"], int(p["tips"]), func(i):
+		if i == 1:
+			game.prefs.d["learn"] = {}
+		game.prefs.put("tips", i == 1))
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 2)
+	body.add_child(sp)
+	var b := _wide("TAMAM", "primary", "check", back)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+## Yeni oyun: zorluk seçimi. Kayıt varsa silineceğini söyler.
+func difficulty_page() -> void:
+	_title("ZORLUK SEÇ")
+	if FileAccess.file_exists(game.SAVE):
+		body.add_child(hud._center(hud._label("Yeni oyun eski kaydın üzerine yazılır.", 17, hud.RED, "bold")))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	for i in game.data.DIFFS.size():
+		var q: Dictionary = game.data.DIFFS[i]
+		var b: Button = hud._button("", 20, "primary" if i == 1 else "normal")
+		b.custom_minimum_size = Vector2(262, 190)
+		var v := VBoxContainer.new()
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.offset_left = 14
+		v.offset_right = -14
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(hud._center(hud._label(game.data.up(q["name"]), 28, hud.ON_TAB, "head")))
+		var t: Label = hud._center(hud._label(q["desc"], 17, hud.PAPER, "bold"))
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD
+		v.add_child(t)
+		b.add_child(v)
+		b.pressed.connect(func():
+			close()
+			game.new_game(i))
+		h.add_child(b)
+	body.add_child(h)
+	body.add_child(hud._center(hud._label("Zorluğu sonra ayarlardan değiştirebilirsin.", 16, hud.DIM)))
+	var c := _wide("VAZGEÇ", "normal", "", back)
+	c.custom_minimum_size = Vector2(220, 54)
+	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+# ------------------------------------------------------------------ satırlar
+func _row(name: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var l: Label = hud._label(name, 20, hud.PAPER, "bold")
+	l.custom_minimum_size = Vector2(190, 46)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(l)
+	body.add_child(h)
+	return h
+
+
+func _slider(name: String, key: String, lo: float, hi: float, done := Callable()) -> void:
+	var h := _row(name)
+	var s := Bar.new()
+	s.custom_minimum_size = Vector2(400, 46)
+	s.val = inverse_lerp(lo, hi, float(game.prefs.d[key]))
+	s.col = hud.AMBER
+	var pct: Label = hud._label("%%%d" % int(round(float(game.prefs.d[key]) * 100)), 19, hud.PAPER, "headm")
+	pct.custom_minimum_size = Vector2(64, 0)
+	pct.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.moved.connect(func(v: float):
+		var x := snappedf(lerpf(lo, hi, v), 0.01)
+		pct.text = "%%%d" % int(round(x * 100))
+		game.prefs.d[key] = x
+		game.prefs.apply())
+	s.released.connect(func():
+		game.prefs.save()
+		if done.is_valid():
+			done.call())
+	h.add_child(s)
+	h.add_child(pct)
+
+
+func _choice(name: String, opts: Array, cur: int, cb: Callable) -> void:
+	var h := _row(name)
+	var bs: Array = []
+	for i in opts.size():
+		var b: Button = hud._button(opts[i], 17, "normal")
+		b.custom_minimum_size = Vector2(476.0 / opts.size() - 12.0 * (opts.size() - 1) / opts.size(), 46)
+		bs.append(b)
+		b.pressed.connect(func():
+			_mark(bs, i)
+			cb.call(i))
+		h.add_child(b)
+	_mark(bs, cur)
+
+
+func _mark(bs: Array, cur: int) -> void:
+	for i in bs.size():
+		var on := i == cur
+		bs[i].add_theme_stylebox_override("normal", hud._tsb("btn_primary" if on else "btn", 10, 12))
+		bs[i].add_theme_stylebox_override("hover", hud._tsb("btn_primary_hover" if on else "btn_hover", 10, 12))
+		bs[i].add_theme_color_override("font_color", hud.ON_TAB if on else hud.DIM)
+
+
+## Parmakla sürüklenen kalın çubuk.
+class Bar extends Control:
+	signal moved(v: float)
+	signal released
+	var val := 0.5
+	var col := Color.WHITE
+	var held := false
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			held = ev.pressed
+			if held:
+				_to(ev.position.x)
+			else:
+				released.emit()
+			accept_event()
+		elif ev is InputEventMouseMotion and held:
+			_to(ev.position.x)
+			accept_event()
+
+	func _to(x: float) -> void:
+		val = clampf((x - 14.0) / (size.x - 28.0), 0.0, 1.0)
+		moved.emit(val)
+		queue_redraw()
+
+	func _draw() -> void:
+		var y := size.y * 0.5
+		var w := size.x - 28.0
+		draw_rect(Rect2(12, y - 7, w + 4, 14), Color(0.02, 0.02, 0.02, 0.8))
+		draw_rect(Rect2(12, y - 7, w + 4, 14), Color(1, 1, 1, 0.14), false, 1.0)
+		draw_rect(Rect2(14, y - 5, w * val, 10), Color(col.r * 0.8, col.g * 0.72, col.b * 0.6))
+		var x := 14.0 + w * val
+		draw_rect(Rect2(x - 10, y - 18, 20, 36), Color(0.16, 0.15, 0.13))
+		draw_rect(Rect2(x - 10, y - 18, 20, 36), col, false, 2.0)
+		for k in [-4.0, 0.0, 4.0]:
+			draw_line(Vector2(x + k, y - 9), Vector2(x + k, y + 9), Color(1, 1, 1, 0.35), 1.0)

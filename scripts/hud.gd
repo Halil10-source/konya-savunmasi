@@ -3,6 +3,9 @@
 ## aşınmış boyalı düğmeler, tehlike şeridi, şablon yazı (assets/ui, tools/make_ui.py).
 extends CanvasLayer
 
+const Menu = preload("res://scripts/menu.gd")
+const Coach = preload("res://scripts/coach.gd")
+
 const Events = preload("res://scripts/events.gd")
 var game
 var root: Control
@@ -48,7 +51,9 @@ var screen: Control
 var toasts: VBoxContainer
 var hurt: ColorRect
 var fade_rect: ColorRect
-var btn_sound: Button
+var btn_sound: Button        # sağ üstteki duraklat düğmesi
+var menu
+var coach
 var hurt_a := 0.0
 var tex_cache := {}
 var f_head: Font
@@ -73,6 +78,7 @@ const GROUP_ICON := {"Silah": "gun", "Vuruş": "target", "Savunma": "shield", "T
 func setup(p_game) -> void:
 	game = p_game
 	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS      # duraklatmada menü çalışır
 	f_head = load("res://assets/ui/fonts/Oswald-Bold.ttf")
 	f_head_m = load("res://assets/ui/fonts/Oswald-Medium.ttf")
 	f_body = load("res://assets/ui/fonts/BarlowCondensed-Medium.ttf")
@@ -110,11 +116,17 @@ func setup(p_game) -> void:
 	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	screen.visible = false
 	root.add_child(screen)
+	coach = Coach.new()
+	root.add_child(coach)
+	menu = Menu.new()
+	root.add_child(menu)
 	fade_rect = ColorRect.new()
 	fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade_rect.color = Color(0, 0, 0, 0)
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(fade_rect)
+	menu.setup(self)
+	coach.setup(self)
 
 
 # ------------------------------------------------------------------ stil yardımcıları
@@ -324,13 +336,11 @@ func _build_top() -> void:
 	top.add_child(chip_crew)
 	lbl_crew = c3[1]
 	root.add_child(top)
-	btn_sound = _button("", 16, "normal", "sound")
+	btn_sound = _button("", 18, "normal", "pause")
 	btn_sound.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	btn_sound.position = Vector2(-74, 10)
 	btn_sound.custom_minimum_size = Vector2(62, 50)
-	btn_sound.pressed.connect(func():
-		game.sfx.set_muted(not game.sfx.muted)
-		btn_sound.modulate = Color(0.5, 0.5, 0.5) if game.sfx.muted else Color.WHITE)
+	btn_sound.pressed.connect(func(): game.pause())
 	root.add_child(btn_sound)
 	top.visible = false
 	btn_sound.visible = false
@@ -483,7 +493,7 @@ func show_night(n: int) -> void:
 	var title := "GECE %d" % n
 	if game.state.get("final", false):
 		title = "SON GECE"
-	var sub := "Nişangâhı sürükle: kahraman çemberdekilere ateş eder." if n == 1 else "Siperi tut. Sabaha az kaldı."
+	var sub := "Siperi tut. Sabaha az kaldı."
 	var THREAT := {"runner": "Koşucular geliyor: hızlılar, erken vur.", "crawler": "Sürünenler: bacaksız, yerden gelir; alçağa nişan al.",
 		"bloater": "Şişkolar: ölünce patlar. Siperin dibine varmadan indir.", "brute": "İriler: siperi döver, ağır kurşun ister.",
 		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar.", "charred": "Yanıklar: kömürleşmiş deri ateş tutmaz; molotof işlemez, kurşunla indir."}
@@ -1447,8 +1457,12 @@ func show_title(has_save: bool) -> void:
 		h.add_child(c)
 	var n := _button("YENİ OYUN", 24, "normal" if has_save else "primary", "sun")
 	n.custom_minimum_size = Vector2(250, 70)
-	n.pressed.connect(func(): game.new_game())
+	n.pressed.connect(func(): menu.open(menu.difficulty_page))
 	h.add_child(n)
+	var st := _button("AYARLAR", 24, "normal", "gear")
+	st.custom_minimum_size = Vector2(220, 70)
+	st.pressed.connect(func(): menu.open(menu.settings_page))
+	h.add_child(st)
 	v.add_child(h)
 
 
@@ -1581,12 +1595,14 @@ func _event_done(e: Dictionary, i: int) -> void:
 	v.add_child(_ccenter(b))
 
 
-func show_gameover(n: int) -> void:
+func show_gameover(n: int, kept := 0) -> void:
 	_hide_all()
 	var v := _screen_box(0.78)
 	v.add_child(_center(_label("HAYDARPAŞA DÜŞTÜ", 50, RED, "head")))
 	v.add_child(_hazard(8))
 	v.add_child(_center(_label("Kahraman %d. gecede hattı tutamadı." % n, 20, PAPER)))
+	if kept > 0:
+		v.add_child(_center(_label("Toplanan hurdanın yarısı kurtarıldı: +%d. Siperi güçlendirip yeniden dene." % kept, 18, AMBER, "bold")))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 16)
@@ -1596,7 +1612,7 @@ func show_gameover(n: int) -> void:
 	h.add_child(r)
 	var n2 := _button("YENİ OYUN", 20, "normal")
 	n2.custom_minimum_size = Vector2(200, 66)
-	n2.pressed.connect(func(): game.new_game())
+	n2.pressed.connect(func(): menu.open(menu.difficulty_page))
 	h.add_child(n2)
 	v.add_child(h)
 

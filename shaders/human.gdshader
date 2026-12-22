@@ -25,6 +25,7 @@ uniform float bias = 12.0;
 // dayandığı yer. Gövde ve bacak denizliğin ardında kalır, kollar üstüne uzanır, tüfek dışarı çıkar; w >= 1e8: kapalı
 uniform vec4 sill = vec4(0.0, 0.0, 0.0, 1e9);
 uniform float min_light = 0.34;
+uniform float rim = 0.0;              // kenar ışığı (kahraman): karanlıkta gövdenin sınırı seçilir
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
 uniform vec4 cloth = vec4(1.0, 1.0, 1.0, 0.0);   // kıyafet farkı: boya rengi (parlaklığı 1), boya payı; yüz, eller ve silah değişmez
@@ -244,6 +245,7 @@ void fragment() {
 			// elektrik kesintisi: baş ve omuzda ay ışığı çizgisi, karanlıkta biçim seçilsin
 			nl += (0.35 + alb) * vec3(0.10, 0.135, 0.19) * weather.z * smoothstep(0.35, 0.95, n.y);
 			nl += alb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));
+			nl += (0.12 + alb) * vec3(1.0, 0.86, 0.66) * rim * smoothstep(0.45, 1.0, n.y * 0.8 + n.x * 0.35 + (1.0 - n.z) * 0.35);
 			// haritanın karşıtlığı: koyular derin, ışık alan yüz belirgin
 			nl = mix(nl, nl * nl * 1.9 + nl * 0.3, 0.55) + v_haze * 0.03;
 			float nm = max(nl.r, max(nl.g, nl.b));

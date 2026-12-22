@@ -4,6 +4,7 @@
 ## gerilim) aynı anda başlar; katmanlar gecenin gerginliğine göre yumuşakça açılıp kapanır.
 extends Node
 
+const Prefs = preload("res://scripts/prefs.gd")
 const DIR := "res://assets/sfx/"
 var streams := {}
 var last_var := {}
@@ -32,10 +33,13 @@ var loops := {}
 func _ready() -> void:
 	rng.randomize()
 	# ana çıkışta sert sınırlayıcı: aynı anda patlayan onlarca ses kırpılmaz, hafifçe sıkışır
-	var lim := AudioEffectHardLimiter.new()
-	lim.ceiling_db = -0.6
-	lim.pre_gain_db = 0.0
-	AudioServer.add_bus_effect(0, lim)
+	if AudioServer.get_bus_effect_count(0) == 0:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -0.6
+		lim.pre_gain_db = 0.0
+		AudioServer.add_bus_effect(0, lim)
+	Prefs.buses()
+	process_mode = Node.PROCESS_MODE_ALWAYS      # duraklatmada ortam sesi ve müzik sürer, düğmeler ses verir
 	var f := FileAccess.open(DIR + "sfx.json", FileAccess.READ)
 	var man: Dictionary = JSON.parse_string(f.get_as_text())
 	var one: Dictionary = man["one"]
@@ -48,6 +52,7 @@ func _ready() -> void:
 		streams[n] = arr
 	for i in 26:
 		var p := AudioStreamPlayer.new()
+		p.bus = Prefs.FX_BUS
 		add_child(p)
 		players.append(p)
 	for i in 22:
@@ -55,16 +60,20 @@ func _ready() -> void:
 		p2.max_distance = 1000000.0
 		p2.attenuation = 0.0001
 		p2.panning_strength = 0.75
+		p2.bus = Prefs.FX_BUS
 		add_child(p2)
 		players2d.append(p2)
 	amb = AudioStreamPlayer.new()
+	amb.bus = Prefs.FX_BUS
 	add_child(amb)
 	wx = AudioStreamPlayer.new()
+	wx.bus = Prefs.FX_BUS
 	add_child(wx)
 	for k in ["mus_drone", "mus_pulse", "mus_tension"]:
 		var mp := AudioStreamPlayer.new()
 		mp.stream = _loop(k)
 		mp.volume_db = -80.0
+		mp.bus = Prefs.MUS_BUS
 		add_child(mp)
 		mus.append(mp)
 

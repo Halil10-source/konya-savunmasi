@@ -100,6 +100,8 @@ var sheets := {}
 var char_meta := {}
 var total_enemies := 0
 var gameover_t := -1.0
+var dmg_k := 1.0          # zombi vuruşu: gece ve zorluk
+var mercy_k := 1.0
 var voice_budget := 2.0
 # hava
 var beams: Node2D
@@ -339,39 +341,12 @@ func _prop(name: String, p: Vector2, z := 0.0, zoff := 0) -> Sprite2D:
 
 
 # ------------------------------------------------------------------ gece başlangıcı
-func start_night(n: int) -> void:
-	night_n = n
-	apply_globals()
-	t = 0.0
-	running = true
-	ending = false
-	gameover_t = -1.0
-	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0, "head": 0, "boom": 0, "burn": 0, "hero": 0, "wall": 100, "combo": 0}
-	goal = data.goal_of(n, game.lv)
-	goal_done = false
-	combo = 0
-	best_combo = 0
-	night_amt = 0.0
-	fx.clear_decals()
-	gore.clear()
-	fx.boom.clear()
-	fx.clear_jets()
-	fx.boom.warm(Vector2(240, 0))
-	var wk: String = OS.get_environment("ST_WX")
-	set_weather(wk if wk != "" else data.weather_of(n, game.state.get("final", false)))
-	aim_settle = 0.0
-	settle_target = null
-	plan = Events.scale_plan(data.night_plan(n, rng), Events.mod(game, "count"), rng)
-	if game.state.get("final", false):
-		plan.append(["boss", plan[-1][1] + 4.0])
-		plan.append(["boss", plan[-1][1] + 10.0])
-	plan_i = 0
-	total_enemies = plan.size()
-	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can)
-		for e in plan:
-			e[0] = OS.get_environment("ST_KIND").get_slice(":", 0)
-	_prepare_sheets(_crew_sheets())
+## Sahada ne varsa kaldırır: yeni gece ya da geceyi yarıda bırakma.
+func sweep() -> void:
 	for z in zombies:
+		if z.burn_fx and is_instance_valid(z.burn_fx):
+			z.burn_fx.queue_free()
+			z.burn_fx = null
 		if z.view:
 			z.view.queue_free()
 	zombies.clear()
@@ -388,6 +363,57 @@ func start_night(n: int) -> void:
 	for tu in turrets:
 		tu["spr"].queue_free()
 	turrets.clear()
+	for sh in shells:
+		sh["spr"].queue_free()
+	shells.clear()
+	for th in throws:
+		th["spr"].queue_free()
+	throws.clear()
+	for f in fire_areas:
+		for n in f["nodes"]:
+			if is_instance_valid(n):
+				n.queue_free()
+	fire_areas.clear()
+	fx.clear_decals()
+	fx.clear_jets()
+	fx.boom.clear()
+	gore.clear()
+	hero = null
+	cross.queue_redraw()
+	laser.queue_redraw()
+
+
+func start_night(n: int) -> void:
+	night_n = n
+	apply_globals()
+	t = 0.0
+	running = true
+	ending = false
+	gameover_t = -1.0
+	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0, "head": 0, "boom": 0, "burn": 0, "hero": 0, "wall": 100, "combo": 0}
+	goal = data.goal_of(n, game.lv)
+	goal_done = false
+	combo = 0
+	best_combo = 0
+	night_amt = 0.0
+	fx.boom.warm(Vector2(240, 0))
+	var wk: String = OS.get_environment("ST_WX")
+	set_weather(wk if wk != "" else data.weather_of(n, game.state.get("final", false)))
+	aim_settle = 0.0
+	settle_target = null
+	plan = Events.scale_plan(data.night_plan(n, rng), Events.mod(game, "count"), rng)
+	if game.state.get("final", false):
+		plan.append(["boss", plan[-1][1] + 4.0])
+		plan.append(["boss", plan[-1][1] + 10.0])
+	plan_i = 0
+	total_enemies = plan.size()
+	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can)
+		for e in plan:
+			e[0] = OS.get_environment("ST_KIND").get_slice(":", 0)
+	_prepare_sheets(_crew_sheets())
+	sweep()
+	dmg_k = data.night_dmg(n)
+	mercy_k = 1.0 - 0.08 * mini(4, int(game.state.get("mercy", 0)))      # aynı gecede yenildikçe sürü biraz hafifler
 	bar.set_state(lvl("siper"), lvl("tel"), game.state.get("bar_hp", []), game.state.get("wire_hp", []))
 	if goal["key"] == "wall":      # yıpranmış siperle başlanan gecede hedef de düşer
 		goal["n"] = clampi(int(bar.total_frac() * 75.0), 15, 60)
@@ -519,7 +545,8 @@ func _spawn_defender(d, delay: float) -> void:
 	d.state = "walk"
 	d.cd = delay
 	d.view = _new_view(d.sheet)
-	d.view.param("min_light", 0.43)
+	d.view.param("min_light", 0.66 if d.is_hero else 0.52)
+	d.view.param("rim", 0.85 if d.is_hero else 0.3)
 	crew.dress(d)
 	d.view.param("tone", Vector3.ONE * rng.randf_range(0.93, 1.06))
 	if not d.is_hero:
@@ -900,7 +927,12 @@ func _spawn_one(kind: String) -> void:
 		si = (si + 1) % sheet_list.size()
 	var sheet: String = sheet_list[si]
 	last_sheet[kind] = sheet
-	z.max_hp = z.spec["hp"] * data.night_hp(night_n)
+	z.max_hp = z.spec["hp"] * data.night_hp(night_n) * mercy_k
+	z.dmg = z.spec["dmg"] * dmg_k * mercy_k
+	z.dmg_def = z.spec["dmg"] * data.night_dmg(night_n, 0.3) * mercy_k
+	if kind == "boss":      # devin canı ve vuruşu daha yavaş büyür: gece tek vuruşta bitmesin
+		z.max_hp = z.spec["hp"] * pow(data.night_hp(night_n), 0.72) * mercy_k * (0.76 if night_n < 10 else (0.9 if night_n < 15 else 1.0))      # ilk dev tanışma niyetine
+		z.dmg = z.spec["dmg"] * lerpf(1.0, dmg_k, 0.4) * mercy_k
 	if OS.get_environment("ST_KIND").contains(":"):
 		z.max_hp *= float(OS.get_environment("ST_KIND").get_slice(":", 1))
 	z.hp = z.max_hp
@@ -1062,7 +1094,7 @@ func _update_zombie(z, delta: float) -> void:
 				if z.atk_cd <= 0.0:
 					z.strikes += 1
 					z.atk_cd = z.spec["rate"] * rng.randf_range(0.85, 1.15) * (0.7 if z.frenzy > 0.0 else 1.0)
-					var bdmg: float = z.spec["dmg"] * (2.6 if z.phase >= 2 else 1.0)
+					var bdmg: float = z.dmg * (2.6 if z.phase >= 2 else 1.0)
 					bar.damage(z.target_seg, bdmg, z.pos.y)
 					if z.kind == "boss":
 						fx.shake(3.0 if z.phase >= 2 else 1.5)
@@ -1093,7 +1125,7 @@ func _update_zombie(z, delta: float) -> void:
 				if z.atk_cd <= 0.0:
 					z.strikes += 1
 					z.atk_cd = z.spec["rate"]
-					_hurt_def(d, z.spec["dmg"], z)
+					_hurt_def(d, z.dmg_def, z)
 				_place(z)
 				return
 	# tel: yavaşlatır ve keser
@@ -1406,6 +1438,8 @@ func debug_fx() -> void:
 					_fire_area(b, m(0.8), 2.6, 14.0, 2))
 	if zs.size() > 3:
 		fx.explosion(zs[3].pos + Vector2(m(1.5), 0), zs[3].z, m(2.5), true)
+	var ep := Vector2(bar.x + m(9.0), bar.segs[0]["cy"] + m(4.0))      # her zaman kadrajda bir patlama
+	fx.explosion(ep, height_at(ep), m(2.5), true)
 
 
 ## Zırhlı gövdeye isabet: kıvılcım, metalik çınlama, kan yok. Gerçekleşirse true (hasar azaltılır).
@@ -1487,11 +1521,13 @@ func _hurt_def(d, amount: float, z) -> void:
 	if d.is_hero:
 		fx.shake(3.0)
 		game.hud.hurt_flash()
+		game.prefs.buzz(45, 0.7)
 	if d.hp <= 0.0:
 		d.state = "dead"
 		crew.die(d, hd if z != null else Vector2.ZERO)
 		if d.is_hero:
 			gameover_t = 0.0
+			game.prefs.buzz(380, 1.0)
 		else:
 			stats["lost"] += 1
 			game.hud.toast("Bir adamımız düştü!", Color(1, 0.5, 0.4))

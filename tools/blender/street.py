@@ -204,16 +204,7 @@ def build(G):
     text("DUR", 8.4, 0.0, -0.135, 1.5, MAT["road_paint"], face="z", rot=math.pi / 2, squeeze=0.8)
     # kurumuş kan: göllenme, etrafında damlalar ve sürüklenme izi
     for (x, y, r, a) in ((2.4, 1.2, 0.75, 0.3), (4.8, -2.6, 0.6, 1.1), (7.6, 1.6, 0.8, 0.1), (10.6, -0.6, 0.5, 0.0), (15.0, 3.4, 0.9, 0.4), (12.4, 4.4, 0.55, 2.0)):
-        sd = int(x * 10)
-
-        def kb(U, V, r=r, sd=sd):
-            d = np.hypot(U / 1.25, V) / r
-            pool_ = d < 0.42 + 0.75 * (fbm(U, V, 2.2 / r, 4, sd) - 0.3)
-            drops = (fbm(U, V, 9.0, 2, sd + 3) > 0.71) & (d < 1.9)
-            drag = (np.abs(V + 0.12 * np.sin(U * 2.0)) < 0.16 * fbm(U * 0.5, V * 5, 2.0, 3, sd + 5)) & (U > 0) & (U < 2.6 * r)
-            return pool_ | drops | drag
-        o = cells("bloodpool", -2.6 * r, 2.8 * r, -2.0 * r, 2.0 * r, 0.02, 0.02, kb, 0.002, lambda u, v, w: (u, v, w + 0.004), MAT["bloodp"], ground_coll, 0.35, 4)
-        o.location = (x, -y, -0.128); o.rotation_euler = (0, 0, a)
+        blood_stain(x, y, -0.126, r, a, int(x * 10))
 
     # ================================================================== kuzey cepheleri: dükkânlar, üstünde daireler
     YB = -9.3
@@ -645,9 +636,12 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
 
     # ------------------------------------------------------------------ avlu kampı: ateş, branda, sedye, sandıklar, tahta yol
     parts.make_barrel(m(-2.75), m(-0.35), fire=True)
-    if ST < 2: tarp("lean", [(-5.35, 6.2, 2.25), (-5.35, 8.7, 2.2), (-3.2, 8.75, 1.35), (-3.1, 6.3, 1.5)], MAT["tarp"], 0.2, 5)
-    for (x, y, h) in ((-3.2, 8.7, 1.35), (-3.1, 6.35, 1.5)):
-        raw_box(x, y, 0, 0.07, 0.07, h, MAT["timber"], ry=0.04)
+    # güney köşesi alçak durur: yüksek branda ya da çatı arkasındaki bomba atar çukurunu izleyiciden gizler
+    for (n_, x, y, z, kw) in (("wooden_military_crate", -2.95, 7.75, 0.0, dict(rot=0.08)), ("wooden_military_crate", -2.9, 8.45, 0.0, dict(rot=-0.12)), ("ammo_box", -2.9, 7.7, 0.46, dict(rot=0.5)),
+                              ("old_military_crate", -5.0, 6.75, 0.0, dict(rot=1.5, part="_a$")), ("metal_jerrycan_green", -4.6, 6.95, 0.0, dict(rot=0.7))):
+        gm(n_, x, y, z, ground=False, **kw)
+    if ST < 2:       # sandıkların üstüne atılmış branda
+        tarp("lean", [(-3.4, 8.05, 0.52), (-2.45, 8.05, 0.52), (-2.35, 8.95, 0.16), (-3.45, 8.95, 0.12)], MAT["tarp"], 0.02, 5)
     gm("old_bed_frame", -4.4, 7.9, 0.0, rot=1.57, ground=False)
     gm("medical_box", -3.6, 7.2, 0.0, rot=0.3, ground=False)
     for k in range(9):       # çamurda tahta yol: merdivenden mevzilere
@@ -671,6 +665,20 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
             LIGHTS.append((m(q[0]), m(q[1]), m(q[2] - 0.12), (1.0, 0.68, 0.38), 85, "lamp"))
             FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2])], "s": 0.5})
     raw_box(-5.4, -1.3, ZT, 0.09, 0.09, 2.65, MAT["timber"])
+    # teras: gar cephesinden mevzilerin üstüne gerili lamba dizisi (adamlar karanlıkta kalmasın)
+    for (y0, y1, sag, nb) in ((-5.6, 0.6, 0.3, 3), (0.6, 5.2, 0.25, 3)):
+        P = lambda t: (-7.15 + 0.15 * math.sin(3 * t), y0 + (y1 - y0) * t, ZT + 2.45 - sag * 4 * t * (1 - t))
+        tube("wire", [P(t) for t in np.linspace(0, 1, 14)], 0.009, MAT["cable"])
+        for k in range(nb):
+            q = P((k + 0.5) / nb)
+            cyl_obj("bulb", q[0], q[1], q[2] - 0.12, 0.035, 0.08, MAT["bulb"])
+            cyl_obj("shade", q[0], q[1], q[2] - 0.05, 0.11, 0.05, MAT["rust2"])
+            LIGHTS.append((m(q[0]), m(q[1]), m(q[2] - 0.2), (1.0, 0.72, 0.44), 150, "lamp"))
+            FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2] - 0.12)], "s": 0.55})
+    for y in (-5.6, 0.6, 5.2):
+        raw_box(-7.15, y, ZT, 0.07, 0.07, 2.5, MAT["timber"])
+    if G.get("PLACE", "street") != "street":
+        return
     # yanan araç ve lokanta içindeki ateş
     fire(9.8, 8.3, 0.75, 1.15, 2400, 0.9)
     fire(10.9, 8.15, 0.6, 0.8, 0)
@@ -680,6 +688,70 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
     # işaret fişeği: yolun ortasında kırmızı ışık
     LIGHTS.append((m(7.2), m(-3.0), m(0.35), (1.0, 0.07, 0.04), 260, "flare"))
     FXP.append({"kind": "flare", "p": [m(7.2), m(-3.0), m(-0.08)], "s": 1.0})
+
+
+def blood_stain(x, y, z, r, a, sd):
+    """Asfalta işlemiş eski kan: zemini boyayan ıslak iz (çatlak ve çakıl altından görünür), kuruyup kararmış göl,
+    koyu kuruma halkası, sıçrama ve sürüklenme. Saydamlıkla çizilir; kenarı kâğıt gibi kesilmez."""
+    N, M = 640, 480
+    U, V = np.meshgrid(np.linspace(-2.6 * r, 2.8 * r, N), np.linspace(-2.0 * r, 2.0 * r, M))
+    n1, n2 = fbm(U, V, 2.2 / r, 5, sd), fbm(U, V, 7.0 / r, 4, sd + 9)
+    d = np.hypot(U / 1.25, V) / r - 0.75 * (n1 - 0.5) - 0.22 * (n2 - 0.5)
+    sm = lambda e0, e1, q: (lambda t: t * t * (3 - 2 * t))(np.clip((q - e0) / (e1 - e0), 0, 1))
+    pool = 1 - sm(0.40, 0.56, d)                                    # göl
+    ring = np.exp(-((d - 0.47) / 0.05) ** 2)                        # kuruma halkası
+    soak = 1 - sm(0.46, 1.05, d)                                    # çevreye yayılmış nem
+    rs = np.random.RandomState(sd)
+    drops = np.zeros_like(U)
+    for k in range(150):                                            # sıçrama: merkezden dışa uzayan damlalar
+        t, q = rs.uniform(0, 6.28), r * (0.55 + 1.5 * rs.rand() ** 1.6)
+        cx, cy, w = q * math.cos(t) * 1.2, q * math.sin(t), 0.008 + 0.028 * rs.rand() ** 3
+        if abs(cx) > 2.4 * r or abs(cy) > 1.8 * r:
+            continue
+        du, dv = U - cx, V - cy
+        l, c = du * math.cos(t) + dv * math.sin(t), -du * math.sin(t) + dv * math.cos(t)
+        drops = np.maximum(drops, (1 - sm(0.6, 1.15, np.hypot(l / (1.0 + 1.6 * rs.rand()), c) / w)) * rs.uniform(0.5, 1.0))
+    yc = 0.16 * r * np.sin(U / r * 1.4 + sd)                         # sürüklenme: kesik kesik fırça izleri
+    str_ = fbm(U * 0.7 / r, V * 16.0, 1.0, 3, sd + 5)
+    drag = sm(0.40, 0.66, str_) * np.exp(-(np.abs(V - yc) / (0.24 * r)) ** 3) * sm(0.0, 0.3 * r, U) * (1 - sm(0.7 * r, 2.5 * r, U + 0.8 * r * (n1 - 0.5)))
+    grit = 0.45 + 0.55 * sm(0.34, 0.60, fbm(U, V, 38.0, 3, sd + 21))   # asfaltın pürüzü kanı yer yer tutmaz
+    A_ = np.clip((pool * (0.62 + 0.30 * n2) + 0.30 * ring + 0.75 * drops + 0.50 * drag) * grit, 0, 0.93)
+    T_ = np.clip(0.75 * soak + 0.4 * drag + 0.6 * drops, 0, 1)
+    edge = sm(0, 0.12 * r, 2.6 * r + U) * sm(0, 0.12 * r, 2.8 * r - U) * sm(0, 0.12 * r, 2.0 * r - np.abs(V))
+    W_ = np.clip(pool * (1 - ring) * sm(0.42, 0.62, n1), 0, 1)       # gölün ortası hâlâ nemli: parlar
+    px = np.ones((M, N, 4), np.float32); px[..., 0] = A_ * edge; px[..., 1] = T_ * edge; px[..., 2] = W_
+    im = bpy.data.images.new("stain%d" % sd, N, M, float_buffer=True); im.colorspace_settings.name = "Non-Color"
+    im.pixels.foreach_set(px[::-1].ravel()); im.pack()
+    b = MB("st_stain%d" % sd)
+    t = b.node("ShaderNodeTexImage"); t.image = im
+    b.link(b.node("ShaderNodeUVMap").outputs[0], t.inputs[0])
+    sp = b.node("ShaderNodeSeparateColor"); b.link(t.outputs[0], sp.inputs[0])
+    b.set("Base Color", b.mix(b.noise(common._obj_vec(b), 9.0, 4, 0.6), (0.030, 0.0050, 0.0036), (0.012, 0.0026, 0.0022)))
+    b.set("Roughness", b.math("SUBTRACT", 0.82, b.math("MULTIPLY", sp.outputs[2], 0.42)))
+    out = next(n for n in b.mat.node_tree.nodes if n.type == "OUTPUT_MATERIAL")
+    bsdf = next(n for n in b.mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    tr = b.node("ShaderNodeBsdfTransparent"); b.link(b.mix(sp.outputs[1], (1.0, 1.0, 1.0), (0.42, 0.20, 0.17)), tr.inputs[0])
+    mx = b.node("ShaderNodeMixShader")
+    b.link(sp.outputs[0], mx.inputs[0]); b.link(tr.outputs[0], mx.inputs[1]); b.link(bsdf.outputs[0], mx.inputs[2])
+    b.link(mx.outputs[0], out.inputs[0])
+    me = bpy.data.meshes.new("bloodstain")
+    x0, x1, y0, y1 = -2.6 * r, 2.8 * r, -2.0 * r, 2.0 * r
+    me.from_pydata([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], [], [(0, 1, 2, 3)])
+    uv = me.uv_layers.new(name="UVMap")
+    for i, q in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+        uv.data[i].uv = q
+    me.materials.append(b.mat)
+    o = new_obj("bloodstain", me, night_free_coll())
+    o.location = (x, -y, z); o.rotation_euler = (0, 0, a); o.visible_shadow = False
+    return o
+
+
+def night_free_coll():
+    """Derinlik geçişinde gizlenen, yalnız renk görüntülerinde duran saydam izler."""
+    c = bpy.data.collections.get("stains")
+    if c is None:
+        c = bpy.data.collections.new("stains"); bpy.context.scene.collection.children.link(c)
+    return c
 
 
 def flag_mat():
@@ -795,11 +867,9 @@ def repairs(G, K, MAT, BAGS, R, ST, gm, pile, fire):
                     raw_box(x - 0.3 + i * 0.29, y - 0.24 + j * 0.16, ZT + 0.12 + l * 0.09, 0.26, 0.13, 0.08, MAT["brick"], rz=R.uniform(-0.05, 0.05))
     if ST < 2:
         return
-    # ---------------- 2: duvarlar örüldü; oluklu sac sundurma, anten, su deposu, ikinci ışıldak
-    for y0 in (6.4, 7.55):
-        put(corrugated("shed", 1.25, 2.4, MAT["tin"], 0.016, 0.09, 0.0, 0.03, int(y0 * 9)), -3.05, y0 + 0.35, 1.72, math.pi / 2, math.pi / 2 - 0.22, 0.0)
-    for (x, y) in ((-3.1, 6.2), (-3.1, 8.6)):
-        raw_box(x, y, 0, 0.09, 0.09, 1.75, T)
+    # ---------------- 2: duvarlar örüldü; ikmal tezgâhı, anten, su deposu, ikinci ışıldak
+    raw_box(-2.95, 8.1, 0.46, 0.62, 1.5, 0.05, T)       # sandıklardan tezgâh, üstünde telsiz ve ilaç
+    gm("medical_box", -3.0, 8.4, 0.51, rot=0.2, ground=False); gm("metal_toolbox", -2.9, 7.95, 0.51, rot=1.4, ground=False)
     x, y = -8.2, -7.6              # telsiz direği
     tube("mast", [(x, y, ZT), (x, y, ZT + 4.2)], 0.035, MAT["steel2"])
     for k in range(4):

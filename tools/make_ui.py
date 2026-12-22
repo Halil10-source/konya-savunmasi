@@ -295,6 +295,15 @@ def i_sound(d, s):
     d.arc(P([(0.44, 0.14), (0.9, 0.86)], s), -50, 50, fill=255, width=int(0.06 * s))
 
 
+def i_pause(d, s):
+    d.rectangle(P([(0.2, 0.14), (0.42, 0.86)], s), fill=255)
+    d.rectangle(P([(0.58, 0.14), (0.8, 0.86)], s), fill=255)
+
+
+def i_gear(d, s):
+    gear(d, s, r=0.44, hole=0.16)
+
+
 def i_moon(d, s):
     d.ellipse(P([(0.14, 0.12), (0.86, 0.84)], s), fill=255)
     d.ellipse(P([(0.36, 0.02), (1.0, 0.7)], s), fill=0)

@@ -20,6 +20,7 @@ ap.add_argument("--scale", type=float, default=2.0)
 ap.add_argument("--samples", type=int, default=64)
 ap.add_argument("--only", default="day,dusk,night,depth")
 ap.add_argument("--stage", type=int, default=0, help="garın onarım kademesi 0..3")
+ap.add_argument("--place", default="street", help="street, rails, harbor")
 ap.add_argument("--crop", default="", help="deneme: u0,v0,u1,v1 oyun pikseli")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 os.makedirs(args.out, exist_ok=True)
@@ -222,8 +223,13 @@ if os.environ.get("PBR", "1") == "1":
 parts.bind(MAT, LIGHTS, OBST, FXP)
 
 
-import street
-street.build(globals())
+PLACE = args.place
+if PLACE == "street":
+    import street
+    street.build(globals())
+else:
+    import grounds
+    getattr(grounds, PLACE)(globals())
 
 # ------------------------------------------------------------------ ışıklar
 sun_data = bpy.data.lights.new("sun", "SUN")
@@ -254,6 +260,8 @@ spot((-6.9, -6.4, 4.4), (4.0, -4.6, 0.0), 11000, 52, (1.0, 0.86, 0.66))
 for k, f in enumerate(FLOODS):          # kalenin projektörleri: hattın önü
     spot(f, (4.5, -4.0 if k == 0 else 4.4, 0.0), 15000, 62, (0.9, 0.95, 1.0), 0.8)
 spot((27.5, -5.0, 6.0), (20.0, 1.0, 0.0), 9000, 80, (0.55, 0.66, 1.0), 1.0, 1.5)                   # uzak uçta soğuk pus ışığı
+if "CRANE" in globals():                # liman: portal vinçteki projektör sahayı aydınlatır
+    spot(CRANE, (14.6, 2.0, 0.0), 26000, 74, (0.8, 0.9, 1.0), 0.8, 0.3)
 
 apply_rotation()
 
@@ -344,6 +352,8 @@ sc.render.image_settings.color_mode = "RGB"
 base_energy = [ob.data.energy for ob in night_objs]
 # --crop "u0,v0,u1,v1;..." : yalnız deneme kesitleri (düzen dosyası yine yazılır)
 crops = [[int(q) for q in c.split(",")] for c in args.crop.split(";") if c]
+if crops:
+    json.dump(crops, open(os.path.join(args.out, "crops.json"), "w"))
 for mode, fn in (("day", set_day), ("dusk", set_dusk), ("night", set_night)):
     if mode not in only:
         continue
@@ -358,6 +368,9 @@ for mode, fn in (("day", set_day), ("dusk", set_dusk), ("night", set_night)):
     else:
         render(os.path.join(args.out, mode + ".png"), args.samples)
 if "depth" in only:
+    if len(crops) > 1:      # derinlik son yamanın kadrajıyla değil, tam kadrajla çizilir
+        bpy.data.objects.remove(sc.camera)
+        setup_camera(SX0, SY0, float(SX1 - SX0), float(SY1 - SY0), args.scale)
     render_depth("depth", False, args.out)
     render_depth("ground", True, args.out)
 print("DONE", flush=True)

@@ -75,6 +75,11 @@ STREET_MODELS = [
 ]
 TEXTURES += [t for t in STREET_TEX if t not in TEXTURES]
 MODELS += [m for m in STREET_MODELS if m not in MODELS]
+# peronlar ve liman (grounds.py)
+PLACE_TEX = ["hangar_concrete_floor", "gravel_floor_02", "concrete_layers_02", "bicolour_gravel", "painted_concrete"]
+PLACE_MODELS = ["modular_wooden_pier", "lifebuoy", "life_jacket", "ocean_buoy", "wicker_basket_01", "rock_09"]
+TEXTURES += PLACE_TEX
+MODELS += PLACE_MODELS
 # tabela ve duvar yazıları (SIL OFL)
 FONTS = {"Oswald.ttf": "ofl/oswald/Oswald%5Bwght%5D.ttf", "PermanentMarker-Regular.ttf": "apache/permanentmarker/PermanentMarker-Regular.ttf"}
 
@@ -82,13 +87,13 @@ FONTS = {"Oswald.ttf": "ofl/oswald/Oswald%5Bwght%5D.ttf", "PermanentMarker-Regul
 def get(url, path):
     if os.path.exists(path):
         return
-    req = urllib.request.Request(url, headers={"User-Agent": "sontren-asset-fetch"})
+    req = urllib.request.Request(url, headers={"User-Agent": "asset-fetch/1.0"})
     with urllib.request.urlopen(req) as r, open(path, "wb") as f:
         f.write(r.read())
 
 
 def api(path):
-    req = urllib.request.Request("https://api.polyhaven.com/" + path, headers={"User-Agent": "sontren-asset-fetch"})
+    req = urllib.request.Request("https://api.polyhaven.com/" + path, headers={"User-Agent": "asset-fetch/1.0"})
     with urllib.request.urlopen(req) as r:
         return json.load(r)
 

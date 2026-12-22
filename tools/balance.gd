@@ -1,5 +1,5 @@
 ## Denge denemesi: oyunu baştan oynayan basit bir robot. Ekransız, gerçek zamandan hızlı çalışır.
-## godot --headless --fixed-fps 30 --path . -s tools/balance.gd -- [--nights=12] [--skill=0.7]
+## godot --headless --fixed-fps 30 --path . -s tools/balance.gd -- [--nights=12] [--skill=0.7] [--diff=1] [--tune=can,hız,sayı,vuruş]
 extends SceneTree
 
 const WANT := ["silah_hasar", "siper", "kapasite", "silah_hiz", "gar", "kapasite", "siper", "sarjor", "can", "malzeme", "w_shotgun", "el_bombasi", "silah_hasar",
@@ -9,6 +9,9 @@ const WANT := ["silah_hasar", "siper", "kapasite", "silah_hiz", "gar", "kapasite
 var g
 var nights := 12
 var skill := 0.7
+var diff := 1
+var tune := {}
+var fails := 0
 var wi := 0
 var last_mode := ""
 var t0 := 0.0
@@ -23,7 +26,9 @@ func _initialize() -> void:
 			skill = float(a.get_slice("=", 1))
 		elif a.begins_with("--tune="):
 			var q := a.get_slice("=", 1).split(",")
-			load("res://scripts/data.gd").tune = {"hp": float(q[0]), "speed": float(q[1]), "count": float(q[2])}
+			tune = {"hp": float(q[0]), "speed": float(q[1]), "count": float(q[2]), "dmg": float(q[3])}
+		elif a.begins_with("--diff="):
+			diff = int(a.get_slice("=", 1))
 	g = load("res://main.tscn").instantiate()
 	root.add_child(g)
 	print("gece;sonuç;süre;leş;hurda;siper%;en_dusuk%;ekip;hayatta;görev;cepte")
@@ -36,6 +41,10 @@ func _process(delta: float) -> bool:
 	if g.mode == "title" or g.mode == "":
 		if clock > 1.0:
 			g.state = g._default_state()
+			g.set_difficulty(diff, false)
+			if not tune.is_empty():
+				load("res://scripts/data.gd").tune = tune
+			g.prefs.d["tips"] = false
 			g._enter_day()
 		return false
 	if g.mode != last_mode:
@@ -46,10 +55,15 @@ func _process(delta: float) -> bool:
 			var f = g.front
 			print("%d;%s;%d;%d;%d;%d;%d;%d;%d;%s;%s" % [f.night_n, "kazandı" if g.mode != "over" else "KAYBETTİ", int(f.t), f.stats["kills"], f.stats["scrap"], int(f.bar.total_frac() * 100),
 				int(f.stats["wall"]), f.defenders.size() - 1, g.crew().size(), "+" if f.goal_done else "-", str(int(g.state["scrap"]))])
-			if g.mode == "over" or f.night_n >= nights:
+			fails = fails + 1 if g.mode == "over" else 0
+			if fails > 3 or (g.mode != "over" and f.night_n >= nights):
 				quit()
 				return true
 	match g.mode:
+		"over":
+			if clock - t0 > 0.5:
+				g.continue_game()
+				t0 = clock + 1000.0
 		"results":
 			if clock - t0 > 0.5:
 				g.go_day()

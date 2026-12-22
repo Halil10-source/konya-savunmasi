@@ -593,7 +593,7 @@ def render_depth(name, hide_props, out_dir):
         for ob in props_coll.all_objects:
             if ob is not None and not ob.hide_render:
                 ob.hide_render = True; hidden.append(ob)
-    for ob in night_coll.all_objects:
+    for ob in list(night_coll.all_objects) + list(bpy.data.collections["stains"].all_objects if "stains" in bpy.data.collections else []):
         if ob is not None:
             ob.hide_render = True
     sc.render.image_settings.file_format = "OPEN_EXR"

@@ -9,6 +9,7 @@ const Back = preload("res://scripts/back.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const Events = preload("res://scripts/events.gd")
+const Prefs = preload("res://scripts/prefs.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
 
@@ -32,6 +33,7 @@ var front
 var back
 var hud
 var sfx
+var prefs
 var auto := false
 var shots_dir := ""
 var test_t := 0.0
@@ -96,6 +98,15 @@ func _ready() -> void:
 	front.setup(self)
 	back.setup(self)
 	front.finished.connect(_on_night_end)
+	# duraklatınca yalnız sahneler durur; geri tuşu ve menü çalışır
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	front.process_mode = Node.PROCESS_MODE_PAUSABLE
+	back.process_mode = Node.PROCESS_MODE_PAUSABLE
+	prefs = Prefs.new()
+	prefs.setup(self)
+	if auto:                          # deneme çekimlerinde öğretici kapalı (ST_TIPS=1 açar)
+		prefs.d["tips"] = OS.get_environment("ST_TIPS") != ""
+		prefs.d["learn"] = {}
 	front.visible = false
 	cam = Camera2D.new()
 	add_child(cam)
@@ -507,7 +518,7 @@ func affordable_in(b: String) -> int:
 
 
 func _default_state() -> Dictionary:
-	return {"night": 1, "scrap": 70, "parts": 0, "lv": {}, "crew": [], "crew_seq": 0, "bar_hp": [], "wire_hp": [], "final": false, "kills": 0,
+	return {"night": 1, "scrap": 70, "parts": 0, "lv": {}, "crew": [], "crew_seq": 0, "bar_hp": [], "wire_hp": [], "final": false, "kills": 0, "diff": 1,
 		"train": {"step": 0, "work": -1, "days": 0}}
 
 
@@ -537,13 +548,13 @@ func save() -> void:
 		f.store_string(JSON.stringify(state))
 
 
-func new_game() -> void:
+func new_game(diff := 1) -> void:
 	state = _default_state()
+	set_difficulty(diff, false)
 	_migrate()
 	hud.fade_through(Color(0, 0, 0), func():
 		_enter_day()
-		hud.toast("Haydarpaşa Garı. Gece gelmeden siperi güçlendir.", Color(1, 0.85, 0.6), 4.0)
-		hud.toast("Vagonlara ya da alttaki düğmelere dokun: atölye, silahhane, ekip, tren.", Color(0.9, 0.9, 0.85), 4.5))
+		hud.toast("Haydarpaşa Garı. Gece gelmeden siperi güçlendir.", Color(1, 0.85, 0.6), 4.0))
 
 
 func continue_game() -> void:
@@ -555,7 +566,84 @@ func continue_game() -> void:
 	if d is Dictionary:
 		state.merge(d, true)
 	_migrate()
+	set_difficulty(difficulty(), false)
 	hud.fade_through(Color(0, 0, 0), _enter_day)
+
+
+# ------------------------------------------------------------------ zorluk, duraklatma, geri tuşu
+func difficulty() -> int:
+	return clampi(int(state.get("diff", 1)), 0, data.DIFFS.size() - 1)
+
+
+func set_difficulty(i: int, keep := true) -> void:
+	state["diff"] = i
+	Data.tune = (data.DIFFS[i]["tune"] as Dictionary).duplicate()
+	if keep and mode == "day":
+		save()
+
+
+## Geceyi yarıda bırak: kayıt gece başında yazıldığı için o akşama dönülür.
+func leave_night() -> void:
+	front.running = false
+	sfx.music_stop()
+	sfx.weather("")
+	hud.coach.cancel()
+	continue_game()
+
+
+func to_title() -> void:
+	hud.menu.close()
+	hud.coach.cancel()
+	front.running = false
+	sfx.music_stop()
+	sfx.weather("")
+	hud.fade_through(Color(0, 0, 0), func():
+		mode = "title"
+		back.active = false
+		back.visible = false
+		front.sweep()
+		front.visible = true
+		front.set_process(true)
+		front.clear_weather()
+		front.apply_globals()
+		set_night_look(0.75)
+		RenderingServer.global_shader_parameter_set("night_amount", 0.75)
+		_fit()
+		hud.show_title(FileAccess.file_exists(SAVE))
+		sfx.ambience(true, -13.0, "night"), 1.0)
+
+
+func pause() -> void:
+	if hud.menu.is_open() or not (mode == "day" or mode == "night"):
+		return
+	hud.menu.open(hud.menu.pause_page)
+
+
+func _notification(what: int) -> void:
+	if hud == null or prefs == null:
+		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_go_back()
+	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# telefon çaldı, başka uygulamaya geçildi: gece durur
+		if mode == "night" and front.running and not auto:
+			pause()
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if ev.is_action_pressed("ui_cancel"):
+		_go_back()
+
+
+func _go_back() -> void:
+	if hud.menu.is_open():
+		hud.menu.back()
+	elif hud.panel.visible:
+		hud.close_panel()
+	elif mode == "title":
+		hud.menu.open(hud.menu.confirm_page.bind("OYUNDAN ÇIK", "Son Tren kapatılsın mı?", "ÇIK", func(): get_tree().quit()))
+	elif mode == "day" or mode == "night":
+		pause()
 
 
 func go_day() -> void:
@@ -612,8 +700,19 @@ func _on_night_end(won: bool) -> void:
 	var n: int = state["night"]
 	if not won:
 		mode = "over"
-		hud.show_gameover(n)
+		# yenilgi boşa gitmez: toplanan hurdanın yarısı kalır, sonraki deneme biraz hafif olur
+		var kept: int = int(front.stats["scrap"]) / 2
+		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE)) if FileAccess.file_exists(SAVE) else null
+		if d is Dictionary:
+			d["scrap"] = int(d.get("scrap", 0)) + kept
+			d["mercy"] = int(d.get("mercy", 0)) + 1
+			var f := FileAccess.open(SAVE, FileAccess.WRITE)
+			if f:
+				f.store_string(JSON.stringify(d))
+				f.close()
+		hud.show_gameover(n, kept)
 		return
+	state.erase("mercy")
 	front.goal_settle()
 	var st: Dictionary = front.stats.duplicate()
 	st["combo"] = front.best_combo
@@ -780,6 +879,9 @@ func _process(delta: float) -> void:
 		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "night"], [26.0, "fx"], [26.06, "fs1"], [26.35, "fs2"], [27.2, "fs3"], [29.5, "fs4"], [30.0, "quit"]]
 	if OS.get_environment("ST_END") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "end"], [9.0, "e1"], [14.0, "e2"], [19.5, "e3"], [23.5, "e4"], [34.0, "e5"], [35.0, "quit"]]
+	if OS.get_environment("ST_MENU") != "":      # başlık, zorluk, ayarlar, öğretici ve duraklatma
+		plan = [[2.0, "title"], [2.3, "m_diff"], [2.8, "s_diff"], [3.0, "m_set"], [3.5, "s_set"], [3.7, "m_fresh"], [6.6, "c_day"], [6.8, "panel"], [8.4, "c_al"], [8.6, "m_close"],
+			[10.2, "c_gece"], [10.4, "night"], [16.0, "c_n1"], [24.0, "c_n2"], [24.2, "m_pause"], [24.6, "s_pause"], [24.8, "m_title"], [27.0, "s_title"], [27.2, "quit"]]
 	if OS.get_environment("ST_DAY") != "":      # üs denemesi: ST_DAY saniye boyunca gündüz
 		plan = [[0.3, "new"], [2.5, "day"], [float(OS.get_environment("ST_DAY")), "quit"]]
 	if OS.get_environment("ST_SEFER") != "":
@@ -817,6 +919,23 @@ func _process(delta: float) -> void:
 				state["night"] = int(OS.get_environment("ST_NIGHT") if OS.get_environment("ST_NIGHT") != "" else "3")
 				_enter_day()
 			"day": _shot("02_day")
+			"m_diff": hud.menu.open(hud.menu.difficulty_page)
+			"s_diff": _shot("50_zorluk")
+			"m_set": hud.menu.open(hud.menu.settings_page)
+			"s_set": _shot("51_ayarlar")
+			"m_fresh":
+				hud.menu.close()
+				new_game(1)
+			"c_day": _shot("52_ipucu_gun")
+			"c_al": _shot("53_ipucu_al")
+			"m_close": hud.close_panel()
+			"c_gece": _shot("54_ipucu_gece")
+			"c_n1": _shot("55_ipucu_nisan")
+			"c_n2": _shot("56_ipucu_tut")
+			"m_pause": pause()
+			"s_pause": _shot("57_durak")
+			"m_title": to_title()
+			"s_title": _shot("58_baslik")
 			"panel": hud.open_building("atolye")
 			"panel_shot": _shot("03_panel")
 			"p_ekip": hud.open_building("ekip")

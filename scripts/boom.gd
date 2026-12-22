@@ -267,6 +267,10 @@ func _process(delta: float) -> void:
 			for b in blasts:
 				if not b["on"]:
 					b["spr"].visible = false
+	var crowd := 0.0
+	for b in blasts:
+		crowd += 1.0 if b["on"] else 0.0
+	crowd = 1.0 / (1.0 + 0.3 * maxf(0.0, crowd - 1.0))
 	for b in blasts:
 		if not b["on"]:
 			continue
@@ -284,7 +288,8 @@ func _process(delta: float) -> void:
 		mt.set_shader_parameter("f1", float(i + 1))
 		mt.set_shader_parameter("k", k)
 		var last: float = float(fr[fr.size() - 1])
-		mt.set_shader_parameter("fade", 1.0 - smoothstep(last * 0.5, last, ft))
+		mt.set_shader_parameter("fade", 1.0 - smoothstep(last * 0.36, last * 0.92, ft))
+		mt.set_shader_parameter("crowd", crowd)
 		if ft >= last:
 			b["on"] = false
 			b["spr"].visible = false

@@ -43,10 +43,15 @@ func _init() -> void:
 	for i in 3:
 		flash_texs.append(_flash(i))
 	hole_tex = _radial(16, [Color(0.02, 0.02, 0.02, 0.95), Color(0.05, 0.045, 0.04, 0.7), Color(0.1, 0.09, 0.08, 0)], [0.0, 0.35, 1.0])
-	if q < 1.0:
-		MAX_CASINGS = 24
 	add_mat = CanvasItemMaterial.new()
 	add_mat.blend_mode = ADD
+
+
+## Ayarlar ekranı: 0 az, 1 orta, 2 yüksek.
+func set_quality(i: int) -> void:
+	q = [0.35, 0.6, 1.0][clampi(i, 0, 2)]
+	MAX_DECALS = [70, 120, 260][clampi(i, 0, 2)]
+	MAX_CASINGS = [14, 26, 60][clampi(i, 0, 2)]
 
 
 func setup(p_iso, decal_parent: Node2D, top_parent: Node2D, actor_shader: Shader) -> void:

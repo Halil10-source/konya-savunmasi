@@ -250,13 +250,23 @@ static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 	return plan
 
 
-## Denge denemesinde (tools/balance.gd) eğriyi çarpmak için; oyunda hep 1.
-static var tune := {"hp": 1.0, "speed": 1.0, "count": 1.0}
+## Zorluk: hp ve speed artış eğrisini, count kalabalığı, dmg zombinin vuruşunu çarpar.
+const DIFFS := [
+	{"name": "Kolay", "desc": "Sakin tempo. Siper çok dayanır, hikâyeye bakarsın.", "tune": {"hp": 1.15, "speed": 1.1, "count": 1.0, "dmg": 1.15}},
+	{"name": "Normal", "desc": "Asıl oyun. Siper dövülür, seçimlerin önemli.", "tune": {"hp": 1.48, "speed": 1.24, "count": 1.1, "dmg": 1.4}},
+	{"name": "Zor", "desc": "Acımasız geceler. Her hurda, her mermi hesaplı.", "tune": {"hp": 1.85, "speed": 1.42, "count": 1.25, "dmg": 1.8}},
+]
+static var tune := {"hp": 1.0, "speed": 1.0, "count": 1.0, "dmg": 1.0}
 
 
 ## Zombi canı ve hızı geceyle artar: ilk geceler kolay, 5. geceden sonra siper gerçekten sınanır.
 static func night_hp(n: int) -> float:
-	return 1.0 + (0.2 * (n - 1) + 0.013 * (n - 1) * (n - 1)) * float(tune["hp"])
+	return 1.0 + 0.2 * (n - 1) * float(tune["hp"]) + 0.013 * (n - 1) * (n - 1) * lerpf(1.0, float(tune["hp"]), 0.35)
+
+
+## Zombinin vuruşu da geceyle ağırlaşır (ilk iki gece aynı). w: zorluğun payı (sipere tam, adamlara üçte bir).
+static func night_dmg(n: int, w := 1.0) -> float:
+	return (1.0 + 0.045 * maxf(0.0, minf(n, 24) - 2.0)) * lerpf(1.0, float(tune["dmg"]), clampf((n - 1) / 3.0, 0.0, 1.0) * w)
 
 
 static func night_speed(n: int) -> float:
