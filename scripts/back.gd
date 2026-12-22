@@ -456,6 +456,7 @@ const DAYS := {
 	"hero": [["gezi", 2.6], ["tren", 2.4], ["silahhane", 1.6], ["ates", 1.4], ["atolye", 1.4], ["kogus", 1.0]],
 	"halk": [["ates", 3.0], ["kogus", 2.6], ["su", 2.0], ["gezi", 1.6], ["mezar", 1.0], ["depo", 1.4], ["revir", 0.6]],
 }
+const HANDS := ["tren", "atolye", "hero", "depo", "silahhane"]
 const CARRY_TO := ["tren", "atolye", "kogus", "ates", "silahhane"]
 
 
@@ -538,7 +539,9 @@ func _spawn(body: String, job: String, hurt: bool) -> void:
 	if s.has("z"):
 		p["fixed"] = true
 	_start_work(p, s)
-	p["left"] = rng.randf_range(2.0, 22.0)
+	p["left"] *= rng.randf_range(0.25, 1.0)      # herkes aynı anda kalkmasın
+	if p["role"] == "idle":
+		p["left"] += 6.0
 	p["face"] = p["want"]
 	_place(p)
 
@@ -558,6 +561,14 @@ func _pick_spot(p: Dictionary, first := false) -> Dictionary:
 			var s: Dictionary = _spots("revir")[i]
 			if s["role"] == "sit" and not busy.has(_key("revir", i)):
 				return _tag(s, "revir", i)
+	# trenin başı boş kalmasın: iki kişiden az çalışan varsa eli iş tutan oraya gider
+	if not first and p["job"] in HANDS and _count_at("tren", p) < 2:
+		var tr := _spots("tren")
+		var o0 := rng.randi()
+		for n in tr.size():
+			var ti := (o0 + n) % tr.size()
+			if not busy.has(_key("tren", ti)) and not (tr[ti] as Dictionary).has("z") and not _crowded(tr[ti], p):
+				return _tag(tr[ti], "tren", ti)
 	var list: Array = DAYS[p["job"]]
 	var own: bool = first and p["job"] != "halk"      # güne kendi işinin başında başlar; halk dağınık
 	for attempt in 8:
@@ -586,6 +597,14 @@ func _pick_spot(p: Dictionary, first := false) -> Dictionary:
 			var i: int = opts[0] if first else opts[rng.randi() % opts.size()]
 			return _tag(sp[i], place, i)
 	return {}
+
+
+func _count_at(place: String, me: Dictionary) -> int:
+	var n := 0
+	for o in people:
+		if o != me and o["mode"] != "gone" and o["place"] == place:
+			n += 1
+	return n
 
 
 ## Bu durağın dibinde başka biri duruyor ya da oraya gidiyor mu?
@@ -646,7 +665,7 @@ func _start_work(p: Dictionary, s: Dictionary) -> void:
 		"idle": p["left"] = rng.randf_range(5, 14)
 		"talk": p["left"] = rng.randf_range(14, 32)
 		"carry": p["left"] = rng.randf_range(1.6, 2.8)
-		_: p["left"] = rng.randf_range(16, 38)
+		_: p["left"] = rng.randf_range(22, 55)
 	if p["hurt"]:
 		p["left"] = INF
 	if p["loaded"]:       # yükü burada bırakır
@@ -727,7 +746,7 @@ func _check() -> void:
 		var w := 0
 		for p in people:
 			w += 1 if p["mode"] == "go" else 0
-		print("USTE t=", snappedf(t, 0.1), " kisi=", people.size(), " yuruyen=", w)
+		print("USTE t=", snappedf(t, 0.1), " kisi=", people.size(), " yuruyen=", w, " trende=", _count_at("tren", {}))
 	for i in people.size():
 		var p: Dictionary = people[i]
 		if p["mode"] == "gone":
