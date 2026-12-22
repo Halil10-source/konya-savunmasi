@@ -48,7 +48,33 @@ def pack(sizes, W):
     return pos, int(sky.max())
 
 
-def sheet(name, files, out):
+ALAN_HEDEF = 12.0e6   # sığmayan (dev) gövdeler bu alana inecek kadar küçültülür
+
+
+def kucult(d, C2):
+    """Ham klibi C2 kare boyuna indir: renk alfa çarpımlı, uzuv kodu en yakın piksel, akış değeri oranla küçülür. Nokta ölçüleri oyun pikselidir, değişmez."""
+    C = int(d["C"]); k = C2 / C
+    o = {q: d[q] for q in d.files}
+
+    def rs(im, n, f):
+        return np.asarray(Image.fromarray(im).resize((n, n), f))
+    pre = d["color"].astype(np.float32); al = pre[..., 3:4] / 255
+    pm = np.concatenate([pre[..., :3] * al, pre[..., 3:4]], -1)
+    col = np.stack([np.stack([rs(pm[i, ..., c], C2, Image.LANCZOS) for c in range(4)], -1) for i in range(len(pm))])
+    a2 = np.clip(col[..., 3:4], 0, 255)
+    o["color"] = np.dstack([np.clip(col[..., :3] / np.maximum(a2 / 255, 1e-3), 0, 255).reshape(-1, C2, 3), a2.reshape(-1, C2, 1)]).reshape(-1, C2, C2, 4).round().astype(np.uint8)
+    ix = np.minimum(((np.arange(C2) + 0.5) / k).astype(int), C - 1)
+    o["aux"] = d["aux"][:, ix][:, :, ix]
+    if "behind" in d:
+        o["behind"] = d["behind"][:, ix][:, :, ix]
+    if "flow" in d:
+        n = C2 // 2; ih = np.minimum(((np.arange(n) + 0.5) / k).astype(int), C // 2 - 1)
+        F = d["flow"][:, ih][:, :, ih].astype(np.float32); F[..., :2] *= k; o["flow"] = F
+    o["C"] = C2; o["ss"] = float(d["ss"]) * k
+    return o
+
+
+def sheet(name, files, out, C2=0):
     crew = None
     frames = []      # (klip, kare verisi)
     clips = {}
@@ -59,6 +85,8 @@ def sheet(name, files, out):
     for f in order:
         cn = os.path.basename(f)[:-4].split("__", 1)[1]
         d = np.load(f)
+        if C2:
+            d = kucult(d, C2)
         n, nd, C = int(d["n"]), int(d["nd"]), int(d["C"])
         dirs = d["dirs"]
         clips[cn] = {"f0": f0, "n": n, "nd": nd, "a0": float(dirs[0]), "da": float(dirs[1] - dirs[0]) if nd > 1 else 0.0, "loop": bool(d["loop"])}
@@ -124,6 +152,10 @@ def sheet(name, files, out):
             best = (W * H, W, H, pos)
         if W * W > area * 1.7 and best:
             break
+    if best is None:
+        C2 = int(C * (ALAN_HEDEF / area) ** 0.5) // 8 * 8
+        print("%s 4096'ya sığmıyor: kare %d -> %d" % (name, C, C2), flush=True)
+        return sheet(name, files, out, C2)
     _, W, H, pos = best
     H = (H + 7) // 8 * 8
     im = np.zeros((H, W, 4), np.uint8); ia = np.zeros((H // 2, W // 2, 4), np.uint8); fi = np.full((H // 4, W // 4, 3), 128, np.uint8)
