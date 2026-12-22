@@ -630,7 +630,7 @@ func _on_night_end(won: bool) -> void:
 	# düşen adamlar; sağ kalanlar tecrübe kazanır
 	var alive := []
 	for d in front.defenders:
-		if d.is_hero or d.member.is_empty():
+		if d.is_hero or not d.member.has("id"):      # kahraman ve pencere nişancısı ekip listesinde değil
 			continue
 		var c: Dictionary = d.member
 		c["kills"] = int(c.get("kills", 0)) + d.kills
@@ -650,7 +650,7 @@ func _on_night_end(won: bool) -> void:
 			extra.append("%s düştü. Toprağı bol olsun." % c["name"])
 	var fought := {}
 	for d in front.defenders:
-		if not d.is_hero and not d.member.is_empty():
+		if not d.is_hero and d.member.has("id"):
 			fought[int(d.member["id"])] = true
 	for c in crew():
 		if not fought.has(int(c["id"])):

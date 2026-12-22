@@ -825,6 +825,13 @@ func remaining() -> int:
 
 # ------------------------------------------------------------------ doğma
 func _spawn(_delta: float) -> void:
+	# sürü uyarısı: ilk zombisinden bir buçuk saniye önce
+	for i in range(plan_i, mini(plan_i + 6, plan.size())):
+		if (plan[i] as Array).size() > 2 and t > 4.5 + plan[i][1]:
+			(plan[i] as Array).resize(2)
+			game.hud.toast("SÜRÜ GELİYOR", Color(1.0, 0.45, 0.32), 2.4)
+			game.sfx.play("roar_boss", -13.0, 0.12)
+			game.sfx.play("growl", -8.0, 0.1)
 	while plan_i < plan.size() and t > 6.0 + plan[plan_i][1]:
 		_spawn_one(plan[plan_i][0])
 		plan_i += 1
@@ -859,9 +866,9 @@ func _spawn_one(kind: String) -> void:
 	z.spec = data.ZOMBIES[kind]
 	var sheet_list: Array = night_sheets.get(kind, ["walker"])
 	var sheet: String = sheet_list[rng.randi() % sheet_list.size()]
-	z.max_hp = z.spec["hp"] * (1.0 + 0.09 * (night_n - 1))
+	z.max_hp = z.spec["hp"] * data.night_hp(night_n)
 	z.hp = z.max_hp
-	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15) * (0.88 if weather == "snow" else 1.0)
+	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15) * data.night_speed(night_n) * (0.88 if weather == "snow" else 1.0)
 	z.r = m(z.spec["r"])
 	z.reward = z.spec["reward"]
 	z.pos = p
