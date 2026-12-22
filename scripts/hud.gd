@@ -59,6 +59,7 @@ var f_logo: Font
 
 const AMBER := Color(1.0, 0.76, 0.36)
 const PAPER := Color(0.93, 0.89, 0.8)
+const ON_TAB := Color(1.0, 0.97, 0.88)      # seçili sekmenin (hardal boya) yazısı
 const DIM := Color(0.66, 0.63, 0.56)
 const RED := Color(0.95, 0.38, 0.3)
 const GREEN := Color(0.62, 0.85, 0.45)
@@ -775,9 +776,9 @@ func _fill_panel(id: String) -> void:
 		(t["b"] as Button).add_theme_stylebox_override("normal", _tsb("tab_on" if on else "tab", 10, 4))
 		(t["b"] as Button).add_theme_stylebox_override("hover", _tsb("tab_on" if on else "card_hi", 10, 4))
 		(t["b"] as Button).add_theme_stylebox_override("pressed", _tsb("tab_on", 10, 4))
-		(t["icon"] as TextureRect).modulate = Color(0.1, 0.08, 0.05) if on else PAPER
-		(t["label"] as Label).add_theme_color_override("font_color", Color(0.12, 0.09, 0.05) if on else PAPER)
-		(t["label"] as Label).add_theme_constant_override("outline_size", 0 if on else 3)
+		(t["icon"] as TextureRect).modulate = ON_TAB if on else PAPER
+		(t["label"] as Label).add_theme_color_override("font_color", ON_TAB if on else PAPER)
+		(t["label"] as Label).add_theme_constant_override("outline_size", 5 if on else 3)
 		var n: int = 0 if k == "ekip" else game.affordable_in(k)
 		var bd: Control = t["badge"]
 		bd.visible = n > 0
@@ -1289,10 +1290,10 @@ func _fill_train() -> void:
 		v.add_theme_constant_override("separation", 2)
 		p.add_child(v)
 		var hh := HBoxContainer.new()
-		hh.add_child(_icon("check" if done else ("clock" if on else "lock"), 16, GREEN if done else (Color(0.12, 0.09, 0.05) if on else DIM)))
-		hh.add_child(_label(" EVRE %d" % (i + 1), 14, Color(0.12, 0.09, 0.05) if on else (PAPER if done else DIM), "head"))
+		hh.add_child(_icon("check" if done else ("clock" if on else "lock"), 16, GREEN if done else (ON_TAB if on else DIM)))
+		hh.add_child(_label(" EVRE %d" % (i + 1), 14, ON_TAB if on else (PAPER if done else DIM), "head"))
 		v.add_child(hh)
-		var nl := _label(D.TRAIN_PHASES[i]["name"], 15, Color(0.12, 0.09, 0.05) if on else (PAPER if done else DIM), "bold")
+		var nl := _label(D.TRAIN_PHASES[i]["name"], 15, ON_TAB if on else (PAPER if done else DIM), "bold")
 		nl.autowrap_mode = TextServer.AUTOWRAP_WORD
 		v.add_child(nl)
 		var pb := _bar(GREEN if done else AMBER, 0, 5)

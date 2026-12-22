@@ -589,6 +589,7 @@ func start_night() -> void:
 		state["final"] = true
 	save()
 	hud.close_panel()
+	front.prefetch_crew()
 	hud.fade_through(Color(0, 0, 0), func():
 		mode = "night"
 		back.active = false
