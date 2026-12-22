@@ -435,7 +435,7 @@ func start_night(n: int) -> void:
 		sn.state = "walk"
 		sn.cd = 0.3
 		sn.view = _new_view(sn.sheet)
-		sn.view.param("min_light", 0.42)
+		sn.view.param("min_light", 0.46)
 		crew.dress(sn)
 		sn.view.set_shadow(false)
 		# denizliğin altı duvarın arkasında; üstünde derinlik testi yok, tüfek pencere yanağından dışarı uzanabilir
@@ -499,7 +499,7 @@ func _spawn_defender(d, delay: float) -> void:
 	d.state = "walk"
 	d.cd = delay
 	d.view = _new_view(d.sheet)
-	d.view.param("min_light", 0.36)
+	d.view.param("min_light", 0.43)
 	crew.dress(d)
 	d.view.param("tone", Vector3.ONE * rng.randf_range(0.93, 1.06))
 	if not d.is_hero:
