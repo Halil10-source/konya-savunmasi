@@ -14,6 +14,7 @@ def setp(path, **kv):
 maps = []
 for k in ["day", "dusk", "night"]:
     maps.append("assets/scenes/front/%s.png.import" % k)
+maps += glob.glob("assets/scenes/front/s*/day.png.import") + glob.glob("assets/scenes/front/s*/night.png.import")
 # üs: durağan kamp (base), 25 tren adımı katmanı (tNN), kalkış katmanı (loco)
 maps += ["assets/scenes/back/base.png.import", "assets/scenes/back/loco.png.import"] + glob.glob("assets/scenes/back/t[0-9][0-9].png.import")
 for f in maps:
@@ -34,6 +35,10 @@ for f in glob.glob("assets/characters/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
 for f in glob.glob("assets/props/*.png.import") + glob.glob("assets/barricade/*.png.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
+
+# patlama/ateş kareleri önçarpılmış alfa taşır: kenar düzeltmesi rengi bozar, kapalı olmalı
+for f in glob.glob("assets/fx/*.png.import"):
+    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 
 # sesler: kısa sesler QOA sıkıştırmalı WAV, döngüler/müzik döngülü OGG
 for f in glob.glob("assets/sfx/*.wav.import"):

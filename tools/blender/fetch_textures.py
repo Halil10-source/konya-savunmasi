@@ -54,6 +54,30 @@ MODELS = [
     "plastic_broom", "wooden_broom", "standing_chalkboard_01", "lateral_sea_marker", "rusted_wheel_rim_02", "modular_fire_escape",
 ]
 
+# gece sokağı (street.py): çatlak asfalt, dökülmüş sıva, cephe parçaları, eşya
+STREET_TEX = [
+    "cobblestone_embedded_asphalt", "asphalt_04", "asphalt_06", "road_damaged_2", "cracked_concrete_02",
+    "damaged_concrete_floor_02", "rebar_reinforced_concrete", "brown_mud_rocks_01", "broken_brick_wall",
+    "plaster_brick_01", "rough_plaster_brick_02", "red_brick_plaster_patch_02", "worn_mossy_plasterwall",
+    "rusty_painted_metal", "green_metal_rust", "rusted_shutter", "concrete_wall_008", "brown_mud_02", "rocky_gravel",
+    "metal_grate_rusty", "plastered_stone_wall", "worn_tile_floor", "cobblestone_floor_08", "pavement_03",
+    "concrete_pavement_02", "interior_tiles", "volcanic_rock_tiles", "tarred_gravel", "withered_grass",
+]
+STREET_MODELS = [
+    "modular_urban_apartments_facade", "modular_factory_facade", "rollershutter_door", "rollershutter_window_01",
+    "rollershutter_window_02", "modular_fire_escape", "exterior_aircon_unit", "industrial_wall_lamp",
+    "caged_hanging_light", "namaqualand_rocks_01", "namaqualand_stones_01", "shrub_01", "shrub_03",
+    "dead_quiver_branch_01", "modular_electric_cables", "steel_frame_shelves_01", "sofa_02", "Television_01",
+    "wooden_ladder", "ladder_sectioned_01", "old_bed_frame", "plastic_monobloc_chair_01", "korean_public_payphone_01",
+    "medical_box", "grass_medium_02", "stone_01", "power_box_01", "rusted_wheel_rim_02", "small_lpg_tank",
+    "plastic_jerrycan", "painted_wooden_bench", "modular_street_seating", "bark_debris_01", "rock_moss_set_01",
+    "tree_small_02", "root_cluster_01", "modular_pipes",
+]
+TEXTURES += [t for t in STREET_TEX if t not in TEXTURES]
+MODELS += [m for m in STREET_MODELS if m not in MODELS]
+# tabela ve duvar yazıları (SIL OFL)
+FONTS = {"Oswald.ttf": "ofl/oswald/Oswald%5Bwght%5D.ttf", "PermanentMarker-Regular.ttf": "apache/permanentmarker/PermanentMarker-Regular.ttf"}
+
 
 def get(url, path):
     if os.path.exists(path):
@@ -71,6 +95,9 @@ def api(path):
 
 os.makedirs(OUT, exist_ok=True)
 open(os.path.join(OUT, ".gdignore"), "w").close()   # ham dokular oyun paketine girmesin
+for name, path in FONTS.items():
+    os.makedirs(os.path.join(OUT, "fonts"), exist_ok=True)
+    get("https://raw.githubusercontent.com/google/fonts/main/" + path, os.path.join(OUT, "fonts", name))
 for t in TEXTURES:
     d = os.path.join(OUT, t)
     os.makedirs(d, exist_ok=True)

@@ -3,6 +3,7 @@
 extends Node2D
 
 const ADD := CanvasItemMaterial.BLEND_MODE_ADD
+const BoomScript = preload("res://scripts/boom.gd")
 
 var iso
 var glow_tex: Texture2D
@@ -23,6 +24,7 @@ var top_layer: Node2D
 var add_mat: CanvasItemMaterial
 var decal_mat: ShaderMaterial
 var shake_amt := 0.0
+var boom: Node2D
 var night := 0.0
 var snd := Callable()   # (ad, ekran noktası, dB, perde oynaması, ara ms): konumlu ses
 var decals: Array = []
@@ -36,7 +38,7 @@ func _init() -> void:
 		q = 0.55
 		MAX_DECALS = 110
 	glow_tex = _radial(64, [Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)], [0.0, 0.25, 1.0])
-	soft_tex = _soft_blob(64)
+	soft_tex = load("res://assets/fx/puff.png") if ResourceLoader.exists("res://assets/fx/puff.png") else _soft_blob(64)
 	chip_tex = _radial(8, [Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.0, 0.6, 1.0])
 	streak_tex = _streak()
 	for i in 5:
@@ -61,6 +63,9 @@ func setup(p_iso, decal_parent: Node2D, top_parent: Node2D, actor_shader: Shader
 	decal_mat.shader = actor_shader
 	decal_mat.set_shader_parameter("decal", 1.0)
 	decal_mat.set_shader_parameter("xray", 0.0)
+	boom = BoomScript.new()
+	top_layer.add_child(boom)
+	boom.setup(self)
 
 
 # ------------------------------------------------------------------ dokular
@@ -113,6 +118,39 @@ func _casing() -> Texture2D:
 			c.a = 1.0
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
+
+
+## Uçan bomba dokuları: 40 mm (he), el bombası, molotof. 3 kat büyük çizilir, küçültülmüş gösterilir.
+var _shells := {}
+
+
+func shell_tex(kind: String) -> Texture2D:
+	if _shells.has(kind):
+		return _shells[kind]
+	var w := 13 if kind == "he" else (10 if kind == "grenade" else 14)
+	var h := 6 if kind == "he" else (8 if kind == "grenade" else 7)
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var u := (x + 0.5) / w
+			var v := (y + 0.5) / h * 2.0 - 1.0
+			var rad := 1.0
+			var c := Color(0.3, 0.33, 0.2)
+			if kind == "he":
+				rad = 1.0 if u < 0.62 else sqrt(maxf(0.0, 1.0 - pow((u - 0.62) / 0.38, 2.0)))
+				c = Color(0.86, 0.68, 0.3) if u < 0.18 else (Color(0.85, 0.72, 0.25) if u > 0.66 else Color(0.32, 0.36, 0.22))
+			elif kind == "grenade":
+				rad = sqrt(maxf(0.0, 1.0 - pow(u * 2.0 - 1.0, 2.0)))
+			else:
+				rad = 1.0 if u < 0.6 else 0.42
+				c = Color(0.3, 0.42, 0.24) if u < 0.85 else Color(1.0, 0.75, 0.3)
+			if absf(v) > rad:
+				continue
+			c = c * (1.25 - 0.6 * (v * 0.5 + 0.5))
+			c.a = 1.0
+			img.set_pixel(x, y, c)
+	_shells[kind] = ImageTexture.create_from_image(img)
+	return _shells[kind]
 
 
 func _flash(seed_: int) -> Texture2D:
@@ -333,6 +371,8 @@ func muzzle(pos: Vector2, dir: Vector2, z: int, big := false, eject := true, her
 	# zemine ve çevreye düşen ışık (geceleri çok daha belirgin)
 	var lg := _sprite(glow_tex, pos + Vector2(0, 26), -4090, true, Color(1.0, 0.6, 0.3, 0.25 + night * 0.45), Vector2(2.6, 1.3) * k)
 	_fade_free(lg, 0.07)
+	if big or hero:
+		boom.add_light(pos + dir * 20.0 + Vector2(0, 14), 150.0 * k, 0.75 * night, 0.07)
 	# barut dumanı: namludan ileri çıkıp yavaşça yükselen gri bulut
 	var sc := _nightc(Color(0.62, 0.6, 0.57))
 	_particles(pos + dir * 6, z + 1, 4 if not big else 7, 1.3, soft_tex, _grad([Color(sc.r, sc.g, sc.b, 0.0), Color(sc.r, sc.g, sc.b, 0.32), Color(sc.r, sc.g, sc.b, 0)], [0.0, 0.1, 1.0]),
@@ -417,9 +457,9 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 	if dl < 4.0:
 		return
 	var dn := d / dl
-	var seg := minf(dl * 0.22, 95.0)		# görünen iz boyu (piksel)
+	var seg := minf(dl * 0.3, 135.0)		# görünen iz boyu (piksel)
 	var s := a + d * randf_range(0.04, 0.1)
-	l.width = 0.85 * wide
+	l.width = 1.25 * wide
 	l.default_color = col
 	l.z_index = z + 3
 	l.z_as_relative = false
@@ -427,22 +467,22 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 	l.begin_cap_mode = Line2D.LINE_CAP_NONE
 	l.end_cap_mode = Line2D.LINE_CAP_ROUND
 	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(col.r, col.g * 0.6, col.b * 0.4, 0), Color(col.r, col.g, col.b, col.a * 0.5), Color(1, 0.97, 0.9, 0.95)])
+	g.colors = PackedColorArray([Color(col.r, col.g * 0.6, col.b * 0.4, 0), Color(col.r, col.g, col.b, col.a * 0.7), Color(1, 0.98, 0.92, 1.0)])
 	g.offsets = PackedFloat32Array([0.0, 0.75, 1.0])
 	l.gradient = g
 	top_layer.add_child(l)
 	# çok hafif sıcak hale (yalnız gece belirgin)
 	var gl := Line2D.new()
-	gl.width = 2.6 * wide
-	gl.default_color = Color(1.0, 0.6, 0.3, 0.05 + 0.1 * night)
+	gl.width = 4.6 * wide
+	gl.default_color = Color(1.0, 0.6, 0.3, 1.0)
 	gl.z_index = z + 2
 	gl.z_as_relative = false
 	gl.material = add_mat
 	var gg := Gradient.new()
-	gg.colors = PackedColorArray([Color(1, 0.5, 0.2, 0), Color(1, 0.65, 0.3, 1)])
+	gg.colors = PackedColorArray([Color(1, 0.5, 0.2, 0), Color(1, 0.62, 0.28, 0.12 + 0.2 * night)])
 	gl.gradient = gg
 	top_layer.add_child(gl)
-	var tl := clampf(dl / 1600.0, 0.035, 0.075)
+	var tl := clampf(dl / 1250.0, 0.045, 0.1)
 	var tw := l.create_tween()
 	tw.tween_method(func(tt: float):
 		var head := s + (b - s) * tt
@@ -452,6 +492,23 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 		gl.points = pts, 0.12, 1.0, tl)
 	tw.tween_callback(l.queue_free)
 	tw.tween_callback(gl.queue_free)
+	# merminin havada bıraktığı incecik buğu: bir an görünüp dağılır
+	if dl > 60.0:
+		var vp := Line2D.new()
+		vp.points = PackedVector2Array([s, b])
+		vp.width = 1.5 * wide
+		vp.z_index = z + 1
+		vp.z_as_relative = false
+		var vg := Gradient.new()
+		vg.colors = PackedColorArray([Color(0.75, 0.74, 0.7, 0.0), Color(0.78, 0.76, 0.72, 0.17), Color(0.8, 0.78, 0.74, 0.1)])
+		vg.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+		vp.gradient = vg
+		vp.modulate.a = 0.0
+		top_layer.add_child(vp)
+		var vt := vp.create_tween()
+		vt.tween_property(vp, "modulate:a", 1.0, tl)
+		vt.tween_property(vp, "modulate:a", 0.0, 0.22)
+		vt.tween_callback(vp.queue_free)
 
 
 ## Iskalayan mermi yere çarpar: toprak fışkırması, taş kırıntısı, sert zeminde kıvılcım, sekerek uzaklaşan iz, kurşun deliği.
@@ -667,63 +724,11 @@ func sparks(pos: Vector2, z: int, amount := 1.0) -> void:
 
 
 # ------------------------------------------------------------------ patlama ve ateş
-func explosion(wpos: Vector2, z: float, radius_px: float, scorch := true) -> void:
-	var p: Vector2 = iso.screen(wpos, z)
-	var zz: int = iso.sort_z(wpos, z) + 40
-	var fl := _sprite(glow_tex, p + Vector2(0, -10), zz + 5, true, Color(1, 0.85, 0.55, 1), Vector2(1, 1) * radius_px / 18.0)
-	_fade_free(fl, 0.25, Vector2(1, 1) * radius_px / 30.0)
-	var lg := _sprite(glow_tex, p, -4090, true, Color(1.0, 0.55, 0.25, 0.7), Vector2(2.4, 1.3) * radius_px / 20.0)
-	_fade_free(lg, 0.5)
-	_particles(p + Vector2(0, -8), zz + 4, 22, 0.55, soft_tex, _grad([Color(1, 0.95, 0.7, 1), Color(1, 0.55, 0.15, 0.9), Color(0.35, 0.12, 0.05, 0)], [0.0, 0.35, 1.0]),
-		Vector2(40, 160) * radius_px / 60.0, Vector2(0, -1), 180, Vector2(0, -60), Vector2(0.5, 1.2) * radius_px / 50.0, true, 80.0)
-	_particles(p + Vector2(0, -12), zz + 3, 16, 2.4, soft_tex, _grad([Color(0.2, 0.18, 0.16, 0), Color(0.18, 0.16, 0.15, 0.75), Color(0.1, 0.1, 0.1, 0)], [0.0, 0.12, 1.0]),
-		Vector2(20, 90) * radius_px / 60.0, Vector2(0, -1), 140, Vector2(0, -35), Vector2(0.8, 1.8) * radius_px / 50.0, false, 25.0)
-	# uzun süre asılı kalan, yere yayılan toz halkası
-	var dc := _nightc(Color(0.42, 0.38, 0.32))
-	_particles(p + Vector2(0, -2), zz + 2, 14, 3.2, soft_tex, _grad([Color(dc.r, dc.g, dc.b, 0), Color(dc.r, dc.g, dc.b, 0.55), Color(dc.r, dc.g, dc.b, 0)], [0.0, 0.08, 1.0]),
-		Vector2(80, 200) * radius_px / 60.0, Vector2(0, 0.2), 180, Vector2(0, -8), Vector2(0.6, 1.4) * radius_px / 50.0, false, 70.0)
-	# şarapnel: her yöne çok hızlı, kızgın metal çizgileri
-	_particles(p + Vector2(0, -6), zz + 6, 34, 0.32, streak_tex, _grad([Color(1, 0.97, 0.8), Color(1, 0.6, 0.2, 0.9), Color(0.5, 0.2, 0.05, 0)], [0.0, 0.4, 1.0]),
-		Vector2(420, 900) * radius_px / 60.0, Vector2(0, -0.3), 180, Vector2(0, 260), Vector2(0.25, 0.5), true, 0.0)
-	# havaya savrulan toprak ve taş topakları (yüksek, yavaş düşen)
-	_particles(p + Vector2(0, -6), zz + 5, 18, 1.1, chip_tex, _grad([dc.lightened(0.1), dc.darkened(0.15), Color(dc.r * 0.7, dc.g * 0.7, dc.b * 0.7, 0)], [0.0, 0.8, 1.0]),
-		Vector2(180, 460) * radius_px / 60.0, Vector2(0, -1), 65, Vector2(0, 900), Vector2(0.2, 0.5))
-	debris(p, zz, "concrete", 1.6)
-	sparks(p, zz, 2.0)
-	# yere saplanan şarapnel izleri: merkezden dışa küçük delikler ve sıyrıklar
-	for i in int(14 * q) + 4:
-		var ang := randf() * TAU
-		var rr := randf_range(0.25, 1.15) * radius_px
-		var wp: Vector2 = wpos + Vector2(cos(ang), sin(ang)) * rr
-		var hs := Sprite2D.new()
-		hs.texture = hole_tex if randf() < 0.6 else streak_tex
-		hs.position = iso.screen(wp, z)
-		hs.rotation = (iso.screen(wp, z) - p).angle()
-		hs.scale = Vector2(0.45, 0.3) if hs.texture == hole_tex else Vector2(0.4, 0.5)
-		hs.modulate = Color(0.05, 0.045, 0.04, 0.8)
-		hs.material = decal_mat
-		decal_layer.add_child(hs)
-		decals.append(hs)
-		if decals.size() > MAX_DECALS:
-			var old: Sprite2D = decals.pop_front()
-			if is_instance_valid(old):
-				old.queue_free()
-	# şok halkası
-	var ring := Line2D.new()
-	ring.points = iso.ground_circle(wpos, 6.0, z, 40)
-	ring.width = 3
-	ring.default_color = Color(1, 0.9, 0.7, 0.6)
-	ring.z_index = -4089
-	ring.z_as_relative = false
-	ring.material = add_mat
-	top_layer.add_child(ring)
-	var tw := ring.create_tween()
-	tw.tween_method(func(r): ring.points = iso.ground_circle(wpos, r, z, 40), 6.0, radius_px * 1.25, 0.28)
-	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.3)
-	tw.tween_callback(ring.queue_free)
-	if scorch:
-		decal(wpos, z, radius_px / 70.0, 0.0, Color(0.0, 0.0, 0.0, 0.85))
-	shake(clampf(radius_px / 12.0, 3.0, 14.0))
+## Gaz simülasyonundan gelen kareler + ışık + savrulan közler (scripts/boom.gd). Bombaatar patlamasında ekran sarsılmaz.
+func explosion(wpos: Vector2, z: float, radius_px: float, heavy := true) -> void:
+	var size := clampf(radius_px / (2.8 * float(iso.px_per_m)), 0.5, 1.7)
+	boom.blast(wpos, z, size, heavy)
+	debris(iso.screen(wpos, z), int(iso.sort_z(wpos, z)) + 40, "concrete", 1.4 if heavy else 0.8)
 
 
 ## Sürekli yanan ateş (varil, yanmış araba, kamp ateşi): alev dilleri, köz, duman ve titreyen ışık.
@@ -731,27 +736,12 @@ func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null)
 	var root := Node2D.new()
 	root.position = pos
 	(parent if parent else top_layer).add_child(root)
-	var fl := CPUParticles2D.new()
-	fl.z_index = z + 2
-	fl.z_as_relative = false
-	fl.amount = int((18 * size + 6) * q) + 2
-	fl.lifetime = 0.55
-	fl.texture = soft_tex
-	fl.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-	fl.emission_sphere_radius = 6.0 * size
-	fl.direction = Vector2(0, -1)
-	fl.spread = 12
-	fl.initial_velocity_min = 25 * size
-	fl.initial_velocity_max = 60 * size
-	fl.gravity = Vector2(0, -50)
-	fl.scale_amount_min = 0.25 * size
-	fl.scale_amount_max = 0.5 * size
-	var sc := Curve.new()
-	sc.add_point(Vector2(0, 0.6)); sc.add_point(Vector2(0.3, 1.0)); sc.add_point(Vector2(1, 0.1))
-	fl.scale_amount_curve = sc
-	fl.color_ramp = _grad([Color(1, 0.95, 0.6, 0.9), Color(1, 0.55, 0.12, 0.85), Color(0.6, 0.12, 0.03, 0)], [0.0, 0.35, 1.0])
-	fl.material = add_mat
-	root.add_child(fl)
+	# simülasyondan gelen alev; kareler yüklenemezse parçacıkla
+	var fl: Sprite2D = boom.loop("fire1", Vector2(0, 2), z + 2, 0.95 * size, root, randf_range(0.9, 1.15)) if boom else null
+	if fl:
+		fl.material.set_shader_parameter("dense", 0.45)
+	else:
+		_fire_particles(root, z, size)
 	var em := CPUParticles2D.new()
 	em.z_index = z + 3
 	em.z_as_relative = false
@@ -768,7 +758,7 @@ func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null)
 	em.color_ramp = _grad([Color(1, 0.8, 0.4, 1), Color(1, 0.4, 0.1, 0)])
 	em.material = add_mat
 	root.add_child(em)
-	if smoke:
+	if smoke and (boom == null or boom.loop("smoke1", Vector2(0, -12 * size), z + 1, 0.75 * sqrt(size), root, randf_range(0.85, 1.05), 0.8) == null):
 		var sm := CPUParticles2D.new()
 		sm.z_index = z + 1
 		sm.z_as_relative = false
@@ -800,6 +790,73 @@ func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null)
 	root.add_child(gl)
 	root.set_meta("glow", gl)
 	return root
+
+
+## Alev makinesinin püskürttüğü alev: atıcı başına tek sprite, ateş kesilince söner.
+var _jets := {}
+
+
+func flame_jet(who, from: Vector2, dir: Vector2, z: int) -> void:
+	var j: Dictionary = _jets.get(who, {})
+	if j.is_empty() or not is_instance_valid(j["spr"]):
+		var s: Sprite2D = boom.loop("jet1", from, z, 1.0, top_layer, 1.0)
+		if s == null:
+			_particles(from, z, 14, 0.5, soft_tex, _grad([Color(1, 0.9, 0.5, 0.9), Color(1, 0.45, 0.1, 0.8), Color(0.3, 0.1, 0.05, 0)], [0.0, 0.4, 1.0]),
+				Vector2(420, 620), dir.normalized(), 7, Vector2(0, -60), Vector2(0.3, 0.9), true, 200.0)
+			boom.add_light(from + dir * 0.5, 240.0, 0.9, 0.2)
+			return
+		j = {"spr": s, "k0": s.scale.x}
+		s.modulate.a = 0.0
+		s.material.set_shader_parameter("dense", 0.85)
+		_jets[who] = j
+	var sp: Sprite2D = j["spr"]
+	var me: Dictionary = boom.books["jet1"]["meta"]
+	var full := float(me["span_m"]) * 0.86 * float(iso.px_per_m)
+	sp.offset = -Vector2(float(me["x0"]) / float(me["span_m"]) * float(me["px"]), float(me["foot"][1]) - float(me["z0"]) * 0.819 / float(me["span_m"]) * float(me["px"]))
+	sp.position = from
+	sp.z_index = z
+	sp.rotation = dir.angle()
+	sp.scale = Vector2(j["k0"] * dir.length() / full, j["k0"] * clampf(dir.length() / full, 0.75, 1.1))
+	sp.material.set_shader_parameter("flip", 0.0)
+	if j.has("tw") and j["tw"].is_valid():
+		j["tw"].kill()
+	var tw := sp.create_tween()
+	tw.tween_property(sp, "modulate:a", 1.0, 0.06)
+	tw.tween_interval(0.16)
+	tw.tween_property(sp, "modulate:a", 0.0, 0.2)
+	j["tw"] = tw
+	boom.add_light(from + dir * 0.6 + Vector2(0, 26), 250.0, 0.42 + 0.14 * randf(), 0.22)
+
+
+func clear_jets() -> void:
+	for k in _jets:
+		if is_instance_valid(_jets[k]["spr"]):
+			_jets[k]["spr"].queue_free()
+	_jets.clear()
+
+
+func _fire_particles(root: Node2D, z: int, size: float) -> void:
+	var fl := CPUParticles2D.new()
+	fl.z_index = z + 2
+	fl.z_as_relative = false
+	fl.amount = int((18 * size + 6) * q) + 2
+	fl.lifetime = 0.55
+	fl.texture = soft_tex
+	fl.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	fl.emission_sphere_radius = 6.0 * size
+	fl.direction = Vector2(0, -1)
+	fl.spread = 12
+	fl.initial_velocity_min = 25 * size
+	fl.initial_velocity_max = 60 * size
+	fl.gravity = Vector2(0, -50)
+	fl.scale_amount_min = 0.25 * size
+	fl.scale_amount_max = 0.5 * size
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.6)); sc.add_point(Vector2(0.3, 1.0)); sc.add_point(Vector2(1, 0.1))
+	fl.scale_amount_curve = sc
+	fl.color_ramp = _grad([Color(1, 0.95, 0.6, 0.9), Color(1, 0.55, 0.12, 0.85), Color(0.6, 0.12, 0.03, 0)], [0.0, 0.35, 1.0])
+	fl.material = add_mat
+	root.add_child(fl)
 
 
 func flicker(root: Node2D, t: float) -> void:

@@ -46,7 +46,7 @@ func _ready() -> void:
 			shots_dir = a.substr(8)
 			auto = true
 	data = Data.new()
-	front_layout = _json("res://assets/scenes/front/front.json")
+	front_layout = _json("res://assets/scenes/front/s0/front.json")
 	back_layout = _json("res://assets/scenes/back/back.json")
 	barricade_meta = _json("res://assets/barricade/barricade.json")
 	props_meta = _json("res://assets/props/props.json")
@@ -56,8 +56,7 @@ func _ready() -> void:
 	iso_front.load_dict(front_layout["iso"])
 	iso_back = Iso.new()
 	iso_back.load_dict(back_layout["iso"])
-	for k in ["day", "dusk", "night", "depth", "ground"]:
-		tex["front_" + k] = load("res://assets/scenes/front/%s.png" % k)
+	_load_front_stage(0)
 	tex["back_day"] = load("res://assets/scenes/back/base.png")
 	tex["back_ground"] = load("res://assets/scenes/back/ground.png")
 	tex["barricade"] = load("res://assets/barricade/barricade.png")
@@ -134,6 +133,29 @@ func back_step() -> int:
 	return int(state.get("train", {}).get("step", 0)) if not state.is_empty() else 0
 
 
+## Gar binası onarıldıkça cephe haritası değişir: 0 yıkık, 1 temizlenmiş, 2 örülmüş, 3 kale.
+## Bellekte yalnız bir kademe durur.
+var front_stage_loaded := -1
+
+
+func _load_front_stage(k: int) -> void:
+	if k == front_stage_loaded:
+		return
+	var dir := "res://assets/scenes/front/s%d" % k
+	if not ResourceLoader.exists(dir + "/day.png"):
+		dir = "res://assets/scenes/front/s0"
+	for nm in ["day", "night", "depth", "ground"]:
+		tex["front_" + nm] = load("%s/%s.png" % [dir, nm])
+	front_fx = _json(dir + "/front.json").get("fx", [])
+	front_stage_loaded = k
+	if front and front.map_spr:
+		front.map_spr.texture = tex["front_day"]
+		front.rebuild_fx()
+
+
+var front_fx: Array = []
+
+
 func _json(p: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(p))
 
@@ -174,7 +196,7 @@ func lv(id: String) -> int:
 
 
 func capacity() -> int:
-	return 1 + lv("kapasite")
+	return 1 + lv("kapasite") + (1 if lv("gar") >= 1 else 0)
 
 
 # ------------------------------------------------------------------ ekip
@@ -227,7 +249,10 @@ func member_stats(c: Dictionary) -> Dictionary:
 		"dmg": W["dmg"] * tr * (1.0 + 0.15 * wl) * (1.0 + 0.06 * rk),
 		"acc": minf(0.97, W["acc"] * (1.0 + 0.1 * lv("egitim")) * (1.0 + 0.06 * wl) * (1.0 + 0.04 * rk)),
 		"rate": W["rate"] * (1.0 + 0.12 * lv("cephane")),
-		"range": W["range"],
+		"range": W["range"] + (0.7 * wl if w == "flame" else 0.0),
+		"radius": float(W.get("radius", 0.0)) * (1.0 + 0.08 * wl),
+		"min": float(W.get("min", 0.0)),
+		"sound": W["sound"],
 		"mag": int(W["mag"]),
 		"reload": W["reload"] * (1.0 - 0.08 * wl) * (1.0 - 0.1 * lv("disiplin")) * (1.0 - 0.04 * rk),
 		"turn": W["turn"] * (1.0 + 0.12 * lv("disiplin")),
@@ -240,6 +265,26 @@ func member_stats(c: Dictionary) -> Dictionary:
 	}
 	if w == "lmg":
 		s["reload"] *= 1.0 - 0.04 * wl
+	return s
+
+
+## Kahramanın açık silahları (sayfası olanlar), sırayla.
+func hero_guns() -> Array:
+	var out: Array = []
+	for w in data.HERO_GUN_ORDER:
+		if w == "rifle" or (lv("hg_" + w) > 0 and char_meta.has("hero_" + w)):
+			out.append(w)
+	return out
+
+
+func hero_gun_stats(w: String) -> Dictionary:
+	var W: Dictionary = data.HERO_GUNS[w]
+	var s: Dictionary = W.duplicate()
+	s["weapon"] = w
+	s["dmg"] = float(W["dmg"]) * (1.0 + 0.18 * lv("silah_hasar"))
+	s["rate"] = float(W["rate"]) * (1.0 + 0.14 * lv("silah_hiz"))
+	s["mag"] = int(roundf(float(W["mag"]) * (1.0 + lv("sarjor") / 3.0)))
+	s["reload"] = float(W["reload"]) * (1.0 - 0.1 * lv("sarjor"))
 	return s
 
 
@@ -546,6 +591,8 @@ func start_night() -> void:
 		back.visible = false
 		front.visible = true
 		front.set_process(true)
+		_load_front_stage(lv("gar"))
+		front.apply_globals()
 		_fit()
 		front.start_night(int(state["night"]))
 		hud.show_night(int(state["night"]))
@@ -734,9 +781,17 @@ func _process(delta: float) -> void:
 				state["scrap"] = 2000
 				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 2, "mg_hiz": 1, "agl_hasar": 1, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
 				var nm := int(OS.get_environment("ST_MEN")) if OS.get_environment("ST_MEN") != "" else 5
-				state["lv"].merge({"w_shotgun": 1, "w_smg": 1, "w_sniper": 1, "w_lmg": 1})
+				state["lv"]["gar"] = int(OS.get_environment("ST_GAR")) if OS.get_environment("ST_GAR") != "" else 0
+				state["lv"].merge({"w_shotgun": 1, "w_smg": 1, "w_sniper": 1, "w_lmg": 1, "w_glauncher": 1, "w_flame": 1})
 				state["crew"] = []
-				var ws := ["rifle", "shotgun", "lmg", "sniper", "smg", "rifle", "shotgun"]
+				var ws: Array = ["rifle", "shotgun", "lmg", "sniper", "smg", "rifle", "shotgun"]
+				if OS.get_environment("ST_ARM") != "":      # denemede ekibin silahları: "flame,glauncher"
+					var arm := OS.get_environment("ST_ARM").split(",")
+					for i in ws.size():
+						ws[i] = arm[i % arm.size()]
+				if OS.get_environment("ST_HG") != "":
+					for w in data.HERO_GUN_ORDER:
+						state["lv"]["hg_" + w] = 1
 				for i in nm:
 					var c := _new_member(i)
 					c["weapon"] = ws[i]

@@ -686,6 +686,20 @@ def launcher(r, i):
     return norm(trim(reverb(np.tanh(y), ir(1.5, 1.4, r, STATION), 0.3)))
 
 
+def flame(r, i):
+    """Alev makinesi: basınçlı püskürtme ve harlı alev; kısa parçalar üst üste binerek süreklileşir."""
+    d = 0.75
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    nz = r.standard_normal(n)
+    am = 1.0 + 0.45 * smooth_noise(n, 26, r)
+    y = lp(nz, 260) * 5.0 * am + bp(nz, 300, 1400) * 1.5 * (1 + 0.5 * smooth_noise(n, 60, r)) + hp(nz, 3000) * 0.16
+    y = np.tanh(y * 0.5) * np.minimum(1, t / 0.05) * np.clip((d - t) / 0.3, 0, 1)
+    for _ in range(9):
+        add(y, lp(click(0.03, r, 500, 3000, 0.004), 3500), r.uniform(0.05, 0.5) * SR, r.uniform(0.1, 0.4))
+    return norm(fade(y, 0.02, 0.1), 0.6)
+
+
 def build(r, i):
     y = np.zeros(int(1.6 * SR))
     at = 0.0
@@ -788,6 +802,7 @@ def sounds_world():
     variants("glass", 2, glass)
     variants("throw", 2, whoosh)
     variants("thump", 2, launcher)
+    variants("flame", 3, flame)
     variants("build", 2, build)
     variants("horn", 1, horn)
     variants("thunder", 3, thunder)

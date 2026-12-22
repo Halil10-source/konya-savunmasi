@@ -13,8 +13,11 @@ float wx_fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++)
 // gece görüntüsü: kesintide sokak lambalarının ışık havuzları kaybolur (ay ışığı ve yangınlar kalır gibi),
 // şimşekte sahne bir an gündüz gibi soğuk beyaz aydınlanır
 vec3 wx_night(vec3 nc, vec3 dc) {
-	vec3 moon = vec3(0.035, 0.045, 0.07) + dc * vec3(0.16, 0.18, 0.24);
-	nc = mix(nc, min(nc, moon), weather.z * 0.92);
+	// kesinti: dolunayın soluk mavisi; ateşe yakın yerlerin sıcak ışığı kısılmış olarak kalır
+	vec3 mc = mix(vec3(dot(dc, vec3(0.3, 0.59, 0.11))), dc, 0.55);
+	vec3 moon = vec3(0.012, 0.017, 0.03) + mc * (0.5 + 0.9 * mc) * vec3(0.3, 0.38, 0.56);
+	float warm = clamp((nc.r - nc.b * 1.5 - 0.12) * 2.2, 0.0, 0.4);
+	nc = mix(nc, mix(moon, nc, warm), weather.z * 0.94);
 	nc = mix(nc, dc * vec3(0.8, 0.86, 1.05), clamp(weather.w, 0.0, 1.0));
 	return nc;
 }
@@ -24,7 +27,7 @@ vec3 wx_night(vec3 nc, vec3 dc) {
 vec3 wx_ground(vec3 c, vec2 uv, float t) {
 	if (weather.x > 0.001) {
 		float lum = dot(c, vec3(0.3, 0.59, 0.11));
-		vec3 wet = c * vec3(0.66, 0.68, 0.72) + c * c * 0.35;
+		vec3 wet = c * vec3(0.8, 0.82, 0.87) + c * c * 0.4;
 		c = mix(c, wet, weather.x);
 		float pud = smoothstep(0.56, 0.7, wx_fbm(uv * vec2(46.0, 70.0)));
 		float rip = 0.5 + 0.5 * sin(wx_hash(floor(uv * 900.0)) * 6.28 + t * 9.0);

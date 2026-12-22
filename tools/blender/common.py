@@ -714,7 +714,7 @@ def _spot_mask(b, vec, spots):
     return acc
 
 
-def mat_layered(name, base, layers, grime=0.25, rough_mul=1.0, normal=1.0, metal=0.0, rot=0.0, puddles=None):
+def mat_layered(name, base, layers, grime=0.25, rough_mul=1.0, normal=1.0, metal=0.0, rot=0.0, puddles=None, cracks=None):
     """Taban doku + maskeli katmanlar (yanık, moloz, yaprak, çamur...).
     base: (asset, size_m, tint)
     layers: dict listesi: asset, size, tint, ve maske: scale (gürültü ölçeği 1/m), lo/hi (eşik), cavity (çukurlara toplanma),
@@ -755,6 +755,24 @@ def mat_layered(name, base, layers, grime=0.25, rough_mul=1.0, normal=1.0, metal
         b.link(mask, hn.inputs[0]); b.link(h, hn.inputs[2])
         b.link(b.math("ADD", b.math("MULTIPLY", T["h"], ly.get("bump", 1.0)), 0.15), hn.inputs[3])
         h = hn.outputs[0]
+    # çatlak ağı: [(ölçek 1/m, genişlik m, bölge eşiği)] gürültüyle bükülmüş Voronoi kenarları; içi koyu ve çökük
+    for (cs, cw, lim) in (cracks or []):
+        nz = b.node("ShaderNodeTexNoise", i_Scale=cs * 2.6, i_Detail=5.0, i_Roughness=0.65)
+        b.link(vec, nz.inputs["Vector"])
+        off = b.node("ShaderNodeVectorMath", operation="MULTIPLY_ADD")
+        b.link(nz.outputs["Color"], off.inputs[0]); off.inputs[1].default_value = (0.42 / cs,) * 3; b.link(vec, off.inputs[2])
+        flat = b.node("ShaderNodeVectorMath", operation="MULTIPLY"); b.link(off.outputs[0], flat.inputs[0]); flat.inputs[1].default_value = (1, 1, 0.0)
+        vo = b.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", i_Scale=cs)
+        b.link(flat.outputs[0], vo.inputs["Vector"])
+        wn_ = b.math("MULTIPLY", b.noise(vec, cs * 1.7, 3.0, 0.6), 2.0 * cw * cs)            # genişlik yer yer incelir
+        cm = b.math("SUBTRACT", 1.0, b.math("DIVIDE", vo.outputs[0], b.math("MAXIMUM", wn_, 1e-4)))
+        cm = b.math("MAXIMUM", b.math("MINIMUM", b.math("MULTIPLY", cm, 2.0), 1.0), 0.0)
+        if lim > 0:
+            zr = b.node("ShaderNodeMapRange", i_From_Min=lim, i_From_Max=lim + 0.05)
+            b.link(b.noise(vec, 0.33 + cs * 0.03, 4.0, 0.6), zr.inputs[0])
+            cm = b.math("MULTIPLY", cm, zr.outputs[0])
+        col = b.mix(b.math("MULTIPLY", cm, 0.86), col, (0.006, 0.0055, 0.005))
+        h = b.math("SUBTRACT", h, b.math("MULTIPLY", cm, 0.9))
     if puddles:
         ps, plo, phi = puddles
         pn = b.math("ADD", b.noise(vec, ps, 3.0, 0.5), b.math("MULTIPLY", b.math("SUBTRACT", 0.5, h), 0.35))

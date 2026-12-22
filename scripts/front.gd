@@ -82,6 +82,11 @@ var shot_count := 0
 var ammo := 30
 var reload_t := 0.0
 var hero_stats := {}
+## Kahramanın elindeki silah, diğerlerinin hazne durumu ve silah değiştirme süresi.
+var hero_gun := "rifle"
+var view_r := 880.0        # ekranın sağ kenarı (tuval), biraz içeriden
+var hero_ammo := {}
+var swap_t := 0.0
 var amb_fires: Array = []
 var lamp_glows: Array = []
 var night_amt := 0.0
@@ -122,7 +127,7 @@ func setup(p_game) -> void:
 	char_meta = game.char_meta
 	# katmanlar
 	map_spr = Sprite2D.new()
-	map_spr.texture = game.tex["front_dusk"]
+	map_spr.texture = game.tex["front_day"]
 	map_spr.centered = false
 	map_spr.position = Vector2(iso.sx0, iso.sy0)
 	map_spr.scale = Vector2.ONE / iso.img_scale
@@ -165,14 +170,42 @@ func setup(p_game) -> void:
 	laser.draw.connect(_draw_laser)
 	add_child(laser)
 	_setup_weather()
-	# sahnedeki sürekli efektler: yanan variller, araba, fener ışıltısı
-	for f in L.get("fx", []):
+	rebuild_fx()
+
+
+## Haritadaki sürekli ışıklar ve ateşler (gar onarıldıkça sayısı ve yeri değişir).
+func rebuild_fx() -> void:
+	for n in amb_fires + lamp_glows:
+		if is_instance_valid(n):
+			n.queue_free()
+	amb_fires.clear()
+	lamp_glows.clear()
+	for f in game.front_fx:
 		var p := Vector2(f["p"][0], f["p"][1])
 		var sp: Vector2 = iso.screen(p, f["p"][2])
-		if f["kind"] == "fire":
-			amb_fires.append(fx.fire(sp, iso.sort_z(p, 0) + 20, float(f["s"]), true))
-		elif f["kind"] == "lamp":
-			lamp_glows.append(fx.lamp_glow(sp, f.get("cold", false)))
+		var kind: String = f["kind"]
+		var s := float(f.get("s", 1.0))
+		if kind == "fire":
+			amb_fires.append(fx.fire(sp, iso.sort_z(p, 0) + 20, s, true))
+		else:
+			var g: Sprite2D = fx.lamp_glow(sp, f.get("cold", false))
+			match kind:
+				"bulb":
+					g.scale = Vector2(0.2, 0.2) * s
+				"window":
+					g.scale = Vector2(1.5, 0.9) * s
+					g.set_meta("a", 0.22)
+				"flare":
+					# yerde yanan işaret fişeği: geniş kızıl hâle, içinde akkor çekirdek
+					g.modulate = Color(1.0, 0.1, 0.05, 0.4)
+					g.scale = Vector2(1.7, 1.15) * s
+					g.set_meta("flare", 0.32)
+					var core: Sprite2D = fx.lamp_glow(sp, false)
+					core.modulate = Color(1.0, 0.62, 0.5, 1.0)
+					core.scale = Vector2(0.16, 0.13) * s
+					core.set_meta("flare", 0.95)
+					lamp_glows.append(core)
+			lamp_glows.append(g)
 
 
 func apply_globals() -> void:
@@ -195,12 +228,19 @@ func height_at(p: Vector2) -> float:
 	var zt: float = L["terrace_z"]
 	if p.x <= xt:
 		return zt
-	if p.x < xs and absf(p.y) < L["stair_half"]:
+	var sy: Array = L["stair_y"]
+	if p.x < xs and p.y > sy[0] and p.y < sy[1]:
 		return zt * (xs - p.x) / (xs - xt)
-	var road: Array = L["road"]
-	if p.x > road[0] and p.x < road[1]:
+	var road: Array = L["road_y"]
+	if p.x > L["road_x"] and p.y > road[0] and p.y < road[1]:
 		return -m(0.15)
 	return 0.0
+
+
+## Dar merdivenin orta çizgisi (y).
+func stair_mid() -> float:
+	var sy: Array = L["stair_y"]
+	return (float(sy[0]) + float(sy[1])) * 0.5
 
 
 func lvl(id: String) -> int:
@@ -248,6 +288,9 @@ func start_night(n: int) -> void:
 	best_combo = 0
 	night_amt = 0.0
 	fx.clear_decals()
+	fx.boom.clear()
+	fx.clear_jets()
+	fx.boom.warm(Vector2(240, 0))
 	_preload_maim()
 	var wk: String = OS.get_environment("ST_WX")
 	set_weather(wk if wk != "" else data.weather_of(n, game.state.get("final", false)))
@@ -287,15 +330,15 @@ func start_night(n: int) -> void:
 	hero.hp = hero.max_hp
 	hero.post = Vector2(hl[0], hl[1])
 	hero.post_z = hl[2]
-	hero_stats = {
-		"dmg": data.HERO["dmg"] * (1.0 + 0.18 * lvl("silah_hasar")),
-		"rate": data.HERO["rate"] * (1.0 + 0.14 * lvl("silah_hiz")),
-		"mag": data.HERO["mag"] + 10 * lvl("sarjor"),
-		"reload": data.HERO["reload"] * (1.0 - 0.1 * lvl("sarjor")),
-	}
+	hero_ammo = {}
+	if not game.hero_guns().has(hero_gun):
+		hero_gun = "rifle"
+	hero.sheet = _hero_sheet(hero_gun)
+	hero_stats = game.hero_gun_stats(hero_gun)
+	hero.ws = hero_stats.merged({"settle": 0.05})
 	ammo = hero_stats["mag"]
 	reload_t = 0.0
-	hero.ws = {"turn": data.HERO["turn"], "settle": 0.05, "sound": "rifle"}
+	swap_t = 0.0
 	_spawn_defender(hero, 0.0)
 	# adamlar mevzilere
 	var posts: Array = L["posts"]
@@ -313,20 +356,21 @@ func start_night(n: int) -> void:
 		d.max_hp = d.ws["hp"]
 		d.hp = d.max_hp
 		d.dmg = d.ws["dmg"]
-		d.acc = d.ws["acc"]
+		d.acc = d.ws["acc"] * (1.1 if lvl("gar") >= 3 else 1.0)
 		d.rate = d.ws["rate"]
-		d.rng_px = m(d.ws["range"]) * (0.72 if weather == "fog" else 1.0)
+		d.rng_px = m(d.ws["range"] + (2.0 if lvl("gar") >= 3 else 0.0)) * (0.72 if weather == "fog" else 1.0)
 		d.ammo = int(d.ws["mag"])
 		_spawn_defender(d, 0.35 + i * 0.35)
-	# pencere nişancısı: gar binasının giriş balkonunda, üst kat penceresinin önünde diz çökmüş; zombiler ulaşamaz
-	if L.has("facade_x"):
+	# pencere nişancısı: burcun içinde, denizliğe dayanmış; zombiler ulaşamaz
+	if L.has("perch"):
+		var pc: Array = L["perch"]["p"]
 		var sn := Defender.new()
 		sn.perch = true
 		sn.member = {"body": "survivor3", "weapon": "sniper", "xp": 400}
 		sn.ws = game.member_stats(sn.member)
 		sn.sheet = game.sheet_name("survivor3", "sniper")
-		sn.post = Vector2(-300.0, 262.0)    # öndeki köşe kulesinin sağa bakan penceresi (derinlik haritasından ölçüldü)
-		sn.post_z = 258.0
+		sn.post = Vector2(pc[0], pc[1])
+		sn.post_z = pc[2]
 		sn.max_hp = 999.0
 		sn.hp = sn.max_hp
 		sn.dmg = sn.ws["dmg"]
@@ -374,6 +418,7 @@ func start_night(n: int) -> void:
 		elif nb > 0:
 			nb -= 1
 			barrels.append({"p": p, "spr": _prop("barrel", p, height_at(p)), "hp": 2})
+			barrels[-1]["spr"].modulate = Color(0.66, 0.6, 0.56)      # solmuş, kirli boya
 	grenades = lvl("el_bombasi") + int(game.state.get("bonus_gren", 0))
 	molotovs = lvl("molotof")
 	aim = Vector2(m(6.0), 0)
@@ -387,10 +432,14 @@ func _spawn_defender(d, delay: float) -> void:
 	d.z = height_at(d.pos)
 	d.path = []
 	if d.post_z >= 1.0 and not d.is_hero:
-		d.path.append(Vector2(hero.post.x - m(0.6), 0.0))
+		d.path.append(Vector2(hero.post.x - m(0.9), signf(d.post.y) * m(0.9)))
 	if d.post_z < 1.0:
-		d.path.append(Vector2(L["terrace_x"] - m(0.3), clampf(d.post.y, -L["stair_half"] + m(0.6), L["stair_half"] - m(0.6))))
-		d.path.append(Vector2(L["stair_x"] + m(0.3), clampf(d.post.y, -L["stair_half"] + m(0.6), L["stair_half"] - m(0.6))))
+		# dar merdivenden tek sıra inilir, sonra siper hattı boyunca mevziye
+		var sm := stair_mid()
+		d.path.append(Vector2(L["terrace_x"] - m(0.6), sm))
+		d.path.append(Vector2(L["stair_x"] + m(0.25), sm))
+		if absf(d.post.y - sm) > m(1.5):
+			d.path.append(Vector2(d.post.x - m(0.75), d.post.y - signf(d.post.y - sm) * m(1.2)))
 	d.path.append(d.post)
 	d.state = "walk"
 	d.cd = delay
@@ -441,6 +490,7 @@ func _process(delta: float) -> void:
 	laser.queue_redraw()
 	if not running:
 		return
+	view_r = game.cam.position.x + game.get_viewport_rect().size.x / game.cam.zoom.x * 0.5 - 30.0
 	t += delta
 	# alacakaranlıktan geceye
 	night_amt = minf(1.0, night_amt + delta / 7.0)
@@ -448,7 +498,10 @@ func _process(delta: float) -> void:
 	fx.night = night_amt
 	game.set_night_look(night_amt)
 	for g in lamp_glows:
-		g.modulate.a = 0.55 * night_amt * (1.0 - wx.z)
+		if g.has_meta("flare"):
+			g.modulate.a = night_amt * float(g.get_meta("flare")) * rng.randf_range(0.72, 1.1)
+		else:
+			g.modulate.a = float(g.get_meta("a", 0.55)) * night_amt * (1.0 - wx.z)
 	_update_weather(delta)
 	voice_budget = minf(3.0, voice_budget + delta * 1.4)
 	_music_tension(delta)
@@ -712,11 +765,10 @@ func _spawn(_delta: float) -> void:
 
 func _spawn_one(kind: String) -> void:
 	var sp: Array = L["spawns"]
-	var w := [5.0, 3.0, 3.0, 2.0, 2.0]
-	if night_n == 1:
-		w = [6.0, 3.0, 0.0, 1.0, 0.0]
+	# hepsi caddenin uzak ucundan gelir; boss tam ortadan
+	var w := [5.0, 2.0, 2.0]
 	if kind == "boss":
-		w = [1.0, 0.0, 0.0, 0.0, 0.0]
+		w = [1.0, 0.0, 0.0]
 	var tot := 0.0
 	for x in w:
 		tot += x
@@ -1005,12 +1057,17 @@ func _snd_screen(n: String, sp: Vector2, db: float, pv: float, gap: int) -> void
 func _path_to(z, tp: Vector2, tz: float) -> Vector2:
 	var xs: float = L["stair_x"]
 	var xt: float = L["terrace_x"]
-	var half: float = L["stair_half"] - m(0.5)
-	if tz > m(1.0):
-		if z.pos.x > xs + m(0.1) and z.z < m(0.2):
-			return Vector2(xs + m(0.2), clampf(z.pos.y, -half, half))
-		if z.pos.x > xt:
-			return Vector2(xt - m(0.4), clampf(lerpf(z.pos.y, tp.y, 0.3), -half, half))
+	var sm := stair_mid()
+	if tz > m(1.0) and z.pos.x > xt:
+		# merdivenin altına gel, hizalan, sonra çık
+		if z.z < m(0.15) and (z.pos.x > xs + m(0.5) or absf(z.pos.y - sm) > m(0.35)):
+			return Vector2(xs + m(0.35), sm)
+		return Vector2(xt - m(0.4), sm)
+	if tz < m(1.0) and z.z > m(0.15):
+		# terastan aşağıdaki adama: yine merdivenden
+		if z.pos.x < xt and absf(z.pos.y - sm) > m(0.3):
+			return Vector2(xt - m(0.5), sm)
+		return Vector2(xs + m(0.4), sm)
 	return tp
 
 
@@ -1101,13 +1158,15 @@ func _constrain(z) -> void:
 	# teras duvarı ve merdiven yanakları
 	var xt: float = L["terrace_x"]
 	var xs: float = L["stair_x"]
-	var half: float = L["stair_half"]
-	if z.pos.x < xs and z.z < m(0.3) and absf(z.pos.y) > half - m(0.3):
-		if absf(z.pos.y) < half + z.r and z.pos.x < xs:
-			z.pos.y = signf(z.pos.y) * (half + z.r)
-		z.pos.x = maxf(z.pos.x, xt + z.r)
-	elif z.pos.x < xs and absf(z.pos.y) > half - z.r and z.pos.x > xt:
-		z.pos.y = signf(z.pos.y) * (half - z.r)
+	var sy: Array = L["stair_y"]
+	if z.pos.x < xs and z.pos.x > xt - m(0.2):
+		if z.z > m(0.12):
+			# merdivenin üstünde: korkuluklar arasında kal
+			z.pos.y = clampf(z.pos.y, sy[0] + z.r * 0.6, sy[1] - z.r * 0.6)
+		elif z.pos.y > sy[0] - z.r and z.pos.y < sy[1] + z.r and z.pos.x < xs - m(0.35):
+			z.pos.y = sy[0] - z.r if z.pos.y < stair_mid() else sy[1] + z.r
+	if z.z < m(0.3) and z.pos.x < xt + z.r and not (z.pos.y > sy[0] and z.pos.y < sy[1]):
+		z.pos.x = xt + z.r
 	if z.pos.x < L["facade_x"] + m(0.5):
 		z.pos.x = L["facade_x"] + m(0.5)
 
@@ -1235,6 +1294,15 @@ func debug_fx() -> void:
 		var w := Vector2(bar.x + m(3.0 + i * 0.8), bar.segs[0]["cy"] + m(2.0 + i * 1.3))
 		var gz := height_at(w)
 		fx.ricochet(iso.screen(w, gz), Vector2(1, 0), iso.sort_z(w, gz), w, gz)
+	if OS.get_environment("ST_ARM").contains("flame") and hero:
+		# alev makinesi denemesi: siperin önünden caddeye 4 sn püskürt
+		for i in 40:
+			get_tree().create_timer(i * 0.1).timeout.connect(func():
+				var a := Vector2(m(1.0), m(1.5))
+				var b := a + Vector2.from_angle(-0.25 + i * 0.012) * m(7.6)
+				fx.flame_jet(self, iso.screen(a, m(1.2)), iso.screen(b, 0.0) - iso.screen(a, m(1.2)), iso.sort_z(a, 0.0) + 5)
+				if i % 12 == 3:
+					_fire_area(b, m(0.8), 2.6, 14.0, 2))
 	if zs.size() > 3:
 		fx.explosion(zs[3].pos + Vector2(m(1.5), 0), zs[3].z, m(2.5), true)
 
@@ -1280,7 +1348,6 @@ func _bloat_burst(p: Vector2, pz: float) -> void:
 	var sp: Vector2 = iso.screen(p, pz) + Vector2(0, -m(0.9) * iso.ce)
 	fx.gore_burst(sp, iso.sort_z(p, pz) + 40, p, pz)
 	_snd("bloat", p, pz, -3.0, 0.06, 80)
-	fx.shake(3.0)
 	var r := m(2.4)
 	for z in zombies:
 		if z.alive() and z.pos.distance_to(p) < r + z.r:
@@ -1344,7 +1411,7 @@ func _maim_tex(n: String) -> Texture2D:
 
 
 func _hurt_def(d, amount: float, z) -> void:
-	d.hp -= amount
+	d.hp -= amount * (1.0 - 0.1 * lvl("gar"))
 	d.flash = 0.12
 	var sp: Vector2 = iso.screen(d.pos, d.z)
 	var hd: Vector2 = (d.pos - z.pos).normalized() if z != null else Vector2(0, -1)
@@ -1404,6 +1471,8 @@ func _update_defender(d, delta: float) -> void:
 		return
 	d.shoot_t = maxf(0.0, d.shoot_t - delta)
 	d.cd -= delta
+	if lvl("gar") >= 2 and d.hp < d.max_hp:
+		d.hp = minf(d.max_hp, d.hp + d.max_hp * 0.006 * delta)
 	var dirs: int = d.view.dirs
 	if d.is_hero:
 		_hero_fire(d, delta)
@@ -1488,7 +1557,12 @@ func _crew_shot(d) -> void:
 		d.cd = 1.0 / d.rate * rng.randf_range(0.88, 1.15)
 	# nişan yeni oturduysa isabet düşük; zamanla tam isabet
 	var steady := clampf(d.settle / maxf(0.05, float(ws["settle"]) * 2.0), 0.6, 1.0)
-	if int(ws["pellets"]) > 1:
+	if ws["weapon"] == "glauncher":
+		var lead: Vector2 = d.target.pos + d.target.vel * 0.8 + Vector2(rng.randf_range(-m(0.7), m(0.7)), rng.randf_range(-m(0.7), m(0.7))) * (2.0 - steady)
+		_lob(d, lead, d.dmg, m(float(ws["radius"])))
+	elif ws["weapon"] == "flame":
+		_flame(d)
+	elif int(ws["pellets"]) > 1:
 		_shotgun(d, steady)
 		get_tree().create_timer(0.38).timeout.connect(func(): game.sfx.play("pump", -14.0, 0.1))
 	else:
@@ -1499,6 +1573,44 @@ func _crew_shot(d) -> void:
 		d.reload_t = float(ws["reload"])
 		d.burst_left = 0
 		game.sfx.play("reload", -14.0, 0.1)
+
+
+## Bombaatar tüfek: 40 mm bomba kavisli gider, patlayınca kalabalığı dağıtır.
+func _lob(d, to: Vector2, dmg: float, radius: float) -> void:
+	d.shoot_t = 0.12
+	stats["shots"] += 1
+	var mp := _muzzle_point(d)
+	fx.muzzle(mp, (iso.screen(to, m(2.0)) - mp).normalized(), d.view.z_index + 1, false, false, d.is_hero)
+	_snd("thump", d.pos, d.z, -5.0, 0.1, 60)
+	_launch_shell(d.pos + d.face * m(0.7), d.z + m(1.2), to, m(18.0), radius, dmg, d)
+
+
+## Alev makinesi: koni içindeki herkesi yakar, tutuşturur; ulaştığı yerde yerde de alev bırakır.
+func _flame(d) -> void:
+	d.shoot_t = 0.16
+	var mp := _muzzle_point(d)
+	var reach := m(float(d.ws["range"]))
+	var sd: Vector2 = iso.screen(d.pos + d.face * reach, d.z * 0.4) - iso.screen(d.pos, d.z)
+	fx.flame_jet(d, mp, sd, d.view.z_index + 1)
+	_snd("flame", d.pos, d.z, -9.0, 0.06, 240)
+	stats["shots"] += 1
+	var cone := deg_to_rad(float(d.ws["spread"]))
+	for z in zombies:
+		if not z.alive() or (z.state == "enter" and z.z < -m(0.5)):
+			continue
+		var rel: Vector2 = z.pos - d.pos
+		var dd := rel.length()
+		if dd > reach + z.r or absf(angle_difference(rel.angle(), d.ang)) > cone + atan2(z.r, maxf(dd, 1.0)):
+			continue
+		if z.spec.get("fireproof", false):
+			continue
+		stats["hits"] += 1
+		if _hurt(z, d.dmg * (1.0 - 0.35 * clampf(dd / reach, 0.0, 1.0)), rel.normalized(), false, true):
+			d.kills += 1
+		elif z.burn <= 0.5:
+			_ignite(z, 5.0)
+	if d.ammo % 14 == 0 and d.target != null:
+		_fire_area(d.target.pos, m(0.8), 2.6, 14.0, 2)
 
 
 ## Pompalı: saçmalar koni içinde dağılır; her saçma yolundaki ilk zombiye çarpar, mesafe arttıkça zayıflar.
@@ -1560,16 +1672,29 @@ func _shotgun(d, steady: float) -> void:
 		stats["hits"] += 1
 
 
+## Ateş hattı: zombi ekrana girmeden kimse ateş etmez; keskin nişancılar kenardan, ötekiler caddenin ortasından başlar.
+const FIRE_X := 17.5
+
+
+func _in_fire_zone(z, long_range: bool) -> bool:
+	return (long_range or z.pos.x < m(FIRE_X)) and iso.screen(z.pos, z.z).x < view_r
+
+
 func _pick_target(d):
 	var best = null
 	var bs := INF
+	var far: bool = d.perch or d.ws.get("weapon", "") == "sniper"
 	for z in zombies:
 		if not z.alive() or z.state == "enter" and z.z < -m(0.5):
 			continue
 		var dd: float = d.pos.distance_to(z.pos)
-		if dd > d.rng_px:
+		if dd > d.rng_px or dd < m(float(d.ws.get("min", 0.0))) or not _in_fire_zone(z, far):
 			continue
 		var score := dd
+		if d.ws.has("radius") and float(d.ws["radius"]) > 0.0:
+			for o in zombies:
+				if o.alive() and o.pos.distance_squared_to(z.pos) < m(1.8) * m(1.8):
+					score -= m(2.2)
 		if z.state == "breach" or z.state == "attack":
 			score -= m(12)
 		elif z.state == "siege":
@@ -1582,7 +1707,39 @@ func _pick_target(d):
 	return best
 
 
+func _hero_sheet(w: String) -> String:
+	return "hero" if w == "rifle" or not char_meta.has("hero_" + w) else "hero_" + w
+
+
+## Kahraman silah değiştirir: eldekinin haznesi hatırlanır.
+func set_hero_gun(w: String) -> void:
+	if hero == null or not hero.alive() or w == hero_gun:
+		return
+	hero_ammo[hero_gun] = ammo
+	hero_gun = w
+	hero_stats = game.hero_gun_stats(w)
+	hero.ws = hero_stats.merged({"settle": 0.05})
+	ammo = int(hero_ammo.get(w, hero_stats["mag"]))
+	reload_t = float(hero_stats["reload"]) if ammo <= 0 else 0.0
+	swap_t = 0.55
+	hero.sheet = _hero_sheet(w)
+	hero.view.setup(game.sheet(hero.sheet), char_meta[hero.sheet], false, false)
+	hero.view.place(iso, hero.pos, hero.z)
+	aim_settle = 0.0
+	game.sfx.play("reload_done", -9.0)
+	game.hud.toast(String(hero_stats["name"]).to_upper(), Color(1, 0.88, 0.55), 0.9)
+
+
+func next_hero_gun() -> void:
+	var g: Array = game.hero_guns()
+	if g.size() > 1:
+		set_hero_gun(g[(g.find(hero_gun) + 1) % g.size()])
+
+
 func _hero_fire(d, delta: float) -> void:
+	if swap_t > 0.0:
+		swap_t -= delta
+		return
 	if reload_t > 0.0:
 		reload_t -= delta
 		if reload_t <= 0.0:
@@ -1608,7 +1765,7 @@ func _hero_fire(d, delta: float) -> void:
 	var best = null
 	var bd := aim_r
 	for z in zombies:
-		if not z.alive() or (z.state == "enter" and z.z < -m(0.6)):
+		if not z.alive() or (z.state == "enter" and z.z < -m(0.6)) or not _in_fire_zone(z, true):
 			continue
 		var dd: float = z.pos.distance_to(aim)
 		if dd < bd + z.r:
@@ -1629,11 +1786,21 @@ func _hero_fire(d, delta: float) -> void:
 		ammo -= 1
 		shot_count += 1
 		var dmg: float = hero_stats["dmg"]
-		_fire(d, best, dmg, 0.84 + 0.14 * aim_settle, true)
+		var kick := float(hero_stats.get("kick", 1.0))
+		if hero_gun == "glauncher":
+			_lob(d, best.pos + best.vel * 0.6, dmg, m(float(hero_stats["radius"])))
+		elif hero_gun == "shotgun":
+			d.target = best
+			d.dmg = dmg
+			_shotgun(d, 0.75 + 0.25 * aim_settle)
+			get_tree().create_timer(0.36).timeout.connect(func(): game.sfx.play("pump", -9.0, 0.08))
+		else:
+			_fire(d, best, dmg, minf(0.99, (0.84 + 0.14 * aim_settle) * float(hero_stats.get("acc", 1.0))), true)
+			if hero_gun == "sniper":
+				get_tree().create_timer(0.42).timeout.connect(func(): game.sfx.play("bolt", -8.0, 0.08))
 		# geri tepme: nişan bozulur, ışın yukarı-yana sıçrar, ekran hafif titrer
 		aim_settle *= 0.55
-		recoil = Vector2(rng.randf_range(-9.0, 9.0), -rng.randf_range(20.0, 28.0))
-		fx.shake(0.8)
+		recoil = Vector2(rng.randf_range(-9.0, 9.0), -rng.randf_range(20.0, 28.0)) * kick
 		if ammo <= 0:
 			reload_t = hero_stats["reload"]
 			game.sfx.play("reload", -8.0)
@@ -1684,7 +1851,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	# kafadan vuruş: kahramanda nişan oturmasına bağlı; keskin nişancıda yüksek
 	var hs_ch := 0.0
 	if is_hero:
-		hs_ch = 0.05 + 0.3 * aim_settle * aim_settle + 0.03 * lvl("kritik")
+		hs_ch = 0.05 + (0.55 if hero_gun == "sniper" else 0.3) * aim_settle * aim_settle + 0.03 * lvl("kritik")
 	else:
 		hs_ch = 0.22 if snd == "sniper" else 0.05
 	if z.kind == "brute" or z.kind == "boss":
@@ -1731,7 +1898,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	if _hurt(z, amount, dirw) and not is_hero:
 		d.kills += 1
 	# keskin nişancı mermisi arkadakileri de deler
-	if not is_hero and int(d.ws.get("pierce", 0)) > 0:
+	if int(d.ws.get("pierce", 0)) > 0:
 		var left2: int = d.ws["pierce"]
 		for o in zombies:
 			if left2 <= 0:
@@ -1803,7 +1970,9 @@ func _explode_barrel(b: Dictionary) -> void:
 	_fire_area(b["p"], m(1.8), 5.0, 30.0)
 
 
-func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> void:
+## Patlama; öldürdüğü zombi sayısını döndürür.
+func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> int:
+	var killed := 0
 	var z0 := height_at(p)
 	fx.explosion(p, z0, radius, big)
 	game.sfx.play("explosion" if big else "explosion_small", -2.0 if big else -7.0, 0.08, 60)
@@ -1816,6 +1985,7 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> void:
 			var dirv: Vector2 = (z.pos - p).normalized()
 			z.pos += dirv * m(0.6) * f / z.spec["mass"]
 			if _hurt(z, dmg * f, dirv):
+				killed += 1
 				if z.kind != "boss" and f > 0.55:
 					# yakın patlama: uzuvlar savrulur
 					for g in rng.randi_range(1, 3 if big else 2):
@@ -1826,17 +1996,18 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> void:
 	if absf(p.x - bar.x) < radius:
 		var i: int = bar.seg_at(p.y)
 		bar.damage(i, dmg * 0.25, p.y)
+	return killed
 
 
-func _fire_area(p: Vector2, r: float, dur: float, dps: float) -> void:
+func _fire_area(p: Vector2, r: float, dur: float, dps: float, tongues := 6) -> void:
 	var z0 := height_at(p)
 	var nodes := []
-	for k in 6:
-		var a := k * TAU / 6.0 + rng.randf() * 0.5
+	for k in tongues:
+		var a := k * TAU / tongues + rng.randf() * 0.5
 		var q := p + Vector2(cos(a), sin(a)) * r * rng.randf_range(0.2, 0.8)
-		nodes.append(fx.fire(iso.screen(q, z0), iso.sort_z(q, z0) + 10, rng.randf_range(0.5, 0.9), k % 2 == 0))
-	nodes.append(fx.fire(iso.screen(p, z0), iso.sort_z(p, z0) + 10, 1.0, true))
-	fx.decal(p, z0, r / 55.0, 0.0, Color(0, 0, 0, 0.8))
+		nodes.append(fx.fire(iso.screen(q, z0), iso.sort_z(q, z0) + 10, rng.randf_range(0.5, 0.9), k % 3 == 0))
+	nodes.append(fx.fire(iso.screen(p, z0), iso.sort_z(p, z0) + 10, 1.0 if tongues > 3 else 0.6, tongues > 3))
+	fx.boom.burn_mark(p, z0, r / m(2.2))
 	fire_areas.append({"p": p, "r": r, "t": dur, "dps": dps, "nodes": nodes})
 
 
@@ -1873,15 +2044,10 @@ func _throw(kind: String, target: Vector2) -> void:
 		grenades -= 1
 	else:
 		molotovs -= 1
-	var s := Sprite2D.new()
-	s.texture = fx.chip_tex
-	s.scale = Vector2(1.2, 1.2)
-	s.modulate = Color(0.15, 0.17, 0.12) if kind == "grenade" else Color(0.5, 0.35, 0.15)
-	s.z_index = 3980
-	s.z_as_relative = false
-	top_layer.add_child(s)
+	var s := _shell_sprite("grenade" if kind == "grenade" else "molotov")
+	var tr: Dictionary = fx.boom.new_trail(0.8, 2.3, Color(0.74, 0.72, 0.68, 0.5), 0.5) if kind == "grenade" else fx.boom.new_trail(0.45, 3.2, Color(0.95, 0.42, 0.12, 0.55), 1.0)
 	var from: Vector2 = hero.pos
-	throws.append({"kind": kind, "from": from, "to": target, "t": 0.0, "dur": 0.75, "spr": s})
+	throws.append({"kind": kind, "from": from, "to": target, "t": 0.0, "dur": 0.85, "spr": s, "tr": tr})
 	game.sfx.play("throw", -10.0)
 
 
@@ -1894,8 +2060,10 @@ func _update_throws(delta: float) -> void:
 		var zz: float = lerpf(hero.z + m(1.5), height_at(th["to"]), k) + sin(k * PI) * m(3.5)
 		th["spr"].position = iso.screen(p, zz)
 		th["spr"].rotation += delta * 14.0
+		fx.boom.trail_to(th["tr"], th["spr"].position)
 		if k >= 1.0:
 			th["spr"].queue_free()
+			fx.boom.end_trail(th["tr"])
 			if th["kind"] == "grenade":
 				_explode(th["to"], m(2.8), 230.0, true)
 			else:
@@ -2004,16 +2172,8 @@ func _update_turrets(delta: float) -> void:
 			fx.muzzle(mp, Vector2(tu["face"].x, -0.6).normalized(), zi, true)
 			game.sfx.play("thump", -6.0, 0.1)
 			var lead: Vector2 = z.pos + z.vel * 0.9 + Vector2(rng.randf_range(-m(0.6), m(0.6)), rng.randf_range(-m(0.6), m(0.6)))
-			var sh := Sprite2D.new()
-			sh.texture = fx.chip_tex
-			sh.scale = Vector2(0.9, 0.9)
-			sh.modulate = Color(0.12, 0.13, 0.1)
-			sh.z_index = 3980
-			sh.z_as_relative = false
-			top_layer.add_child(sh)
 			var from: Vector2 = tu["pos"] + tu["face"] * m(0.58)
-			shells.append({"from": from, "z0": tu["z"] + m(0.54), "to": lead, "t": 0.0,
-				"dur": clampf(from.distance_to(lead) / m(16.0), 0.5, 1.4), "spr": sh})
+			_launch_shell(from, tu["z"] + m(0.54), lead, m(16.0), m(data.AGL["radius"] * (1.0 + 0.12 * lvl("agl_hasar"))), data.AGL["dmg"] * (1.0 + 0.2 * lvl("agl_hasar")))
 
 
 func _turret_target(tu: Dictionary, rng_px: float):
@@ -2023,7 +2183,7 @@ func _turret_target(tu: Dictionary, rng_px: float):
 		if not z.alive() or (z.state == "enter" and z.z < -m(0.5)):
 			continue
 		var d: float = tu["pos"].distance_to(z.pos)
-		if d > rng_px or (tu["kind"] == "agl" and d < m(4.0)):
+		if d > rng_px or (tu["kind"] == "agl" and d < m(4.0)) or not _in_fire_zone(z, false):
 			continue
 		var score := d
 		if tu["kind"] == "agl":
@@ -2043,17 +2203,47 @@ func _turret_target(tu: Dictionary, rng_px: float):
 	return best
 
 
+## 40 mm bomba: kavisli uçar, arkasında duman izi bırakır, düştüğü yerde patlar (ekran sarsılmaz).
+func _launch_shell(from: Vector2, z0: float, to: Vector2, speed: float, radius: float, dmg: float, by = null) -> void:
+	var dur := clampf(from.distance_to(to) / speed, 0.5, 1.4)
+	shells.append({"from": from, "z0": z0, "to": to, "t": 0.0, "dur": dur, "radius": radius, "dmg": dmg, "by": by,
+		"spr": _shell_sprite("he"), "tr": fx.boom.new_trail(1.0, 2.9, Color(0.74, 0.72, 0.68, 0.6), 0.95)})
+
+
+func _shell_sprite(kind: String) -> Sprite2D:
+	var sh := Sprite2D.new()
+	sh.texture = fx.shell_tex(kind)
+	sh.z_index = 3980
+	sh.z_as_relative = false
+	top_layer.add_child(sh)
+	return sh
+
+
 func _update_shells(delta: float) -> void:
 	for i in range(shells.size() - 1, -1, -1):
 		var sh: Dictionary = shells[i]
 		sh["t"] += delta
 		var k: float = clampf(sh["t"] / sh["dur"], 0.0, 1.0)
 		var p: Vector2 = sh["from"].lerp(sh["to"], k)
-		var zz: float = lerpf(sh["z0"], height_at(sh["to"]), k) + sin(k * PI) * m(4.5)
-		sh["spr"].position = iso.screen(p, zz)
+		var arc: float = m(1.2) + sh["from"].distance_to(sh["to"]) * 0.17
+		var zz: float = lerpf(sh["z0"], height_at(sh["to"]), k) + sin(k * PI) * arc
+		var np: Vector2 = iso.screen(p, zz)
+		if k > 0.0 and np.distance_squared_to(sh["spr"].position) > 0.01:
+			sh["spr"].rotation = (np - sh["spr"].position).angle()
+		# iz: kare hızı düşse de kavis köşesiz kalsın diye aradaki noktalar da eklenir
+		var k0: float = sh.get("k", 0.0)
+		var steps := clampi(int(np.distance_to(sh["spr"].position) / 12.0), 1, 12) if k0 > 0.0 else 1
+		for q in range(1, steps + 1):
+			var kq := lerpf(k0, k, float(q) / steps)
+			fx.boom.trail_to(sh["tr"], iso.screen(sh["from"].lerp(sh["to"], kq), lerpf(sh["z0"], height_at(sh["to"]), kq) + sin(kq * PI) * arc))
+		sh["k"] = k
+		sh["spr"].position = np
 		if k >= 1.0:
 			sh["spr"].queue_free()
-			_explode(sh["to"], m(data.AGL["radius"] * (1.0 + 0.12 * lvl("agl_hasar"))), data.AGL["dmg"] * (1.0 + 0.2 * lvl("agl_hasar")), false)
+			fx.boom.end_trail(sh["tr"])
+			var n := _explode(sh["to"], sh["radius"], sh["dmg"], false)
+			if sh["by"] != null:
+				sh["by"].kills += n
 			shells.remove_at(i)
 
 
@@ -2134,7 +2324,7 @@ func _draw_laser() -> void:
 		return
 	var red := Color(1.0, 0.08, 0.04)
 	# ışın: dışta geniş hâle, içte sıcak çekirdek; namluya yakın daha yoğun
-	for layer in [[7.0, 0.05], [3.2, 0.14], [1.4, 0.55], [0.7, 0.9]]:
+	for layer in [[6.0, 0.035], [2.6, 0.09], [1.1, 0.34], [0.6, 0.5]]:
 		var a: float = layer[1] * vis
 		var c0 := Color(red.r, red.g + (0.35 if layer[0] < 1.0 else 0.0), red.b + (0.2 if layer[0] < 1.0 else 0.0), a)
 		var c1 := Color(c0.r, c0.g, c0.b, a * 0.35)

@@ -5,12 +5,13 @@ shader_type canvas_item;
 
 global uniform sampler2D map_depth;   // RG = sahne derinliği (16 bit: R yüksek, G düşük bayt)
 global uniform sampler2D map_ground;  // RG = sadece zemin derinliği (ağaç, araç, bina yok)
-global uniform sampler2D map_day;
-global uniform sampler2D map_night;
+global uniform sampler2D map_day : filter_linear_mipmap;
+global uniform sampler2D map_night : filter_linear_mipmap;
 global uniform vec4 map_rect;         // görüntünün tuvaldeki sol üstü ve boyu
 global uniform vec4 iso_params;       // cos e, sin e, dmin, drange
 global uniform float night_amount;
 #include "res://shaders/weather.gdshaderinc"
+#include "res://shaders/fxlight.gdshaderinc"
 
 uniform float foot_z = 0.0;           // ayağın bastığı zemin yüksekliği (px)
 uniform float decal = 0.0;            // 1: yere çizilen işaret (kan, ceset)
@@ -68,15 +69,16 @@ void fragment() {
 		if (decal > 0.5) {
 			fuv = (cpos - map_rect.xy) / map_rect.zw;
 		}
-		vec3 dc = texture(map_day, fuv).rgb;
-		vec3 nc = texture(map_night, fuv).rgb;
-		nc = mix(nc, nc * 1.55 + vec3(0.075, 0.09, 0.13) * (1.0 - nc), 0.9);
+		vec3 dc = textureLod(map_day, fuv, decal > 0.5 ? 2.0 : 4.5).rgb;
+		vec3 nc = textureLod(map_night, fuv, decal > 0.5 ? 2.0 : 4.5).rgb;
 		nc = wx_night(nc, dc);
 		float ld = dot(dc, vec3(0.3, 0.59, 0.11));
 		float ln = dot(nc, vec3(0.3, 0.59, 0.11));
-		float f = clamp(ln / max(ld, 0.04) * 1.3, min_light, 1.3);
+		float f = clamp(ln / max(ld, 0.04) * 1.25, min_light, 1.35);
 		vec3 tint = mix(vec3(0.62, 0.72, 1.0), vec3(1.0, 0.82, 0.62), clamp(f * 1.4 - 0.15, 0.0, 1.0));
+		vec3 alb = col.rgb;
 		col.rgb *= mix(vec3(1.0), tint * f, night_amount);
+		col.rgb += alb * fx_light(decal > 0.5 ? cpos : foot) * night_amount;
 		if (rim > 0.0 && decal < 0.5) {
 			vec2 px = TEXTURE_PIXEL_SIZE * 2.5;
 			float up = texture(TEXTURE, UV - vec2(0.0, px.y)).a;
