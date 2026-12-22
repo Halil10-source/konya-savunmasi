@@ -15,6 +15,7 @@ const SHADOW_SCALE := Vector2(0.74, 1.28)
 const PERSON_LIGHT := Color(1.95, 1.72, 1.46)      # sayfalar koyu render edildi: alçak ikindi güneşine uyarla
 const MIN_PEOPLE := 9          # ekip küçükken kamp boş kalmasın: eksikler kamp halkıyla tamamlanır
 const NEAR := 34.0             # kişiler arası rahat mesafe (px, 85 cm)
+const BODY := 20.0             # gövdeler bundan fazla yaklaşamaz (px, 50 cm)
 const STRIDE := 1.4            # bir yürüme döngüsünde alınan yol (m)
 
 var game
@@ -416,7 +417,10 @@ func _find_path(from: Vector2, to: Vector2, me: Dictionary) -> PackedVector2Arra
 		return PackedVector2Array()
 	var shut: Array[Vector2i] = []
 	for o in people:
-		if o == me or o["mode"] == "go" or o.has("fixed"):
+		if o == me or o["mode"] == "gone" or o.has("fixed"):
+			continue
+		# yürüyenler yalnız tıkanınca ve yakındaysa engel sayılır
+		if o["mode"] == "go" and (int(me["jam"]) == 0 or from.distance_to(o["pos"]) > 120.0):
 			continue
 		var c := _cell(o["pos"])
 		for d in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
@@ -522,7 +526,7 @@ func _spawn(body: String, job: String, hurt: bool) -> void:
 	v.modulate = Color(PERSON_LIGHT.r * k, PERSON_LIGHT.g * k * rng.randf_range(0.96, 1.02), PERSON_LIGHT.b * k * rng.randf_range(0.92, 1.04))
 	var p := {"view": v, "pos": Vector2.ZERO, "z": 0.0, "face": Vector2(0, 1), "want": Vector2(0, 1), "job": job, "hurt": hurt, "mode": "work", "role": "idle",
 		"path": PackedVector2Array(), "pi": 0, "spot": "", "left": 0.0, "ph": rng.randf() * 4.0, "spd": rng.randf_range(1.02, 1.3), "loaded": false,
-		"stuck": 0.0, "last_f": -1, "say_cd": rng.randf_range(3.0, 14.0), "bubble": null, "turn": rng.randf_range(3, 8), "sf": rng.randi() % 2, "place": ""}
+		"stuck": 0.0, "jam": 0, "last_f": -1, "say_cd": rng.randf_range(3.0, 14.0), "bubble": null, "turn": rng.randf_range(3, 8), "sf": rng.randi() % 2, "place": ""}
 	people.append(p)
 	# başlangıç: doğrudan bir durakta, işin ortasında
 	var s := _pick_spot(p, true)
@@ -575,13 +579,38 @@ func _pick_spot(p: Dictionary, first := false) -> Dictionary:
 		for i in sp.size():
 			if busy.has(_key(place, i)) or _key(place, i) == p["spot"]:
 				continue
-			if (sp[i] as Dictionary).has("z") and not first:
+			if (sp[i] as Dictionary).has("z") and not first or _crowded(sp[i], p):
 				continue
 			opts.append(i)
 		if opts.size() > 0:
 			var i: int = opts[0] if first else opts[rng.randi() % opts.size()]
 			return _tag(sp[i], place, i)
 	return {}
+
+
+## Bu durağın dibinde başka biri duruyor ya da oraya gidiyor mu?
+func _crowded(s: Dictionary, p: Dictionary) -> bool:
+	var at := Vector2(s["p"][0], s["p"][1])
+	for o in people:
+		if o == p or o["mode"] == "gone":
+			continue
+		var g: Dictionary = o.get("goal", {})
+		var q: Vector2 = Vector2(g["p"][0], g["p"][1]) if o["mode"] == "go" and g.has("p") else o["pos"]
+		if at.distance_to(q) < 22.0:
+			return true
+	return false
+
+
+## Yol açılmıyor: başka bir yere dön.
+func _give_up(p: Dictionary) -> void:
+	var from: String = p["goal"].get("place", "")
+	for k in 8:
+		var s := _pick_spot(p)
+		if not s.is_empty() and s.get("place", "") != from and _go(p, s):
+			return
+	p["mode"] = "work"
+	p["role"] = "idle"
+	p["left"] = 2.0
 
 
 func _any_spot() -> Dictionary:
@@ -694,6 +723,11 @@ func _process(delta: float) -> void:
 
 ## Deneme kipi: engel içinde yürüyen ya da birbirine giren kişileri bildirir.
 func _check() -> void:
+	if int(t / 20.0) != int((t - 0.034) / 20.0):
+		var w := 0
+		for p in people:
+			w += 1 if p["mode"] == "go" else 0
+		print("USTE t=", snappedf(t, 0.1), " kisi=", people.size(), " yuruyen=", w)
 	for i in people.size():
 		var p: Dictionary = people[i]
 		if p["mode"] == "gone":
@@ -702,8 +736,8 @@ func _check() -> void:
 			print("NAV engelde ", p["job"], " ", (p["pos"] as Vector2) / 40.0, " -> ", p["spot"], " t=", snappedf(t, 0.1))
 		for j in range(i + 1, people.size()):
 			var o: Dictionary = people[j]
-			if o["mode"] != "gone" and (p["mode"] == "go" or o["mode"] == "go") and (p["pos"] as Vector2).distance_to(o["pos"]) < 13.0:
-				print("NAV carpisma ", (p["pos"] as Vector2) / 40.0, " ", p["spot"], " ", o["spot"], " t=", snappedf(t, 0.1))
+			if o["mode"] != "gone" and (p["mode"] == "go" or o["mode"] == "go") and (p["pos"] as Vector2).distance_to(o["pos"]) < 18.0:
+				print("NAV carpisma ", ((p["pos"] as Vector2) / 40.0).snappedf(0.01), " ", ((o["pos"] as Vector2) / 40.0).snappedf(0.01), " ", p["mode"], " ", o["mode"], " ", p["spot"], " ", o["spot"], " t=", snappedf(t, 0.1))
 
 
 func _place(p: Dictionary) -> void:
@@ -762,6 +796,9 @@ func _walk(p: Dictionary, delta: float) -> void:
 		var w := 1.0 - dl / (NEAR * 1.5)
 		var moving: bool = o["mode"] == "go"
 		if moving and (o["face"] as Vector2).dot(dir) > 0.4:
+			# ikisi de ötekini önünde görüyorsa yalnız sıra numarası büyük olan bekler
+			if (-d).dot(o["face"]) > 0.0 and people.find(p) < people.find(o):
+				continue
 			slow = minf(slow, clampf((dl - 16.0) / 26.0, 0.0, 1.0))      # aynı yöne gidenin arkasında kal
 		else:
 			var sgn := -1.0 if (lat > 2.0 or (absf(lat) <= 2.0)) else 1.0
@@ -776,15 +813,25 @@ func _walk(p: Dictionary, delta: float) -> void:
 		steer = dir
 		if not _is_open(np):
 			np = pos
+	# kimse kimsenin içinden geçmez: BODY'den yakına girecek adım yerine yana kay, olmuyorsa dur
+	if not (p.has("board") and int(p["jam"]) > 1):
+		var near := _too_near(p, np)
+		if near.size() > 0:
+			var away: Vector2 = (near["pos"] as Vector2) - pos
+			np = pos + away.normalized().orthogonal() * -spd * 0.6 * delta
+			if not _is_open(np) or _too_near(p, np).size() > 0:
+				np = pos
 	var moved := np.distance_to(pos)
-	if moved < spd * delta * 0.3:
+	# hedefe yaklaşamayan (yerinde sallanan dahil) tıkanmış sayılır
+	if (np - pos).dot(dir) < spd * delta * 0.3:
 		p["stuck"] += delta
-		if p["stuck"] > 1.6:
+		if p["stuck"] > 1.2:
 			p["stuck"] = 0.0
-			if not _go(p, p["goal"]):
-				p["mode"] = "work"
-				p["role"] = "idle"
-				p["left"] = 2.0
+			p["jam"] = int(p["jam"]) + 1
+			if p.has("board"):
+				_go(p, p["goal"])
+			elif int(p["jam"]) > 2 or not _go(p, p["goal"]):
+				_give_up(p)
 			return
 	else:
 		p["stuck"] = maxf(0.0, float(p["stuck"]) - delta)
@@ -802,7 +849,19 @@ func _walk(p: Dictionary, delta: float) -> void:
 	_follow_bubble(p)
 
 
+## q noktasına girince BODY'den yakın kalacağı (ve yaklaştığı) kişi; yoksa boş.
+func _too_near(p: Dictionary, q: Vector2) -> Dictionary:
+	for o in people:
+		if o == p or o["mode"] == "gone" or o.has("fixed"):
+			continue
+		var nd := q.distance_to(o["pos"])
+		if nd < BODY and nd < (p["pos"] as Vector2).distance_to(o["pos"]) - 0.001:
+			return o
+	return {}
+
+
 func _arrive(p: Dictionary) -> void:
+	p["jam"] = 0
 	if p.has("board"):
 		p["mode"] = "gone"
 		var tw := create_tween()
