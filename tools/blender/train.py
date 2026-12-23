@@ -1447,15 +1447,6 @@ def pose(S):
     return (0, 0, 0, 0, 0, 0), (0, 0, 0, 0, 0, 0)
 
 
-def extras24(B, TN):
-    """Son gün: bayrak, isim levhası, tebeşir yazıları."""
-    g = Geo("flag_pole", T["steel_old"], parent=B); g.cyl((10.0, 1.2, 1.4), (10.0, 1.24, 2.55), 0.013, n=6); g.cyl((10.0, -1.2, 1.4), (10.0, -1.24, 2.55), 0.013, n=6); g.flush()
-    g = Geo("flags", camp.MAT["blanket_r"], parent=B, sharp=80)
-    for y in (1.24, -1.24):
-        g.grid(lambda u, v, y=y: Vector((10.0 - 0.5 * u, y + 0.05 * math.sin(u * 7 + v), 2.53 - 0.34 * v - 0.07 * u + 0.02 * math.sin(u * 9))), 12, 8)
-    g.flush(solid=0.004)
-
-
 def build(step, camp_mod=None, with_props=True):
     global STEP
     STEP = step
@@ -1469,8 +1460,6 @@ def build(step, camp_mod=None, with_props=True):
     TN = anchor("tender", tx, ty_, tz, rz=trz, rx=trx, ry=try_, parent=root)
     boiler(B); smokebox(B); frame_running(B); cylinders(B); rods(B); wheels(W); brakes(B); cab(B); lamps_front(B); plough(B); armour(B); searchlight(B)
     tender(TN); wagons(root)
-    if step >= 24:
-        extras24(B, TN)
     if step >= 16:
         FXP.append({"kind": "chimney", "p": [8.75, ty, RZ + ZB + RB + 0.62], "s": 0.7 if step < 24 else 1.15, "step": step})
     if step >= 24:

@@ -4,7 +4,7 @@
 extends SceneTree
 
 const WANT := ["silah_hasar", "siper", "kapasite", "silah_hiz", "gar", "kapasite", "siper", "sarjor", "can", "malzeme", "w_shotgun", "el_bombasi", "silah_hasar",
-	"mg", "egitim", "tel", "kapasite", "w_smg", "varil", "silah_hiz", "kritik", "bombaatar", "siper", "gar", "wl_rifle", "w_lmg", "zirh", "kapasite", "silah_hasar", "mayin", "mg_hasar", "delici",
+	"mg", "egitim", "tel", "kapasite", "w_smg", "varil", "silah_hiz", "kritik", "bombaatar", "siper", "havan", "gar", "wl_rifle", "w_lmg", "zirh", "kapasite", "silah_hasar", "mayin", "mg_hasar", "delici",
 	"hg_lmg", "w_glauncher", "egitim", "silah_hasar", "w_sniper", "siper", "gar", "mg", "kapasite", "wl_rifle", "agl_hasar", "silah_hiz", "egitim", "malzeme", "can", "w_flame", "wl_lmg", "kritik"]
 
 var g
@@ -74,7 +74,7 @@ func _process(delta: float) -> bool:
 				for z in f.zombies:
 					if z.alive():
 						left[z.kind] = int(left.get(z.kind, 0)) + 1
-				print("  kayıp: saha %s, gelecek %d, kahraman %d, siper %s, hava %s, yer %s" % [left, f.plan.size() - f.plan_i, int(f.hero.hp) if f.hero else -1, f.bar.segs.map(func(q): return int(100.0 * q["hp"] / q["max"])), f.weather, g.place])
+				print("  kayıp: saha %s, gelecek %d, kahraman %d, siper %s, hava %s" % [left, f.plan.size() - f.plan_i, int(f.hero.hp) if f.hero else -1, f.bar.segs.map(func(q): return int(100.0 * q["hp"] / q["max"])), f.weather])
 			if not from.is_empty():
 				tries -= 1
 				if tries <= 0:

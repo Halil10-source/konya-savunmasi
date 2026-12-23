@@ -49,9 +49,20 @@ func _init() -> void:
 	add_mat.blend_mode = ADD
 
 
+var lean := false      # telefon en düşük çözünürlükte de zorlanıyor: taneler seyrekleşir
+
+
+func set_lean(on: bool) -> void:
+	lean = on
+	if on:
+		q = minf(q, 0.35)
+		MAX_CASINGS = 8
+
+
 ## Ayarlar ekranı: 0 az, 1 orta, 2 yüksek.
 func set_quality(i: int) -> void:
 	q = [0.35, 0.6, 1.0][clampi(i, 0, 2)]
+	lean = false
 	MAX_DECALS = [70, 120, 260][clampi(i, 0, 2)]
 	MAX_CASINGS = [14, 26, 60][clampi(i, 0, 2)]
 
@@ -153,6 +164,18 @@ func shell_tex(kind: String) -> Texture2D:
 				bi.set_pixel(x, y, Color(bc.r + hl * 0.3, bc.g + hl * 0.3, bc.b + hl * 0.22, al))
 		_shells[kind] = ImageTexture.create_from_image(bi)
 		return _shells[kind]
+	if kind == "mortar":      # 82 mm havan bombası: damla gövde, ince kuyruk, kanatçık; hızla geçtiği için ucu bulanık
+		var mi := Image.create(30, 9, false, Image.FORMAT_RGBA8)
+		for y in 9:
+			for x in 30:
+				var mu := (x + 0.5) / 30.0
+				var mv := absf((y + 0.5) / 9.0 * 2.0 - 1.0)
+				var mr := 0.8 if mu < 0.14 else (0.24 if mu < 0.36 else sin(clampf((mu - 0.3) / 0.7, 0.0, 1.0) * PI * 0.94 + 0.1) * 0.95)
+				var lit2 := 0.7 + 0.5 * (1.0 - (y + 0.5) / 9.0)
+				var mc := (Color(0.5, 0.41, 0.2) if mu > 0.9 else Color(0.2, 0.22, 0.15)) * lit2
+				mi.set_pixel(x, y, Color(mc.r, mc.g, mc.b, clampf((mr - mv) * 5.0, 0.0, 1.0)))
+		_shells[kind] = ImageTexture.create_from_image(mi)
+		return _shells[kind]
 	var w := 13 if kind == "he" else (10 if kind == "grenade" else 14)
 	var h := 6 if kind == "he" else (8 if kind == "grenade" else 7)
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -236,14 +259,28 @@ func _fade_free(node: CanvasItem, t: float, grow := Vector2.ZERO) -> void:
 
 func _particles(pos: Vector2, z: int, amount: int, life: float, tex: Texture2D, col: Gradient, vel: Vector2, dir: Vector2,
 		spread: float, grav: Vector2, scl: Vector2, additive := false, damp := 0.0) -> CPUParticles2D:
-	var p := CPUParticles2D.new()
+	# yayıcılar havuzdan gelir: her atışta düğüm ve ekran kartı tamponu açıp kapatmak telefonda takılma yapıyordu
+	var n := maxi(1, int(amount * q))
+	var key := n * 2 + int(additive)
+	var idle: Array = pool.get(key, [])
+	var p: CPUParticles2D
+	if idle.is_empty():
+		p = CPUParticles2D.new()
+		p.emitting = false
+		p.one_shot = true
+		p.explosiveness = 0.95
+		p.amount = n
+		p.z_as_relative = false
+		p.angle_min = 0
+		p.angle_max = 360
+		if additive:
+			p.material = add_mat
+		top_layer.add_child(p)
+		p.finished.connect(_park.bind(p, key))
+	else:
+		p = idle.pop_back()
 	p.position = pos
 	p.z_index = z
-	p.z_as_relative = false
-	p.emitting = false
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.amount = maxi(1, int(amount * q))
 	p.lifetime = life
 	p.texture = tex
 	p.direction = dir
@@ -256,14 +293,28 @@ func _particles(pos: Vector2, z: int, amount: int, life: float, tex: Texture2D, 
 	p.color_ramp = col
 	p.damping_min = damp
 	p.damping_max = damp * 1.3
-	p.angle_min = 0
-	p.angle_max = 360
-	if additive:
-		p.material = add_mat
-	top_layer.add_child(p)
-	p.emitting = true
-	p.finished.connect(p.queue_free)
+	p.visible = true
+	p.restart()
 	return p
+
+
+var pool := {}      # tane sayısı ve karışım -> boşta bekleyen yayıcılar
+
+
+func _park(p: CPUParticles2D, key: int) -> void:
+	p.visible = false
+	if not pool.has(key):
+		pool[key] = []
+	if not pool[key].has(p):
+		pool[key].append(p)
+
+
+## Yaşayan bütün taneleri keser (gece başındaki ön ısıtma perde açılınca görünmesin).
+func stop_particles() -> void:
+	for c in top_layer.get_children():
+		if c is CPUParticles2D and c.one_shot and c.visible:
+			c.emitting = false
+			_park(c, c.amount * 2 + int(c.material == add_mat))
 
 
 ## Kırık taş ya da toprak parçası: köşeli, bir yüzü aydınlık (nokta yerine). Döndürülerek ve ölçeklenerek kullanılır.
@@ -398,6 +449,16 @@ func casing(pos: Vector2, dir: Vector2, z: int, snd_name := "casing", drop_px :=
 	tw.tween_callback(gone)
 
 
+## Çözünürlük düşünce ince çizgi piksel aralarına düşüp boncuk boncuk görünmesin: en az bir pikselden biraz kalın,
+## kalınlaştığı oranda soluk. px: dünya görüntüsünde bir pikselin tuvaldeki boyu.
+var px := 1.0
+
+
+func thin(w: float) -> Vector2:
+	var k := maxf(w, 1.3 * px)
+	return Vector2(k, w / k)
+
+
 func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), wide := 1.0, chance := 1.0) -> void:
 	# iz mermisi: gerçek fişek izi gibi ince, kısa bir ışık çizgisi; hızla akar, kuyruğu söner
 	if chance < 1.0 and randf() > chance:
@@ -410,7 +471,9 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 	var dn := d / dl
 	var seg := minf(dl * 0.3, 135.0)		# görünen iz boyu (piksel)
 	var s := a + d * randf_range(0.04, 0.1)
-	l.width = 1.25 * wide
+	var tk := thin(1.25 * wide)
+	l.width = tk.x
+	l.modulate.a = sqrt(tk.y)
 	l.default_color = col
 	l.z_index = z + 3
 	l.z_as_relative = false
@@ -447,7 +510,7 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 	if dl > 60.0:
 		var vp := Line2D.new()
 		vp.points = PackedVector2Array([s, b])
-		vp.width = 1.5 * wide
+		vp.width = thin(1.5 * wide).x
 		vp.z_index = z + 1
 		vp.z_as_relative = false
 		var vg := Gradient.new()
@@ -599,10 +662,10 @@ func sparks(pos: Vector2, z: int, amount := 1.0) -> void:
 
 # ------------------------------------------------------------------ patlama ve ateş
 ## Gaz simülasyonundan gelen kareler + ışık + savrulan közler (scripts/boom.gd). Bombaatar patlamasında ekran sarsılmaz.
-func explosion(wpos: Vector2, z: float, radius_px: float, heavy := true) -> void:
+func explosion(wpos: Vector2, z: float, radius_px: float, heavy := true, fuel := false) -> void:
 	var size := clampf(radius_px / (2.8 * float(iso.px_per_m)), 0.5, 1.7)
-	boom.blast(wpos, z, size, heavy)
-	debris(iso.screen(wpos, z), int(iso.sort_z(wpos, z)) + 40, "concrete", 1.4 if heavy else 0.8)
+	boom.blast(wpos, z, size, heavy, fuel)
+	debris(iso.screen(wpos, z), int(iso.sort_z(wpos, z)) + 40, "concrete", 0.9 if heavy else 0.5)
 
 
 ## Sürekli yanan ateş (varil, yanmış araba, kamp ateşi): alev dilleri, köz, duman ve titreyen ışık.

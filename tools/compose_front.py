@@ -14,7 +14,7 @@ from PIL import Image
 
 SRC = sys.argv[1]
 BASE = sys.argv[2] if len(sys.argv) > 2 else SRC
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src_art", "front")      # ardından: compose_places.py street
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src_art", "front")      # ardından: pack_front.py
 SCALE, FEATHER = 1.8, 60.0
 
 

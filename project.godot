@@ -84,3 +84,7 @@ night_gain={
 "type": "float",
 "value": 1.0
 }
+noise_tile={
+"type": "sampler2D",
+"value": "res://assets/fx/tile.png"
+}

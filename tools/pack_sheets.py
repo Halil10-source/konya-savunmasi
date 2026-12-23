@@ -3,9 +3,10 @@
 
   python3 tools/pack_sheets.py HAM_KLASÖR assets/characters [sayfa ...]
 
-Sayfa başına üç doku ve bir tablo:
+Sayfa başına dört doku ve bir tablo:
   <ad>.png     renk + alfa; ayak dibindeki temas gölgesi alfaya siyah olarak gömülü
-  <ad>_a.png   yarı çözünürlük: R,G kamera uzayı normali, B uzuv kodu (sheets.py), A kolun/başın arkasındaki gövdenin parlaklığı
+  <ad>_a.png   yarı çözünürlük: R,G kamera uzayı normali, B kolun/başın arkasındaki gövdenin parlaklığı
+  <ad>_u.png   yarı çözünürlük, tek kanal: uzuv kodu (sheets.py)
   <ad>_f.png   çeyrek çözünürlük: R,G bir sonraki kareye kayma (128 = 0, FLOW_K piksel/birim), ara kare üretimi için
   <ad>.json    klipler ve kare tablosu (base64 int16)
 characters.json'a sayfanın kısa kaydı (v=2) yazılır. Dikdörtgenler 4'ün katına oturur ki alt çözünürlükler çakışsın.
@@ -176,12 +177,14 @@ def sheet(name, files, out, C2=0):
         im[y:y + h, x:x + w] = c; ia[y // 2:(y + h) // 2, x // 2:(x + w) // 2] = a; fi[y // 4:(y + h) // 4, x // 4:(x + w) // 4] = fl
         t[:] = (x, y, w, h, round(ox * 4), round(oy * 4))
     Image.fromarray(im).save(os.path.join(out, name + ".png"), optimize=False, compress_level=6)
-    Image.fromarray(sade(ia)).save(os.path.join(out, name + "_a.png"), compress_level=6)
+    ia = np.asarray(sade(ia))      # uzuv kodu ayrı dosyada: normaller ekran kartında sıkışabilir, kod bozulmaz
+    Image.fromarray(ia[..., 2]).save(os.path.join(out, name + "_u.png"), compress_level=6)
+    Image.fromarray(np.dstack([ia[..., 0], ia[..., 1], ia[..., 3]])).save(os.path.join(out, name + "_a.png"), compress_level=6)
     Image.fromarray(fi).save(os.path.join(out, name + "_f.png"), compress_level=6)
     names = PTS_CREW if crew else PTS_Z
     P = np.concatenate(pts_all)[:, [PT_NAMES.index(q) for q in names]]
     P = np.clip(np.nan_to_num(P) * 16, -32768, 32767).round().astype("<i2")
-    js = {"v": 2, "ss": ss, "clips": clips, "pts": names, "tab": base64.b64encode(tab.astype("<i2").tobytes()).decode(), "pt": base64.b64encode(P.tobytes()).decode()}
+    js = {"size": [int(im.shape[1]), int(im.shape[0])], "v": 2, "ss": ss, "clips": clips, "pts": names, "tab": base64.b64encode(tab.astype("<i2").tobytes()).decode(), "pt": base64.b64encode(P.tobytes()).decode()}
     json.dump(js, open(os.path.join(out, name + ".json"), "w"), separators=(",", ":"))
     mp = os.path.join(out, "characters.json")
     meta = json.load(open(mp)) if os.path.exists(mp) else {}
@@ -189,7 +192,7 @@ def sheet(name, files, out, C2=0):
     if "perch_aim" in clips:       # penceredeki nişancının klipleri: [ilk kare, kare sayısı, yön sayısı]
         meta[name].update({k: [clips[k]["f0"], clips[k]["n"], clips[k]["nd"]] for k in clips if k.startswith("perch_")})
     json.dump(meta, open(mp, "w"), indent=0, ensure_ascii=False, sort_keys=True)
-    print("%-22s %4dx%-4d kare %4d doluluk %.0f%%  %.1f MB" % (name, W, H, len(frames), 100 * area / (W * H), W * H * (4 + 1 + 3 / 16) / 1e6), flush=True)
+    print("%-22s %4dx%-4d kare %4d doluluk %.0f%%  %.1f MB" % (name, W, H, len(frames), 100 * area / (W * H), W * H * (1 + 0.25 + 0.25 + 3 / 16) / 1e6), flush=True)
 
 
 def gibs(raw, out):

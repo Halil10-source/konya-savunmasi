@@ -5,7 +5,7 @@ const FILE := "user://ayar.json"
 const FX_BUS := "Efekt"
 const MUS_BUS := "Muzik"
 
-var d := {"sfx": 1.0, "mus": 0.8, "light": 1.0, "vib": true, "gfx": 1, "fps": 60, "tips": true, "learn": {}}
+var d := {"sfx": 1.0, "mus": 0.8, "light": 1.0, "vib": true, "gfx": 1, "fps": 60, "res_k": 1.0, "show_fps": false, "tips": true, "learn": {}}
 var game
 
 
@@ -19,6 +19,7 @@ func setup(p_game) -> void:
 					d[k] = j[k]
 				elif j.has(k) and d[k] is int and j[k] is float:
 					d[k] = int(j[k])
+	d["res_k"] = clampf(float(d["res_k"]) * 1.16, 0.55, 1.0)      # her açılışta bir kademe yukarı denenir
 	apply()
 
 
@@ -33,6 +34,8 @@ static func buses() -> void:
 
 func put(k: String, v: Variant) -> void:
 	d[k] = v
+	if k == "gfx":
+		d["res_k"] = 1.0
 	apply()
 	save()
 
@@ -51,9 +54,14 @@ func apply() -> void:
 		AudioServer.set_bus_mute(i, v < 0.02)
 		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v * v, 0.0004)))      # kare eğri: kulağa düzgün artar
 	RenderingServer.global_shader_parameter_set("night_gain", clampf(float(d["light"]), 0.7, 1.6))
-	Engine.max_fps = 30 if int(d["fps"]) == 30 else 0
+	# 120 Hz ekranda da en çok 60 kare: fazlası telefonu ısıtır, ısınan telefon yavaşlar
+	Engine.max_fps = 30 if int(d["fps"]) == 30 else 60
 	if game and game.front and game.front.fx:
 		game.front.fx.set_quality(int(d["gfx"]))
+	if game and game.world:
+		game.apply_res()
+	if game and game.hud:
+		game.hud.show_fps(bool(d["show_fps"]))
 
 
 ## Kısa titreşim (telefon): yalnız önemli anlarda.

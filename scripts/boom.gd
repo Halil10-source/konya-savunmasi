@@ -1,11 +1,13 @@
-## Patlama sahnesi: gaz simülasyonundan gelen kareler, gerçek ışık, savrulan közler, duman izi, yanık izi.
+## Patlama sahnesi: simülasyondan gelen toz-toprak kareleri (he1-3), kısa parlama ve ışık, savrulan toprak, yanık izi.
+## Alev topu (blast1) yalnız yakıt varilinde görülür; bomba patlaması alev değil toz ve duman kaldırır.
 ## Bomba ve mermi izleri (el bombası, bombaatar) de burada çizilir. Bütün düğümler gece başında hazırlanır,
 ## oyun sırasında doku ya da gölgelendirici yüklenmez (takılma olmaz).
 extends Node2D
 
 const DIR := "res://assets/fx/"
 const FLIP := preload("res://shaders/flip.gdshader")
-const POOL := 9
+const BURST := preload("res://shaders/burst.gdshader")
+const POOL := ["he1", "he2", "he3", "he1", "he2", "he3", "he1", "he2", "blast1", "blast1"]
 const LIGHT_MAX := 4
 
 var fx
@@ -28,7 +30,7 @@ func setup(p_fx) -> void:
 	fx = p_fx
 	iso = fx.iso
 	pm = float(iso.px_per_m)
-	for n in ["blast1", "blast2", "blast3", "fire1", "smoke1", "jet1"]:
+	for n in ["he1", "he2", "he3", "blast1", "fire1", "smoke1", "jet1"]:
 		if ResourceLoader.exists(DIR + n + ".png"):
 			var js: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + n + ".json"))
 			books[n] = {"tex": load(DIR + n + ".png"), "meta": js}
@@ -39,13 +41,13 @@ func setup(p_fx) -> void:
 		ring_tex = load(DIR + "ring.png")
 	if ResourceLoader.exists(DIR + "noise.png"):
 		noise_tex = load(DIR + "noise.png")
-	for i in POOL:
-		var s := _flip_sprite("blast%d" % (i % 3 + 1))
+	for bk in POOL:
+		var s := _flip_sprite(bk)
 		if s == null:
-			break
+			continue
 		s.visible = false
 		add_child(s)
-		blasts.append({"spr": s, "mat": s.material, "book": "blast%d" % (i % 3 + 1), "t": 0.0, "dur": 1.0, "on": false, "fade": 1.0})
+		blasts.append({"spr": s, "mat": s.material, "book": bk, "fuel": bk == "blast1", "t": 0.0, "dur": 1.0, "on": false, "fade": 1.0})
 	_push_lights()
 
 
@@ -62,11 +64,14 @@ func _flip_sprite(book: String) -> Sprite2D:
 	s.offset = -Vector2(float(me["foot"][0]), float(me["foot"][1]))
 	s.z_as_relative = false
 	var mt := ShaderMaterial.new()
-	mt.shader = FLIP
+	mt.shader = BURST if book.begins_with("he") else FLIP
 	mt.set_shader_parameter("grid", Vector2(float(me["cols"]), float(me["rows"])))
-	if noise_tex and book.begins_with("blast"):
+	if noise_tex and book.begins_with("he"):
+		mt.set_shader_parameter("noise_tex", noise_tex)
+	elif noise_tex and book.begins_with("blast"):
 		mt.set_shader_parameter("noise_tex", noise_tex)
 		mt.set_shader_parameter("detail", 0.8)
+		mt.set_shader_parameter("tint", Vector3(0.95, 0.74, 0.5))      # benzin alevi: koyu turuncu, isli
 	s.material = mt
 	return s
 
@@ -89,26 +94,24 @@ func warm(center: Vector2) -> void:
 
 
 # ------------------------------------------------------------------ patlama
-## size: 1 = el bombası (yaklaşık 2,8 m yarıçap)
-func blast(wpos: Vector2, z: float, size: float, heavy: bool) -> void:
+## size: 1 = el bombası (şarapneli 2,8 m; görünen toz sütunu yaklaşık 2,5 m). fuel: yakıt varili, alev topu çıkarır.
+func blast(wpos: Vector2, z: float, size: float, heavy: bool, fuel := false) -> void:
 	var p: Vector2 = iso.screen(wpos, z)
 	var zz: int = iso.sort_z(wpos, z) + 40
-	if not blasts.is_empty():
-		var pick: Dictionary = blasts[0]
-		for b in blasts:
-			if not b["on"]:
-				pick = b
-				break
+	var pool := blasts.filter(func(q): return q["fuel"] == fuel)
+	if not pool.is_empty():
+		var pick: Dictionary = pool[0]
+		for b in pool:
 			if float(b["t"]) > float(pick["t"]):
 				pick = b
 		# her seferinde başka bir simülasyon ve ayna
-		var free_ := blasts.filter(func(q): return not q["on"])
-		if free_.size() > 1:
+		var free_ := pool.filter(func(q): return not q["on"])
+		if not free_.is_empty():
 			pick = free_[randi() % free_.size()]
 		var s: Sprite2D = pick["spr"]
-		var k := _book_scale(pick["book"], size * randf_range(0.92, 1.1))
+		var k := _book_scale(pick["book"], size * randf_range(0.92, 1.1) * (0.56 if fuel else 0.66))
 		s.position = p
-		s.scale = Vector2(k, k * randf_range(0.94, 1.08))
+		s.scale = Vector2(k * randf_range(0.92, 1.05), k * randf_range(0.92, 1.12))
 		s.z_index = zz
 		s.visible = true
 		pick["on"] = true
@@ -117,35 +120,38 @@ func blast(wpos: Vector2, z: float, size: float, heavy: bool) -> void:
 		pick["mat"].set_shader_parameter("flip", 1.0 if randf() < 0.5 else 0.0)
 		pick["mat"].set_shader_parameter("fade", 1.0)
 		pick["mat"].set_shader_parameter("seed", randf())
-	# 1) parlama: bir iki kare, bembeyaz
-	var fl: Sprite2D = fx._sprite(fx.glow_tex, p + Vector2(0, -14 * size), zz + 6, true, Color(1, 0.93, 0.78, 1), Vector2(3.4, 2.6) * size)
-	fx._fade_free(fl, 0.09, Vector2(1.6, 1.2) * size)
-	add_light(p + Vector2(0, -8 * size), 330.0 * size, 2.5, 0.75)
-	# 2) basınç dalgası: yerden toz kaldıran hızlı halka
+	# 1) parlama: bir iki kare
+	var fl: Sprite2D = fx._sprite(fx.glow_tex, p + Vector2(0, -9 * size), zz + 6, true, Color(1, 0.9, 0.72, 0.95), Vector2(1.7, 1.25) * size * (1.5 if fuel else 1.0))
+	fx._fade_free(fl, 0.07, Vector2(0.9, 0.7) * size)
+	if fuel:
+		add_light(p + Vector2(0, -8 * size), 270.0 * size, 2.0, 0.65)
+	else:
+		add_light(p + Vector2(0, -6 * size), 210.0 * size, 2.3, 0.2)
+	# 2) basınç dalgası: yerden toz kaldıran hızlı, silik halka
 	if ring_tex:
-		var r: Sprite2D = fx._sprite(ring_tex, p, -4085, false, fx._nightc(Color(0.72, 0.66, 0.56, 0.75)), Vector2(0.12, 0.074) * size)
+		var r: Sprite2D = fx._sprite(ring_tex, p, -4085, false, fx._nightc(Color(0.62, 0.57, 0.5, 0.42)), Vector2(0.1, 0.062) * size)
 		var tr := r.create_tween().set_parallel(true)
-		tr.tween_property(r, "scale", Vector2(1.15, 0.71) * size, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
-		tr.tween_property(r, "modulate:a", 0.0, 0.42).set_ease(Tween.EASE_IN)
+		tr.tween_property(r, "scale", Vector2(0.86, 0.53) * size, 0.34).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
+		tr.tween_property(r, "modulate:a", 0.0, 0.34).set_ease(Tween.EASE_IN)
 		tr.chain().tween_callback(r.queue_free)
-	# 3) toprak ve taş fıskiyesi
-	var dc: Color = fx._nightc(Color(0.36, 0.31, 0.26))
-	fx._particles(p + Vector2(0, -4), zz + 5, 26 if heavy else 16, 1.25, fx.clod_tex, fx._grad([Color(1.0, 0.78, 0.36), Color(0.72, 0.3, 0.1), dc, dc.darkened(0.2), Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)], [0.0, 0.09, 0.22, 0.85, 1.0]),
-		Vector2(170, 520) * sqrt(size), Vector2(0, -1), 58, Vector2(0, 980), Vector2(0.1, 0.34))
-	# 4) kızgın şarapnel çizgileri
-	fx._particles(p + Vector2(0, -6), zz + 7, 22 if heavy else 14, 0.26, fx.streak_tex, fx._grad([Color(1, 0.97, 0.85), Color(1, 0.62, 0.22, 0.9), Color(0.6, 0.2, 0.05, 0)], [0.0, 0.4, 1.0]),
-		Vector2(520, 1050) * sqrt(size), Vector2(0, -0.4), 180, Vector2(0, 240), Vector2(0.2, 0.42), true, 0.0)
-	# 5) duman bırakarak savrulan közler
-	var nb := int(round((6 if heavy else 3) * lerpf(0.6, 1.0, fx.q)))
+	# 3) toprak ve taş fıskiyesi: havaya fırlayıp düşen koyu parçalar
+	var dc: Color = fx._nightc(Color(0.33, 0.29, 0.25))
+	fx._particles(p + Vector2(0, -4), zz + 5, 30 if heavy else 18, 1.15, fx.clod_tex, fx._grad([dc.lightened(0.12), dc, dc.darkened(0.2), Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)], [0.0, 0.2, 0.85, 1.0]),
+		Vector2(130, 430) * sqrt(size), Vector2(0, -1), 52, Vector2(0, 980), Vector2(0.06, 0.24))
+	# 4) şarapnel: göz açıp kapayana dek
+	fx._particles(p + Vector2(0, -5), zz + 7, 9 if heavy else 6, 0.13, fx.streak_tex, fx._grad([Color(1, 0.95, 0.8, 0.8), Color(1, 0.66, 0.3, 0.45), Color(0.6, 0.25, 0.08, 0)], [0.0, 0.4, 1.0]),
+		Vector2(620, 1150) * sqrt(size), Vector2(0, -0.4), 180, Vector2(0, 240), Vector2(0.12, 0.26), true, 0.0)
+	# 5) arkasında toz bırakarak savrulan topaklar
+	var nb := int(round((4 if heavy else 2) * lerpf(0.5, 1.0, fx.q)))
 	for i in nb:
 		var a := randf() * TAU
-		var dist := randf_range(1.6, 4.2) * pm * size
-		_throw_bit(wpos, z, wpos + Vector2(cos(a), sin(a)) * dist, randf_range(1.0, 3.0) * pm * size, randf_range(0.55, 1.05), randf_range(0.6, 1.0))
-	# 6) yanık izi ve sönen közler
-	burn_mark(wpos, z, size)
+		var dist := randf_range(1.0, 2.6) * pm * size
+		_throw_bit(wpos, z, wpos + Vector2(cos(a), sin(a)) * dist, randf_range(0.8, 2.1) * pm * size, randf_range(0.45, 0.85), randf_range(0.5, 0.9) if fuel else 0.0)
+	# 6) yerde kalan is ve toprak izi
+	burn_mark(wpos, z, size * 0.72, fuel)
 
 
-func burn_mark(wpos: Vector2, z: float, size: float) -> void:
+func burn_mark(wpos: Vector2, z: float, size: float, ember := true) -> void:
 	if scorch.is_empty():
 		fx.decal(wpos, z, 1.0 * size, 0.0, Color(0, 0, 0, 0.8))
 		return
@@ -154,12 +160,14 @@ func burn_mark(wpos: Vector2, z: float, size: float) -> void:
 	s.rotation = 0.0
 	var k := 3.6 * pm * size / float(s.texture.get_width())
 	s.scale = Vector2(k * (1.0 if randf() < 0.5 else -1.0), k * 0.6)
+	if not ember:
+		return
 	var e: Sprite2D = fx._sprite(fx.glow_tex, s.position, -4086, true, Color(1.0, 0.33, 0.08, 0.55), Vector2(1.1, 0.6) * size)
 	fx._fade_free(e, 2.4)
 
 
 func _throw_bit(a: Vector2, z: float, b: Vector2, h: float, dur: float, heat: float) -> void:
-	var tr := new_trail(0.55, 2.2, Color(0.34, 0.31, 0.29, 0.42), heat)
+	var tr := new_trail(0.45, 1.8, Color(0.36, 0.33, 0.3, 0.36), heat)
 	bits.append({"a": a, "b": b, "z": z, "h": h, "t": 0.0, "dur": dur, "tr": tr})
 
 
@@ -283,8 +291,8 @@ func _process(delta: float) -> void:
 	for b in blasts:
 		if not b["on"]:
 			continue
-		# ateş topu çabuk şişip söner, duman ağır ağır dağılır
-		b["t"] = float(b["t"]) + delta * float(b["speed"]) * (1.45 if float(b["t"]) < 0.4 else 0.85)
+		# ateş topu çabuk şişip söner, duman ağır ağır dağılır; toz sütunu gerçek zamanlı akar
+		b["t"] = float(b["t"]) + delta * float(b["speed"]) * ((1.45 if float(b["t"]) < 0.4 else 0.85) if b["fuel"] else 1.0)
 		var me: Dictionary = books[b["book"]]["meta"]
 		var fr: Array = me["frames"]
 		var ft: float = 1.0 + float(b["t"]) * float(me["fps"])
@@ -297,7 +305,7 @@ func _process(delta: float) -> void:
 		mt.set_shader_parameter("f1", float(i + 1))
 		mt.set_shader_parameter("k", k)
 		var last: float = float(fr[fr.size() - 1])
-		mt.set_shader_parameter("fade", 1.0 - smoothstep(last * 0.36, last * 0.92, ft))
+		mt.set_shader_parameter("fade", 1.0 - (smoothstep(last * 0.36, last * 0.92, ft) if b["fuel"] else smoothstep(last * 0.2, last * 0.98, ft)))
 		mt.set_shader_parameter("crowd", crowd)
 		if ft >= last:
 			b["on"] = false

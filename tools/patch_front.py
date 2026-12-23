@@ -1,9 +1,9 @@
 """build_front.py --crop ile yeniden çizilen kesitleri haritanın kaynak görüntülerine işler.
 
 Tek kesitte depth.png ve ground.png kesitin kadrajıyla çıkar; hepsi yerine oturtulur. Renkte kenar 8 pikselde yumuşar.
-Ardından tools/compose_places.py çalıştırılır.
+Ardından tools/pack_front.py çalıştırılır.
 
-  python tools/patch_front.py KESIT_DIZINI rails      (src_art/front/rails)
+  python tools/patch_front.py KESIT_DIZINI s2      (src_art/front/s2)
 """
 import json, os, sys
 import numpy as np

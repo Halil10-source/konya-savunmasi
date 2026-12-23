@@ -15,6 +15,9 @@ var sx0 := -800.0
 var sy0 := -370.0
 var width := 1600.0
 var height := 740.0
+var ex := Vector2.ZERO      # yerel x ve y ekseninin tuvaldeki karşılığı
+var ey := Vector2.ZERO
+var kd := Vector2.ZERO      # derinlik katsayıları
 var img_scale := 1.5
 var dmin := -3000.0
 var dmax := 3000.0
@@ -36,6 +39,9 @@ func load_dict(d: Dictionary) -> void:
 	dmin = d["dmin"]
 	dmax = d["dmax"]
 	px_per_m = d.get("px_per_m", 40.0)
+	ex = Vector2((cr - sr) * A, (cr + sr) * A * se)
+	ey = Vector2((-sr - cr) * A, (cr - sr) * A * se)
+	kd = Vector2((cr + sr) * A * ce, (cr - sr) * A * ce)
 
 
 func to_world(p: Vector2) -> Vector2:
@@ -46,11 +52,9 @@ func to_local(w: Vector2) -> Vector2:
 	return Vector2(w.x * cr + w.y * sr, -w.x * sr + w.y * cr)
 
 
+## Yerel nokta → tuval. Her karede yüzlerce kez çağrılır: dönüşüm yüklenirken iki eksene indirgenir.
 func screen(p: Vector2, z := 0.0) -> Vector2:
-	var w := to_world(p)
-	var u := (w.x - w.y) * A
-	var v := (w.x + w.y) * A
-	return Vector2(u, v * se - z * ce)
+	return Vector2(p.x * ex.x + p.y * ey.x, p.x * ex.y + p.y * ey.y - z * ce)
 
 
 ## Ekrandaki noktanın verilen yükseklikteki yerel zemin noktası.
@@ -73,8 +77,7 @@ func pick_ground(s: Vector2, height_fn: Callable) -> Vector2:
 
 
 func depth(p: Vector2, z := 0.0) -> float:
-	var w := to_world(p)
-	return -((w.x + w.y) * A * ce + z * se)
+	return -(p.x * kd.x + p.y * kd.y + z * se)
 
 
 func ground_circle(c: Vector2, r: float, z: float, n := 48) -> PackedVector2Array:
@@ -86,7 +89,7 @@ func ground_circle(c: Vector2, r: float, z: float, n := 48) -> PackedVector2Arra
 
 
 func sort_z(p: Vector2, z := 0.0) -> int:
-	return clampi(int(-depth(p, z) * 0.8), -3900, 3900)
+	return clampi(int((p.x * kd.x + p.y * kd.y + z * se) * 0.8), -3900, 3900)
 
 
 ## Yerel yön → sprite sayfası satırı (sayfalar dünya eksenine göre render edildi).

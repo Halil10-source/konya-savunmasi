@@ -55,6 +55,10 @@ var screen: Control
 var toasts: VBoxContainer
 var hurt: ColorRect
 var fade_rect: ColorRect
+var wait_lbl: Label
+var fps_lbl: Label
+var goal_col := Color(0, 0, 0, 0)
+var hurt_ms := 0
 var btn_sound: Button        # sağ üstteki duraklat düğmesi
 var menu
 var coach
@@ -98,6 +102,7 @@ func setup(p_game) -> void:
 	add_child(root)
 	hurt = ColorRect.new()
 	hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hurt.visible = false
 	hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hm := ShaderMaterial.new()
 	var sh := Shader.new()
@@ -127,8 +132,14 @@ func setup(p_game) -> void:
 	fade_rect = ColorRect.new()
 	fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade_rect.color = Color(0, 0, 0, 0)
+	fade_rect.visible = false
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(fade_rect)
+	wait_lbl = _label("GECE ÇÖKÜYOR", 20, Color(0.62, 0.58, 0.5), "head")
+	wait_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	wait_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	wait_lbl.visible = false
+	fade_rect.add_child(wait_lbl)
 	menu.setup(self)
 	coach.setup(self)
 
@@ -470,11 +481,7 @@ func _update_boss(f) -> void:
 	boss_box.visible = b != null
 	if b == null:
 		return
-	var nm := "DEV"
-	for k in game.data.PLACES:
-		if game.data.PLACES[k]["boss"] == b.boss:
-			nm = game.data.PLACES[k]["boss_name"]
-	lbl_boss.text = nm
+	lbl_boss.text = game.data.BOSSES.get(b.boss, game.data.BOSSES["boss"])["name"]
 	boss_bar.value = clampf(b.hp / b.max_hp, 0.0, 1.0)
 	boss_arm.visible = b.armor_hp > 0.0 or b.helm > 0
 	boss_arm.value = b.armor_hp / (b.max_hp * f.PLATE_K) if b.boss == "boss_rail" else float(b.helm) / f.HELM_N
@@ -497,7 +504,10 @@ func update_night(f) -> void:
 		var cur: int = int(f.stats[f.goal["key"]])
 		var done: bool = f.goal_done
 		lbl_goal.text = "%s   %s" % [f.goal["text"], "TAMAM" if done else ("%%%d" % cur if f.goal["key"] == "wall" else "%d/%d" % [mini(cur, f.goal["n"]), f.goal["n"]])]
-		lbl_goal.add_theme_color_override("font_color", GREEN if done else (RED if f.goal["key"] == "wall" and cur < int(f.goal["n"]) else PAPER))
+		var gc: Color = GREEN if done else (RED if f.goal["key"] == "wall" and cur < int(f.goal["n"]) else PAPER)
+		if goal_col != gc:      # tema değişimi bütün yazıyı yeniden kurar: yalnız renk değişince
+			goal_col = gc
+			lbl_goal.add_theme_color_override("font_color", gc)
 	lbl_kills.text = "Leş %d" % f.stats["kills"]
 	lbl_scrap.text = "%d  +%d" % [int(game.state["scrap"]), f.stats["scrap"]]
 	btn_gren.text = "BOMBA %d" % f.grenades
@@ -508,11 +518,15 @@ func update_night(f) -> void:
 	btn_gun.visible = game.hero_guns().size() > 1
 	btn_gun.text = String(f.hero_stats.get("short", "TÜFEK"))
 	btn_molo.visible = game.lv("molotof") > 0
-	hurt_a = maxf(0.0, hurt_a - get_process_delta_time() * 1.5)
+	var now := Time.get_ticks_msec()
+	hurt_a = maxf(0.0, hurt_a - minf(0.1, (now - hurt_ms) / 1000.0) * 1.5)
+	hurt_ms = now
 	var a := hurt_a
 	if f.hero and f.hero.hp / f.hero.max_hp < 0.3:
 		a = maxf(a, 0.35 + 0.1 * sin(Time.get_ticks_msec() * 0.006))
-	(hurt.material as ShaderMaterial).set_shader_parameter("a", a)
+	hurt.visible = a > 0.004      # görünmezken tam ekran geçiş yapılmaz
+	if hurt.visible:
+		(hurt.material as ShaderMaterial).set_shader_parameter("a", a)
 
 
 func set_skill_mode(m: String) -> void:
@@ -537,14 +551,7 @@ func show_night(n: int) -> void:
 	var title := "GECE %d" % n
 	if game.state.get("final", false):
 		title = "SON GECE"
-	var pl: Dictionary = game.data.PLACES[game.place]
 	var sub := "Siperi tut. Sabaha az kaldı."
-	var seen: Array = game.state.get("places", ["street"])
-	var fresh: bool = not seen.has(game.place)
-	if fresh:
-		seen.append(game.place)
-		game.state["places"] = seen
-		sub = String(pl["intro"])
 	var THREAT := {"runner": "Koşucular geliyor: hızlılar, erken vur.", "crawler": "Sürünenler: bacaksız, yerden gelir; alçağa nişan al.",
 		"bloater": "Şişkolar: ölünce patlar. Siperin dibine varmadan indir.", "brute": "İriler: siperi döver, ağır kurşun ister.",
 		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar.", "charred": "Yanıklar: kömürleşmiş deri ateş tutmaz; molotof işlemez, kurşunla indir."}
@@ -553,15 +560,13 @@ func show_night(n: int) -> void:
 		if int(data_types_from()[k]) == n:
 			news.append(THREAT.get(k, ""))
 	if news.size() > 0:
-		sub = (sub + "\n" if fresh else "") + "YENİ TEHDİT\n" + "\n".join(news)
+		sub = "YENİ TEHDİT\n" + "\n".join(news)
 	var wtxt: String = game.data.WEATHER_TEXT.get(game.front.weather, "")
 	if wtxt != "":
 		sub = wtxt + "\n" + sub
 	if not game.front.goal.is_empty():
 		sub += "\nGÖREV: %s  (+%d hurda)" % [game.front.goal["text"], game.front.goal["scrap"]]
-	if seen.size() > 1:
-		sub = String(pl["name"]).to_upper().replace("LIMAN", "LİMAN") + "\n" + sub
-	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" or fresh else 2.2)
+	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" else 2.2)
 
 
 func data_types_from() -> Dictionary:
@@ -704,10 +709,8 @@ func refresh_day() -> void:
 			s += "Sıradaki iş: %s" % D.TRAIN_STEPS[step]["name"]
 		lbl_train.text = s
 		btn_night.text = "GECE %d" % int(game.state["night"])
-		var pl: String = game.tonight_place()
-		var devil: bool = int(game.state["night"]) % 5 == 0
-		if pl != "street" or devil or game.state.get("places", []).size() > 1:
-			lbl_train.text += "\nBu gece: " + String(D.PLACES[pl]["name"]) + (", dev bekleniyor" if devil else "")
+		if int(game.state["night"]) % 5 == 0:
+			lbl_train.text += "\nBu gece dev bekleniyor: " + String(D.BOSSES[D.boss_of(int(game.state["night"]))]["name"])
 	var dw: float = dock.get_combined_minimum_size().x
 	dock.offset_left = -dw / 2.0
 	dock.offset_right = dw / 2.0
@@ -944,7 +947,7 @@ func _effect(uid: String, lv: int) -> String:
 		"malzeme": return "Hurda +%%%d → +%%%d" % [15 * lv, 15 * nx]
 		"cephane": return "Atış hızı +%%%d → +%%%d" % [12 * lv, 12 * nx]
 		"disiplin": return "Dönüş/nişan +%%%d → +%%%d" % [12 * lv, 12 * nx]
-		"mg", "bombaatar": return "Yuva %d → %d" % [lv, nx]
+		"mg": return "Yuva %d → %d" % [lv, nx]
 		"el_bombasi", "molotof": return "Gece başına %d → %d" % [lv, nx]
 		"mayin": return "Mayın %d → %d" % [2 * lv, 2 * nx]
 		"varil": return "Varil %d → %d" % [2 * lv, 2 * nx]
@@ -1817,11 +1820,44 @@ func _banner(title: String, sub: String, hold := 2.2) -> void:
 	tw.tween_callback(v.queue_free)
 
 
-func fade_through(col: Color, mid: Callable, dur := 0.8) -> void:
+func fade_through(col: Color, mid: Callable, dur := 0.8, hold := Callable()) -> void:
 	fade_rect.color = Color(col.r, col.g, col.b, 0.0)
+	fade_rect.visible = true
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tw := fade_rect.create_tween()
 	tw.tween_property(fade_rect, "color:a", 1.0, dur * 0.5)
-	tw.tween_callback(mid)
-	tw.tween_property(fade_rect, "color:a", 0.0, dur * 0.5)
-	tw.tween_callback(func(): fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE)
+	tw.tween_callback(func():
+		mid.call()
+		_unfade(dur * 0.5, hold))
+
+
+## Perde, sahnenin bütün dokuları yüklenene dek kapalı kalır (hold true dönene dek; en çok 20 sn).
+func _unfade(dur: float, hold: Callable) -> void:
+	var t0 := Time.get_ticks_msec()
+	while hold.is_valid() and not hold.call() and Time.get_ticks_msec() - t0 < 20000:
+		wait_lbl.visible = Time.get_ticks_msec() - t0 > 400
+		await get_tree().process_frame
+	wait_lbl.visible = false
+	var tw := fade_rect.create_tween()
+	tw.tween_property(fade_rect, "color:a", 0.0, dur)
+	tw.tween_callback(func():
+		fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fade_rect.visible = false)
+
+
+## Ayarlardaki kare sayacı: kare hızı, işlemci süresi, dünya görüntüsünün satır sayısı, doku belleği.
+func show_fps(on: bool) -> void:
+	if on and fps_lbl == null:
+		fps_lbl = _label("", 14, Color(0.8, 1.0, 0.8, 0.9))
+		fps_lbl.position = Vector2(10, 96)
+		fps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(fps_lbl)
+		var tm := Timer.new()
+		tm.wait_time = 0.5
+		tm.autostart = true
+		fps_lbl.add_child(tm)
+		tm.timeout.connect(func():
+			fps_lbl.text = "%d kare  işlemci %.1f ms  görüntü %d  doku %d MB" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				game.world.size.y, Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0])
+	if fps_lbl:
+		fps_lbl.visible = on

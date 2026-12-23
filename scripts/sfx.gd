@@ -28,10 +28,16 @@ const MUS_DB := [-11.0, -13.0, -15.0]
 var rng := RandomNumberGenerator.new()
 var muted := false
 var loops := {}
+var asked: Array = []
 
 
 func _ready() -> void:
 	rng.randomize()
+	# uzun döngüler arka planda açılır: ilk yağmurlu gece başlarken dosya beklemesin
+	for n in ["amb_night", "rain", "storm", "train_idle"]:
+		if ResourceLoader.exists(DIR + n + ".ogg"):
+			ResourceLoader.load_threaded_request(DIR + n + ".ogg")
+			asked.append(n)
 	# ana çıkışta sert sınırlayıcı: aynı anda patlayan onlarca ses kırpılmaz, hafifçe sıkışır
 	if AudioServer.get_bus_effect_count(0) == 0:
 		var lim := AudioEffectHardLimiter.new()
@@ -80,7 +86,7 @@ func _ready() -> void:
 
 func _loop(n: String) -> AudioStream:
 	if not loops.has(n):
-		var s = load(DIR + n + ".ogg")
+		var s = ResourceLoader.load_threaded_get(DIR + n + ".ogg") if asked.has(n) else load(DIR + n + ".ogg")
 		if s is AudioStreamOggVorbis:
 			(s as AudioStreamOggVorbis).loop = true
 		loops[n] = s

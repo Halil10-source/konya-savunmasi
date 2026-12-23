@@ -3,26 +3,28 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cj6w55eqmyayv"
-path="res://.godot/imported/survivor2_glauncher_a.png-0790e7c279bcb4b1d43274aab55dd4cf.ctex"
+path.bptc="res://.godot/imported/survivor2_glauncher_a.png-0790e7c279bcb4b1d43274aab55dd4cf.bptc.ctex"
+path.astc="res://.godot/imported/survivor2_glauncher_a.png-0790e7c279bcb4b1d43274aab55dd4cf.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/characters/survivor2_glauncher_a.png"
-dest_files=["res://.godot/imported/survivor2_glauncher_a.png-0790e7c279bcb4b1d43274aab55dd4cf.ctex"]
+dest_files=["res://.godot/imported/survivor2_glauncher_a.png-0790e7c279bcb4b1d43274aab55dd4cf.bptc.ctex", "res://.godot/imported/survivor2_glauncher_a.png-0790e7c279bcb4b1d43274aab55dd4cf.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1

@@ -6,6 +6,7 @@ const Sheet = preload("res://scripts/human_sheet.gd")
 
 var sheets := {}
 var pending: Array = []
+var stale: Array = []
 
 
 ## Bu gecenin listesi: fazlalıklar bellekten atılır, eksikler sıraya girer.
@@ -13,8 +14,13 @@ func want(names: Array) -> void:
 	for n in sheets.keys():
 		if not names.has(n):
 			sheets.erase(n)
+	# istenmiş ama artık gerekmeyen sayfa yüklenince bırakılır; alınmazsa bellekte kalırdı
+	for n in pending:
+		if not names.has(n) and not stale.has(n):
+			stale.append(n)
 	pending.clear()
 	for n in names:
+		stale.erase(n)
 		if not sheets.has(n) and not pending.has(n) and Sheet.exists(n):
 			pending.append(n)
 			Sheet.request(n)
@@ -22,6 +28,11 @@ func want(names: Array) -> void:
 
 ## Her karede çağrılır; hazır olan en çok bir sayfayı devreye alır. Hepsi bittiyse true.
 func poll() -> bool:
+	for n in stale:
+		if Sheet.ready(n):
+			Sheet.drop(n)
+			stale.erase(n)
+			break
 	for n in pending:
 		if Sheet.ready(n):
 			sheets[n] = Sheet.open(n)

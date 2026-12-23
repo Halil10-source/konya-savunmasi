@@ -12,7 +12,8 @@ global uniform vec4 iso_params;       // cos e, sin e, dmin, drange
 global uniform float night_amount;
 #include "res://shaders/maplight.gdshaderinc"
 
-uniform sampler2D aux_tex : filter_linear, repeat_disable;     // yarı çöz.: RG normal, B uzuv kodu, A arkadaki gövde
+uniform sampler2D aux_tex : filter_linear, repeat_disable;     // yarı çöz.: RG normal, B kolun arkasındaki gövdenin parlaklığı
+uniform sampler2D code_tex : filter_nearest, repeat_disable;   // yarı çöz.: uzuv kodu (sıkıştırılmaz)
 uniform sampler2D flow_tex : filter_linear, repeat_disable;    // çeyrek çöz.: RG akış
 uniform vec4 ra;                      // A karesi: atlasta x, y, genişlik, yükseklik
 uniform vec4 rb;
@@ -88,8 +89,7 @@ float inside(vec2 q, vec2 wh) {
 
 // Kopuk uzuv sınaması, tek yardımcı pikseli için: x görünür mü, y kan, z arkadaki gövde
 vec3 cut_at(ivec2 q) {
-	vec4 x = texelFetch(aux_tex, q, 0);
-	float code = floor(x.b * 255.0 + 0.5) - 1.0;
+	float code = floor(texelFetch(code_tex, q, 0).r * 255.0 + 0.5) - 1.0;
 	if (code < 0.0) { return vec3(1.0, 0.0, 0.0); }
 	float limb = floor(code / 36.0);
 	float at = (code - limb * 36.0) / 35.0;
@@ -99,8 +99,10 @@ vec3 cut_at(ivec2 q) {
 	if (cmax < 1.5) {
 		float ed = at - cmax + wn * 0.05;
 		if (ed <= 0.0) { r.y = smoothstep(-0.17, -0.02, ed); }
-		else if (x.a > 0.03 && limb < 2.5) { r = vec3(1.0, 1.0, 0.55 + 0.45 * x.a); }     // kolun arkasındaki gövde: kana bulanmış
-		else { r = vec3(0.0, 1.0, 0.0); }
+		else {
+			float back = limb < 2.5 ? texelFetch(aux_tex, q, 0).b : 0.0;
+			r = back > 0.05 ? vec3(1.0, 1.0, 0.55 + 0.45 * back) : vec3(0.0, 1.0, 0.0);     // kolun arkasındaki gövde: kana bulanmış
+		}
 	}
 	if (cut2.y > 0.0 && limb > 2.5 && limb < 5.5) {
 		if (limb < 4.5 || at < cut2.y + wn * 0.12) { r = vec3(0.0, 1.0, 0.0); }
@@ -134,8 +136,7 @@ void fragment() {
 
 	bool useb = k > 0.5;
 	vec2 qx = useb ? clamp(qb, vec2(1.0), rb.zw - 1.0) + rb.xy : clamp(qa, vec2(1.0), ra.zw - 1.0) + ra.xy;
-	vec4 ax = texelFetch(aux_tex, ivec2(qx * 0.5), 0);
-	float code = floor(ax.b * 255.0 + 0.5) - 1.0;
+	float code = floor(texelFetch(code_tex, ivec2(qx * 0.5), 0).r * 255.0 + 0.5) - 1.0;
 	float limb = code < 0.0 ? 9.0 : floor(code / 36.0);
 	float at = code < 0.0 ? 0.0 : (code - limb * 36.0) / 35.0;
 	float gore = 0.0;

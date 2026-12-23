@@ -123,6 +123,7 @@ func setup(p_game) -> void:
 	iso = game.iso_front
 	L = game.front_layout
 	PM = iso.px_per_m
+	_cache_layout()
 	rng.randomize()
 	sheets = game.sheets
 	char_meta = game.char_meta
@@ -238,18 +239,52 @@ func m(v: float) -> float:
 	return v * PM
 
 
+# Yerleşimin her karede okunan sayıları (sözlükten çekmek yüz zombide pahalı): gece başında bir kez çıkarılır.
+var g_xt := 0.0
+var g_xs := 0.0
+var g_zt := 0.0
+var g_sy0 := 0.0
+var g_sy1 := 0.0
+var g_rx := 0.0
+var g_ry0 := 0.0
+var g_ry1 := 0.0
+var g_rz := 0.0
+var g_bx := 0.0
+var g_by0 := 0.0
+var g_by1 := 0.0
+var g_quay := 0.0
+var g_facade := 0.0
+var g_obs := PackedVector3Array()      # engeller: x, y, yarıçap
+
+
+func _cache_layout() -> void:
+	g_xt = L["terrace_x"]
+	g_xs = L["stair_x"]
+	g_zt = L["terrace_z"]
+	g_sy0 = L["stair_y"][0]
+	g_sy1 = L["stair_y"][1]
+	g_rx = L["road_x"]
+	g_ry0 = L["road_y"][0]
+	g_ry1 = L["road_y"][1]
+	g_rz = m(float(L.get("road_dz", -0.15)))
+	g_bx = L["barricade_x"]
+	g_by0 = L["block"][2]
+	g_by1 = L["block"][3]
+	g_quay = float(L["quay_x"]) - m(0.2)
+	g_facade = float(L["facade_x"]) + m(0.5)
+	g_obs.clear()
+	for o in L["obstacles"]:
+		if o["kind"] == "circle":
+			g_obs.append(Vector3(o["c"][0], o["c"][1], o["r"]))
+
+
 func height_at(p: Vector2) -> float:
-	var xt: float = L["terrace_x"]
-	var xs: float = L["stair_x"]
-	var zt: float = L["terrace_z"]
-	if p.x <= xt:
-		return zt
-	var sy: Array = L["stair_y"]
-	if p.x < xs and p.y > sy[0] and p.y < sy[1]:
-		return zt * (xs - p.x) / (xs - xt)
-	var road: Array = L["road_y"]
-	if p.x > L["road_x"] and p.y > road[0] and p.y < road[1]:
-		return m(float(L.get("road_dz", -0.15)))
+	if p.x <= g_xt:
+		return g_zt
+	if p.x < g_xs:
+		return g_zt * (g_xs - p.x) / (g_xs - g_xt) if p.y > g_sy0 and p.y < g_sy1 else 0.0
+	if p.x > g_rx and p.y > g_ry0 and p.y < g_ry1:
+		return g_rz
 	return 0.0
 
 
@@ -283,6 +318,80 @@ func prefetch_crew() -> void:
 			HumanLib.Sheet.request(n)
 
 
+## Gündüz: sahne boşalır, zombi sayfaları bellekten çıkar; yalnız ekibin sayfaları durur.
+func rest() -> void:
+	sweep()
+	hum.want(_crew_sheets())
+
+
+## Perde kapalıyken çağrılır: gecenin sayfaları gelene dek bekler, sonra bütün etkileri bir kez görünmez perdenin
+## ardında çizdirir (gölgelendirici derlemesi ve ilk doku yüklemesi dövüşün ortasına kalmaz). Bitince true.
+var holding := false
+var warm_n := 0
+
+
+func settle() -> bool:
+	if not holding:
+		return true
+	for i in 2:
+		hum.poll()
+	if not hum.pending.is_empty():
+		return false
+	warm_n += 1
+	if warm_n == 1:
+		_warm()
+	if warm_n < 6:
+		return false
+	_warm_end()
+	holding = false
+	return true
+
+
+func _warm() -> void:
+	warm_snd = [fx.snd, gore.snd]
+	fx.snd = Callable()
+	gore.snd = Callable()
+	warm_keep = top_layer.get_children()
+	var c := Vector2(m(6.0), 0.0)
+	var sp: Vector2 = iso.screen(c, 0.0)
+	fx.boom.warm(sp)
+	fx.explosion(c, 0.0, m(2.8), true)
+	fx.muzzle(sp, Vector2.RIGHT, 100, true, true, true)
+	fx.tracer(sp, sp + Vector2(220, 30), 100)
+	fx.ricochet(sp, Vector2.RIGHT, 100, c, 0.0)
+	fx.debris(sp, 100, "metal")
+	fx.dust(sp, 100, Color(0.5, 0.5, 0.5))
+	fx.blood_hit(sp, Vector2.RIGHT, 100, 1.0, c, 0.0)
+	fx.flame_jet(self, sp, Vector2(200, 0), 100)
+	fx.popup(sp, "0123456789+", Color(1, 1, 1), 18)
+	gore.headshot(c, 0.0, m(1.6), Vector2(1, 0))
+	gore.pool(c, 0.0, 30.0)
+	gore.gib(gore.gib_meta.keys()[0], c, 0.0, m(1.0), Vector2(m(1.0), 0), m(2.0))
+	var tr: Dictionary = fx.boom.new_trail(0.5, 6.0, Color(0.6, 0.6, 0.6, 0.5), 1.0)
+	for i in 4:
+		fx.boom.trail_to(tr, sp + Vector2(i * 30.0, -i * 10.0))
+	fx.boom.end_trail(tr)
+	fx.fire(sp, 100, 1.0, true)
+
+
+var warm_snd: Array = []
+var frame_n := 0
+var warm_keep: Array = []
+
+
+func _warm_end() -> void:
+	fx.boom.clear()
+	fx.clear_decals()
+	fx.clear_jets()
+	fx.stop_particles()
+	gore.clear()
+	for c in top_layer.get_children():
+		if not warm_keep.has(c) and not (c is CPUParticles2D and c.one_shot):
+			c.queue_free()
+	fx.snd = warm_snd[0]
+	gore.snd = warm_snd[1]
+
+
 func _crew_sheets() -> Array:
 	var need: Array = [game.sheet_name("survivor1", "sniper")]
 	for w in game.hero_guns():
@@ -301,11 +410,6 @@ func _prepare_sheets(crew_names: Array) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = night_n * 7919 + 13
 	night_sheets.clear()
-	# her savunmacının kendi sayfası var: ekip kalabalıksa zombi kılıkları birer azalır, telefonun doku belleği taşmaz
-	var uniq := {}
-	for n in crew_names:
-		uniq[n] = true
-	var crowded := uniq.size() > 7
 	var order: Array = kinds.keys()
 	order.sort_custom(func(a, _b): return a == "walker")
 	for k in order:
@@ -313,39 +417,51 @@ func _prepare_sheets(crew_names: Array) -> void:
 		for n in data.ZOMBIES[k]["sheets"]:
 			if HumanLib.Sheet.exists(n):
 				all.append(n)
-		if k == "boss":                    # her alanın kendi devi var; son gecede hepsi gelir
-			var bn: String = data.PLACES[game.place]["boss"]
-			if game.state.get("final", false):
-				all.append_array(["boss_rail", "boss_sea"].filter(func(q): return HumanLib.Sheet.exists(q)))
-			elif HumanLib.Sheet.exists(bn):
-				all = [bn]
+		if k == "boss":                    # devler sırayla gelir; son gecede üçü birden
+			var bs: Array = data.BOSSES.keys() if game.state.get("final", false) else [data.boss_of(night_n)]
+			bs = bs.filter(func(q): return HumanLib.Sheet.exists(q))
+			if not bs.is_empty():
+				all = bs
 		if k == "crawler" and night_sheets.has("walker"):
 			all = night_sheets["walker"].duplicate()     # sürünenler gecenin yürüyenlerinden
 		if all.is_empty():
 			all = ["walker"]
 		var cap: int = {"walker": 5}.get(k, 3) if OS.get_environment("ST_KIND") == "" else 9
-		if cap < 9 and crowded:
-			cap -= 1
-		if k == "walker" and all.size() > cap:      # üçü alanın kendi ölüleri, ikisi başka yerden gelenler
-			var looks: Array = data.PLACES[game.place]["looks"]
-			var own := all.filter(func(q): return looks.has(q))
-			var rest := all.filter(func(q): return not looks.has(q))
-			for q in [own, rest]:
-				for i in range(q.size() - 1, 0, -1):
-					var j := r.randi() % (i + 1)
-					var tmp = q[i]
-					q[i] = q[j]
-					q[j] = tmp
-			all = own.slice(0, 3)
-			all.append_array(rest.slice(0, cap - all.size()))
-			all.append_array(own.slice(3, 3 + cap - all.size()))
 		while all.size() > cap:
 			all.remove_at(r.randi() % all.size())
 		night_sheets[k] = all
-		for n in all:
-			if not names.has(n):
-				names.append(n)
+	# telefonun doku belleği: ekip + her türden bir sayfa kesin gelir, ek kılıklar bütçe bitene dek sırayla eklenir
+	var used := 0.0
+	var uniq := {}
+	for n in names:
+		uniq[n] = true
+	for n in uniq:
+		used += HumanLib.Sheet.megabytes(n)
+	var limit := _sheet_budget() if OS.get_environment("ST_KIND") == "" else 900.0
+	for round_ in 9:
+		for k in order:
+			var all: Array = night_sheets[k]
+			if round_ >= all.size():
+				continue
+			var n: String = all[round_]
+			if uniq.has(n):
+				continue
+			var mb: float = HumanLib.Sheet.megabytes(n)
+			if round_ > 0 and not (k == "boss") and used + mb > limit:
+				all.resize(round_)
+				continue
+			uniq[n] = true
+			used += mb
+			names.append(n)
 	hum.want(names)
+
+
+## Bir gecenin karakter sayfalarına ayrılan ekran kartı belleği (MB): telefonun belleğine göre.
+func _sheet_budget() -> float:
+	var ram: float = float(OS.get_memory_info().get("physical", -1)) / 1073741824.0
+	if ram <= 0.0:
+		return 155.0
+	return 125.0 if ram < 4.6 else (160.0 if ram < 7.0 else 195.0)
 
 
 func _prop(name: String, p: Vector2, z := 0.0, zoff := 0) -> Sprite2D:
@@ -414,6 +530,7 @@ func sweep() -> void:
 
 func start_night(n: int) -> void:
 	night_n = n
+	_cache_layout()
 	apply_globals()
 	t = 0.0
 	running = true
@@ -425,12 +542,13 @@ func start_night(n: int) -> void:
 	combo = 0
 	best_combo = 0
 	night_amt = 0.0
-	fx.boom.warm(Vector2(240, 0))
+	holding = true
+	warm_n = 0
 	var wk: String = OS.get_environment("ST_WX")
 	set_weather(wk if wk != "" else data.weather_of(n, game.state.get("final", false)))
 	aim_settle = 0.0
 	settle_target = null
-	plan = Events.scale_plan(data.night_plan(n, rng, game.place), Events.mod(game, "count"), rng)
+	plan = Events.scale_plan(data.night_plan(n, rng), Events.mod(game, "count"), rng)
 	if game.state.get("final", false):
 		plan.append(["boss", plan[-1][1] + 4.0])
 		plan.append(["boss", plan[-1][1] + 10.0])
@@ -520,18 +638,15 @@ func start_night(n: int) -> void:
 		defenders.append(sn)
 	# otomatik silah yuvaları (yuvalar haritada hazır; satın alınan silah yerine konur)
 	var nmg := lvl("mg")
-	var nagl := lvl("bombaatar")
 	for ns in L.get("nests", []):
 		var kind: String = ns["kind"]
-		if (kind == "mg" and nmg <= 0) or (kind == "agl" and nagl <= 0):
+		if (kind == "mg" and nmg <= 0) or (kind == "agl" and lvl("bombaatar") <= 0) or (kind == "mortar" and lvl("havan") <= 0):
 			continue
 		if kind == "mg":
 			nmg -= 1
-		else:
-			nagl -= 1
 		var p := Vector2(ns["p"][0], ns["p"][1])
 		var tu := {"kind": kind, "pos": p, "z": float(ns["p"][2]), "face": Vector2(1, 0), "cd": rng.randf() * 0.5,
-			"target": null, "retarget": 0.0, "burst": 0, "flash": 0.0, "phase": rng.randf() * TAU, "frame": ""}
+			"target": null, "retarget": 0.0, "burst": 0, "flash": 0.0, "load": 0.0, "phase": rng.randf() * TAU, "frame": ""}
 		tu["spr"] = _turret_sprite(p, tu["z"])
 		_set_turret_frame(tu)
 		turrets.append(tu)
@@ -585,8 +700,8 @@ func _spawn_defender(d, delay: float) -> void:
 
 
 # ------------------------------------------------------------------ giriş
-func _unhandled_input(ev: InputEvent) -> void:
-	if not running:
+func on_input(ev: InputEvent) -> void:
+	if not running or holding:
 		return
 	var pressed := false
 	var pos := Vector2.ZERO
@@ -616,6 +731,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 # ------------------------------------------------------------------ ana döngü
 func _process(delta: float) -> void:
+	if holding:
+		return
 	position = fx.shake_offset(delta)
 	for f in amb_fires:
 		fx.flicker(f, t)
@@ -681,7 +798,11 @@ func _process(delta: float) -> void:
 				if z.dead_t > 102.0:
 					z.view.queue_free()
 					zombies.remove_at(i)
-	game.hud.update_night(self)
+	frame_n += 1
+	if frame_n % 30 == 1:
+		fx.px = game.world_px() / maxf(0.1, get_canvas_transform().get_scale().y)
+	if frame_n % 3 == 0:      # sayaçlar ve çubuklar saniyede 20 kez yeter
+		game.hud.update_night(self)
 	# bitiş
 	if gameover_t >= 0.0:
 		gameover_t += delta
@@ -732,6 +853,8 @@ func _setup_weather() -> void:
 	precip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pm := ShaderMaterial.new()
 	pm.shader = load("res://shaders/precip.gdshader")
+	pm.set_shader_parameter("rain_tex", load("res://assets/fx/rain.png"))
+	pm.set_shader_parameter("snow_tex", load("res://assets/fx/snow.png"))
 	precip.material = pm
 	wx_layer.add_child(precip)
 	splash = CPUParticles2D.new()
@@ -1132,7 +1255,7 @@ func _update_zombie(z, delta: float) -> void:
 						fx.shake(3.0 if z.phase >= 2 else 1.5)
 						fx.dust(iso.screen(z.pos + Vector2(-m(0.6), 0), z.z), z.view.z_index + 2, Color(0.42, 0.38, 0.33), 1.4, 1.3)
 					_snd("impact_" + str(data.TIERS[bar.tier]["id"]), z.pos, z.z, -9.0, 0.15, 40)
-				_separate(z, delta)
+				_separate(z)
 				_place(z)
 				return
 		"breach":
@@ -1272,24 +1395,27 @@ func _move(z, target: Vector2, spd: float, delta: float) -> void:
 		dirv = dirv.rotated(sin(z.wobble) * (0.18 if z.kind != "crawler" else 0.08))
 	var steer: Vector2 = dirv
 	# engellerden sıyrıl
-	for o in L["obstacles"]:
-		if o["kind"] != "circle":
+	var zp: Vector2 = z.pos
+	var zr: float = z.r + 1.2 * PM
+	for o in g_obs:
+		var ox := zp.x - o.x
+		var oy := zp.y - o.y
+		var near: float = o.z + zr
+		if absf(ox) > near or absf(oy) > near:
 			continue
-		var c := Vector2(o["c"][0], o["c"][1])
-		var rr: float = o["r"] + z.r
-		var dv: Vector2 = z.pos - c
-		var dl := dv.length()
-		if dl < rr + m(1.2) and dl > 0.01:
-			var push: float = (rr + m(1.2) - dl) / m(1.2)
-			var tang := Vector2(-dv.y, dv.x) / dl
+		var dl := sqrt(ox * ox + oy * oy)
+		if dl < near and dl > 0.01:
+			var push: float = (near - dl) / (1.2 * PM)
+			var tang := Vector2(-oy, ox) / dl
 			if tang.dot(dirv) < 0:
 				tang = -tang
-			steer += (dv / dl * 0.9 + tang * 0.8) * push
+			steer += (Vector2(ox, oy) / dl * 0.9 + tang * 0.8) * push
 	if steer.length() > 0.01:
 		steer = steer.normalized()
 	z.vel = z.vel.lerp(steer * spd, minf(1.0, delta * 6.0))
 	z.pos += z.vel * delta
-	_separate(z, delta)
+	if (z.id + frame_n) & 1:      # itişme iki karede bir (iki kat adımla)
+		_separate(z)
 	_constrain(z)
 	z.z = height_at(z.pos) if z.state != "enter" or z.enter_kind != "climb" else z.z
 	var moved: float = z.vel.length() * delta
@@ -1301,48 +1427,51 @@ func _move(z, target: Vector2, spd: float, delta: float) -> void:
 		zed.walk(z, moved)
 
 
-func _separate(z, _delta: float) -> void:
-	var k := Vector2i(int(z.pos.x / 48.0), int(z.pos.y / 48.0))
+func _separate(z) -> void:
+	var p: Vector2 = z.pos
+	var r0: float = z.r
+	var ms: float = z.spec["mass"]
+	var kx := int(p.x / 48.0)
+	var ky := int(p.y / 48.0)
 	for dx in range(-1, 2):
 		for dy in range(-1, 2):
-			var cell = grid.get(k + Vector2i(dx, dy))
+			var cell = grid.get(Vector2i(kx + dx, ky + dy))
 			if cell == null:
 				continue
 			for o in cell:
 				if o == z:
 					continue
-				var dv: Vector2 = z.pos - o.pos
-				var rr: float = (z.r + o.r) * 0.92
+				var dv: Vector2 = p - o.pos
+				var rr: float = (r0 + o.r) * 0.92
 				var dl := dv.length_squared()
 				if dl < rr * rr and dl > 0.0001:
 					var d := sqrt(dl)
-					var w: float = o.spec["mass"] / (z.spec["mass"] + o.spec["mass"])
-					z.pos += dv / d * (rr - d) * w * 0.6
-	_constrain(z)
+					var mo: float = o.spec["mass"]
+					p += dv * ((rr - d) / d * mo / (ms + mo) * 0.95)
+	z.pos = p
 
 
 func _constrain(z) -> void:
-	var blk: Array = L["block"]
-	z.pos.y = clampf(z.pos.y, blk[2] + z.r * 0.6, blk[3] - z.r * 0.6)
-	z.pos.x = minf(z.pos.x, L["quay_x"] - m(0.2))
-	var bx: float = L["barricade_x"]
-	if z.pos.x < bx + m(0.45) + z.r * 0.5 and z.pos.x > bx - m(0.6) and not bar.passable(z.pos.y):
-		if z.state != "breach" and z.state != "attack" and z.state != "climb":
-			z.pos.x = bx + m(0.45) + z.r * 0.5
-	# teras duvarı ve merdiven yanakları
-	var xt: float = L["terrace_x"]
-	var xs: float = L["stair_x"]
-	var sy: Array = L["stair_y"]
-	if z.pos.x < xs and z.pos.x > xt - m(0.2):
-		if z.z > m(0.12):
-			# merdivenin üstünde: korkuluklar arasında kal
-			z.pos.y = clampf(z.pos.y, sy[0] + z.r * 0.6, sy[1] - z.r * 0.6)
-		elif z.pos.y > sy[0] - z.r and z.pos.y < sy[1] + z.r and z.pos.x < xs - m(0.35):
-			z.pos.y = sy[0] - z.r if z.pos.y < stair_mid() else sy[1] + z.r
-	if z.z < m(0.3) and z.pos.x < xt + z.r and not (z.pos.y > sy[0] and z.pos.y < sy[1]):
-		z.pos.x = xt + z.r
-	if z.pos.x < L["facade_x"] + m(0.5):
-		z.pos.x = L["facade_x"] + m(0.5)
+	var p: Vector2 = z.pos
+	var r: float = z.r
+	p.y = clampf(p.y, g_by0 + r * 0.6, g_by1 - r * 0.6)
+	p.x = minf(p.x, g_quay)
+	if p.x < g_bx + 0.45 * PM + r * 0.5:      # siper hattı ve gerisi
+		if p.x > g_bx - 0.6 * PM and not bar.passable(p.y):
+			if z.state != "breach" and z.state != "attack" and z.state != "climb":
+				p.x = g_bx + 0.45 * PM + r * 0.5
+		# teras duvarı ve merdiven yanakları
+		if p.x < g_xs and p.x > g_xt - 0.2 * PM:
+			if z.z > 0.12 * PM:
+				# merdivenin üstünde: korkuluklar arasında kal
+				p.y = clampf(p.y, g_sy0 + r * 0.6, g_sy1 - r * 0.6)
+			elif p.y > g_sy0 - r and p.y < g_sy1 + r and p.x < g_xs - 0.35 * PM:
+				p.y = g_sy0 - r if p.y < stair_mid() else g_sy1 + r
+		if z.z < 0.3 * PM and p.x < g_xt + r and not (p.y > g_sy0 and p.y < g_sy1):
+			p.x = g_xt + r
+		if p.x < g_facade:
+			p.x = g_facade
+	z.pos = p
 
 
 const HIT_T := 0.3
@@ -1434,8 +1563,37 @@ func _blast_wave(p: Vector2, radius: float, power: float) -> void:
 	zed.stir(p, radius, power)
 
 
+## Test (ST_FX=2): patlamanın evreleri yan yana, dondurulmuş. Üst sıra 40 mm, orta el bombası, alt havan ve en sağda yakıt varili.
+func _debug_booms() -> void:
+	fx.boom.set_process(false)
+	var ages := [0.03, 0.1, 0.22, 0.5, 1.1, 1.8]
+	for row in 3:
+		for i in 6:
+			var p := Vector2(bar.x + m(2.6 + i * 3.0), g_by0 + m(2.4 + row * 4.4))
+			var fuel := row == 2 and i >= 4
+			var free_: Array = fx.boom.blasts.filter(func(b): return not b["on"] and b["fuel"] == fuel)
+			if free_.is_empty():
+				var bk: String = ["he1", "he2", "he3"][i % 3]
+				var s: Sprite2D = fx.boom._flip_sprite(bk)
+				fx.boom.add_child(s)
+				fx.boom.blasts.append({"spr": s, "mat": s.material, "book": bk, "fuel": false, "t": 0.0, "dur": 1.0, "on": false, "fade": 1.0})
+			fx.explosion(p, height_at(p), m([data.AGL["radius"], 2.8, data.MORTAR["radius"] * 1.12][row]), row > 0, fuel)
+			for b in fx.boom.blasts:
+				if b["on"] and not b.has("shown"):
+					b["shown"] = true
+					b["t"] = [0.25, 0.7][i - 4] if fuel else ages[i]
+	fx.boom.lights.clear()
+	fx.boom._process(0.0)
+	fx.boom._push_lights()
+	for b in fx.boom.blasts:
+		b["mat"].set_shader_parameter("crowd", 1.0)
+
+
 ## Test: efekt vitrini (ST_FX) — kafadan vuruş, kol/bacak kopması, yerden seken mermi, patlama, namlu.
 func debug_fx() -> void:
+	if OS.get_environment("ST_FX") == "2":
+		_debug_booms()
+		return
 	var zs := []
 	for z in zombies:
 		if z.alive() and z.state != "enter" and z.kind != "boss":
@@ -1546,15 +1704,14 @@ const PLATE_K := 0.2       # yol ustasının plakaları: canının bu kadarını
 const HELM_N := 10.0       # dalgıcın başlığı bu kadar kafadan isabette çatlar
 
 
-## Dev sahaya girer: uyarı, kükreme, alana özgü zırh.
+## Dev sahaya girer: uyarı, kükreme, türüne özgü zırh.
 func _boss_arrive(z) -> void:
 	z.boss = OS.get_environment("ST_BOSS") if OS.get_environment("ST_BOSS") != "" else z.sheet      # ST_BOSS: huyu denemek için
 	var nm := "DEV"
 	var tip := ""
-	for k in data.PLACES:
-		if data.PLACES[k]["boss"] == z.boss:
-			nm = data.PLACES[k]["boss_name"]
-			tip = data.PLACES[k]["boss_tip"]
+	if data.BOSSES.has(z.boss):
+		nm = data.BOSSES[z.boss]["name"]
+		tip = data.BOSSES[z.boss]["tip"]
 	match z.boss:
 		"boss_rail":
 			z.armor = 0.45
@@ -2338,15 +2495,15 @@ func _explode_barrel(b: Dictionary) -> void:
 	if not b["spr"].visible:
 		return
 	b["spr"].visible = false
-	_explode(b["p"], m(3.0), 240.0, true)
+	_explode(b["p"], m(3.0), 240.0, true, true)
 	_fire_area(b["p"], m(1.8), 5.0, 30.0)
 
 
 ## Patlama; öldürdüğü zombi sayısını döndürür.
-func _explode(p: Vector2, radius: float, dmg: float, big: bool) -> int:
+func _explode(p: Vector2, radius: float, dmg: float, big: bool, fuel := false) -> int:
 	var killed := 0
 	var z0 := height_at(p)
-	fx.explosion(p, z0, radius, big)
+	fx.explosion(p, z0, radius, big, fuel)
 	game.sfx.play("explosion" if big else "explosion_small", -2.0 if big else -7.0, 0.08, 60)
 	for z in zombies:
 		if not z.alive():
@@ -2455,6 +2612,7 @@ func _turret_sprite(p: Vector2, z: float) -> Sprite2D:
 	mat.shader = ACTOR_SHADER
 	mat.set_shader_parameter("xray", 0.0)
 	mat.set_shader_parameter("foot_z", z)
+	mat.set_shader_parameter("min_light", 0.8)      # çukurun içi karanlık: mürettebat ve namlu seçilsin
 	s.material = mat
 	actor_layer.add_child(s)
 	return s
@@ -2465,7 +2623,7 @@ func _set_turret_frame(tu: Dictionary) -> void:
 	var nd: int = int(turret_meta.get("dirs", 16))
 	var w: Vector2 = iso.to_world(tu["face"])
 	var k := posmod(roundi(atan2(w.y, w.x) / (TAU / nd)), nd)
-	var name := "%s%s_%d" % [tu["kind"], "_f" if tu["flash"] > 0.0 else "", k]
+	var name := "%s%s_%d" % [tu["kind"], "_f" if tu["flash"] > 0.0 else ("_l" if tu["load"] > 0.0 else ""), k]
 	if name == tu["frame"]:
 		return
 	tu["frame"] = name
@@ -2489,6 +2647,9 @@ func _update_turrets(delta: float) -> void:
 		tu["cd"] -= delta
 		tu["retarget"] -= delta
 		tu["flash"] = maxf(0.0, tu["flash"] - delta)
+		if tu["kind"] == "mortar":
+			_update_mortar(tu, delta)
+			continue
 		var is_mg: bool = tu["kind"] == "mg"
 		var rng_px := m(data.MG["range"] if is_mg else data.AGL["range"] + 2.0 * lvl("agl_hiz"))
 		if tu["retarget"] <= 0.0 or tu["target"] == null or not tu["target"].alive():
@@ -2545,6 +2706,41 @@ func _update_turrets(delta: float) -> void:
 			_launch_shell(from, tu["z"] + m(0.54), lead, m(16.0), m(data.AGL["radius"] * (1.0 + 0.12 * lvl("agl_hasar"))), data.AGL["dmg"] * (1.0 + 0.2 * lvl("agl_hasar")))
 
 
+## Havancı: bombayı namlunun ağzına uzatır, bırakır, başını eğer; bomba göğe çıkar, gözden kaybolur ve tepeden iner.
+func _update_mortar(tu: Dictionary, delta: float) -> void:
+	var fly: float = data.MORTAR["fly"]
+	if tu["load"] > 0.0:
+		tu["load"] -= delta
+		if tu["load"] <= 0.0:
+			tu["load"] = 0.0
+			tu["flash"] = 0.75
+			tu["cd"] = 1.0 / (data.MORTAR["rate"] * (1.0 + 0.18 * lvl("agl_hiz"))) * rng.randf_range(0.9, 1.1)
+			var up: float = tu["z"] + m(1.2)
+			var mz: Vector2 = tu["pos"] + tu["face"] * m(0.1)
+			var mp: Vector2 = iso.screen(mz, up)
+			fx.muzzle(mp, Vector2(tu["face"].x * 0.3, -1.0).normalized(), tu["spr"].z_index + 1, true, true, false, iso.screen(tu["pos"], tu["z"]), m(1.2) * iso.ce)
+			fx.dust(iso.screen(tu["pos"], tu["z"]), tu["spr"].z_index + 1, Color(0.42, 0.39, 0.35), 0.7, 0.7)
+			game.sfx.play("mortar", -5.0, 0.06)
+			var kd := 1.0 + 0.2 * lvl("agl_hasar")
+			shells.append({"high": true, "from": mz, "z0": up, "to": tu["aim"], "t": 0.0, "dur": fly, "radius": m(data.MORTAR["radius"] * (1.0 + 0.12 * lvl("agl_hasar"))),
+				"dmg": data.MORTAR["dmg"] * kd, "by": null, "spr": _shell_sprite("mortar"), "tr": fx.boom.new_trail(0.45, 2.4, Color(0.7, 0.69, 0.66, 0.4), 0.0), "heard": false})
+		_set_turret_frame(tu)
+		return
+	if tu["retarget"] <= 0.0 or tu["target"] == null or not tu["target"].alive():
+		tu["retarget"] = 0.6
+		tu["target"] = _turret_target(tu, m(data.MORTAR["range"] + 2.0 * lvl("agl_hiz")))
+	var z = tu["target"]
+	if z != null and tu["flash"] <= 0.0:
+		# bomba havadayken hedef yürür: düşeceği yer kestirilir, siper hattına yakın düşürülmez
+		var lead: Vector2 = z.pos + z.vel * (fly + 0.5) * 0.9 + Vector2(rng.randf_range(-m(0.7), m(0.7)), rng.randf_range(-m(0.7), m(0.7)))
+		lead.x = maxf(lead.x, bar.x + m(3.6))
+		_turn_turret(tu, (lead - tu["pos"]).normalized(), delta, 40.0)
+		if tu["cd"] <= 0.0 and tu["face"].dot((lead - tu["pos"]).normalized()) > 0.96:
+			tu["aim"] = lead
+			tu["load"] = 0.5
+	_set_turret_frame(tu)
+
+
 func _turret_target(tu: Dictionary, rng_px: float):
 	var best = null
 	var bs := INF
@@ -2552,11 +2748,11 @@ func _turret_target(tu: Dictionary, rng_px: float):
 		if not z.alive() or (z.state == "enter" and z.z < -m(0.5)):
 			continue
 		var d: float = tu["pos"].distance_to(z.pos)
-		if d > rng_px or (tu["kind"] == "agl" and d < m(4.0)) or not _in_fire_zone(z, false):
+		if d > rng_px or (tu["kind"] == "agl" and d < m(4.0)) or (tu["kind"] == "mortar" and d < m(data.MORTAR["min"])) or not _in_fire_zone(z, false):
 			continue
 		var score := d
-		if tu["kind"] == "agl":
-			# bomba atar kalabalığı seçer
+		if tu["kind"] != "mg":
+			# bomba atar ve havan kalabalığı seçer
 			var crowd := 0
 			for o in zombies:
 				if o.alive() and o.pos.distance_squared_to(z.pos) < m(2.0) * m(2.0):
@@ -2588,11 +2784,57 @@ func _shell_sprite(kind: String) -> Sprite2D:
 	return sh
 
 
+## Havan bombasının yolu: göğe çıkış, görünmeden süzülüş, ıslıkla tepeden iniş. Yere vurduysa true.
+func _fly_high(sh: Dictionary) -> bool:
+	const UP := 0.4
+	const DOWN := 0.42
+	var tt: float = sh["t"]
+	var left: float = sh["dur"] - tt
+	if not sh["heard"] and left < 0.95:
+		sh["heard"] = true
+		game.sfx.play("whistle", -13.0, 0.08)
+	var p: Vector2
+	var zz: float
+	if tt < UP:
+		p = sh["from"].lerp(sh["to"], 0.05 * tt / UP)
+		zz = sh["z0"] + m(24.0) * tt / UP
+	elif left > DOWN:
+		if sh["tr"] != null:
+			fx.boom.end_trail(sh["tr"])
+			sh["tr"] = null
+		sh["spr"].visible = false
+		return false
+	else:
+		var k := clampf(1.0 - left / DOWN, 0.0, 1.0)
+		p = sh["from"].lerp(sh["to"], 0.93 + 0.07 * k)
+		zz = lerpf(m(22.0), height_at(sh["to"]), k)
+	var np: Vector2 = iso.screen(p, zz)
+	var sp: Sprite2D = sh["spr"]
+	if sp.visible and np.distance_squared_to(sp.position) > 0.01:
+		sp.rotation = (np - sp.position).angle()
+	elif left <= DOWN:
+		sp.rotation = PI * 0.5
+	sp.scale = Vector2(1.7, 0.85)
+	sp.position = np
+	sp.visible = true
+	if sh["tr"] != null:
+		fx.boom.trail_to(sh["tr"], np)
+	if left <= 0.0:
+		sp.queue_free()
+		_explode(sh["to"], sh["radius"], sh["dmg"], true)
+		return true
+	return false
+
+
 func _update_shells(delta: float) -> void:
 	for i in range(shells.size() - 1, -1, -1):
 		var sh: Dictionary = shells[i]
 		sh["t"] += delta
 		if sh["t"] < 0.0:
+			continue
+		if sh.has("high"):
+			if _fly_high(sh):
+				shells.remove_at(i)
 			continue
 		sh["spr"].visible = true
 		var k: float = clampf(sh["t"] / sh["dur"], 0.0, 1.0)
@@ -2707,10 +2949,11 @@ func _draw_laser() -> void:
 	var red := Color(1.0, 0.08, 0.04)
 	# ışın: dışta geniş hâle, içte sıcak çekirdek; namluya yakın daha yoğun
 	for layer in [[6.0, 0.035], [2.6, 0.09], [1.1, 0.34], [0.6, 0.5]]:
-		var a: float = layer[1] * vis
+		var th: Vector2 = fx.thin(layer[0])
+		var a: float = layer[1] * vis * th.y
 		var c0 := Color(red.r, red.g + (0.35 if layer[0] < 1.0 else 0.0), red.b + (0.2 if layer[0] < 1.0 else 0.0), a)
 		var c1 := Color(c0.r, c0.g, c0.b, a * 0.35)
-		laser.draw_polyline_colors(PackedVector2Array([mp, e]), PackedColorArray([c0, c1]), layer[0], true)
+		laser.draw_polyline_colors(PackedVector2Array([mp, e]), PackedColorArray([c0, c1]), th.x, true)
 	# havadaki toz zerreleri ışında parlar
 	var dir := beam / ln
 	var nrm := Vector2(-dir.y, dir.x)

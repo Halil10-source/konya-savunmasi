@@ -60,7 +60,7 @@ func setup(p_game) -> void:
 	game = p_game
 	iso = game.iso_back
 	L = game.back_layout
-	map_spr = _map_sprite(game.tex["back_day"], Vector2(iso.sx0, iso.sy0), -4096)
+	map_spr = _map_sprite(null, Vector2(iso.sx0, iso.sy0), -4096)
 	train_spr = _map_sprite(null, Vector2.ZERO, -4095)
 	decal_layer = Node2D.new()
 	add_child(decal_layer)
@@ -93,6 +93,65 @@ func setup(p_game) -> void:
 	for f in L["fx"]:
 		_add_fx(f, base_fx, top_layer)
 	_ash()
+
+
+# ------------------------------------------------------------------ bellek
+## Üs görüntüleri yalnız gündüz ekran kartında durur; gece yerini zombi ve ekip sayfalarına bırakır.
+const PEOPLE := ["hero", "survivor1", "survivor2", "survivor3", "civilian"]
+var asked: Array = []
+
+
+func _tex_list(k: int) -> Array:
+	k = clampi(k, 0, (L["steps"] as Array).size() - 1)
+	var a := [DIR + "base.png", DIR + "ground.png", DIR + "t%02d.png" % k, DIR + "t%02d_d.png" % k]
+	for n in PEOPLE:
+		if game.char_meta.has(n + "_work"):
+			a.append("res://assets/characters/%s_work.png" % n)
+	return a
+
+
+## Arka planda istemeye başlar (sonuç ekranı).
+func want_tex(k: int) -> void:
+	if map_spr.texture != null:
+		return
+	for p in _tex_list(k):
+		if not asked.has(p) and ResourceLoader.exists(p):
+			ResourceLoader.load_threaded_request(p)
+			asked.append(p)
+
+
+func _take_tex(p: String) -> Resource:
+	if asked.has(p):
+		asked.erase(p)
+		return ResourceLoader.load_threaded_get(p)
+	return load(p)
+
+
+func load_tex() -> void:
+	if map_spr.texture != null:
+		return
+	map_spr.texture = _take_tex(DIR + "base.png")
+	game.tex["back_day"] = map_spr.texture
+	game.tex["back_ground"] = _take_tex(DIR + "ground.png")
+	for n in PEOPLE:
+		if game.char_meta.has(n + "_work"):
+			game.sheets[n + "_work"] = _take_tex("res://assets/characters/%s_work.png" % n)
+	step = -1
+
+
+func drop_tex() -> void:
+	for p in asked:
+		ResourceLoader.load_threaded_get(p)
+	asked.clear()
+	_clear_people()
+	_end_departure()
+	map_spr.texture = null
+	train_spr.texture = null
+	depth_tex = null
+	step = -1
+	game.tex.erase("back_day")
+	game.tex.erase("back_ground")
+	game.sheets.clear()
 
 
 func _map_sprite(tex: Texture2D, pos: Vector2, z: int) -> Sprite2D:
@@ -158,10 +217,10 @@ func set_step(k: int) -> void:
 	step = k
 	step_data = L["steps"][k]
 	var c: Array = step_data["crop"]
-	train_spr.texture = load(DIR + "t%02d.png" % k)
+	train_spr.texture = _take_tex(DIR + "t%02d.png" % k)
 	train_spr.position = Vector2(iso.sx0, iso.sy0) + Vector2(c[0], c[1]) / float(iso.img_scale)
 	train_spr.visible = true
-	_set_depth(load(DIR + "t%02d_d.png" % k), Vector2i(int(c[0]), int(c[1])))
+	_set_depth(_take_tex(DIR + "t%02d_d.png" % k), Vector2i(int(c[0]), int(c[1])))
 	_set_nav(step_data["cells"])
 	for f in step_fx:
 		if is_instance_valid(f.get("node")):
@@ -1115,7 +1174,7 @@ func pick(wp: Vector2) -> String:
 	return best
 
 
-func _unhandled_input(ev: InputEvent) -> void:
+func on_input(ev: InputEvent) -> void:
 	if not active or game.hud.panel_open():
 		return
 	if ev is InputEventMouseMotion:

@@ -6,7 +6,10 @@
   soluk ay ışığıyla aydınlanır.
 - Çıktı: önçarpılmış alfa atlas (PNG) + JSON. Oyunda BLEND_MODE_PREMULT_ALPHA: alev ışık gibi eklenir, duman örter.
 
-Kullanım: python tools/build_blast.py --kind blast|fire|jet|smoke --out DIR [--n 128] [--px 256] [--seed 1] [--prev]
+- "he": bombanın gerçek patlaması. Alev bir iki karelik parlamadır; görüntüyü yerden fışkıran toprak kolları, zemini
+  yalayan toz eteği ve ortada kalan gri duman kurar. Kollar balistik parçacıklarla atılır, arkalarında toz bırakır.
+
+Kullanım: python tools/build_blast.py --kind he|blast|fire|jet|smoke --out DIR [--n 128] [--px 256] [--seed 1] [--prev]
 """
 import argparse, json, math, os, time
 import numpy as np
@@ -32,6 +35,8 @@ CFG = {
     # L: yatay kenar (m), H: yükseklik (m), frames: çizilen kareler, sub: kare başına alt adım
     "blast": dict(L=7.6, H=7.6, last=84, sub=3, span=7.0, look=2.45,
                   frames=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 47, 50, 53, 56, 60, 64, 68, 72, 76, 80]),
+    "he": dict(L=7.2, H=6.4, last=84, sub=3, span=6.6, look=2.2,
+               frames=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 26, 28, 31, 34, 37, 40, 43, 46, 50, 54, 58, 62, 66, 70, 74, 78, 82]),
     "fire": dict(L=2.5, H=2.9, last=94, sub=2, span=2.6, look=1.05, frames=list(range(46, 94))),
     "jet": dict(L=8.4, H=3.6, last=104, sub=3, span=8.4, look=1.3, frames=list(range(72, 104))),
     "smoke": dict(L=4.4, H=6.8, last=170, sub=1, span=6.8, look=3.0, frames=list(range(90, 170, 2))),
@@ -210,7 +215,64 @@ if args.kind == "blast":
     ring = np.clip(1 - np.abs(rho - 1.0) / 0.75, 0, 1) * np.clip(1 - Z / 0.24, 0, 1) * (0.5 + n2)
     D += ring * 1.6
     add_vel(ring * X / (rho + 0.05) * 15 / DX, ring * Y / (rho + 0.05) * 15 / DX, ring * 1.2 / DX)
+# "he": toprak kolları. Her kol aynı yöne farklı hızlarla atılmış toz topaklarından oluşur; kol böyle uzar ve sivrilir.
+EJ = None
+if args.kind == "he":
+    n1 = noise3(T.shape, 2.2, args.seed + 1); n2 = noise3(T.shape, 5.0, args.seed + 2)
+    r = np.sqrt(X ** 2 + Y ** 2 + (Z - 0.12) ** 2) + 1e-4
+    core = np.clip(1.25 - r / (0.34 + 0.5 * (n1 - 0.5)), 0, 1)
+    FU += core * 2.6; T += np.clip(1 - r / 0.36, 0, 1) * 3.0; S += core * 1.1
+    rho = np.sqrt(X ** 2 + Y ** 2)
+    ring = np.clip(1 - np.abs(rho - 0.42) / 0.4, 0, 1) * np.clip(1 - Z / 0.2, 0, 1) * (0.35 + 1.2 * n2)
+    D += ring * 1.5
+    add_vel(ring * X / (rho + 0.05) * 15 / DX, ring * Y / (rho + 0.05) * 15 / DX, ring * 1.5 / DX)
+    rows_ = []
+    for k in range(84):
+        a = rs.uniform(0, 2 * math.pi)
+        el = math.radians(rs.choice([rs.uniform(14, 38), rs.uniform(38, 66), rs.uniform(60, 86)], p=[0.3, 0.42, 0.28]))
+        d = np.array([math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)])
+        v0 = rs.uniform(13, 30) * (0.62 + 0.5 * math.sin(el)); wd = rs.choice([rs.uniform(0.3, 0.6), rs.uniform(0.6, 1.25)])
+        for q in range(80):
+            f_ = rs.rand() ** 0.6
+            dd = d + rs.normal(0, 0.035 * wd, 3)
+            pp = rs.normal(0, 0.07, 3); pp[2] = abs(pp[2]) + 0.05
+            rows_.append([*pp, *(dd * v0 * (0.12 + 0.88 * f_)), rs.uniform(0.028, 0.055) * wd, rs.uniform(6.4, 9.0), rs.uniform(0.6, 1.5) * (0.6 + 0.4 * wd)])
+    EJ = np.array(rows_, F)       # konum, hız, yarıçap, sürtünme, toz miktarı
+
+
+@nb.njit(fastmath=True)
+def eject(EJ, D, out, mx, my, mz, dt, dx, L, W_, dep):
+    """Topakları ilerlet; geçtikleri yere toz bırak (D), o anki yerlerini out'a yaz, havayı peşlerinden sürükle."""
+    nx, ny, nz = D.shape
+    for m in range(EJ.shape[0]):
+        e = EJ[m]
+        if e[8] < 0.02:
+            continue
+        k = math.exp(-e[7] * dt)
+        e[3] *= k; e[4] *= k; e[5] = e[5] * k - 5.0 * dt
+        for q in range(3):
+            e[q] += e[3 + q] * dt
+        if e[2] < 0.03:
+            e[2] = 0.03; e[5] = abs(e[5]) * 0.1; e[8] *= math.exp(-9.0 * dt)
+        e[6] += dt * (0.16 + 0.012 * math.sqrt(e[3] ** 2 + e[4] ** 2 + e[5] ** 2))
+        loss = 1.0 - math.exp(-dep * dt)
+        cx = (e[0] + L / 2) / dx - 0.5; cy = (e[1] + W_ / 2) / dx - 0.5; cz = e[2] / dx - 0.5
+        rc = max(e[6] / dx, 0.7); ir = int(rc * 2.2) + 1
+        amp = e[8] * 0.0011 / (e[6] ** 2 * 1.2 + 0.0012)
+        for i in range(max(0, int(cx) - ir), min(nx, int(cx) + ir + 2)):
+            for j in range(max(0, int(cy) - ir), min(ny, int(cy) + ir + 2)):
+                for l in range(max(0, int(cz) - ir), min(nz, int(cz) + ir + 2)):
+                    g = math.exp(-((i - cx) ** 2 + (j - cy) ** 2 + (l - cz) ** 2) / (rc * rc))
+                    if g < 0.02:
+                        continue
+                    D[i, j, l] += amp * g * loss * 1.6
+                    out[i, j, l] += amp * g
+                    mx[i, j, l] += g * e[3] * 0.05; my[i, j, l] += g * e[4] * 0.05; mz[i, j, l] += g * e[5] * 0.05
+        e[8] *= 1.0 - loss
+
+
 PR = {
+    "he": dict(burn=60.0, heat=0.9, soot=0.9, exp=1.5, buoy=3.2, weight=0.12, cool=16.0, vort=0.8, sdec=0.6, tign=0.0, drag=0.35),
     "blast": dict(burn=17.0, heat=1.75, soot=2.3, exp=1.95, buoy=4.6, weight=0.25, cool=1.5, vort=0.62, sdec=0.5, tign=0.1, drag=0.8),
     "fire": dict(burn=4.2, heat=2.0, soot=0.2, exp=0.2, buoy=9.5, weight=0.1, cool=3.4, vort=0.42, sdec=2.2, tign=0.0, drag=0.9),
     "jet": dict(burn=3.0, heat=2.75, soot=0.6, exp=0.5, buoy=2.6, weight=0.15, cool=1.5, vort=0.45, sdec=1.7, tign=0.0, drag=0.1),
@@ -242,10 +304,21 @@ def gust(t, dt, amp, freq, mask):
     add_vel(_gust["c"][0] * f, _gust["c"][1] * f, _gust["c"][2] * f)
 
 
+FLY = np.zeros_like(T)      # havadaki topakların o anki yoğunluğu
+
+
 def step(t, dt):
     global u, v, w, T, S, FU, D, N
     # kaynaklar
-    if args.kind == "fire":
+    if args.kind == "he":
+        FLY[:] = 0; m_ = [np.zeros_like(T) for q in range(3)]
+        eject(EJ, D, FLY, m_[0], m_[1], m_[2], dt, DX, CFG["L"], NY * DX, 5.0)
+        np.minimum(D, 2.2, out=D)
+        lim = 14.0
+        add_vel(*[np.clip(q, -lim, lim) * dt * 14.0 / DX for q in m_])
+        gust(t, dt, 11.0, 0.8, np.clip((D + S) * 5, 0, 1) * min(1.0, 0.25 + t * 2.0))
+        add_vel(np.clip(Z / 3.0, 0.1, 1) * dt * 0.9 / DX, 0 * T, 0 * T)      # hafif rüzgâr
+    elif args.kind == "fire":
         q = np.zeros_like(T)
         for k in range(6):      # ayrı ayrı harlanıp sönen, gezinen alev ocakları
             a = 2 * math.pi * k / 6 + 0.5 * math.sin(t * 1.7 + k * 2.1)
@@ -283,9 +356,9 @@ def step(t, dt):
         S *= dil; D *= dil; FU *= np.sqrt(dil)
     # soğuma (ışıma) ve dağılma
     T -= dt * P["cool"] * (0.35 * T + 0.75 * np.clip(T, 0, 3) ** 2 * 0.5); np.clip(T, 0, 4, out=T)
-    S *= math.exp(-P["sdec"] * dt); D *= math.exp(-0.7 * dt); FU *= math.exp(-0.6 * dt)
+    S *= math.exp(-P["sdec"] * dt); D *= math.exp(-(0.9 + 1.5 * min(1.0, t / 0.8) if args.kind == "he" else 0.7) * dt); FU *= math.exp(-0.6 * dt)
     # kaldırma
-    b = (P["buoy"] * T - P["weight"] * S - 1.2 * D) * dt / DX
+    b = (P["buoy"] * T - P["weight"] * S - (3.4 if args.kind == "he" else 1.2) * D) * dt / DX
     w[:, :, 1:-1] += 0.5 * (b[:, :, 1:] + b[:, :, :-1])
     confine(u, v, w, P["vort"], dt * 7.0)
     # tek-çift ızgara titreşimini söndüren çok hafif ağdalık (dikey tarak izi bırakmasın)
@@ -302,7 +375,7 @@ def step(t, dt):
     N = adv(N, U, V, W, dt, 0.5, 0.5, 0.5)
     if int(t * FPS) % 3 == 0:
         N += (fine(args.seed + 91 + int(t * FPS) // 3) - N) * min(1.0, dt * 4.0)
-    if args.kind == "blast":
+    if args.kind in ("blast", "he"):
         D = adv(D, U, V, W, dt, 0.5, 0.5, 0.5)
 
 
@@ -376,7 +449,7 @@ def light_od(ext, lx, ly):
     return od
 
 
-LOOK = {"blast": dict(sig=9.5, ek=2.7, alb=(0.17, 0.145, 0.125), glow=0.2), "fire": dict(sig=1.1, ek=3.4, alb=(0.1, 0.09, 0.08), glow=0.5),
+LOOK = {"he": dict(sig=8.0, ek=3.2, alb=(0.125, 0.115, 0.105), glow=0.42), "blast": dict(sig=9.5, ek=2.7, alb=(0.17, 0.145, 0.125), glow=0.2), "fire": dict(sig=1.1, ek=3.4, alb=(0.1, 0.09, 0.08), glow=0.5),
         "jet": dict(sig=1.7, ek=4.2, alb=(0.12, 0.1, 0.09), glow=0.55), "smoke": dict(sig=3.4, ek=0.0, alb=(0.17, 0.16, 0.155), glow=0.0)}[args.kind]
 
 
@@ -385,17 +458,22 @@ def shoot():
     k_ = np.clip((N - 0.18) / 0.62, 0, 1)
     TT = (T * (0.34 + 0.95 * k_)).astype(F)
     ext = (S * (1.75 - 1.35 * k_)).astype(F)
+    dust = D
+    if args.kind == "he":      # tozun içi topak topak: ince doku yoğunluğa da işler
+        dust = ((D + FLY) * (0.3 + 1.35 * k_)).astype(F)
     heat = np.clip(TT - 0.3, 0, None) ** 1.3 if args.kind != "smoke" else np.zeros_like(T)
     # ateşin dumana vurduğu ışık: birkaç ölçekte yayılmış ısı
     gl = 0.55 * gaussian_filter(heat, 0.12 / DX) + 0.8 * gaussian_filter(heat, 0.32 / DX) + 1.4 * gaussian_filter(heat, 0.8 / DX)
-    od = light_od(ext + D, -0.55, 0.4)
+    od = light_od(ext + dust, -0.55, 0.4)
     moon = np.exp(-od * LOOK["sig"] * DX * 1.15 * 0.6)
-    amb = np.exp(-gaussian_filter(ext + D, 0.35 / DX) * LOOK["sig"] * 0.32)
+    amb = np.exp(-gaussian_filter(ext + dust, 0.35 / DX) * LOOK["sig"] * 0.32)
+    if args.kind == "he":      # ışık alan yüz ile gölgede kalan yüz ayrılsın: toz bulutu hacimli görünür
+        moon = moon ** 1.25 * 1.5; amb = amb * 0.62
     a = LOOK["alb"]; g = LOOK["glow"]
     sr = (a[0] * (0.62 * moon * 0.95 + 0.42 * amb * 0.8) + g * gl * 1.0).astype(F)
     sg = (a[1] * (0.62 * moon * 1.08 + 0.42 * amb * 0.95) + g * gl * 0.24).astype(F)
     sb = (a[2] * (0.62 * moon * 1.4 + 0.42 * amb * 1.35) + g * gl * 0.032).astype(F)
-    return march(TT, ext, sr, sg, sb, np.array([0.55, 0.35, 0.1], F), D, DX, CFG["L"], NY * DX, args.px, CFG["span"], CFG["look"], CE, SE, CR_T, CR_C, LOOK["ek"], LOOK["sig"])
+    return march(TT, ext, sr, sg, sb, np.array([1.95, 1.22, 0.5] if args.kind == "he" else [0.55, 0.35, 0.1], F), dust, DX, CFG["L"], NY * DX, args.px, CFG["span"], CFG["look"], CE, SE, CR_T, CR_C, LOOK["ek"], LOOK["sig"])
 
 
 def tone(a):
@@ -427,11 +505,11 @@ def tone_premult(a):
 t0 = time.time()
 want = CFG["frames"]
 if args.prev:
-    want = {"blast": [1, 2, 3, 5, 8, 12, 17, 24], "fire": want[::6], "jet": want[::5], "smoke": want[::6]}[args.kind]
+    want = {"he": [1, 2, 4, 7, 12, 20, 32, 48], "blast": [1, 2, 3, 5, 8, 12, 17, 24], "fire": want[::6], "jet": want[::5], "smoke": want[::6]}[args.kind]
 tiles = []
 for f in range(1, max(want) + 1):
     sub = CFG["sub"]
-    if args.kind == "blast":
+    if args.kind in ("blast", "he"):
         sub = 6 if f <= 4 else (4 if f <= 12 else 2)
     for s in range(sub):
         step((f + s / sub) / FPS, 1.0 / FPS / sub)
@@ -462,6 +540,6 @@ else:
     Image.fromarray((np.clip(sheet, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(args.out, name + ".png"))
     foot = P_ / 2 + CFG["look"] * CE / CFG["span"] * P_
     json.dump({"n": len(A), "cols": cols, "rows": rows, "px": P_, "span_m": CFG["span"], "foot": [P_ / 2, round(foot, 2)],
-               "frames": want if args.kind == "blast" else list(range(len(A))), "fps": FPS,
+               "frames": want if args.kind in ("blast", "he") else list(range(len(A))), "fps": FPS,
                "x0": 0.35 if args.kind == "jet" else None, "z0": 1.05 if args.kind == "jet" else 0.0}, open(os.path.join(args.out, name + ".json"), "w"))
 print("BİTTİ", name, A.shape, round(time.time() - t0, 1), "s", flush=True)

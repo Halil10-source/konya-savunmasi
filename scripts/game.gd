@@ -56,20 +56,20 @@ func _ready() -> void:
 	props_meta = _json("res://assets/props/props.json")
 	turret_meta = _json("res://assets/props/turrets.json")
 	char_meta = _json("res://assets/characters/characters.json")
+	front_layout["road_dz"] = -0.15
 	iso_front = Iso.new()
 	iso_front.load_dict(front_layout["iso"])
 	iso_back = Iso.new()
 	iso_back.load_dict(back_layout["iso"])
 	_load_front_stage(0)
-	tex["back_day"] = load("res://assets/scenes/back/base.png")
-	tex["back_ground"] = load("res://assets/scenes/back/ground.png")
 	tex["barricade"] = load("res://assets/barricade/barricade.png")
 	tex["props"] = load("res://assets/props/props.png")
 	tex["turrets"] = load("res://assets/props/turrets.png")
+	_build_world()
 	# arka plan sisi
 	var bl := CanvasLayer.new()
 	bl.layer = -1
-	add_child(bl)
+	world.add_child(bl)
 	backdrop = ColorRect.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -78,14 +78,14 @@ func _ready() -> void:
 	backdrop.material = bm
 	bl.add_child(backdrop)
 	sfx = Sfx.new()
-	add_child(sfx)
+	world.add_child(sfx)
 	front = Front.new()
-	add_child(front)
+	world.add_child(front)
 	back = Back.new()
-	add_child(back)
+	world.add_child(back)
 	var fl := CanvasLayer.new()
 	fl.layer = 1
-	add_child(fl)
+	world.add_child(fl)
 	fog = ColorRect.new()
 	fog.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -110,7 +110,7 @@ func _ready() -> void:
 		prefs.d["learn"] = {}
 	front.visible = false
 	cam = Camera2D.new()
-	add_child(cam)
+	world.add_child(cam)
 	cam.make_current()
 	get_viewport().size_changed.connect(_fit)
 	# başlıkta arkada gece sahnesi görünür
@@ -122,6 +122,99 @@ func _ready() -> void:
 	_fit()
 	hud.show_title(FileAccess.file_exists(SAVE))
 	sfx.ambience(true, -13.0, "night")
+
+
+# ------------------------------------------------------------------ dünya görüntüsü
+## Savaş ve üs ayrı bir görüntüye çizilir, arayüz telefonun kendi çözünürlüğünde üstüne gelir. Gece görüntüsünün
+## çözünürlüğü ayara göre seçilir; telefon yetişemezse oyun kendisi bir kademe düşürür (_govern).
+var world: SubViewport
+var world_view: TextureRect
+var res_now := 0.0
+
+
+func _build_world() -> void:
+	world = SubViewport.new()
+	world.disable_3d = true
+	world.audio_listener_enable_2d = true
+	world.handle_input_locally = false
+	world.gui_disable_input = true
+	world.size_2d_override_stretch = true
+	world.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(world)
+	var wl := CanvasLayer.new()
+	wl.layer = -10
+	add_child(wl)
+	world_view = TextureRect.new()
+	world_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	world_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	world_view.stretch_mode = TextureRect.STRETCH_SCALE
+	world_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	world_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world_view.texture = world.get_texture()
+	wl.add_child(world_view)
+
+
+## Dünya görüntüsünün satır sayısı: gündüz ve başlık en çok 1080, gece ayara bağlı.
+func _world_lines() -> float:
+	var win := float(maxi(1, get_window().size.y))
+	if mode != "night" or prefs == null:
+		return minf(win, 1080.0)
+	return minf(win, [660.0, 860.0, 1080.0][clampi(int(prefs.d["gfx"]), 0, 2)]) * float(prefs.d["res_k"])
+
+
+## Dünya görüntüsünün bir pikseli kaç tuval birimi.
+func world_px() -> float:
+	return float(world.size_2d_override.y) / maxf(1.0, float(world.size.y)) if world and world.size_2d_override.y > 0 else 1.0
+
+
+func apply_res() -> void:
+	var win := Vector2(get_window().size)
+	var vs := get_viewport_rect().size
+	if win.x < 2.0 or win.y < 2.0 or world == null:
+		return
+	var sz := Vector2i((win * _world_lines() / win.y).round())
+	if world.size != sz:
+		world.size = sz
+	var o := Vector2i(vs.round())
+	if world.size_2d_override != o:
+		world.size_2d_override = o
+
+
+# Akıcılık bekçisi: kare hızı hedefin belirgin altında kalırsa çözünürlük bir kademe iner, en altta efektler de azalır.
+var gov_t := 0.0
+var gov_n := 0
+var gov_wait := 3.0
+var fps_avg := 60.0
+
+
+func _govern(delta: float) -> void:
+	if mode != "night" or not front.running or front.holding or get_tree().paused or delta > 0.6:
+		gov_t = 0.0
+		gov_n = 0
+		gov_wait = 3.0
+		return
+	if gov_wait > 0.0:
+		gov_wait -= delta
+		return
+	gov_t += delta
+	gov_n += 1
+	if gov_t < 2.0:
+		return
+	fps_avg = gov_n / gov_t
+	gov_t = 0.0
+	gov_n = 0
+	if auto:
+		return
+	var want: float = 30.0 if int(prefs.d["fps"]) == 30 else 60.0
+	if fps_avg < want * 0.84:
+		if float(prefs.d["res_k"]) > 0.56:
+			prefs.d["res_k"] = maxf(0.55, float(prefs.d["res_k"]) * 0.86)
+			prefs.save()
+			apply_res()
+			gov_wait = 1.5
+		elif not front.fx.lean:
+			front.fx.set_lean(true)
+			gov_wait = 4.0
 
 
 ## Karakter sayfaları büyük: yalnız sahnede kullanılan sayfa, ilk istendiğinde yüklenir.
@@ -152,32 +245,22 @@ func back_step() -> int:
 var front_stage_loaded := -1
 
 
-var place := "street"        # savaş alanı (data.PLACES)
-var place_loaded := ""
-
-
-## k: gar onarım kademesi, pl: savaş alanı. Her ikisi de aynı kadrajı ve yerleşimi kullanır; engeller ve ateşler değişir.
-func _load_front_stage(k: int, pl := "street") -> void:
-	if k == front_stage_loaded and pl == place_loaded:
+func _load_front_stage(k: int) -> void:
+	if k == front_stage_loaded:
 		return
-	if not Maps.exists("street", k):
+	if not Maps.exists(k):
 		k = 0
-	if not Maps.exists(pl, k):
-		pl = "street"
-	place = pl
-	place_loaded = pl
-	var fj := _json("res://assets/scenes/front/" + ("" if pl == "street" else pl + "/") + "s%d/front.json" % k)
-	if maps_next == null or not maps_next.is_for(pl, k):
+	var fj := _json("res://assets/scenes/front/s%d/front.json" % k)
+	if maps_next == null or not maps_next.is_for(k):
 		_drop_maps()
 		maps_next = Maps.new()
-		maps_next.start(pl, k, fj.get("seam", []), true)
+		maps_next.start(k, true)
 	var mp: Dictionary = maps_next.textures()
 	maps_next = null
 	for nm in mp:
 		tex["front_" + nm] = mp[nm]
 	front_fx = fj.get("fx", [])
 	front_layout["obstacles"] = fj.get("obstacles", front_layout["obstacles"])
-	front_layout["road_dz"] = float(data.PLACES[pl]["dz"])
 	front_stage_loaded = k
 	if front and front.map_spr:
 		front.map_spr.texture = tex["front_day"]
@@ -190,17 +273,16 @@ var maps_next: RefCounted
 
 func _prepare_maps() -> void:
 	var k: int = lv("gar")
-	var pl := tonight_place()
-	if not Maps.exists(pl, k) or (k == front_stage_loaded and pl == place_loaded) or (maps_next and maps_next.is_for(pl, k)):
+	if not Maps.exists(k) or k == front_stage_loaded or (maps_next and maps_next.is_for(k)):
 		return
 	_drop_maps()
 	maps_next = Maps.new()
-	maps_next.start(pl, k, _json("res://assets/scenes/front/" + ("" if pl == "street" else pl + "/") + "s%d/front.json" % k).get("seam", []))
+	maps_next.start(k)
 
 
 func _drop_maps() -> void:
 	if maps_next:
-		maps_next.wait()      # çalışan iş bitmeden nesne bırakılmaz
+		maps_next.textures()      # çalışan iş ve arka plan yüklemesi bitmeden bırakılmaz
 	maps_next = null
 
 
@@ -216,6 +298,14 @@ func _json(p: String) -> Dictionary:
 
 
 func _fit() -> void:
+	apply_res()
+	_frame()
+	# harita ekranı bütünüyle kaplıyorsa arkasındaki sis çizilmez (tam ekran, boşa giden bir geçiş)
+	var half := get_viewport_rect().size / cam.zoom * 0.5
+	backdrop.visible = not (iso_front if front.visible else iso_back).map_rect().encloses(Rect2(cam.position - half, half * 2.0).grow(-2.0))
+
+
+func _frame() -> void:
 	var vs := get_viewport_rect().size
 	if back.visible and not front.visible:
 		# üs: görüntü 16:9'dan 20.5:9'a kadar ekranı boşluksuz doldurur
@@ -579,6 +669,10 @@ func _migrate() -> void:
 		var l: int = int(state["lv"]["lokomotif"])
 		train()["step"] = maxi(int(train()["step"]), l * 4)
 		state["lv"].erase("lokomotif")
+	# iki bomba atar çukurundan biri artık havan
+	if int(state["lv"].get("bombaatar", 0)) > 1:
+		state["lv"]["bombaatar"] = 1
+		state["lv"]["havan"] = 1
 	if state["crew"].is_empty():
 		state["crew"].append(_new_member(0))
 
@@ -642,6 +736,7 @@ func to_title() -> void:
 		mode = "title"
 		back.active = false
 		back.visible = false
+		back.drop_tex()
 		front.sweep()
 		front.visible = true
 		front.set_process(true)
@@ -671,6 +766,16 @@ func _notification(what: int) -> void:
 			pause()
 
 
+## Dünya ayrı görüntüde durduğu için dokunuşlar buradan sahnelere verilir (konumlar aynı ölçüde).
+func _unhandled_input(ev: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	if front.visible:
+		front.on_input(ev)
+	elif back.visible:
+		back.on_input(ev)
+
+
 func _unhandled_key_input(ev: InputEvent) -> void:
 	if ev.is_action_pressed("ui_cancel"):
 		_go_back()
@@ -696,7 +801,9 @@ func _enter_day() -> void:
 	front.running = false
 	front.visible = false
 	front.set_process(false)
+	front.rest()
 	back.visible = true
+	back.load_tex()
 	back.set_step(back_step())
 	back.apply_globals()
 	back.enter_day()
@@ -727,19 +834,14 @@ func start_night() -> void:
 		back.visible = false
 		front.visible = true
 		front.set_process(true)
-		_load_front_stage(lv("gar"), tonight_place())
+		_load_front_stage(lv("gar"))
 		front.apply_globals()
+		back.drop_tex()
 		_fit()
 		front.start_night(int(state["night"]))
 		hud.show_night(int(state["night"]))
-		sfx.ambience(true, -12.0, "night" if place == "street" else place)
-		sfx.music_start(), 1.4)
-
-
-func tonight_place() -> String:
-	if OS.get_environment("ST_PLACE") != "":
-		return OS.get_environment("ST_PLACE")
-	return data.place_of(int(state["night"]), back_step(), state.get("final", false) or train_done())
+		sfx.ambience(true, -12.0, "night")
+		sfx.music_start(), 1.4, front.settle)
 
 
 func _on_night_end(won: bool) -> void:
@@ -825,6 +927,7 @@ func _on_night_end(won: bool) -> void:
 	_train_morning(extra)
 	if not front.goal.is_empty():
 		extra.push_front("Gece görevi (%s): %s" % [front.goal["text"], "başarıldı, +%d hurda." % front.goal["scrap"] if front.goal_done else "olmadı."])
+	back.want_tex(back_step())      # sabah sahnesi sonuç ekranında arka planda yüklenir
 	state.erase("mod")      # geceye özgü hâller sabah biter
 	Events.roll(self)
 	mode = "results"
@@ -840,7 +943,9 @@ func _departure(n: int) -> void:
 		front.running = false
 		front.visible = false
 		front.set_process(false)
+		front.rest()
 		back.visible = true
+		back.load_tex()
 		back.set_step(data.TRAIN_STEPS.size())
 		back.apply_globals()
 		set_night_look(0.0)
@@ -898,6 +1003,7 @@ func repair() -> void:
 
 # ------------------------------------------------------------------ otomatik test (--auto, --shots=klasör)
 func _process(delta: float) -> void:
+	_govern(delta)
 	if not auto:
 		return
 	test_t += delta
@@ -944,7 +1050,7 @@ func _process(delta: float) -> void:
 			"new":
 				state = _default_state()
 				state["scrap"] = 2000
-				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 2, "mg_hiz": 1, "agl_hasar": 1, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
+				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 1, "havan": 1, "mg_hiz": 1, "agl_hasar": 1, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
 				var nm := int(OS.get_environment("ST_MEN")) if OS.get_environment("ST_MEN") != "" else 5
 				state["lv"]["gar"] = int(OS.get_environment("ST_GAR")) if OS.get_environment("ST_GAR") != "" else 0
 				state["lv"].merge({"w_shotgun": 1, "w_smg": 1, "w_sniper": 1, "w_lmg": 1, "w_glauncher": 1, "w_flame": 1})
@@ -1028,7 +1134,10 @@ func _process(delta: float) -> void:
 				_expedition_morning(ex)
 				_heal_morning(ex)
 				print("MORNING ", ex)
-			"fx": front.debug_fx()
+			"fx":
+				front.debug_fx()
+				if OS.get_environment("ST_FX") == "2":
+					get_tree().paused = true
 			"fs1": _shot("12_fx_a")
 			"fs2": _shot("13_fx_b")
 			"fs3": _shot("14_fx_c")

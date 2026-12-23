@@ -54,6 +54,7 @@ func use_sheet(sheet) -> void:
 	sh = sheet
 	texture = sh.tex
 	mat.set_shader_parameter("aux_tex", sh.aux)
+	mat.set_shader_parameter("code_tex", sh.code)
 	mat.set_shader_parameter("flow_tex", sh.flow)
 	if shadow_spr:
 		shadow_spr.texture = sh.tex
@@ -82,6 +83,11 @@ func _dir_of(q: Dictionary, a: float, keep: bool) -> int:
 	var nd: int = q["nd"]
 	if nd <= 1:
 		return 0
+	var da: float = q["da"]
+	if absf(absf(da) * nd - 360.0) < 1.0:      # tam tur: en yakın satır doğrudan bulunur
+		if keep and dir_i < nd and absf(wrapf(a - (q["a0"] + da * dir_i), -180.0, 180.0)) < absf(da) * 0.6:
+			return dir_i
+		return posmod(roundi((a - float(q["a0"])) / da), nd)
 	var best := 0
 	var bd := 1e9
 	for i in nd:

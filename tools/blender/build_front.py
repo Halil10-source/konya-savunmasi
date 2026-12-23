@@ -20,7 +20,6 @@ ap.add_argument("--scale", type=float, default=2.0)
 ap.add_argument("--samples", type=int, default=64)
 ap.add_argument("--only", default="day,dusk,night,depth")
 ap.add_argument("--stage", type=int, default=0, help="garın onarım kademesi 0..3")
-ap.add_argument("--place", default="street", help="street, rails, harbor")
 ap.add_argument("--crop", default="", help="deneme: u0,v0,u1,v1 oyun pikseli")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 os.makedirs(args.out, exist_ok=True)
@@ -46,7 +45,7 @@ POSTS = [
 # otomatik silahlar: avludaki kalas kulede ve terasın güney ucunda makineli tüfek; avluda iki bomba atar çukuru
 NESTS = [
     {"kind": "mg", "p": [m(-3.95), m(-5.3), m(3.0)], "tower": True}, {"kind": "mg", "p": [m(-6.75), m(6.75), ZT]},
-    {"kind": "agl", "p": [m(-3.9), m(-2.2), 0.0]}, {"kind": "agl", "p": [m(-3.9), m(5.2), 0.0]},
+    {"kind": "mortar", "p": [m(-3.9), m(-2.2), 0.0]}, {"kind": "agl", "p": [m(-3.9), m(5.2), 0.0]},
 ]
 # keskin nişancının burcu: ortası, yarıçapı (m), pencerenin yönü ve yarım açısı (derece), denizlik yüksekliği
 TURRET = (-8.75, -3.5, 1.9)
@@ -223,13 +222,8 @@ if os.environ.get("PBR", "1") == "1":
 parts.bind(MAT, LIGHTS, OBST, FXP)
 
 
-PLACE = args.place
-if PLACE == "street":
-    import street
-    street.build(globals())
-else:
-    import grounds
-    getattr(grounds, PLACE)(globals())
+import street
+street.build(globals())
 
 # ------------------------------------------------------------------ ışıklar
 sun_data = bpy.data.lights.new("sun", "SUN")
@@ -260,8 +254,6 @@ spot((-6.9, -6.4, 4.4), (4.0, -4.6, 0.0), 11000, 52, (1.0, 0.86, 0.66))
 for k, f in enumerate(FLOODS):          # kalenin projektörleri: hattın önü
     spot(f, (4.5, -4.0 if k == 0 else 4.4, 0.0), 15000, 62, (0.9, 0.95, 1.0), 0.8)
 spot((27.5, -5.0, 6.0), (20.0, 1.0, 0.0), 9000, 80, (0.55, 0.66, 1.0), 1.0, 1.5)                   # uzak uçta soğuk pus ışığı
-if "CRANE" in globals():                # liman: portal vinçteki projektör sahayı aydınlatır
-    spot(CRANE, (14.6, 2.0, 0.0), 26000, 74, (0.8, 0.9, 1.0), 0.8, 0.3)
 
 apply_rotation()
 

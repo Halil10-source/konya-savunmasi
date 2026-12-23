@@ -32,6 +32,8 @@ const HERO := {"dmg": 24.0, "rate": 5.0, "mag": 30, "reload": 2.2, "hp": 220.0, 
 const SURVIVOR := {"hp": 100.0}
 const MG := {"dmg": 16.0, "rate": 8.0, "acc": 0.55, "range": 26.0}
 const AGL := {"dmg": 95.0, "rate": 0.55, "radius": 1.9, "range": 24.0}
+## Havan: seyrek ama ağır; bomba tepeden iner, uzaktaki kalabalığı seçer, yakına atamaz.
+const MORTAR := {"dmg": 250.0, "rate": 0.19, "radius": 2.7, "range": 31.0, "min": 6.5, "fly": 2.1}
 
 ## Ekip silahları. dmg: mermi/saçma başına; rate: atış/sn; acc: temel isabet; range: m; mag: şarjör;
 ## reload: sn; turn: nişancının dönme hızı (°/sn); settle: hedefe döndükten sonra nişanın oturma süresi;
@@ -98,11 +100,12 @@ const UPGRADES := {
 	"mayin": {"b": "atolye", "g": "Tuzak", "name": "Mayın", "desc": "Her gece meydana 2 mayın daha gömülür.", "max": 3, "cost": [90, 170, 280]},
 	"varil": {"b": "atolye", "g": "Tuzak", "name": "Patlayıcı varil", "desc": "Vurulunca patlayan yakıt varilleri (gece başı 2).", "max": 2, "cost": [70, 150]},
 	"mg": {"b": "atolye", "g": "Otomatik", "name": "Makineli tüfek yuvası", "desc": "Terasın uçlarındaki yuvalara otomatik ağır makineli: meydanı tarar.", "max": 2, "cost": [220, 380]},
-	"bombaatar": {"b": "atolye", "g": "Otomatik", "name": "Bomba atar çukuru", "desc": "Kapının iki yanındaki çukurlara otomatik bomba atar: kalabalığa el bombası yağdırır.", "max": 2, "cost": [300, 480]},
+	"bombaatar": {"b": "atolye", "g": "Otomatik", "name": "Bomba atar çukuru", "desc": "Siperin gerisindeki güney çukuruna otomatik bomba atar: yaklaşan kalabalığa 40 mm bomba yağdırır.", "max": 1, "cost": [300]},
+	"havan": {"b": "atolye", "g": "Otomatik", "need": "bombaatar", "name": "Havan mevzisi", "desc": "Merdivenin yanındaki çukura 82 mm havan: uzaktaki kalabalığın tepesine ağır bomba indirir. Yakına atamaz.", "max": 1, "cost": [480]},
 	"mg_hasar": {"b": "atolye", "g": "Otomatik", "need": "mg", "name": "Makineli: zırh delici mermi", "desc": "Makineli tüfek hasarı +%20, isabet +%8.", "max": 3, "cost": [160, 260, 400]},
 	"mg_hiz": {"b": "atolye", "g": "Otomatik", "need": "mg", "name": "Makineli: soğutma ve uzun şerit", "desc": "Atış hızı +%15, seri başına +2 mermi, nişancı +%25 hızlı döner.", "max": 3, "cost": [150, 240, 380]},
-	"agl_hasar": {"b": "atolye", "g": "Otomatik", "need": "bombaatar", "name": "Bomba atar: yüksek patlayıcı", "desc": "Bomba hasarı +%20, patlama alanı +%12.", "max": 3, "cost": [180, 300, 460]},
-	"agl_hiz": {"b": "atolye", "g": "Otomatik", "need": "bombaatar", "name": "Bomba atar: hızlı besleme", "desc": "Atış hızı +%18, menzil +2 m.", "max": 2, "cost": [220, 380]},
+	"agl_hasar": {"b": "atolye", "g": "Otomatik", "need": "bombaatar", "name": "Bomba: yüksek patlayıcı", "desc": "Bomba atar ve havan hasarı +%20, patlama alanı +%12.", "max": 3, "cost": [180, 300, 460]},
+	"agl_hiz": {"b": "atolye", "g": "Otomatik", "need": "bombaatar", "name": "Bomba: hızlı besleme", "desc": "Bomba atar ve havanda atış hızı +%18, menzil +2 m.", "max": 2, "cost": [220, 380]},
 	"el_bombasi": {"b": "atolye", "g": "Beceri", "name": "El bombası", "desc": "Gece başına +1 el bombası.", "max": 3, "cost": [60, 120, 200]},
 	"molotof": {"b": "atolye", "g": "Beceri", "name": "Molotof", "desc": "Gece başına +1 molotof: alev halısı.", "max": 3, "cost": [60, 120, 200]},
 	# silahhane: silah türleri ve geliştirmeleri (konteyner)
@@ -222,7 +225,7 @@ static func goal_of(n: int, lv: Callable) -> Dictionary:
 	return {"key": g["key"], "n": target, "text": String(g["text"]) % target, "scrap": 25 + 9 * n, "parts": 1 if n % 3 == 0 else 0}
 
 
-static func night_plan(n: int, rng: RandomNumberGenerator, place := "street") -> Array:
+static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 	var plan := []
 	var waves := 3 if n < 4 else (4 if n < 12 else 5)
 	var total := mini(170, 14 + int(minf(n, 11.0 + (n - 11.0) * 0.45) * 7 * float(tune["count"])))      # 11. geceden sonra kalabalık daha yavaş artar, tür ve can ağırlaşır
@@ -236,7 +239,7 @@ static func night_plan(n: int, rng: RandomNumberGenerator, place := "street") ->
 		var horde := int(cnt * clampf(0.2 + n * 0.025, 0.2, 0.5)) if n > 1 else 0
 		var h0 := int((cnt - horde) * 0.6)
 		for i in cnt:
-			var kind := _pick_kind(n, rng, place)
+			var kind := _pick_kind(n, rng)
 			plan.append([kind, t])
 			if i == h0 and horde >= 5:
 				plan[-1].append("horde")      # üçüncü alan: sürünün ilki, oyun uyarı verir
@@ -283,37 +286,16 @@ const TYPE_FROM := {"runner": 2, "crawler": 2, "bloater": 3, "brute": 3, "charre
 const WEATHER_ORDER := ["clear", "rain", "clear", "fog", "clear", "storm", "clear", "blackout", "clear", "snow", "clear", "rain", "clear", "fog", "clear", "blackout"]
 
 
-## Savaş alanları. Tren ilerledikçe savunma gar meydanından peronlara, sonra limana kayar. boss: o alanın devi (sayfa adı);
-## dz: yürünen zeminin yüksekliği (m); mix: o alanda sık/seyrek görülen türler; looks: yürüyenlerin tercih edilen kılıkları.
-const PLACES := {
-	"street": {"name": "Rıhtım Caddesi", "boss": "boss", "boss_name": "DEV", "boss_tip": "Canı azaldıkça kudurur; siperi güçlü tut.", "dz": -0.15, "intro": "",
-		"mix": {"runner": 1.1, "climber": 1.2}, "looks": ["office", "bride", "walker5", "fireman", "walker2", "coat"]},
-	"rails": {"name": "Peronlar", "boss": "boss_rail", "boss_name": "YOL USTASI", "boss_tip": "Koşup sipere toslar: hücumunu yoğun ateşle ya da patlayıcıyla kes.", "dz": -0.06,
-		"intro": "Trenin önünü açmak için peronlar savunulacak. Sürü artık raylardan geliyor.",
-		"mix": {"soldier": 1.35, "brute": 1.1, "charred": 1.3, "bloater": 0.7, "climber": 0.8}, "looks": ["walker7", "walker", "walker3", "coat", "office"]},
-	"harbor": {"name": "Liman sahası", "boss": "boss_sea", "boss_name": "DALGIÇ", "boss_tip": "Pirinç başlığı kurşun geçirmez: önce başlığı kır, sonra kafaya vur.", "dz": -0.02,
-		"intro": "Kömür ve yağ limandaki konteynerlerde. Rıhtım bu gece tutulacak.",
-		"mix": {"bloater": 1.7, "crawler": 1.4, "runner": 0.85, "soldier": 0.7}, "looks": ["walker4", "walker7", "walker6", "walker3", "fireman"]},
+## Devler sırayla gelir (5. gece dev, 10 yol ustası, 15 dalgıç, 20 yine dev...); son gecede üçü birden. Anahtar: sayfa adı.
+const BOSSES := {
+	"boss": {"name": "DEV", "tip": "Canı azaldıkça kudurur; siperi güçlü tut."},
+	"boss_rail": {"name": "YOL USTASI", "tip": "Koşup sipere toslar: hücumunu yoğun ateşle ya da patlayıcıyla kes."},
+	"boss_sea": {"name": "DALGIÇ", "tip": "Pirinç başlığı kurşun geçirmez: önce başlığı kır, sonra kafaya vur."},
 }
-const PLACE_FROM := {"rails": [3, 6], "harbor": [8, 12]}      # [tren adımı, gece]: hangisi önce gelirse
 
 
-## Bu gece nerede dövüşülüyor? En yeni alan sık gelir, eskilere de dönülür; son gece peronlarda.
-static func place_of(n: int, step: int, final: bool) -> String:
-	if final:
-		return "rails"
-	var open := ["street"]
-	for k in ["rails", "harbor"]:
-		if step >= int(PLACE_FROM[k][0]) or n >= int(PLACE_FROM[k][1]):
-			open.append(k)
-	if open.size() == 1 or n == 5:
-		return "street"
-	if n % 5 == 0:      # dev geceleri sırayla: 10 peronlar, 15 liman, 20 cadde...
-		var bp: String = ["rails", "harbor", "street"][(n / 5 + 1) % 3]
-		return bp if bp in open else "rails"
-	if open.size() == 2:
-		return "street" if n % 3 == 2 else "rails"
-	return ["harbor", "rails", "harbor", "street"][n % 4]
+static func boss_of(n: int) -> String:
+	return ["boss", "boss_rail", "boss_sea"][maxi(0, n / 5 - 1) % 3]
 
 
 ## Gecenin havası (gece numarasına bağlı, her oyunda aynı): ilk gece açık, son gece fırtına.
@@ -333,7 +315,7 @@ const WEATHER_TEXT := {"rain": "Yağmurlu gece: zemin kaygan, ekip daha az isabe
 static func kind_weights(n: int) -> Dictionary:
 	var w := {"walker": 1.0}
 	if n >= 2:
-		w["runner"] = minf(0.5, 0.12 + n * 0.03)
+		w["runner"] = minf(0.55, 0.132 + n * 0.033)
 		w["crawler"] = minf(0.14, 0.06 + n * 0.006)
 	if n >= 3:
 		w["brute"] = minf(0.25, 0.03 + n * 0.01)
@@ -342,16 +324,12 @@ static func kind_weights(n: int) -> Dictionary:
 		w["soldier"] = minf(0.18, 0.05 + n * 0.008)
 		w["charred"] = minf(0.12, 0.04 + n * 0.006)
 	if n >= 5:
-		w["climber"] = minf(0.16, 0.05 + n * 0.007)
+		w["climber"] = minf(0.19, 0.06 + n * 0.0084)
 	return w
 
 
-static func _pick_kind(n: int, rng: RandomNumberGenerator, place := "street") -> String:
+static func _pick_kind(n: int, rng: RandomNumberGenerator) -> String:
 	var w := kind_weights(n)
-	var mix: Dictionary = PLACES[place].get("mix", {})
-	for k in mix:
-		if w.has(k):
-			w[k] = float(w[k]) * float(mix[k])
 	var tot := 0.0
 	for k in w:
 		tot += float(w[k])

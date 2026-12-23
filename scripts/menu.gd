@@ -128,8 +128,9 @@ func settings_page() -> void:
 	_slider("Müzik", "mus", 0.0, 1.0)
 	_slider("Gece parlaklığı", "light", 0.8, 1.5)
 	_choice("Titreşim", ["KAPALI", "AÇIK"], int(p["vib"]), func(i): game.prefs.put("vib", i == 1); game.prefs.buzz(40))
-	_choice("Efekt yoğunluğu", ["AZ", "ORTA", "YÜKSEK"], int(p["gfx"]), func(i): game.prefs.put("gfx", i))
+	_choice("Görüntü", ["HIZLI", "DENGELİ", "KESKİN"], int(p["gfx"]), func(i): game.prefs.put("gfx", i))
 	_choice("Kare hızı", ["30 (pil)", "60"], 0 if int(p["fps"]) == 30 else 1, func(i): game.prefs.put("fps", 30 if i == 0 else 60))
+	_choice("Kare sayacı", ["KAPALI", "AÇIK"], int(p["show_fps"]), func(i): game.prefs.put("show_fps", i == 1))
 	if not game.state.is_empty() and game.mode != "title":
 		_choice("Zorluk", game.data.DIFFS.map(func(q): return game.data.up(q["name"])), game.difficulty(), func(i): game.set_difficulty(i))
 	_choice("İpuçları", ["KAPALI", "AÇIK"], int(p["tips"]), func(i):

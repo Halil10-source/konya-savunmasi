@@ -1,38 +1,42 @@
-## Cephe haritaları: ham WebP dosyalarından (tools/compose_places.py) dört doku kurar. Sokağın dört gar kademesi tam
-## durur; yeni alanlar bir kez saklanır ve gar yanı yüklerken eklenir: sol sokak, orta birleşme şeridi, sağ yeni alan.
-## Dört görüntü iş parçacıklarında aynı anda açılır.
+## Cephe haritasının dokuları (gar onarımının dört kademesinden biri). day ve night ekran kartında sıkışık durur
+## (ASTC / BC7) ve arka planda okunur. depth ve ground kayıpsız WebP'dir (.bin, tools/pack_front.py): iş parçacıklarında
+## açılıp iki kanallı (RG8) dokuya çevrilir; shader'lar 16 bitlik değeri bu iki kanaldan okur.
 extends RefCounted
 
 const DIR := "res://assets/scenes/front/"
-const MAPS := ["day", "night", "depth", "ground"]
+const RAW := ["depth", "ground"]
+const TEX := ["day", "night"]
 
-var _pl := ""
 var _k := 0
-var _xa := 0
-var _xb := 0
 var _job := -1
-var _out: Array = [null, null, null, null]
+var _out: Array = [null, null]
 
 
-static func exists(pl: String, k: int) -> bool:
-	return FileAccess.file_exists(path(pl, k, "day"))
+static func exists(k: int) -> bool:
+	return FileAccess.file_exists(DIR + "s%d/depth.bin" % k)
 
 
-static func path(pl: String, k: int, map: String) -> String:
-	return DIR + ("" if pl == "street" else pl + "/") + "s%d/%s.bin" % [k, map]
+static func path(k: int, map: String) -> String:
+	return DIR + "s%d/%s.%s" % [k, map, "bin" if RAW.has(map) else "webp"]
 
 
-## Dört görüntüyü arka planda açmaya başlar. seam: front.json'daki birleşme şeridi [sol, sağ] (piksel).
-func start(pl: String, k: int, seam: Array, urgent := false) -> void:
-	_pl = pl
+## Dört dokuyu arka planda hazırlamaya başlar.
+func start(k: int, urgent := false) -> void:
 	_k = k
-	_xa = int(seam[0]) if seam.size() == 2 else 0
-	_xb = int(seam[1]) if seam.size() == 2 else 0
-	_job = WorkerThreadPool.add_group_task(_one, MAPS.size(), -1, urgent, "cephe haritası")
+	for m in TEX:
+		ResourceLoader.load_threaded_request(path(k, m))
+	_job = WorkerThreadPool.add_group_task(_one, RAW.size(), -1, urgent, "cephe haritası")
 
 
-func is_for(pl: String, k: int) -> bool:
-	return _pl == pl and _k == k
+func is_for(k: int) -> bool:
+	return _k == k
+
+
+func ready() -> bool:
+	for m in TEX:
+		if ResourceLoader.load_threaded_get_status(path(_k, m)) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return false
+	return _job < 0 or WorkerThreadPool.is_group_task_completed(_job)
 
 
 func wait() -> void:
@@ -45,31 +49,19 @@ func wait() -> void:
 func textures() -> Dictionary:
 	wait()
 	var d := {}
-	for i in MAPS.size():
-		d[MAPS[i]] = ImageTexture.create_from_image(_out[i]) if _out[i] else null
-	_out = [null, null, null, null]
+	for m in TEX:
+		d[m] = ResourceLoader.load_threaded_get(path(_k, m))
+	for i in RAW.size():
+		d[RAW[i]] = ImageTexture.create_from_image(_out[i]) if _out[i] else null
+	_out = [null, null]
 	return d
 
 
 func _one(i: int) -> void:
-	var m: String = MAPS[i]
-	var im := _open(path("street", _k, m))
-	if im and _pl != "street":
-		var mid := _open(path(_pl, _k, m))
-		var right := _open(DIR + _pl + "/%s.bin" % ("night3" if m == "night" and _k == 3 else m))
-		if mid and right:
-			im.blit_rect(mid, Rect2i(Vector2i.ZERO, mid.get_size()), Vector2i(_xa, 0))
-			im.blit_rect(right, Rect2i(Vector2i.ZERO, right.get_size()), Vector2i(_xb, 0))
-	if im and i < 2:
-		im.generate_mipmaps()
-	_out[i] = im
-
-
-func _open(p: String) -> Image:
 	var im := Image.new()
+	var p := path(_k, RAW[i])
 	if im.load_webp_from_buffer(FileAccess.get_file_as_bytes(p)) != OK:
 		push_error("harita açılamadı: " + p)
-		return null
-	if im.get_format() != Image.FORMAT_RGB8:
-		im.convert(Image.FORMAT_RGB8)
-	return im
+		return
+	im.convert(Image.FORMAT_RG8)
+	_out[i] = im

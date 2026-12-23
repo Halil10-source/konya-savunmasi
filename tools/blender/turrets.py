@@ -1,7 +1,9 @@
-"""Otomatik silah yuvaları: ağır makineli tüfek (DŞK tipi, diz çökmüş nişancı) ve otomatik bomba atar
-(AGS tipi, yere oturmuş nişancı). build_humans.py --turrets ile, onun ad alanında çalışır (Char, malzemeler, kamera).
+"""Otomatik silah yuvaları: ağır makineli tüfek (DŞK tipi, diz çökmüş nişancı), otomatik bomba atar
+(AGS tipi, yere oturmuş nişancı) ve havan (82 mm, yanında diz çökmüş doldurucu). build_humans.py --turrets ile,
+onun ad alanında çalışır (Char, malzemeler, kamera). --only mortar: yalnız o silah.
 
-Çıktı: <out>/turrets.png + turrets.json — satır = yön (16; 0 = doğu, saat yönünde 22.5°), sütun = 0 bekleme, 1 ateş (geri tepme).
+Çıktı: <out>/turret_<silah>.png — satır = yön (16; 0 = doğu, saat yönünde 22.5°), sütun = kare
+(0 bekleme, 1 ateş; havanda ayrıca 2 = bombayı namluya bırakma). Oyunun atlasını tools/pack_turrets.py dizer.
 """
 
 ND = 16
@@ -206,10 +208,107 @@ def build_ags(root):
     return gun, rec, grips
 
 
+def bomb82(root, name="bomb"):
+    """82 mm havan bombası: damla gövde, tapa, kuyruk borusu ve kanatçıklar; ekseni yerel +Z (burun yukarı), merkez gövdede."""
+    M_ = tmats()
+    g = bpy.data.objects.new(name, None); sc.collection.objects.link(g); g.parent = root
+    prof = [(-0.115, 0.012), (-0.1, 0.024), (-0.06, 0.036), (-0.01, 0.041), (0.03, 0.04), (0.075, 0.03), (0.105, 0.019)]
+    for (z0, r0), (z1, r1) in zip(prof, prof[1:]):
+        tube("b_body", r0, z1 - z0, (0, 0, (z0 + z1) / 2), M_["green"], g, "Z", 16, r2=r1)
+    tube("b_band", 0.0418, 0.012, (0, 0, 0.008), M_["brass"], g, "Z", 16)
+    tube("b_fuse", 0.018, 0.045, (0, 0, 0.127), M_["brass"], g, "Z", 12, r2=0.008)
+    tube("b_tail", 0.012, 0.085, (0, 0, -0.155), M_["steel"], g, "Z", 10)
+    for k in range(4):
+        a = k * math.pi / 4
+        box("b_fin", (0.078, 0.003, 0.05), (0, 0, -0.175), M_["steel"], g, 0.001, rot=(0, 0, a))
+    return g
+
+
+MORTAR_EL = math.radians(69)
+
+
+def build_mortar(root):
+    """82 mm havan: yuvarlak taban levhası, namlu, iki ayaklı sehpa, yükseliş ve yan vidaları, nişangâh. Namlu yerel -Y'ye bakar."""
+    M_ = tmats()
+    gun = bpy.data.objects.new("gun", None); sc.collection.objects.link(gun); gun.parent = root
+    by = 0.24
+    d = Vector((0, -math.cos(MORTAR_EL), math.sin(MORTAR_EL)))
+    base = Vector((0, by, 0.075))
+    # taban levhası: toprağa oturmuş kalın disk, kaburgalar ve küre yuvası
+    tube("plate", 0.29, 0.03, (0, by, 0.03), M_["olive"], gun, "Z", 28, r2=0.265)
+    for k in range(6):
+        a = k * math.pi / 3
+        box("rib", (0.23, 0.014, 0.022), (math.cos(a) * 0.14, by + math.sin(a) * 0.14, 0.052), M_["olive"], gun, 0.003, rot=(0, 0, a))
+    tube("socket", 0.065, 0.05, (0, by, 0.065), M_["steel"], gun, "Z", 18)
+    rec = bpy.data.objects.new("recoil", None); sc.collection.objects.link(rec); rec.parent = gun
+    L_ = 1.2
+    strut("tube", base, base + d * L_, 0.05, M_["steel"], rec, 24)
+    strut("breech", base - d * 0.02, base + d * 0.17, 0.062, M_["dark"], rec, 20)
+    strut("ball", base - d * 0.06, base, 0.03, M_["steel"], rec, 14)
+    strut("band1", base + d * 0.66, base + d * 0.74, 0.066, M_["olive"], rec, 20)
+    strut("lip", base + d * (L_ - 0.05), base + d * L_, 0.057, M_["dark"], rec, 22)
+    strut("bore", base + d * (L_ - 0.01), base + d * (L_ + 0.002), 0.041, M_["rubber"], rec, 20)
+    # sehpa: bilezikten öne inen iki ayak, zincir, yükseliş mili
+    col = base + d * 0.7
+    piv = Vector((0, col.y - 0.2, col.z - 0.22))
+    strut("elev", col + Vector((0, -0.05, -0.02)), piv + Vector((0, -0.02, -0.12)), 0.022, M_["steel"], gun)
+    strut("yoke", col + Vector((-0.1, -0.055, 0)), col + Vector((0.1, -0.055, 0)), 0.018, M_["steel"], gun)
+    tube("elev_wheel", 0.045, 0.012, (0.12, col.y - 0.055, col.z), M_["dark"], gun, "X", 16)
+    for sx in (-1, 1):
+        foot = Vector((sx * 0.36, piv.y - 0.3, 0.02))
+        strut("leg", piv, foot, 0.02, M_["olive"], gun)
+        box("spike", (0.09, 0.03, 0.05), foot, M_["olive"], gun, 0.004)
+        strut("damper", col + Vector((sx * 0.055, -0.03, -0.02)), piv + Vector((sx * 0.03, 0.03, 0.02)), 0.014, M_["steel"], gun)
+    strut("spread", (-0.21, piv.y - 0.17, piv.z * 0.43), (0.21, piv.y - 0.17, piv.z * 0.43), 0.008, M_["steel"], gun)
+    # nişangâh: solda, bileziğin üstünde
+    box("sight_arm", (0.09, 0.02, 0.02), (0.09, col.y - 0.03, col.z + 0.05), M_["dark"], gun, 0.003)
+    box("sight_box", (0.045, 0.06, 0.07), (0.145, col.y - 0.03, col.z + 0.09), M_["dark"], gun, 0.005)
+    tube("sight_tube", 0.013, 0.11, (0.145, col.y - 0.01, col.z + 0.14), M_["dark"], gun, "Y", 12)
+    return gun, rec, (base + d * L_, d)
+
+
+def mortar_crate():
+    """Yuvanın içinde duran cephane sandığı (yönle dönmez): kapağı açık, içinde bombalar; yanında boş taşıma kılıfı."""
+    M_ = tmats()
+    g = bpy.data.objects.new("crate", None); sc.collection.objects.link(g)
+    wd = M_["green"]
+    box("floor", (0.5, 0.3, 0.02), (0, 0, 0.03), wd, g, 0.003)
+    for sy in (-1, 1):
+        box("side", (0.5, 0.018, 0.17), (0, sy * 0.15, 0.1), wd, g, 0.004)
+    for sx in (-1, 1):
+        box("end", (0.018, 0.3, 0.17), (sx * 0.25, 0, 0.1), wd, g, 0.004)
+        box("rope", (0.012, 0.12, 0.02), (sx * 0.268, 0, 0.12), M_["wood"], g, 0.004)
+    box("lid", (0.5, 0.018, 0.29), (0, 0.24, 0.27), wd, g, 0.004, rot=(math.radians(-24), 0, 0))
+    for k in range(4):
+        b = bomb82(g, "crate_b%d" % k)
+        b.location = (-0.17 + k * 0.11, 0, 0.15); b.rotation_euler = (math.radians(90), 0, math.radians(3 * (k % 2)))
+    return g
+
+
+MORTAR_CREW = {"shirt": ("rough_linen", (0.17, 0.15, 0.12)), "pants": ("ribbed_corduroy", (0.13, 0.13, 0.1)), "helmet": (0.13, 0.15, 0.1),
+               "hair": ((0.09, 0.07, 0.05), "short"), "beard": (0.09, 0.07, 0.05)}
 CREW = {"gender": 1, "muscle": 0.6, "weight": 0.5, "skin": SK_MED, "shirt": ("rough_linen", (0.2, 0.22, 0.13)),
         "pants": ("ribbed_corduroy", (0.16, 0.16, 0.11)), "boots": (0.035, 0.03, 0.025), "boot_top": 0.24, "belt": True, "sleeve": "roll",
         "helmet": (0.16, 0.18, 0.11), "vest": ("caban", (0.12, 0.13, 0.085)), "gloves": (0.07, 0.065, 0.055),
         "hair": ((0.05, 0.04, 0.03), "short"), "beard": (0.06, 0.045, 0.035), "seed": 5}
+
+
+def mortar_pose(ch, fr):
+    """Havancı: sağ diz yerde. 0: bomba kucakta hazır, 1: ateş — başını eğmiş, elleri kulaklarında, 2: bombayı namlunun ağzına uzatmış."""
+    h = ch.h
+    h.reset_pose()
+    h.rot("upperarm_l", y=-4); h.rot("upperarm_r", y=4)
+    curl = -46 if fr != 1 else -14
+    for side in ("l", "r"):
+        for f in ("index", "middle", "ring", "pinky"):
+            for k in ("01", "02", "03"):
+                h.rot("%s_%s_%s" % (f, k, side), x=curl)
+    h.move("pelvis", dz=(-0.43, -0.58, -0.4)[fr], dy=(0.02, 0.27, -0.05)[fr], dx=(0, -0.1, 0)[fr])
+    h.rot("thigh_l", x=(-82, -100, -76)[fr], y=8); h.rot("calf_l", x=(88, 112, 82)[fr]); h.rot("foot_l", x=-6)
+    h.rot("thigh_r", x=(-8, -20, -2)[fr], y=-4); h.rot("calf_r", x=(112, 122, 106)[fr]); h.rot("foot_r", x=40)
+    b = (9, 20, 4)[fr]; tilt = -11 if fr == 1 else 0      # ateşte namludan uzağa, yana ve aşağı kapanır
+    h.rot("spine_01", x=b, y=tilt); h.rot("spine_02", x=b, y=tilt); h.rot("spine_03", x=b * 0.7)
+    h.rot("neck_01", x=(2, 16, -14)[fr], y=(0, 0, 0)[fr]); h.rot("head", x=(6, 18, -12)[fr])
 
 
 def crew_pose(ch, kind, fire):
@@ -249,74 +348,86 @@ def render_turrets():
     rot = Matrix((cam_x, cam_y, cam_z)).transposed()
     cam.matrix_world = Matrix.Translation(cam_x * off_x + cam_y * off_y + cam_z * 30.0) @ rot.to_4x4()
     dirs = [args.dir] if args.preview else list(range(ND))
-    sheets = {}
-    for kind in ("mg", "agl"):
+    kinds = [k for k in args.only.split(",") if k] or ["mg", "agl", "mortar"]
+    for kind in kinds:
         for ob in list(bpy.data.objects):
             if ob not in KEEP:
                 bpy.data.objects.remove(ob, do_unlink=True)
-        ch = Char("crew_" + kind, dict(CREW, seed=5 if kind == "mg" else 9))
+        mort = kind == "mortar"
+        cls = globals().get("Char2", Char) if mort else Char
+        ch = cls("crew_" + kind, dict(CREW, seed={"mg": 5, "agl": 9, "mortar": 14}[kind], **(MORTAR_CREW if mort else {})))
         arm = ch.h.arm
         root = bpy.data.objects.new("troot", None); sc.collection.objects.link(root)
         root.parent = arm
-        gun, rec, grips = (build_dshk if kind == "mg" else build_ags)(root)
-        # nişancı kabzaların arkasında: iskelet orijini geriye (+Y) kaydırılır -> silah önde
-        back = 0.86 if kind == "mg" else 0.78
-        root.location = (0, -back, 0)
-        # eller kabzalarda (IK)
+        gun, rec, grips = {"mg": build_dshk, "agl": build_ags, "mortar": build_mortar}[kind](root)
+        poles = []
         tg = []
-        for side, gp in (("r", grips[0]), ("l", grips[1])):
+        if mort:      # doldurucu namlunun solunda, yüzü namluya dönük: sol eli ileri yönde kalır
+            back = 0.0
+            root.location = (-0.06, -0.54, 0); root.rotation_euler = (0, 0, math.radians(90))
+            bomb = bomb82(None, "held")
+            crate = mortar_crate()
+            crate.location = (-0.36, -0.5, 0.0); crate.rotation_euler = (0, 0, math.radians(14))
+        else:         # nişancı kabzaların arkasında: iskelet orijini geriye (+Y) kaydırılır -> silah önde
+            back = 0.86 if kind == "mg" else 0.78
+            root.location = (0, -back, 0)
+        # eller kabzalarda ya da bombada (IK)
+        for side in ("r", "l"):
             t = bpy.data.objects.new("grip_" + side, None); sc.collection.objects.link(t)
-            t.parent = rec
-            t.location = gp - Vector((0, 0, gun.location.z))
+            if mort:
+                t.parent = arm
+            else:
+                t.parent = rec
+                t.location = grips[0 if side == "r" else 1] - Vector((0, 0, gun.location.z))
             pole = bpy.data.objects.new("pole_" + side, None); sc.collection.objects.link(pole)
             pole.parent = arm
             sx = -1 if side == "r" else 1
-            pole.location = (sx * 0.7, -back * 0.2, 0.2 if kind == "mg" else 0.0)
+            pole.location = (sx * 0.7, -back * 0.2, 0.2 if kind == "mg" else 0.0) if not mort else (sx * 0.8, 0.1, 0.1)
             c = arm.pose.bones["lowerarm_" + side].constraints.new("IK")
             c.target = t; c.chain_count = 2; c.pole_target = pole; c.pole_angle = math.radians(-90); c.use_tail = True
-        rows = len(dirs)
-        buf = np.zeros((rows * fpx, 2 * fpx, 4), np.float32)
-        nbuf = np.zeros((rows * fpx, 2 * fpx, 4), np.float32) if not args.nonormals else None
-        for fi, fire in enumerate((False, True)):
-            crew_pose(ch, kind, fire)
-            rec.location = (0, 0.035 if fire else 0.0, 0)
+            tg.append((sx, t))
+        rows = len(dirs); cols = 3 if mort else 2
+        buf = np.zeros((rows * fpx, cols * fpx, 4), np.float32)
+        for fi in range(cols):
+            fire = fi == 1
+            if mort:
+                mortar_pose(ch, fi)
+                arm.matrix_world = Matrix.Identity(4)
+                bpy.context.view_layer.update()
+                R90 = Matrix.Translation(root.location) @ Matrix.Rotation(math.radians(90), 4, "Z")
+                mz, md = grips
+                hd = Vector(arm.pose.bones["head"].head)
+                if fi == 0:        # kucakta, burnu ileri-yukarı
+                    bm = Matrix.Translation((0.04, -0.36, 0.66)) @ Matrix.Rotation(math.radians(52), 4, "Y")
+                    hands = {1: (0.15, -0.31, 0.69), -1: (-0.09, -0.31, 0.62)}
+                elif fi == 2:      # namlu ağzında: kuyruk içeri girmek üzere
+                    q = R90 @ (mz + md * 0.13)
+                    bm = Matrix.Translation(q) @ (R90.to_3x3() @ md).to_track_quat("Z", "Y").to_matrix().to_4x4()
+                    hands = {1: q + Vector((0.09, 0.075, 0.0)), -1: q + Vector((-0.07, 0.085, -0.01))}
+                else:              # eller kulaklarda
+                    bm = None
+                    hands = {sx: hd + Vector((sx * 0.15, -0.01, 0.04)) for sx in (-1, 1)}
+                for sx, t in tg:
+                    t.location = hands[sx]
+                for o_ in bomb.children:
+                    o_.hide_render = bm is None
+            else:
+                crew_pose(ch, kind, fire)
+                rec.location = (0, 0.035 if fire else 0.0, 0)
             for ri, d in enumerate(dirs):
                 yaw = -math.radians(d * 360.0 / ND)
                 face = yaw + math.pi / 2
-                # silahın pivotu sprite'ın çapası: iskeleti pivotun arkasına koy
+                # silahın pivotu sprite'ın çapası: iskelet pivota göre yerleşir
                 R4 = Euler((0, 0, face)).to_matrix().to_4x4()
-                arm.matrix_world = R4 @ Matrix.Translation((0, back, 0))
+                loc = Matrix.Translation(root.location) @ root.rotation_euler.to_matrix().to_4x4()
+                arm.matrix_world = R4 @ loc.inverted()
+                if mort and bm is not None:
+                    bomb.matrix_world = arm.matrix_world @ bm
                 p = os.path.join(tmp, "%s_%d_%d.png" % (kind, d, fi))
                 render_to(p)
                 buf[ri * fpx:(ri + 1) * fpx, fi * fpx:(fi + 1) * fpx] = load_px(p, fpx)
-                if nbuf is not None:
-                    vl = sc.view_layers[0]
-                    vl.material_override = nmat
-                    sc.view_settings.view_transform = "Standard"; sc.view_settings.look = "None"; sc.view_settings.exposure = 0
-                    smp = sc.cycles.samples; sc.cycles.samples = 4; sc.cycles.use_denoising = False
-                    render_to(p)
-                    nbuf[ri * fpx:(ri + 1) * fpx, fi * fpx:(fi + 1) * fpx] = load_px(p, fpx)
-                    vl.material_override = None
-                    view_color(); sc.cycles.samples = smp; sc.cycles.use_denoising = True
-        sheets[kind] = (buf, nbuf)
+        save_sheet(buf, os.path.join(args.out, "turret_%s%s.png" % (kind, "_preview" if args.preview else "")))
         print("TURRET", kind, flush=True)
-    # iki sayfayı alt alta tek atlasa koy
-    tag = "_preview" if args.preview else ""
-    W = 2 * fpx
-    full = np.concatenate([sheets["mg"][0], sheets["agl"][0]], axis=0)
-    save_sheet(full, os.path.join(args.out, "turrets" + tag + ".png"))
-    if not args.nonormals:
-        save_sheet(np.concatenate([sheets["mg"][1], sheets["agl"][1]], axis=0), os.path.join(args.out, "turrets" + tag + "_n.png"))
-    if not args.preview:
-        meta = {"scale": args.ss, "frames": {}}
-        for ki, kind in enumerate(("mg", "agl")):
-            for d in range(ND):
-                for fi, fn in enumerate(("", "f")):
-                    y = (ki * ND + d) * fpx
-                    meta["frames"]["%s%s_%d" % (kind, ("_" + fn) if fn else "", d)] = {
-                        "rect": [fi * fpx, y, fpx, fpx], "anchor": [anchor[0] * fpx, anchor[1] * fpx]}
-        meta["dirs"] = ND
-        json.dump(meta, open(os.path.join(args.out, "turrets.json"), "w"), indent=0)
 
 
 render_turrets()

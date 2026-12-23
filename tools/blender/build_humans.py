@@ -1570,6 +1570,7 @@ def save_sheet(buf, path):
 
 
 if args.turrets:
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "wear.py")).read(), "wear.py", "exec"))
     exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "turrets.py")).read())
     print("DONE")
     sys.exit(0)

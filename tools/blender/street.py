@@ -677,8 +677,6 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
             FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2] - 0.12)], "s": 0.55})
     for y in (-5.6, 0.6, 5.2):
         raw_box(-7.15, y, ZT, 0.07, 0.07, 2.5, MAT["timber"])
-    if G.get("PLACE", "street") != "street":
-        return
     # yanan araç ve lokanta içindeki ateş
     fire(9.8, 8.3, 0.75, 1.15, 2400, 0.9)
     fire(10.9, 8.15, 0.6, 0.8, 0)
@@ -752,58 +750,6 @@ def night_free_coll():
     if c is None:
         c = bpy.data.collections.new("stains"); bpy.context.scene.collection.children.link(c)
     return c
-
-
-def flag_mat():
-    """Ay yıldızlı bayrak (resmî oranlar), rüzgârda ve kurşunda yıpranmış kumaş."""
-    H, W = 400, 600
-    Y, X = np.mgrid[0:H, 0:W] + 0.5
-    x, y = X / H, Y / H
-    white = (np.hypot(x - 0.5, y - 0.5) < 0.25) & (np.hypot(x - 0.5625, y - 0.5) > 0.2)
-    cx = 0.3625 + 1 / 3 + 0.125
-    # yıldız: beş kenar doğrusunun en az dördünün iç yanında kalan noktalar
-    cnt = np.zeros(x.shape, int)
-    for k in range(5):
-        a = np.pi + np.pi / 5 + k * 2 * np.pi / 5
-        cnt += (x - cx) * np.cos(a) + (y - 0.5) * np.sin(a) <= 0.125 * np.cos(2 * np.pi / 5)
-    white |= cnt >= 4
-    px = np.ones((H, W, 4), np.float32)
-    px[..., :3] = np.where(white[..., None], (0.72, 0.7, 0.66), (0.5, 0.012, 0.015))
-    im = bpy.data.images.new("flag", W, H); im.colorspace_settings.name = "Linear Rec.709"
-    im.pixels.foreach_set(px[::-1].ravel()); im.pack()
-    b = MB("st_flag")
-    t = b.node("ShaderNodeTexImage"); t.image = im
-    b.link(b.node("ShaderNodeUVMap").outputs[0], t.inputs[0])
-    g = b.noise(common._obj_vec(b), 3.0, 5, 0.6)
-    b.set("Base Color", b.mix(b.math("MULTIPLY", g, 0.5), t.outputs[0], (0.1, 0.06, 0.05)))
-    b.set("Roughness", 0.85)
-    return b.mat
-
-
-def flag(x, y, z, w, MAT, seed=3):
-    """Direğe bağlı, rüzgârda dalgalanan bayrak; ucu hafif yırtık."""
-    h = w / 1.5
-    U, V = np.meshgrid(np.linspace(0, 1, 46), np.linspace(0, 1, 31), indexing="ij")
-    X = U * w * 0.94
-    Y = 0.13 * U * np.sin(U * 7.0 + V * 1.2) + (fbm(U * 3, V * 3, 1.3, 3, seed) - 0.5) * 0.08 * U
-    Z = V * h - 0.12 * U * U * w + 0.03 * np.sin(U * 9)
-    idx = np.arange(U.size).reshape(U.shape)
-    f = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1)
-    cu, cv = (U[:-1, :-1] + U[1:, 1:]) / 2, (V[:-1, :-1] + V[1:, 1:]) / 2
-    f = f[(1 - cu) > 0.07 * (fbm(cu * 4, cv * 9, 1.6, 3, seed) * 2 - 0.8)]
-    me = bpy.data.meshes.new("flag")
-    v = np.stack([X, -Y, Z], -1).reshape(-1, 3)
-    me.from_pydata(v.tolist(), [], f.reshape(-1, 4).tolist())
-    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
-    uv = me.uv_layers.new(name="UVMap")
-    li = np.empty(len(me.loops), np.int64); me.loops.foreach_get("vertex_index", li)
-    uv.data.foreach_set("uv", np.stack([U.ravel()[li], V.ravel()[li]], -1).astype(np.float32).ravel())
-    if "flagm" not in MAT:
-        MAT["flagm"] = flag_mat()
-    me.materials.append(MAT["flagm"])
-    o = new_obj("flag", me, props_coll)
-    o.location = (x, -y, z)
-    return o
 
 
 def repairs(G, K, MAT, BAGS, R, ST, gm, pile, fire):
@@ -892,7 +838,7 @@ def repairs(G, K, MAT, BAGS, R, ST, gm, pile, fire):
         raw_box(x, 8.0, z, w, 0.04, h, MAT["newbrick"])
     if ST < 3:
         return
-    # ---------------- 3: kale — çelik kaplama, projektörler, bayrak, ışıklı pencereler
+    # ---------------- 3: kale — çelik kaplama, projektörler, ışıklı pencereler
     for ang in (75, 98, 120):
         for zz in (ZT + 0.15, ZT + 1.75, ZT + 3.35):
             radial(ang, zz, 0.72, 1.5, MAT["steelplate"], 0.05, 0.03)
@@ -903,11 +849,7 @@ def repairs(G, K, MAT, BAGS, R, ST, gm, pile, fire):
     for k in range(5):             # istinat duvarının önünde çelik levha perde
         raw_box(-10.4 + k * 1.02, 8.12, 0.1, 0.98, 0.05, 1.75, MAT["steelplate"], bev=0.005, ry=R.uniform(-0.004, 0.004))
         raw_box(-10.4 + k * 1.02 + 0.5, 8.16, 0.0, 0.08, 0.07, 1.95, MAT["rust2"])
-    x, y = -8.0, 3.6               # bayrak direği
-    tube("flagpole", [(x, y, ZT), (x, y, ZT + 4.3)], 0.032, MAT["steel2"])
-    cyl_obj("knob", x, y, ZT + 4.33, 0.06, 0.06, MAT["brass2"])
-    flag(x + 0.03, y, ZT + 3.25, 1.5, MAT)
-    LIGHTS.append((m(x + 0.5), m(y + 0.8), m(ZT + 2.6), (1.0, 0.85, 0.65), 110, "lamp"))
+    LIGHTS.append((m(-7.5), m(4.4), m(ZT + 2.6), (1.0, 0.85, 0.65), 110, "lamp"))      # terasın ampul dizisi
     for (x, y, z) in ((-5.75, -8.2, ZT + 0.9), (-5.75, 7.55, ZT + 0.9)):       # projektör direkleri
         tube("fmast", [(x, y, ZT), (x, y, ZT + 2.6)], 0.04, MAT["steel2"])
         for s_ in (-1, 1):

@@ -3,26 +3,28 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b444i06x72iqp"
-path="res://.godot/imported/survivor1_flame_a.png-375ac8f4191fe18e53db763ecbf6dde7.ctex"
+path.bptc="res://.godot/imported/survivor1_flame_a.png-375ac8f4191fe18e53db763ecbf6dde7.bptc.ctex"
+path.astc="res://.godot/imported/survivor1_flame_a.png-375ac8f4191fe18e53db763ecbf6dde7.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/characters/survivor1_flame_a.png"
-dest_files=["res://.godot/imported/survivor1_flame_a.png-375ac8f4191fe18e53db763ecbf6dde7.ctex"]
+dest_files=["res://.godot/imported/survivor1_flame_a.png-375ac8f4191fe18e53db763ecbf6dde7.bptc.ctex", "res://.godot/imported/survivor1_flame_a.png-375ac8f4191fe18e53db763ecbf6dde7.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1
