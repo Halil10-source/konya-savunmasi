@@ -74,8 +74,10 @@ void fragment() {
 		nc = wx_night(nc, dc);
 		float ld = dot(dc, vec3(0.3, 0.59, 0.11));
 		float ln = dot(nc, vec3(0.3, 0.59, 0.11));
-		float f = clamp(ln / max(ld, 0.04) * 1.25, min_light, 1.35);
-		vec3 tint = mix(vec3(0.62, 0.72, 1.0), vec3(1.0, 0.82, 0.62), clamp(f * 1.4 - 0.15, 0.0, 1.0));
+		float f0 = ln / max(ld, 0.04) * 1.25;
+		// elektrik kesintisinde en az aydınlanma da düşer; ışığın rengi gerçek ışığa göre seçilir (karanlıkta soğuk)
+		float f = clamp(f0, mix(min_light, min(min_light, 0.46), weather.z), 1.35);
+		vec3 tint = mix(vec3(0.62, 0.72, 1.0), vec3(1.0, 0.82, 0.62), clamp(min(f, max(f0, 0.4)) * 1.4 - 0.15, 0.0, 1.0));
 		vec3 alb = col.rgb;
 		col.rgb *= mix(vec3(1.0), tint * f, night_amount);
 		col.rgb += alb * fx_light(decal > 0.5 ? cpos : foot) * night_amount;
