@@ -69,6 +69,9 @@ func _flip_sprite(book: String) -> Sprite2D:
 	mt.set_shader_parameter("grid", Vector2(float(me["cols"]), float(me["rows"])))
 	mt.set_shader_parameter("noise_tex", noise_tex)
 	mt.set_shader_parameter("seed", randf())
+	if book == "burst1":
+		mt.set_shader_parameter("expo", 0.8)
+		mt.set_shader_parameter("sway", 0.3)
 	s.material = mt
 	return s
 

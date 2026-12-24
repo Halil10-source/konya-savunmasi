@@ -1620,7 +1620,7 @@ func _debug_booms() -> void:
 			for b in fx.boom.blasts:
 				if b["on"] and not b.has("shown"):
 					b["shown"] = true
-					b["t"] = [0.25, 0.7][i - 4] if fuel else ages[i]
+					b["t"] = [0.55, 1.15][i - 4] if fuel else ages[i]
 	fx.boom.lights.clear()
 	fx.boom._process(0.0)
 	fx.boom._push_lights()
