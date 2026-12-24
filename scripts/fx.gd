@@ -647,9 +647,6 @@ func scar(k: String, wpos: Vector2, z: float, size: float) -> void:
 
 
 func _scar_add(o: Dictionary) -> void:
-	if crater_tex == null and ResourceLoader.exists("res://assets/fx/crater.png"):
-		crater_tex = load("res://assets/fx/crater.png")
-		crater_meta = JSON.parse_string(FileAccess.get_file_as_string("res://assets/fx/crater.json"))
 	var s := Sprite2D.new()
 	if o["k"] == "c":
 		if crater_tex == null:
@@ -705,6 +702,9 @@ func scars_out() -> Array:
 func scars_in(list: Array, night_: int) -> void:
 	clear_scars()
 	scar_night = night_
+	if crater_tex == null and ResourceLoader.exists("res://assets/fx/crater.png"):
+		crater_tex = load("res://assets/fx/crater.png")
+		crater_meta = JSON.parse_string(FileAccess.get_file_as_string("res://assets/fx/crater.json"))
 	for e in list:
 		if e is Array and e.size() >= 8 and night_ - int(e[7]) < SCAR_AGE.size() and night_ >= int(e[7]):
 			_scar_add({"k": String(e[0]), "p": Vector2(e[1], e[2]), "z": float(e[3]), "s": float(e[4]), "i": int(e[5]), "flip": bool(e[6]), "n": int(e[7])})
@@ -990,12 +990,12 @@ func flame_jet(who, from: Vector2, dir: Vector2, z: int) -> void:
 		_jets[who] = j
 	var sp: Sprite2D = j["spr"]
 	var me: Dictionary = boom.books["jet1"]["meta"]
-	var full := float(me["span_m"]) * 0.86 * float(iso.px_per_m)
+	var full := float(me["span_m"]) * 0.60 * float(iso.px_per_m)
 	sp.offset = -Vector2(float(me["x0"]) / float(me["span_m"]) * float(me["px"]), float(me["foot"][1]) - float(me["z0"]) * 0.819 / float(me["span_m"]) * float(me["px"]))
 	sp.position = from
 	sp.z_index = z
 	sp.rotation = dir.angle()
-	sp.scale = Vector2(j["k0"] * dir.length() / full, j["k0"] * clampf(dir.length() / full, 0.75, 1.1))
+	sp.scale = Vector2(j["k0"] * dir.length() / full, j["k0"] * clampf(dir.length() / full, 0.75, 1.25))
 	sp.material.set_shader_parameter("flip", 0.0)
 	if j.has("tw") and j["tw"].is_valid():
 		j["tw"].kill()

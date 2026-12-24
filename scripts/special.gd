@@ -474,6 +474,7 @@ func _truck_drive(k: int, c: Vector2, dt: float) -> void:
 	if k >= 7:
 		var q2: Vector2 = tk["a"].lerp(tk["b"], f.rng.randf())
 		f.fx.sparks(f.iso.screen(q2, 3.0), f.iso.sort_z(q2, 0.0) + 4, 1.4)
+	_crush()
 	# önüne çıkanı ezer
 	for z in f.zombies:
 		if z.alive() and z.kind != "boss" and Geometry2D.get_closest_point_to_segment(z.pos, tk["a"], tk["b"]).distance_to(z.pos) < f.m(1.15) + z.r:
@@ -495,7 +496,12 @@ func _truck_rest() -> void:
 	for i in 6:      # yolda engel: zombiler çevresinden dolanır
 		var q: Vector2 = tk["a"].lerp(tk["b"], i / 5.0)
 		f.g_obs.append(Vector3(q.x, q.y, f.m(1.15)))
-	# altında kalan mayın ve variller patlar
+	_crush()
+	_say("KASASI AÇILDI: İÇİ DOLU. Yakıt deposuna ateş edersen hepsi birden gider.", Color(1.0, 0.72, 0.36), 4.5)
+
+
+## Altında kalan mayın ve variller patlar.
+func _crush() -> void:
 	for mn in f.mines:
 		if mn["armed"] and _under(mn["p"]):
 			mn["armed"] = false
@@ -504,7 +510,6 @@ func _truck_rest() -> void:
 	for b in f.barrels:
 		if b["spr"].visible and _under(b["p"]):
 			f._explode_barrel(b)
-	_say("KASASI AÇILDI: İÇİ DOLU. Yakıt deposuna ateş edersen hepsi birden gider.", Color(1.0, 0.72, 0.36), 4.5)
 
 
 func _under(p: Vector2) -> bool:
@@ -522,7 +527,7 @@ func _truck_fires(_dt: float) -> void:
 
 func _truck_fire(where: String, size: float, as_: String, z: float) -> void:
 	var p: Vector2 = tk[where]
-	var n: Node2D = f.fx.fire(f.iso.screen(p, z), f.iso.sort_z(p + Vector2(0, 14), 0.0) + 6, size, null, {"as": as_, "at": Vector3(p.x, p.y, z), "free": true})
+	var n: Node2D = f.fx.fire(f.iso.screen(p, z), f.iso.sort_z(p if where == "mouth" else tk["a"], 0.0) + 4, size, null, {"as": as_, "at": Vector3(p.x, p.y, z), "free": true})
 	tk["fires"].append(n)
 	tk["nodes"].append(n)
 
@@ -667,7 +672,7 @@ func _guests(dt: float) -> void:
 			return
 		var gain: int = won * (18 + 3 * f.night_n)
 		f.stats["scrap"] += gain
-		result.append("%d kişiden %d'i gara ulaştı: +%d hurda." % [n, won, gain])
+		result.append("Yaralı gruptan %d / %d kişi gara ulaştı: +%d hurda." % [won, n, gain])
 		f.game.state["meds"] = int(f.game.state.get("meds", 0)) + (2 if won == n else 1)
 		result.append("Yanlarındaki çantadan ilaç çıktı: +%d ilaç." % (2 if won == n else 1))
 		if won == n:
@@ -689,7 +694,8 @@ func _add_guest(i: int) -> void:
 	g.view = f._new_view(nm)
 	g.view.set_fade(0.0)
 	g.view.param("tone", GUEST_TONE[i])
-	g.view.param("min_light", 0.5)
+	g.view.param("min_light", 0.56)
+	g.view.param("rim", 0.4)
 	guests.append(g)
 
 

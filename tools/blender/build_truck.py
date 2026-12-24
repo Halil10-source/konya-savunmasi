@@ -397,9 +397,19 @@ for k in order:
     if x + w > WA:
         x, y, rowh = 0, y + rowh + 2, 0
     place[k] = (x, y); x += w + 2; rowh = max(rowh, h)
+
+
+def soft(a):
+    """Yere düşen gölge kare kenarında kesilmesin: gövde dışındaki yarı saydam yer kenara doğru söner."""
+    h, w = a.shape[:2]; e = np.minimum(np.minimum(np.arange(w)[None, :], w - 1 - np.arange(w)[None, :]), np.minimum(np.arange(h)[:, None], h - 1 - np.arange(h)[:, None])) / 95.0
+    e = np.clip(e, 0, 1); e = e * e * (3 - 2 * e); body = np.clip((a[..., 3] - 0.93) / 0.07, 0, 1); lit = np.clip(a[..., :3].max(-1) / 0.06, 0, 1); k = np.maximum(body, lit)
+    a[..., 3] *= k + (1 - k) * e * 0.82
+    return a
+
+
 HA = (y + rowh + 3) // 4 * 4; dA, nA = np.zeros((HA, WA, 4), np.float32), np.zeros((HA, WA, 4), np.float32)
 for k, (d, n) in enumerate(ims):
-    x, y = place[k]; h, w = d.shape[:2]; d = d.copy(); d[..., 3] = n[..., 3]; dA[y:y + h, x:x + w] = d; nA[y:y + h, x:x + w] = n; meta["frames"][k]["rect"] = [x, y, w, h]
+    x, y = place[k]; h, w = d.shape[:2]; d = d.copy(); n = soft(n.copy()); d[..., 3] = n[..., 3]; dA[y:y + h, x:x + w] = d; nA[y:y + h, x:x + w] = n; meta["frames"][k]["rect"] = [x, y, w, h]
 for nm, a in (("truck", dA), ("truck_n", nA)):
     o_ = bpy.data.images.new(nm, WA, HA, alpha=True); o_.alpha_mode = "CHANNEL_PACKED"; o_.pixels.foreach_set(a[::-1].ravel()); o_.filepath_raw = os.path.join(args.out, nm + ".png"); o_.file_format = "PNG"; o_.save()
 json.dump(meta, open(os.path.join(args.out, "truck.json"), "w"), indent=1)

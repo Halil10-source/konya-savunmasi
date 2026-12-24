@@ -88,7 +88,7 @@ func setup(p_game) -> void:
 		var lb := _make_label(w["id"])
 		lb.set_meta("at", Vector2(w["label"][0], w["label"][1]))
 		labels[w["id"]] = lb
-	base_depth = load(DIR + "base_d.png")
+	base_depth = load(DIR + "base_d.webp")
 	_setup_nav()
 	for f in L["fx"]:
 		_add_fx(f, base_fx, top_layer)
@@ -103,7 +103,7 @@ var asked: Array = []
 
 func _tex_list(k: int) -> Array:
 	k = clampi(k, 0, (L["steps"] as Array).size() - 1)
-	var a := [DIR + "base.png", DIR + "ground.png", DIR + "t%02d.png" % k, DIR + "t%02d_d.png" % k]
+	var a := [DIR + "base.png", DIR + "ground.png", DIR + "t%02d.png" % k, DIR + "t%02d_d.webp" % k]
 	for n in PEOPLE:
 		if game.char_meta.has(n + "_work"):
 			a.append("res://assets/characters/%s_work.png" % n)
@@ -220,7 +220,7 @@ func set_step(k: int) -> void:
 	train_spr.texture = _take_tex(DIR + "t%02d.png" % k)
 	train_spr.position = Vector2(iso.sx0, iso.sy0) + Vector2(c[0], c[1]) / float(iso.img_scale)
 	train_spr.visible = true
-	_set_depth(_take_tex(DIR + "t%02d_d.png" % k), Vector2i(int(c[0]), int(c[1])))
+	_set_depth(_take_tex(DIR + "t%02d_d.webp" % k), Vector2i(int(c[0]), int(c[1])))
 	_set_nav(step_data["cells"])
 	for f in step_fx:
 		if is_instance_valid(f.get("node")):

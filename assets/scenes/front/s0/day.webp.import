@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dibbytnsk4str"
-path.bptc="res://.godot/imported/day.webp-f296dbba06e5feb1b4fe3f545292bd82.bptc.ctex"
-path.astc="res://.godot/imported/day.webp-f296dbba06e5feb1b4fe3f545292bd82.astc.ctex"
+path.s3tc="res://.godot/imported/day.webp-f296dbba06e5feb1b4fe3f545292bd82.s3tc.ctex"
+path.etc2="res://.godot/imported/day.webp-f296dbba06e5feb1b4fe3f545292bd82.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/scenes/front/s0/day.webp"
-dest_files=["res://.godot/imported/day.webp-f296dbba06e5feb1b4fe3f545292bd82.bptc.ctex", "res://.godot/imported/day.webp-f296dbba06e5feb1b4fe3f545292bd82.astc.ctex"]
+dest_files=["res://.godot/imported/day.webp-f296dbba06e5feb1b4fe3f545292bd82.s3tc.ctex", "res://.godot/imported/day.webp-f296dbba06e5feb1b4fe3f545292bd82.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.95
 compress/uastc_level=0

@@ -31,7 +31,7 @@ for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.g
 if os.path.exists("assets/scenes/back/loco_d.png.import"):
     setp("assets/scenes/back/loco_d.png.import", **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 # üs derinlikleri oyunda işlemcide birleştirilir (Image.blit_rect): doku değil Image olarak içe aktarılır
-for f in glob.glob("assets/scenes/back/base_d.png") + glob.glob("assets/scenes/back/t[0-9][0-9]_d.png"):
+for f in glob.glob("assets/scenes/back/base_d.webp") + glob.glob("assets/scenes/back/t[0-9][0-9]_d.webp"):
     im = f + ".import"
     if not os.path.exists(im) or 'importer="image"' not in open(im).read():
         open(im, "w").write('[remap]\n\nimporter="image"\ntype="Image"\n\n[deps]\n\nsource_file="res://%s"\n\n[params]\n' % f)
