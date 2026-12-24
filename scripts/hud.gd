@@ -564,9 +564,12 @@ func show_night(n: int) -> void:
 	var wtxt: String = game.data.WEATHER_TEXT.get(game.front.weather, "")
 	if wtxt != "":
 		sub = wtxt + "\n" + sub
+	var sp: Dictionary = game.data.SPECIALS.get(game.front.special.kind, {})
+	if not sp.is_empty():
+		sub = String(sp["name"]) + "\n" + String(sp["tip"]) + "\n" + sub
 	if not game.front.goal.is_empty():
 		sub += "\nGÖREV: %s  (+%d hurda)" % [game.front.goal["text"], game.front.goal["scrap"]]
-	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" else 2.2)
+	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" or not sp.is_empty() else 2.2)
 
 
 func data_types_from() -> Dictionary:
@@ -711,6 +714,9 @@ func refresh_day() -> void:
 		btn_night.text = "GECE %d" % int(game.state["night"])
 		if int(game.state["night"]) % 5 == 0:
 			lbl_train.text += "\nBu gece dev bekleniyor: " + String(D.BOSSES[D.boss_of(int(game.state["night"]))]["name"])
+		var spk: String = D.special_of(int(game.state["night"]))
+		if spk != "":
+			lbl_train.text += "\n" + String(D.SPECIALS[spk]["day"])
 	var dw: float = dock.get_combined_minimum_size().x
 	dock.offset_left = -dw / 2.0
 	dock.offset_right = dw / 2.0

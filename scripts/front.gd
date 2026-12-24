@@ -17,6 +17,7 @@ const HumanLib = preload("res://scripts/human_lib.gd")
 const Gore = preload("res://scripts/gore.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Zed = preload("res://scripts/zed.gd")
+const Special = preload("res://scripts/special.gd")
 const ACTOR_SHADER = preload("res://shaders/actor.gdshader")
 const MAP_SHADER = preload("res://shaders/map_bg.gdshader")
 
@@ -29,6 +30,7 @@ var fx
 var gore                 # kan, et, kopan parçalar
 var crew                 # savunmacıların siper davranışı
 var zed                  # zombi gövdesi: yürüyüş, sarsılma, kopma, ölüm
+var special                  # özel geceler (special.gd)
 var hum                  # insan/zombi sayfaları deposu
 var night_sheets := {}   # tür -> bu gece görünen sayfalar
 var last_sheet := {}          # tür -> son çıkan sayfa
@@ -159,6 +161,15 @@ func setup(p_game) -> void:
 	crew.setup(self)
 	zed = Zed.new()
 	zed.setup(self)
+	fx.scar_ok = func(p: Vector2) -> bool:
+		if holding or p.x < g_bx + m(1.6) or p.x > g_quay - m(1.0) or p.y < g_by0 + m(1.0) or p.y > g_by1 - m(1.0):
+			return false
+		for o in g_obs:
+			if Vector2(o.x, o.y).distance_to(p) < o.z + m(0.4):
+				return false
+		return true
+	special = Special.new()
+	special.setup(self)
 	bar = Barricade.new()
 	actor_layer.add_child(bar)
 	var blk: Array = L["block"]
@@ -202,7 +213,7 @@ func rebuild_fx() -> void:
 		var kind: String = f["kind"]
 		var s := float(f.get("s", 1.0))
 		if kind == "fire":
-			amb_fires.append(fx.fire(sp, iso.sort_z(p, 0) + 20, s, true))
+			amb_fires.append(fx.fire(sp, iso.sort_z(p, 0) + 20, s, null, {"as": f.get("as", "drum"), "at": Vector3(p.x, p.y, f["p"][2]), "cut": f.get("cut", 0.0)}))
 		else:
 			var g: Sprite2D = fx.lamp_glow(sp, f.get("cold", false))
 			match kind:
@@ -371,7 +382,8 @@ func _warm() -> void:
 	for i in 4:
 		fx.boom.trail_to(tr, sp + Vector2(i * 30.0, -i * 10.0))
 	fx.boom.end_trail(tr)
-	fx.fire(sp, 100, 1.0, true)
+	for k in fx.FIRES:
+		fx.fire(sp, 100, 1.0, null, {"as": k, "at": Vector3(c.x, c.y, 0.0)})
 
 
 var warm_snd: Array = []
@@ -406,6 +418,8 @@ func _prepare_sheets(crew_names: Array) -> void:
 	var kinds := {}
 	for e in plan:
 		kinds[e[0]] = true
+	for k in special.kinds:
+		kinds[k] = true
 	var names: Array = crew_names.duplicate()
 	var r := RandomNumberGenerator.new()
 	r.seed = night_n * 7919 + 13
@@ -418,7 +432,7 @@ func _prepare_sheets(crew_names: Array) -> void:
 			if HumanLib.Sheet.exists(n):
 				all.append(n)
 		if k == "boss":                    # devler sırayla gelir; son gecede üçü birden
-			var bs: Array = data.BOSSES.keys() if game.state.get("final", false) else [data.boss_of(night_n)]
+			var bs: Array = data.BOSSES.keys() if game.state.get("final", false) else [data.boss_of(night_n) if special.boss_sheet() == "" else special.boss_sheet()]
 			bs = bs.filter(func(q): return HumanLib.Sheet.exists(q))
 			if not bs.is_empty():
 				all = bs
@@ -520,9 +534,11 @@ func sweep() -> void:
 				n.queue_free()
 	fire_areas.clear()
 	fx.clear_decals()
+	fx.clear_scars()
 	fx.clear_jets()
 	fx.boom.clear()
 	gore.clear()
+	special.clear()
 	hero = null
 	cross.queue_redraw()
 	laser.queue_redraw()
@@ -545,20 +561,22 @@ func start_night(n: int) -> void:
 	holding = true
 	warm_n = 0
 	var wk: String = OS.get_environment("ST_WX")
-	set_weather(wk if wk != "" else data.weather_of(n, game.state.get("final", false)))
 	aim_settle = 0.0
 	settle_target = null
 	plan = Events.scale_plan(data.night_plan(n, rng), Events.mod(game, "count"), rng)
 	if game.state.get("final", false):
 		plan.append(["boss", plan[-1][1] + 4.0])
 		plan.append(["boss", plan[-1][1] + 10.0])
+	plan = special.plan(n, plan)
+	set_weather(wk if wk != "" else special.weather(data.weather_of(n, game.state.get("final", false))))
 	plan_i = 0
-	total_enemies = plan.size()
+	total_enemies = plan.size() + special.pending()
 	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can)
 		for e in plan:
 			e[0] = OS.get_environment("ST_KIND").get_slice(":", 0)
-	_prepare_sheets(_crew_sheets())
+	_prepare_sheets(_crew_sheets() + special.sheets())
 	sweep()
+	fx.scars_in(game.state.get("scars", []), n)
 	dmg_k = data.night_dmg(n)
 	mercy_k = 1.0 - 0.08 * mini(4, int(game.state.get("mercy", 0)))      # aynı gecede yenildikçe sürü biraz hafifler
 	bar.set_state(lvl("siper"), lvl("tel"), game.state.get("bar_hp", []), game.state.get("wire_hp", []))
@@ -666,6 +684,7 @@ func start_night(n: int) -> void:
 			barrels[-1]["spr"].modulate = Color(0.66, 0.6, 0.56)      # solmuş, kirli boya
 	grenades = lvl("el_bombasi") + int(game.state.get("bonus_gren", 0))
 	molotovs = lvl("molotof")
+	special.begin()
 	aim = Vector2(m(6.0), 0)
 	aim_active = true
 	skill_mode = ""
@@ -736,6 +755,11 @@ func _process(delta: float) -> void:
 	position = fx.shake_offset(delta)
 	for f in amb_fires:
 		fx.flicker(f, t)
+	for i in range(corpse_fires.size() - 1, -1, -1):
+		if is_instance_valid(corpse_fires[i]):
+			fx.flicker(corpse_fires[i], t)
+		else:
+			corpse_fires.remove_at(i)
 	cross.queue_redraw()
 	laser.queue_redraw()
 	if not running:
@@ -761,6 +785,7 @@ func _process(delta: float) -> void:
 	gore.tick(delta)
 	zed.tick(delta)
 	_spawn(delta)
+	special.tick(delta)
 	_build_grid()
 	for z in zombies:
 		_update_zombie(z, delta)
@@ -810,7 +835,7 @@ func _process(delta: float) -> void:
 			running = false
 			finished.emit(false)
 		return
-	if plan_i >= plan.size() and _alive_count() == 0 and not ending:
+	if plan_i >= plan.size() and _alive_count() == 0 and not ending and not special.busy():
 		ending = true
 		running = false
 		finished.emit(true)
@@ -1023,7 +1048,7 @@ func _alive_count() -> int:
 
 
 func remaining() -> int:
-	return plan.size() - plan_i + _alive_count()
+	return plan.size() - plan_i + _alive_count() + special.pending()
 
 
 # ------------------------------------------------------------------ doğma
@@ -1124,6 +1149,8 @@ func _update_zombie(z, delta: float) -> void:
 	if z.state == "dead":
 		return
 	z.view.tick(delta)
+	if z.hid:
+		return
 	z.voice_cd -= delta
 	if z.voice_cd <= 0.0:
 		_zombie_voice(z)
@@ -1139,8 +1166,7 @@ func _update_zombie(z, delta: float) -> void:
 		z.burn -= delta
 		_hurt(z, 12.0 * delta * (1 + lvl("yanici")) * 0.6, Vector2.ZERO, false, true)
 		if z.burn_fx:
-			var bp = z.view.point("chest")
-			z.burn_fx.position = bp if bp != null else iso.screen(z.pos, z.z) + Vector2(0, -24)
+			_burn_follow(z)
 		if z.burn <= 0.0 and z.burn_fx:
 			z.burn_fx.queue_free()
 			z.burn_fx = null
@@ -1194,8 +1220,17 @@ func _update_zombie(z, delta: float) -> void:
 			if z.pos.x < bx - m(0.2):
 				z.state = "breach"
 			else:
+				var gu = special.bait(z) if special.kind == "yarali" and z.kind != "boss" else null      # yakındaki yaralıya yönelir
+				if gu != null:
+					if z.pos.distance_to(gu.pos) < z.r + m(0.55):
+						z.state = "attack"
+						z.target_def = gu
+						z.atk_cd = 0.35
+					target = gu.pos
 				var gap: float = bar.nearest_gap(z.pos.y)
-				if gap != INF and absf(gap - z.pos.y) < m(4.5):
+				if gu != null:
+					pass
+				elif gap != INF and absf(gap - z.pos.y) < m(4.5):
 					target = Vector2(bx - m(1.2), gap)
 				else:
 					var si: int = bar.seg_at(z.lane_y)
@@ -1272,7 +1307,7 @@ func _update_zombie(z, delta: float) -> void:
 		"attack":
 			var d = z.target_def
 			if d == null or not d.alive() or z.pos.distance_to(d.pos) > z.r + m(0.9):
-				z.state = "breach"
+				z.state = "breach" if z.pos.x < bx else "walk"
 			else:
 				z.face = (d.pos - z.pos).normalized()
 				z.atk_cd -= delta
@@ -1483,7 +1518,7 @@ func _place(z) -> void:
 
 # ------------------------------------------------------------------ hasar
 func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) -> bool:
-	if not z.alive():
+	if not z.alive() or z.hid:
 		return false
 	z.hp -= amount
 	if z.boss != "":
@@ -1516,6 +1551,10 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 	if z.burn_fx:
 		z.burn_fx.queue_free()
 		z.burn_fx = null
+		if corpse_fires.size() < 5:      # tutuşmuş ölü yattığı yerde bir süre daha yanar
+			var cf: Node2D = fx.fire(iso.screen(z.pos, z.z), iso.sort_z(z.pos, z.z) + 4, 1.0, null, {"as": "corpse", "at": Vector3(z.pos.x, z.pos.y, z.z), "free": true})
+			fx.fire_out(cf, 2.2, 2.4)
+			corpse_fires.append(cf)
 	var sp: Vector2 = iso.screen(z.pos, z.z)
 	var how := hit_how if dir != Vector2.ZERO else ("burn" if z.burn > 0.0 else "shot")
 	zed.die(z, dir, how)
@@ -1594,6 +1633,24 @@ func debug_fx() -> void:
 	if OS.get_environment("ST_FX") == "2":
 		_debug_booms()
 		return
+	if OS.get_environment("ST_FX") == "3":      # yanan benzin (yeni tutuşan ve eskisi), yanan zombiler, varil, çukurlar
+		_fire_area(Vector2(m(3.2), m(-1.0)), m(1.9), 60.0, 0.0, true)
+		_fire_area(Vector2(m(8.0), m(1.6)), m(1.9), 60.0, 0.0)
+		_explode_barrel({"p": Vector2(m(12.0), m(-1.2)), "spr": _prop("barrel", Vector2(m(12.0), m(-1.2)), 0.0), "hp": 0})
+		for i in 6:
+			fx.scar("c", Vector2(m(4.0 + i * 2.0), m(4.4 - (i % 2) * 1.4)), 0.0, [0.55, 0.7, 0.85, 0.95][i % 4])
+		var n := 0
+		for z in zombies:
+			if z.alive() and z.kind != "boss" and n < 8:
+				z.pos = Vector2(m(5.0 + n * 1.35), m(-4.0 + (n % 2) * 1.0))
+				z.hp = 9999.0
+				if n < 5:
+					_ignite(z, 60.0)
+				elif n < 7:
+					_ignite(z, 60.0)
+					_kill(z, Vector2(1, 0), true)
+				n += 1
+		return
 	var zs := []
 	for z in zombies:
 		if z.alive() and z.state != "enter" and z.kind != "boss":
@@ -1632,7 +1689,7 @@ func debug_fx() -> void:
 				var b := a + Vector2.from_angle(-0.25 + i * 0.012) * m(7.6)
 				fx.flame_jet(self, iso.screen(a, m(1.2)), iso.screen(b, 0.0) - iso.screen(a, m(1.2)), iso.sort_z(a, 0.0) + 5)
 				if i % 12 == 3:
-					_fire_area(b, m(0.8), 2.6, 14.0, 2))
+					_fire_area(b, m(0.8), 2.6, 14.0))
 	if zs.size() > 3:
 		fx.explosion(zs[3].pos + Vector2(m(1.5), 0), zs[3].z, m(2.5), true)
 	var ep := Vector2(bar.x + m(9.0), bar.segs[0]["cy"] + m(4.0))      # her zaman kadrajda bir patlama
@@ -1906,6 +1963,9 @@ func _boss_roar(z, txt: String) -> void:
 
 
 func _hurt_def(d, amount: float, z) -> void:
+	if d is Special.Guest:
+		special.hurt_guest(d, amount)
+		return
 	# tek vuruş kahramanı deviremez: dev terasa çıktığında oyuncunun üç vuruşluk zamanı vardır
 	d.hp -= minf(amount * (1.0 - 0.1 * lvl("gar")), d.max_hp * (0.36 if d.is_hero else 0.75))
 	d.flash = 0.12
@@ -2096,7 +2156,7 @@ func _flame(d) -> void:
 		elif z.burn <= 0.5:
 			_ignite(z, 5.0)
 	if d.ammo % 14 == 0 and d.target != null:
-		_fire_area(d.target.pos, m(0.8), 2.6, 14.0, 2)
+		_fire_area(d.target.pos, m(0.8), 2.6, 14.0)
 
 
 ## Pompalı: saçmalar koni içinde dağılır; her saçma yolundaki ilk zombiye çarpar, mesafe arttıkça zayıflar.
@@ -2167,7 +2227,7 @@ const FIRE_X := 17.5
 
 
 func _in_fire_zone(z, long_range: bool) -> bool:
-	return (long_range or z.pos.x < m(FIRE_X)) and iso.screen(z.pos, z.z).x < view_r
+	return not z.hid and (long_range or z.pos.x < m(FIRE_X)) and iso.screen(z.pos, z.z).x < view_r
 
 
 func _pick_target(d):
@@ -2276,6 +2336,20 @@ func _hero_fire(d, delta: float) -> void:
 						if b["hp"] <= 0:
 							_explode_barrel(b)
 					return
+	var tank = special.tank_at(aim, m(1.1))      # yatan kamyonun yakıt deposu
+	if tank != null:
+		d.face = (tank - d.pos).normalized()
+		if d.cd <= 0.0 and ammo > 0:
+			if hero_gun == "glauncher":
+				d.cd = 1.0 / hero_stats["rate"]
+				ammo -= 1
+				_lob(d, tank, hero_stats["dmg"], m(float(hero_stats["radius"])))
+				if ammo <= 0:
+					reload_t = hero_stats["reload"]
+			else:
+				_hero_shot_at_point(d, tank, m(0.5))
+				special._hit_tank(float(hero_stats["dmg"]))
+		return
 	var best = null
 	var bd := aim_r
 	for z in zombies:
@@ -2468,6 +2542,33 @@ func _hero_shot_at_point(d, p: Vector2, rad: float) -> void:
 		reload_t = hero_stats["reload"]
 
 
+var corpse_fires: Array = []
+
+
+## Bedendeki alev zombiyle yürür; hızlı gidende geriye yatar.
+func _burn_follow(z) -> void:
+	var n: Node2D = z.burn_fx
+	var sp: Vector2 = iso.screen(z.pos, z.z)
+	var dt := maxf(get_process_delta_time(), 0.001)
+	var back: float = clampf((n.position.x - sp.x) / dt * 0.0055, -0.42, 0.42)      # alev gidişin tersine yatar
+	n.position = sp
+	for pt in n.get_meta("parts"):      # biri gövdenin arkasında, ötekiler önünde; her dil bedenin kendi yerinden çıkar
+		var s: Sprite2D = pt[0]
+		var q: Variant = z.view.point(pt[2])
+		if q == null:
+			q = z.view.point("waist")
+		var to: Vector2 = pt[3] if q == null else (q as Vector2) - sp + Vector2((pt[3] as Vector2).x * 0.5, 7.0)
+		s.position = s.position.lerp(to, 1.0 - exp(-14.0 * dt))
+		s.skew = lerpf(s.skew, back, 1.0 - exp(-5.0 * dt))
+		s.z_index = z.view.z_index + pt[1]
+	var mats: Array = n.get_meta("mats")
+	for i in mats.size():
+		mats[i].set_shader_parameter("base", Vector4(0.0, sp.y + n.get_meta("parts")[i][0].position.y, 0.0, 0.0))
+	var lm: ShaderMaterial = n.get_meta("light")
+	lm.set_shader_parameter("src", Vector3(sp.x, (sp.y + z.z * iso.ce) / iso.se + 6.0, z.z + 40.0))
+	fx.flicker(n, t)
+
+
 func _ignite(z, dur: float) -> void:
 	if z.spec.get("fireproof", false):
 		return
@@ -2475,7 +2576,8 @@ func _ignite(z, dur: float) -> void:
 	if not z.legless and z.spec["mass"] < 2.5 and rng.randf() < 0.75:
 		z.flail = true
 	if z.burn_fx == null:
-		z.burn_fx = fx.fire(iso.screen(z.pos, z.z), 3800, 0.45, false)
+		z.burn_fx = fx.fire(iso.screen(z.pos, z.z), z.view.z_index + 1, 0.9 if z.legless else z.view.size_k * float(BODY_K.get(z.sheet, BODY_K.get(z.kind, 1.0))), null,
+			{"as": "crawl" if z.legless else "body", "at": Vector3(z.pos.x, z.pos.y, z.z), "free": true})
 
 
 # ------------------------------------------------------------------ tuzaklar, el bombası, molotof
@@ -2517,6 +2619,7 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool, fuel := false) -
 				killed += 1
 			_blast_victim(z, p, radius + z.r, 2.0 if big else 1.0)
 	_blast_wave(p, radius, 2.0 if big else 1.0)
+	special.blast(p, radius, dmg)
 	# yakındaki siper de hasar alır
 	if absf(p.x - bar.x) < radius:
 		var i: int = bar.seg_at(p.y)
@@ -2525,34 +2628,34 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool, fuel := false) -
 	return killed
 
 
-func _fire_area(p: Vector2, r: float, dur: float, dps: float, tongues := 6) -> void:
+## Yere saçılıp yanan benzin: tek, bütün bir alev gölü. ign: gözümüzün önünde tutuşur (şişe kırıldığında).
+func _fire_area(p: Vector2, r: float, dur: float, dps: float, ign := false) -> void:
 	var z0 := height_at(p)
-	var nodes := []
-	for k in tongues:
-		var a := k * TAU / tongues + rng.randf() * 0.5
-		var q := p + Vector2(cos(a), sin(a)) * r * rng.randf_range(0.2, 0.8)
-		nodes.append(fx.fire(iso.screen(q, z0), iso.sort_z(q, z0) + 10, rng.randf_range(0.5, 0.9), k % 3 == 0))
-	nodes.append(fx.fire(iso.screen(p, z0), iso.sort_z(p, z0) + 10, 1.0 if tongues > 3 else 0.6, tongues > 3))
+	var n: Node2D = fx.fire(iso.screen(p, z0), iso.sort_z(p, z0) + 10, r / m(1.9), null, {"as": "pool", "at": Vector3(p.x, p.y, z0), "ign": ign})
 	fx.boom.burn_mark(p, z0, r / m(2.2))
-	fire_areas.append({"p": p, "r": r, "t": dur, "dps": dps, "nodes": nodes})
+	fx.scar("b", p, z0, r / m(2.2))
+	fire_areas.append({"p": p, "r": r, "t": dur, "dps": dps, "nodes": [n]})
 
 
 func _update_fire_areas(delta: float) -> void:
 	for i in range(fire_areas.size() - 1, -1, -1):
 		var f: Dictionary = fire_areas[i]
 		f["t"] -= delta
-		for n in f["nodes"]:
-			fx.flicker(n, t)
-		for z in zombies:
-			if z.alive() and z.pos.distance_to(f["p"]) < f["r"] + z.r and not z.spec.get("fireproof", false):
-				_hurt(z, f["dps"] * delta, Vector2.ZERO, false, true)
-				if z.burn <= 0.5 and z.alive():
-					_ignite(z, 3.0)
-		if f["t"] <= 0.0:
+		if f["t"] > -1.4:
 			for n in f["nodes"]:
-				var tw: Tween = n.create_tween()
-				tw.tween_property(n, "modulate:a", 0.0, 1.0)
-				tw.tween_callback(n.queue_free)
+				if is_instance_valid(n):
+					fx.flicker(n, t)
+		if f["t"] > 0.0:
+			special.fire(f["p"], f["r"], delta)
+			for z in zombies:
+				if z.alive() and z.pos.distance_to(f["p"]) < f["r"] + z.r and not z.spec.get("fireproof", false):
+					_hurt(z, f["dps"] * delta, Vector2.ZERO, false, true)
+					if z.burn <= 0.5 and z.alive():
+						_ignite(z, 3.0)
+			if f["t"] < 1.6:      # son saniyelerde benzin azalır, alev çekilir
+				for n in f["nodes"]:
+					fx.fire_out(n, 2.6)
+		elif f["t"] < -1.4:
 			fire_areas.remove_at(i)
 
 
@@ -2594,7 +2697,8 @@ func _update_throws(delta: float) -> void:
 				_explode(th["to"], m(2.8), 230.0, true)
 			else:
 				game.sfx.play("glass", -6.0)
-				_fire_area(th["to"], m(2.2), 6.0, 45.0)
+				_snd("flame", th["to"], height_at(th["to"]), -3.0, 0.05, 60)
+				_fire_area(th["to"], m(2.2), 6.0, 45.0, true)
 			throws.remove_at(i)
 
 

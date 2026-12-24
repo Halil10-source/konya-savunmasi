@@ -10,7 +10,7 @@ def _nz(p, s, seed=0.0):
     return noise.noise(Vector((p[0] * s[0] + seed, p[1] * s[1] + seed * 0.37, p[2] * s[2] - seed)))
 
 
-def cloth2(name, tex, tint, size=0.35, dirt=0.5, blood=0.0, wear=0.35, rough_mul=1.0, sheen=0.15, stripes=None, plaid=None, soot=0.0):
+def cloth2(name, tex, tint, size=0.35, dirt=0.5, blood=0.0, wear=0.35, rough_mul=1.0, sheen=0.15, stripes=None, plaid=None, soot=0.0, dots=None):
     """Kumaş: doku deseni + solma + kir + is + kan (m_blood). stripes: [(z0, z1, renk)] yatay bant (reflektör vb.)."""
     m, nb, b = new_mat(name)
     r = nb.rest()
@@ -27,6 +27,10 @@ def cloth2(name, tex, tint, size=0.35, dirt=0.5, blood=0.0, wear=0.35, rough_mul
         ang = nb.math("ADD", sx.outputs[0], nb.math("MULTIPLY", sx.outputs[1], 0.6))
         w2 = nb.math("GREATER_THAN", nb.math("SINE", nb.math("MULTIPLY", ang, 75.0)), 0.2)
         base = nb.mix(nb.math("MULTIPLY", nb.math("ADD", w1, w2), 0.4), tint, plaid)
+    if dots:                    # basma kumaş: çiçek kümeleri ve yaprakları
+        for sc_, th, cc in ((17.0, 0.30, dots[1]), (24.0, 0.27, dots[0])):
+            v = nb.node("ShaderNodeTexVoronoi"); nb.link(r, v.inputs["Vector"]); v.inputs["Scale"].default_value = sc_
+            base = nb.mix(nb.math("LESS_THAN", nb.math("ADD", v.outputs["Distance"], nb.math("MULTIPLY", nb.noise(r, 90.0, 2.0), 0.16)), th + 0.06), base, cc)
     if stripes:
         sx = nb.node("ShaderNodeSeparateXYZ"); nb.link(r, sx.inputs[0])
         for z0, z1, cc in stripes:
@@ -1335,3 +1339,280 @@ SPECS["boss_sea"] = {"zombie": 1.0, "gender": 1, "muscle": 0.8, "weight": 1.0, "
                      "gore": ("belly",), "gait2": "stomp", "rig": "sea", "extra": [("torso/torso-scale-horiz-incr.target.gz", 1.5), ("torso/torso-scale-depth-incr.target.gz", 0.9), ("stomach/stomach-pregnant-incr.target.gz", 1.2)], "scale": 1.8}
 FRAME_MUL["boss_rail"] = 2.35
 FRAME_MUL["boss_sea"] = 2.25
+
+# ================================================================ ağır zombilerin ikinci görünüşleri
+def _loop(K, z, off, n=20, half=0.21, bone_x=0.0, r=0.0):
+    """Gövdeyi z hizasında saran halka (kemer, kayış)."""
+    pts = []
+    for k in range(n + 1):
+        a = 2 * math.pi * k / n; x = half * math.sin(a)
+        f = K.front(x * 0.92, z) - off if math.cos(a) >= 0 else K.front(x * 0.92, z, True) + off
+        m_ = 0.5 * (K.front(x * 0.92, z) + K.front(x * 0.92, z, True))
+        pts.append((x * 1.06, m_ + (f - m_) * min(1.0, abs(math.cos(a)) * 2.6), z))
+    return pts
+
+
+def _butcher_gear(ch):
+    """Kasap: kanlı deri önlük, belde bıçak kılıfı ve masat, sağ elde satır, sol elde et kancası."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist
+    LTH = cloth2("bu_apron", "brown_leather", (0.40, 0.33, 0.26), 0.5, dirt=0.7, blood=2.4, wear=0.5, sheen=0.0, rough_mul=0.55, soot=0.25); STRAP = plain_mat("bu_strap", (0.10, 0.065, 0.04), 0.6, nz=0.6)
+    STEEL = iron_mat("bu_steel", (0.34, 0.34, 0.34), 0.16, metal=0.85, rough=0.3, blood=1.1); WOOD = plain_mat("bu_wood", (0.12, 0.065, 0.035), 0.65, nz=0.8, scale=22, bumpv=0.3); DARK = iron_mat("bu_dark", (0.08, 0.075, 0.07), 0.4)
+    K.plate(-0.15, 0.15, jn.z - 0.30, jn.z - 0.10, LTH, "spine_03", 0.006, 0.016, cut=0.004, rivets=[], seed=2)
+    K.plate(-0.2, 0.2, w - 0.02, jn.z - 0.27, LTH, "spine_01", 0.006, 0.02, cut=0.004, rivets=[], seed=3, n=11)
+    n, m_ = 13, 9; vs = []; rs = random.Random(6)          # etek kısmı: karından sarkar, altı yırtık
+    for i in range(n):
+        x = -0.25 + 0.5 * i / (n - 1); y0 = K.front(max(-0.2, min(0.2, x)), w - 0.01) - 0.026
+        L_ = 0.47 + 0.05 * math.sin(i * 1.9) - (0.16 if i in (3, 4) else 0.0)
+        for j in range(m_):
+            u = j / (m_ - 1.0)
+            vs.append((x * (1 + 0.10 * u), y0 + 0.05 * u * (1 - u) - 0.045 * u + 0.014 * math.sin(i * 1.55 + 0.6) * u + 0.07 * abs(x / 0.25) ** 3, w + 0.0 - L_ * u + rs.uniform(-0.006, 0.006)))
+    K.mesh(vs, [(i * m_ + j, i * m_ + j + 1, (i + 1) * m_ + j + 1, (i + 1) * m_ + j) for i in range(n - 1) for j in range(m_ - 1)], LTH, "pelvis", thick=0.006, smooth=True)
+    for sx in (-1, 1):
+        K.tube([(sx * 0.14, K.front(sx * 0.14, jn.z - 0.12) - 0.02, jn.z - 0.12), (sx * 0.12, jn.y - 0.09, jn.z + 0.0), (sx * 0.085, jn.y + 0.02, jn.z + 0.05), (sx * 0.05, jn.y + 0.085, jn.z + 0.03), (0, jn.y + 0.1, jn.z + 0.02)], 0.012, STRAP, "spine_03", 6)
+    K.tube(_loop(K, w, 0.034), 0.017, STRAP, "pelvis", 6)
+    # bel: kılıfta iki bıçak ve masat
+    hq = K.P[(np.abs(K.P[:, 2] - (w - 0.12)) < 0.04) & (K.P[:, 0] > 0.05) & (K.P[:, 0] < 0.235)]; bx = min(float(hq[:, 0].max()), 0.21) + 0.004; by = float(np.median(hq[:, 1])) + 0.01
+    K.box((bx, by, w - 0.12), (0.035, 0.11, 0.2), STRAP, "pelvis", None, 0.01)
+    for k, (dx, h_) in enumerate(((-0.025, 0.11), (0.005, 0.12), (0.032, 0.10))):
+        K.tube([(bx, by + dx * 1.2, w - 0.03), (bx + 0.004, by + dx * 1.2, w - 0.03 + h_)], 0.0115, WOOD if k != 1 else STEEL, "pelvis", 8)
+    # satır: sağ avuçta, ağzı aşağı-öne
+    hd, el = J["joint-r-hand"], J["joint-r-elbow"]; f = (hd - el).normalized(); g_ = hd + f * 0.075
+    side = Vector((0, -1, 0)); side = (side - f * side.dot(f)).normalized(); up = side.cross(f).normalized()
+    a, b_ = g_ - side * 0.09, g_ + side * 0.10
+    K.tube([a.lerp(b_, t) for t in (0, 0.3, 0.6, 1.0)], [0.019, 0.016, 0.017, 0.015], WOOD, "hand_r", 10)
+    P_ = lambda u, v, t: b_ + side * u + f * v + up * t
+    out_ = [(-0.01, -0.035), (0.30, -0.055), (0.325, -0.02), (0.32, 0.115), (0.29, 0.15), (0.02, 0.135), (0.0, 0.09)]; vs = []
+    for t in (-0.0045, 0.0045):
+        vs += [P_(u, v, t if v < 0.12 else t * 0.15) for u, v in out_]
+    q = len(out_); K.mesh(vs, [tuple(range(q))[::-1], tuple(range(q, 2 * q))] + [(j, (j + 1) % q, q + (j + 1) % q, q + j) for j in range(q)], STEEL, "hand_r")
+    # et kancası: sol avuçtan sarkan zincir
+    hl, elw = J["joint-l-hand"], J["joint-l-elbow"]; fl = (hl - elw).normalized(); g0 = hl + fl * 0.08
+    K.chain([g0 + Vector((0, -0.03, 0.02)), g0 + fl * 0.12, g0 + fl * 0.26], DARK, "hand_l", 0.006, 0.032)
+    c = g0 + fl * 0.34; sd = Vector((0, -1, 0)); sd = (sd - fl * sd.dot(fl)).normalized()
+    K.tube([g0 + fl * 0.26] + [c + fl * 0.055 * math.sin(t) + sd * 0.055 * math.cos(t) for t in [math.radians(200 - 250 * q_ / 12) for q_ in range(13)]], [0.008] * 11 + [0.006, 0.004, 0.001], STEEL, "hand_l", 8)
+
+
+def _riot_gear(ch):
+    """Çevik kuvvet: vizörlü kask, enselik, omuz-kol-baldır korumaları, sol kola bağlı kırık kalkan."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist; hc = ch.headc; top = J["joint-head-2"]
+    PL = plain_mat("ri_plate", (0.022, 0.024, 0.028), 0.42, nz=0.5, scale=26, bumpv=0.2); HELM = plain_mat("ri_helm", (0.018, 0.022, 0.034), 0.42, nz=0.9, scale=14, bumpv=0.08, coat=0.12); EDGE = plain_mat("ri_edge", (0.05, 0.052, 0.056), 0.7, nz=0.4)
+    VIS = plain_mat("ri_visor", (0.05, 0.062, 0.066), 0.10, 0.15, nz=0.25, bumpv=0.02, coat=0.7); WHT = iron_mat("ri_shield", (0.05, 0.055, 0.06), 0.05, paint=(0.095, 0.105, 0.12), metal=0.1, rough=0.4, blood=1.0)
+    c = Vector((0, hc.y + 0.012, top.z - 0.085))
+    R_ = 0.142; vs = []; fs = []
+    for j in range(9):                           # kubbe
+        e = math.radians(-12 + 102 * j / 8)
+        for i in range(24):
+            a = 2 * math.pi * i / 24; vs.append((math.sin(a) * R_ * math.cos(e), c.y - math.cos(a) * R_ * 1.08 * math.cos(e), c.z + R_ * 0.88 * math.sin(e)))
+    fs = [(j * 24 + i, j * 24 + (i + 1) % 24, (j + 1) * 24 + (i + 1) % 24, (j + 1) * 24 + i) for j in range(8) for i in range(24)]
+    K.mesh(vs, fs, HELM, "head", thick=0.007, smooth=True)
+    # vizör: yarı kalkık, çatlak kenarlı eğri levha
+    n, m_ = 13, 5; vs = []; rs = random.Random(4)
+    for i in range(n):
+        a = math.radians(-74 + 148 * i / (n - 1))
+        for j in range(m_):
+            u = j / (m_ - 1.0); r_ = 0.150 + 0.022 * math.sin(u * 2.2); z = 0.035 - 0.115 * u * (0.72 if i in (8, 9) else 1.0) + (rs.uniform(-0.008, 0.008) if j == m_ - 1 else 0)
+            vs.append((math.sin(a) * r_, c.y - math.cos(a) * r_ * 1.05 - 0.012 * u, c.z + z))
+    K.mesh(vs, [(i * m_ + j, (i + 1) * m_ + j, (i + 1) * m_ + j + 1, i * m_ + j + 1) for i in range(n - 1) for j in range(m_ - 1)], VIS, "head", thick=0.004, smooth=True)
+    K.tube([(math.sin(math.radians(a)) * 0.15, c.y - math.cos(math.radians(a)) * 0.158, c.z + 0.04) for a in range(-84, 85, 14)], 0.0085, EDGE, "head", 6)
+    for sx in (-1, 1):
+        K.lathe((sx * 0.138, c.y - 0.012, c.z + 0.032), (sx, 0, 0), [(0, 0.024), (0.018, 0.024), (0.022, 0.012)], EDGE, "head", 14)
+    vs = []                                      # enselik
+    for i in range(9):
+        a = math.radians(112 + 136 * i / 8)
+        for j in range(4):
+            u = j / 3.0; vs.append((math.sin(a) * (0.137 + 0.012 * u), c.y - math.cos(a) * (0.147 + 0.02 * u), c.z - 0.01 - 0.10 * u))
+    K.mesh(vs, [(i * 4 + j, (i + 1) * 4 + j, (i + 1) * 4 + j + 1, i * 4 + j + 1) for i in range(8) for j in range(3)], PL, "head", thick=0.007, smooth=True)
+    # göğüslük dilimleri ve omuz kapakları
+    for k in range(3):
+        K.plate(-0.155 + 0.012 * k, 0.155 - 0.012 * k, jn.z - 0.19 - 0.095 * k, jn.z - 0.105 - 0.095 * k, PL, "spine_03" if k < 2 else "spine_02", 0.010, 0.03, cut=0.0, rivets=[], seed=12 + k, n=9)
+        K.plate(-0.15, 0.15, jn.z - 0.19 - 0.095 * k, jn.z - 0.105 - 0.095 * k, PL, "spine_03" if k < 2 else "spine_02", 0.010, 0.028, back=True, rivets=[], seed=15 + k)
+    for s_ in ("l", "r"):
+        sh, el, wr = J["joint-%s-shoulder" % s_], J["joint-%s-elbow" % s_], J["joint-%s-hand" % s_]; d = 1 if sh.x > 0 else -1
+        ax = (el - sh).normalized(); o_ = Vector((d, 0, 0)); o_ = (o_ - ax * o_.dot(ax)).normalized(); fw = ax.cross(o_)
+        for k in range(3):                       # omuz: üst üste binen üç dilim
+            vs = []
+            for i in range(9):
+                a = math.radians(-100 + 200 * i / 8); r_ = 0.083 - 0.006 * k
+                for j in range(2):
+                    vs.append(sh + ax * (-0.03 + 0.052 * k + 0.062 * j) + (o_ * math.cos(a) + fw * math.sin(a)) * (r_ + 0.006 * (1 - j)))
+            K.mesh(vs, [(i * 2, (i + 1) * 2, (i + 1) * 2 + 1, i * 2 + 1) for i in range(8)], PL, "upperarm_" + s_, thick=0.008, bev=0.002, smooth=True)
+        af = (wr - el).normalized()
+        if s_ == "r":
+            K.lathe(el + af * 0.05, af, [(0, 0.055), (0.01, 0.06), (0.16, 0.05), (0.17, 0.044)], PL, "lowerarm_r", 14, close=False)
+        kn, an = J["joint-%s-knee" % s_], J["joint-%s-ankle" % s_]; ab = (an - kn).normalized(); fr = Vector((0, -1, 0)); fr = (fr - ab * fr.dot(ab)).normalized(); si = ab.cross(fr)
+        vs = []
+        for i in range(8):                       # baldır koruması
+            a = math.radians(-82 + 164 * i / 7)
+            for j in range(5):
+                u = j / 4.0; vs.append(kn + ab * (0.05 + 0.27 * u) + (fr * math.cos(a) + si * math.sin(a)) * (0.082 - 0.018 * u + 0.006 * math.sin(u * 3)))
+        K.mesh(vs, [(i * 5 + j, (i + 1) * 5 + j, (i + 1) * 5 + j + 1, i * 5 + j + 1) for i in range(7) for j in range(4)], PL, "calf_" + s_, thick=0.008, smooth=True)
+        K.ball(kn + fr * 0.055, 0.062, (1.0, 0.62, 1.1), PL, "calf_" + s_, sub=2)
+    # kırık kalkan: sol ön kola kayışlı, alt yarısı kopmuş
+    el, wr = J["joint-l-elbow"], J["joint-l-hand"]; af = (wr - el).normalized(); o_ = Vector((1 if el.x > 0 else -1, -0.35, 0)); o_ = (o_ - af * o_.dot(af)).normalized(); si = af.cross(o_)
+    c = el.lerp(wr, 0.55) + o_ * 0.085; n, m_ = 11, 9; vs = []; rs = random.Random(9)
+    for i in range(n):
+        u = -1 + 2 * i / (n - 1.0); bot = 0.23 + 0.09 * math.sin(i * 2.3) + rs.uniform(-0.035, 0.035)
+        for j in range(m_):
+            v = -0.36 + (0.36 + bot) * j / (m_ - 1.0); v = max(v, -0.36 + 0.05 * abs(u) ** 6)
+            vs.append(c + si * u * 0.235 - af * -v + o_ * (0.05 * (1 - u * u)))
+    K.mesh(vs, [(i * m_ + j, (i + 1) * m_ + j, (i + 1) * m_ + j + 1, i * m_ + j + 1) for i in range(n - 1) for j in range(m_ - 1) if not (i in (7, 8) and j in (1, 2))], WHT, "lowerarm_l", thick=0.006, smooth=True)
+    K.tube([Vector(vs[i * m_]) for i in range(n)], 0.009, EDGE, "lowerarm_l", 6)
+    for i in (0, n - 1):
+        K.tube([Vector(vs[i * m_ + j]) for j in range(m_)], 0.009, EDGE, "lowerarm_l", 6)
+
+
+def _rope_gear(ch):
+    """Halatlı işçi: emniyet kemeri, omuzdan çapraz halat kangalı, karabinalar, arkadan sürünen kopuk halat."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist
+    WEB = plain_mat("ro_web", (0.55, 0.20, 0.02), 0.75, nz=0.5, scale=40); DK = plain_mat("ro_dk", (0.05, 0.05, 0.055), 0.7, nz=0.5); ROPE = plain_mat("ro_rope", (0.42, 0.36, 0.25), 0.9, nz=0.8, scale=70, bumpv=0.5); STEEL = iron_mat("ro_st", (0.3, 0.3, 0.31), 0.2, metal=0.8, rough=0.35, blood=0.4)
+    K.tube(_loop(K, w + 0.01, 0.022, half=0.165), 0.016, WEB, "pelvis", 6)
+    K.tube(_loop(K, jn.z - 0.2, 0.02, half=0.165), 0.013, WEB, "spine_03", 6)
+    for sx in (-1, 1):
+        fr = []; bk = []
+        for k in range(8):
+            u = k / 7.0; z = w + 0.02 + (jn.z - 0.02 - w) * u; x = sx * (0.10 + 0.015 * math.sin(u * 3))
+            fr.append((x, K.front(x, min(z, jn.z - 0.06)) - 0.016, z)); bk.append((x * 0.8, K.front(x * 0.8, min(z, jn.z - 0.06), True) + 0.016, z))
+        for q in (fr, bk):
+            K.tube(q[:4], 0.011, WEB, "spine_01", 6); K.tube(q[3:6], 0.011, WEB, "spine_02", 6); K.tube(q[5:], 0.011, WEB, "spine_03", 6)
+        K.tube([fr[-1], (sx * 0.105, jn.y, jn.z + 0.045), bk[-1]], 0.012, WEB, "spine_03", 6)
+        s_ = "l" if J["joint-l-knee"].x * sx > 0 else "r"; hp, kn = J["joint-%s-upper-leg" % s_] if ("joint-%s-upper-leg" % s_) in J else Vector((sx * 0.1, jn.y, w - 0.12)), J["joint-%s-knee" % s_]
+        ab = (kn - hp).normalized(); x_ = ab.orthogonal().normalized(); y_ = ab.cross(x_); c = hp + ab * 0.11
+        K.tube([c + (x_ * math.cos(a) + y_ * math.sin(a)) * 0.098 for a in [2 * math.pi * q / 16 for q in range(17)]], 0.012, WEB, "thigh_" + s_, 6)
+    # göğüste sekiz ve karabinalar
+    y = K.front(0, w + 0.03) - 0.04
+    for (x, z, r_, m_) in ((0.0, w + 0.01, 0.028, STEEL), (0.13, w - 0.04, 0.026, STEEL), (0.165, w - 0.045, 0.026, DK), (-0.14, w - 0.04, 0.026, STEEL)):
+        yy = K.front(x * 0.9, w - 0.02) - 0.04
+        K.tube([(x + r_ * 0.62 * math.sin(a), yy, z + r_ * 1.5 * math.cos(a)) for a in [2 * math.pi * q / 12 for q in range(13)]], 0.0055, m_, "pelvis", 6)
+    # omuzdan çapraz kangal: beş tur halat
+    for t in range(5):
+        pts = []
+        for k in range(29):
+            a = 2 * math.pi * k / 28; u = math.cos(a); v = math.sin(a)
+            x = 0.19 * u + 0.012 * math.sin(t * 2.1 + a * 3); z = (jn.z - 0.19) + (0.20 + 0.012 * t) * u + 0.012 * math.cos(t * 1.7 + a * 2)
+            z = min(z, jn.z + 0.045); zz = min(max(z, w), jn.z - 0.06); xx = max(-0.17, min(0.17, x))
+            f_, b_ = K.front(xx, zz) - 0.03 - 0.008 * t, K.front(xx, zz, True) + 0.03 + 0.007 * t; m_ = 0.5 * (f_ + b_)
+            pts.append((x, m_ + (f_ - m_ if v > 0 else b_ - m_) * min(1.0, abs(v) * 2.2), z))
+        K.tube(pts, 0.0105, ROPE, "spine_02", 6)
+    bk = K.front(-0.05, w, True) + 0.03          # arkada sarkan kopuk uç
+    K.tube([(-0.05 + 0.03 * math.sin(k * 0.8), bk + 0.018 * k * 0.8, w - 0.09 * k) for k in range(9)], [0.0105] * 8 + [0.018], ROPE, "pelvis", 6)
+
+
+def _weld_gear(ch):
+    """Yanmış kaynakçı: yüze inmiş kaynak maskesi, kavrulmuş deri önlük parçaları, boyunda hortum."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist; hc = ch.headc
+    MASK = plain_mat("we_mask", (0.026, 0.024, 0.024), 0.5, nz=0.8, scale=20, bumpv=0.35); GL = plain_mat("we_glass", (0.006, 0.010, 0.007), 0.08, 0.1, nz=0.15, bumpv=0, coat=0.6)
+    GLS = plain_mat("we_glow", (0.09, 0.16, 0.10), 0.05, 0.3, nz=0.2, bumpv=0, coat=0.8); LTH = cloth2("we_apron", "brown_leather", (0.075, 0.055, 0.042), 0.5, dirt=1.0, blood=0.5, wear=0.8, sheen=0.0, rough_mul=0.9, soot=1.2); HOSE = plain_mat("we_hose", (0.03, 0.012, 0.01), 0.8, nz=0.8, scale=30)
+    n, m_ = 13, 8; vs = []                      # maske: alın geniş, çene sivri kabuk
+    for i in range(n):
+        a = math.radians(-88 + 176 * i / (n - 1))
+        for j in range(m_):
+            v = j / (m_ - 1.0); r_ = 0.128 + 0.012 * math.sin(v * 3.0) - 0.030 * max(0, v - 0.6) / 0.4
+            vs.append((math.sin(a) * r_, hc.y + 0.02 - (math.cos(a) * (r_ + 0.028) + 0.012 * v), hc.z + 0.135 - 0.27 * v))
+    K.mesh(vs, [(i * m_ + j, (i + 1) * m_ + j, (i + 1) * m_ + j + 1, i * m_ + j + 1) for i in range(n - 1) for j in range(m_ - 1)], MASK, "head", thick=0.006, smooth=True)
+    yb = hc.y + 0.02 - 0.17
+    K.box((0, yb - 0.006, hc.z + 0.03), (0.125, 0.03, 0.075), MASK, "head", None, 0.006); K.box((0, yb - 0.024, hc.z + 0.03), (0.098, 0.006, 0.048), GLS, "head", None, 0.002)
+    K.tube([(math.sin(math.radians(a)) * 0.104, hc.y + 0.012 - math.cos(math.radians(a)) * 0.108, hc.z + 0.055) for a in range(80, 281, 20)], 0.010, HOSE, "head", 6)
+    for sx in (-1, 1):
+        K.lathe((sx * 0.122, hc.y + 0.02, hc.z + 0.085), (sx, 0, 0), [(0, 0.022), (0.016, 0.022), (0.02, 0.01)], MASK, "head", 12)
+    K.plate(-0.13, 0.14, jn.z - 0.36, jn.z - 0.12, LTH, "spine_03", 0.006, 0.014, cut=0.022, rivets=[], seed=22, n=11)
+    n, m_ = 11, 8; vs = []; rs = random.Random(31)
+    for i in range(n):
+        x = -0.17 + 0.34 * i / (n - 1); y0 = K.front(x, w + 0.02) - 0.02; L_ = rs.uniform(0.2, 0.56)
+        for j in range(m_):
+            u = j / (m_ - 1.0); vs.append((x * (1 + 0.1 * u), y0 - 0.05 * u + 0.016 * math.sin(i * 1.7) * u, w + 0.04 - L_ * u))
+    K.mesh(vs, [(i * m_ + j, i * m_ + j + 1, (i + 1) * m_ + j + 1, (i + 1) * m_ + j) for i in range(n - 1) for j in range(m_ - 1)], LTH, "pelvis", thick=0.005, smooth=True)
+    K.tube(_loop(K, w + 0.02, 0.022, half=0.17), 0.013, HOSE, "pelvis", 6)
+    for (s_, k0, k1) in (("r", 0.05, 0.9), ("l", 0.35, 0.95)):       # kavrulmuş uzun eldiven koncu
+        el, wr = J["joint-%s-elbow" % s_], J["joint-%s-hand" % s_]; af = (wr - el).normalized(); L_ = (wr - el).length
+        K.lathe(el + af * L_ * k0, af, [(0, 0.058), (0.012, 0.062), (L_ * (k1 - k0) * 0.6, 0.05), (L_ * (k1 - k0), 0.04)], LTH, "lowerarm_" + s_, 14, close=False)
+    p = Vector((0.06, jn.y - 0.09, jn.z - 0.0)); K.tube([p + Vector((0.05 * math.cos(k * 0.55), -0.02 - 0.01 * k, 0.02 - 0.05 * k)) for k in range(9)], 0.010, HOSE, "spine_03", 7)
+
+
+def _bun_gear(ch):
+    """Ev kadını: ensede çözülmüş topuz, boyunda kopuk boncuk kolye, omuzda örgü yelek parçası."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; hc = ch.headc
+    HR = hair2("bn_hair", (0.085, 0.07, 0.06), 0.12); BEAD = plain_mat("bn_bead", (0.5, 0.42, 0.28), 0.25, nz=0.3, coat=0.3); rs = random.Random(3)
+    c = Vector((0.015, hc.y + 0.145, hc.z + 0.055)); K.ball(c, 0.052, (1.1, 0.85, 1.0), HR, "head", 0.012, 3)
+    for k in range(16):                          # topuzdan kurtulmuş tutamlar
+        a = rs.uniform(0, 6.28); p = c + Vector((math.cos(a) * 0.04, 0.0, math.sin(a) * 0.04)); d = Vector((math.cos(a) * 0.05, rs.uniform(0.01, 0.05), -0.05 - rs.random() * 0.07))
+        K.tube([p, p + d * 0.5 + Vector((0, 0.01, 0.015)), p + d], [0.004, 0.003, 0.001], HR, "head", 5)
+    for k in range(22):
+        a = math.radians(-78 + 156 * k / 21); x = 0.085 * math.sin(a); z = jn.z - 0.005 - 0.075 * math.cos(a)
+        K.ball((x, K.front(x, min(z, jn.z - 0.06)) - 0.008, z), 0.0085, (1, 1, 1), BEAD, "spine_03", sub=1)
+
+
+def _sling_gear(ch):
+    """Yaralı adam: boyundan kolunu tutan kanlı sargı askısı."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]
+    BND = cloth2("sl_band", "rough_linen", (0.40, 0.35, 0.27), 0.3, dirt=0.7, blood=1.6, wear=0.3)
+    K.tube([(-0.12, K.front(-0.12, jn.z - 0.24) - 0.03, jn.z - 0.24), (-0.06, K.front(-0.06, jn.z - 0.1) - 0.02, jn.z - 0.1), (0.04, jn.y - 0.06, jn.z + 0.02), (0.075, jn.y + 0.03, jn.z + 0.045), (0.02, jn.y + 0.085, jn.z + 0.02), (-0.08, jn.y + 0.06, jn.z + 0.02), (-0.14, jn.y - 0.03, jn.z - 0.03), (-0.17, K.front(-0.15, jn.z - 0.2) - 0.03, jn.z - 0.22)], 0.016, BND, "spine_03", 6)
+    el, wr = J["joint-r-elbow"], J["joint-r-hand"]; af = (wr - el).normalized(); L_ = (wr - el).length
+    K.lathe(el + af * 0.0, af, [(0, 0.05), (0.02, 0.062), (L_ * 0.5, 0.056), (L_ * 0.92, 0.046)], BND, "lowerarm_r", 14, close=False)
+
+
+def _child_gear(ch):
+    """Kadın: göğsüne bastırdığı battaniyeye sarılı çocuk, omzunda çapraz çanta."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist
+    BL = cloth2("ch_blanket", "knitted_fleece", (0.46, 0.36, 0.2), 0.3, dirt=0.6, blood=0.2, wear=0.4, plaid=(0.30, 0.10, 0.08)); SK = plain_mat("ch_skin", (0.5, 0.33, 0.25), 0.6, nz=0.3); HR = hair2("ch_hair", (0.1, 0.06, 0.035)); BAG = cloth2("ch_bag", "hessian_230", (0.22, 0.2, 0.13), 0.4, dirt=0.7)
+    zc = jn.z - 0.2; y = K.front(0.0, zc) - 0.085
+    K.ball((0.015, y, zc), 0.1, (1.15, 0.86, 1.65), BL, "spine_03", 0.014, 3); K.ball((-0.055, y - 0.005, zc - 0.13), 0.082, (1.3, 0.95, 0.9), BL, "spine_03", 0.012, 3)
+    K.ball((0.05, y - 0.005, zc + 0.2), 0.064, (0.92, 0.98, 1.1), SK, "spine_03", 0.0, 3); K.ball((0.053, y + 0.008, zc + 0.217), 0.068, (0.95, 0.98, 1.0), HR, "spine_03", 0.007, 3)
+    K.tube([(0.055 + 0.075 * math.cos(a), y + 0.0 + 0.075 * math.sin(a), zc + 0.145 + 0.012 * math.sin(3 * a)) for a in [2 * math.pi * q / 14 for q in range(15)]], 0.022, BL, "spine_03", 6)
+    for (dx, l_) in ((-0.10, 0.12), (-0.05, 0.15)):
+        K.tube([(dx, y, zc - 0.17), (dx - 0.01, y - 0.015, zc - 0.17 - l_ * 0.6), (dx - 0.01, y - 0.02, zc - 0.17 - l_)], [0.03, 0.024, 0.026], SK if dx < -0.07 else BL, "spine_03", 8)
+    bk = K.front(0.1, w - 0.05, True) + 0.05; K.box((0.16, bk - 0.03, w - 0.06), (0.1, 0.16, 0.2), BAG, "pelvis", None, 0.03)
+    K.tube([(0.16, bk, w + 0.04), (0.08, K.front(0.08, jn.z - 0.2, True) + 0.02, jn.z - 0.22), (-0.06, jn.y + 0.09, jn.z + 0.01), (-0.11, jn.y - 0.0, jn.z + 0.035)], 0.012, BAG, "spine_03", 6)
+
+
+def _hurt_gear(ch):
+    """Genç adam: böğründe kan, sırtında küçük çanta, kapüşonu arkada."""
+    K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist
+    BAG = cloth2("hu_bag", "hessian_380", (0.13, 0.15, 0.10), 0.45, dirt=0.7, wear=0.4); HD = cloth2("hu_hood", "jersey_melange", (0.10, 0.12, 0.17), 0.3, dirt=0.6)
+    bk = K.front(0.0, w + 0.3, True); K.box((0.0, bk + 0.07, w + 0.14), (0.27, 0.15, 0.34), BAG, "spine_02", None, 0.045); K.box((0.0, bk + 0.15, w + 0.12), (0.19, 0.05, 0.16), BAG, "spine_02", None, 0.02)
+    for sd in (-1, 1):
+        K.tube([(sd * 0.1, bk + 0.02, w + 0.44), (sd * 0.115, jn.y + 0.02, jn.z - 0.012), (sd * 0.125, K.front(sd * 0.12, jn.z - 0.14) - 0.006, jn.z - 0.14), (sd * 0.13, K.front(sd * 0.13, jn.z - 0.28) - 0.004, jn.z - 0.28)], 0.013, BAG, "spine_03", 6)
+    K.tube([(0.1 * math.sin(a), jn.y + 0.035 - 0.085 * math.cos(a), jn.z + 0.012 + 0.03 * (1 - math.cos(a)) * 0.5) for a in [2 * math.pi * q / 18 for q in range(19)]], 0.03, HD, "spine_03", 8)
+
+
+_RIGS2 = {"hurt": _hurt_gear, "sling": _sling_gear, "child": _child_gear, "bun": _bun_gear, "butcher": _butcher_gear, "riot": _riot_gear, "rope": _rope_gear, "weld": _weld_gear}
+_gear4_ = Char2._gear
+
+
+def _gear4(self):
+    _gear4_(self)
+    if self.s.get("rig") in _RIGS2:
+        _RIGS2[self.s["rig"]](self)
+
+
+Char2._gear = _gear4
+SPECS["brute2"] = {"zombie": 1.0, "gender": 1, "muscle": 0.75, "weight": 1.0, "height": 0.95, "age": 0.6, "skin": (0.5, 0.42, 0.38), "rot": 0.55, "shirt": ("cotton_jersey", (0.46, 0.45, 0.42)), "sleeve": "roll", "tuck": True,
+                   "pants": ("poly_wool_herringbone", (0.13, 0.13, 0.14)), "boots": (0.42, 0.41, 0.38), "boot_top": 0.34, "belt": True, "beard": (0.05, 0.045, 0.04), "tear": 0.3, "cloth_blood": 2.2, "splats": 12, "wounds": 5,
+                   "blood": 1.0, "tilt": -7, "seed": 401, "gore": ("neckhole",), "mouthblood": 1.7, "soot": 0.3, "rig": "butcher",
+                   "extra": [("stomach/stomach-pregnant-incr.target.gz", 1.0), ("torso/torso-scale-horiz-incr.target.gz", 1.0), ("torso/torso-scale-depth-incr.target.gz", 0.5)], "scale": 1.2}
+SPECS["soldier2"] = {"zombie": 1.0, "gender": 1, "muscle": 0.8, "weight": 0.55, "height": 0.68, "skin": ZSK_BLUE, "rot": 0.45, "shirt": ("ribbed_corduroy", (0.05, 0.056, 0.075)), "jacket": True, "sleeve": "long",
+                     "pants": ("ribbed_corduroy", (0.05, 0.055, 0.07)), "boots": (0.03, 0.03, 0.03), "boot_top": 0.3, "belt": True, "gloves": (0.035, 0.035, 0.035), 
+                     "tear": 0.22, "cloth_blood": 1.3, "splats": 7, "wounds": 4, "blood": 0.8, "tilt": -12, "seed": 412, "gore": ("jaw",), "mouthblood": 1.4, "soot": 0.45, "rig": "riot", "gait2": "limp"}
+SPECS["bloater2"] = {"zombie": 1.0, "gender": 0, "muscle": 0.2, "weight": 1.0, "height": 0.42, "age": 0.62, "skin": (0.47, 0.37, 0.41), "rot": 1.0,
+                     "shirt": ("rough_linen", (0.10, 0.19, 0.22), {"dots": ((0.72, 0.62, 0.42), (0.52, 0.13, 0.08))}), "sleeve": "short", "skirt": ("rough_linen", (0.10, 0.19, 0.22), {"dots": ((0.72, 0.62, 0.42), (0.52, 0.13, 0.08))}),
+                     "skirt_z": 0.36, "skirt_loose": 0.03, "hair": ((0.085, 0.07, 0.06), "medium"), "grey": 0.12, "hairloss": 0.3, "tear": 0.24, "cloth_blood": 1.2, "soot": 0.6, "splats": 7, "wounds": 12, "blood": 0.8, "tilt": -9, "seed": 421,
+                     "gore": ("belly",), "mouthblood": 1.5, "gait2": "stiff", "rig": "bun", "extra": [("stomach/stomach-pregnant-incr.target.gz", 1.0), ("torso/torso-scale-horiz-incr.target.gz", 0.8), ("stomach/stomach-pregnant-incr.target.gz", 0.5)], "scale": 1.05}
+SPECS["climber2"] = {"zombie": 1.0, "gender": 1, "muscle": 0.6, "weight": 0.12, "height": 0.8, "skin": ZSK_YELL, "rot": 0.5, "shirt": ("cotton_jersey", (0.12, 0.17, 0.26)), "sleeve": "roll",
+                     "pants": ("denim_fabric_04", (0.13, 0.17, 0.25)), "boots": (0.13, 0.09, 0.05), "boot_top": 0.2, "gloves": (0.17, 0.13, 0.07), "helmet": (0.55, 0.52, 0.44), "helmet_brim": True, "kneepads": (0.05, 0.05, 0.05),
+                     "beard": (0.05, 0.04, 0.03), "hair": ((0.05, 0.04, 0.03), "short"), "tear": 0.35, "cloth_blood": 1.2, "splats": 7, "wounds": 5, "blood": 0.9, "tilt": -10, "seed": 431, "gore": ("neckhole",), "mouthblood": 1.4,
+                     "soot": 0.4, "rig": "rope", "gait2": "run_low"}
+SPECS["charred2"] = {"zombie": 1.0, "gender": 1, "muscle": 0.7, "weight": 0.35, "height": 0.62, "skin": (0.10, 0.068, 0.05), "rot": 1.0, "burnt": True, "shirt": ("hessian_230", (0.06, 0.052, 0.045)), "sleeve": "short",
+                     "pants": ("hessian_230", (0.055, 0.048, 0.042)), "boots": (0.025, 0.022, 0.02), "boot_top": 0.24, "tear": 0.6, "cloth_blood": 0.5, "splats": 3, "wounds": 10, "blood": 0.6, "soot": 1.4,
+                     "tilt": 9, "seed": 441, "gore": ("ribs",), "rig": "weld", "gait2": "lurch"}
+FRAME_MUL["brute2"] = 1.36
+FRAME_MUL["bloater2"] = 1.12
+FRAME_MUL["soldier2"] = 1.08
+# gara sığınan siviller (yaralı grubu gecesi): kendi küçük klip kümeleri vardır (clips.guest_clips)
+SPECS["guest1"] = {"gender": 1, "muscle": 0.45, "weight": 0.5, "height": 0.52, "age": 0.62, "skin": (0.62, 0.43, 0.33), "shirt": ("poly_wool_herringbone", (0.30, 0.27, 0.22)), "jacket": True, "sleeve": "long",
+                   "pants": ("denim_fabric", (0.13, 0.15, 0.2)), "boots": (0.08, 0.06, 0.045), "boot_top": 0.12, "beard": (0.3, 0.28, 0.26), "hair": ((0.22, 0.2, 0.18), "short"), "grey": 0.6, "tear": 0.18, "cloth_blood": 0.7,
+                   "splats": 3, "blood": 0.3, "soot": 0.5, "seed": 505, "rig": "sling", "guest": "sling"}
+SPECS["guest2"] = {"gender": 0, "muscle": 0.4, "weight": 0.42, "height": 0.45, "age": 0.35, "skin": (0.64, 0.45, 0.35), "shirt": ("caban", (0.34, 0.13, 0.10)), "jacket": True, "sleeve": "long",
+                   "pants": ("cotton_jersey", (0.11, 0.11, 0.13)), "boots": (0.1, 0.07, 0.05), "boot_top": 0.28, "scarf": ("jersey_melange", (0.42, 0.40, 0.34)), "hair": ((0.12, 0.075, 0.045), "medium"), "tear": 0.08, "cloth_blood": 0.25,
+                   "splats": 1, "blood": 0.1, "soot": 0.45, "seed": 516, "rig": "child", "guest": "child"}
+SPECS["guest3"] = {"gender": 1, "muscle": 0.5, "weight": 0.44, "height": 0.56, "age": 0.3, "skin": (0.6, 0.41, 0.31), "shirt": ("jersey_melange", (0.12, 0.14, 0.2)), "jacket": True, "sleeve": "long",
+                   "pants": ("ribbed_corduroy", (0.2, 0.17, 0.12)), "boots": (0.12, 0.11, 0.1), "boot_top": 0.1, "beard": (0.06, 0.04, 0.03), "hair": ((0.05, 0.035, 0.025), "short"), "tear": 0.12, "cloth_blood": 0.9,
+                   "splats": 4, "blood": 0.35, "soot": 0.5, "seed": 527, "rig": "hurt", "guest": "hurt"}

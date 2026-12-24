@@ -1,13 +1,13 @@
 ## Patlama sahnesi: simülasyondan gelen toz-toprak kareleri (he1-3), kısa parlama ve ışık, savrulan toprak, yanık izi.
-## Alev topu (blast1) yalnız yakıt varilinde görülür; bomba patlaması alev değil toz ve duman kaldırır.
+## Alev topu (burst1) yalnız yakıt varilinde görülür; bomba patlaması alev değil toz ve duman kaldırır.
 ## Bomba ve mermi izleri (el bombası, bombaatar) de burada çizilir. Bütün düğümler gece başında hazırlanır,
 ## oyun sırasında doku ya da gölgelendirici yüklenmez (takılma olmaz).
 extends Node2D
 
 const DIR := "res://assets/fx/"
-const FLIP := preload("res://shaders/flip.gdshader")
+const FLAME := preload("res://shaders/flame.gdshader")
 const BURST := preload("res://shaders/burst.gdshader")
-const POOL := ["he1", "he2", "he3", "he1", "he2", "he3", "he1", "he2", "blast1", "blast1"]
+const POOL := ["he1", "he2", "he3", "he1", "he2", "he3", "he1", "he2", "burst1", "burst1"]
 const LIGHT_MAX := 4
 
 var fx
@@ -19,6 +19,7 @@ var loops: Array = []           # sürekli yanan ateşler {spr, mat, meta, t, ra
 var trails: Array = []          # {line, pts, age, life, on, head, glow}
 var bits: Array = []            # savrulan közler
 var lights: Array = []          # {p, r, e, t, dur}
+var steady: Array = []          # bu karede yanan ateşlerin karakterlere vuran ışığı (Vector4)
 var scorch: Array[Texture2D] = []
 var ring_tex: Texture2D
 var noise_tex: Texture2D
@@ -30,7 +31,7 @@ func setup(p_fx) -> void:
 	fx = p_fx
 	iso = fx.iso
 	pm = float(iso.px_per_m)
-	for n in ["he1", "he2", "he3", "blast1", "fire1", "smoke1", "jet1"]:
+	for n in ["he1", "he2", "he3", "burst1", "wreck1", "drum1", "jet1"]:
 		if ResourceLoader.exists(DIR + n + ".png"):
 			var js: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + n + ".json"))
 			books[n] = {"tex": load(DIR + n + ".png"), "meta": js}
@@ -47,7 +48,7 @@ func setup(p_fx) -> void:
 			continue
 		s.visible = false
 		add_child(s)
-		blasts.append({"spr": s, "mat": s.material, "book": bk, "fuel": bk == "blast1", "t": 0.0, "dur": 1.0, "on": false, "fade": 1.0})
+		blasts.append({"spr": s, "mat": s.material, "book": bk, "fuel": bk == "burst1", "t": 0.0, "dur": 1.0, "on": false, "fade": 1.0})
 	_push_lights()
 
 
@@ -64,14 +65,10 @@ func _flip_sprite(book: String) -> Sprite2D:
 	s.offset = -Vector2(float(me["foot"][0]), float(me["foot"][1]))
 	s.z_as_relative = false
 	var mt := ShaderMaterial.new()
-	mt.shader = BURST if book.begins_with("he") else FLIP
+	mt.shader = BURST if book.begins_with("he") else FLAME
 	mt.set_shader_parameter("grid", Vector2(float(me["cols"]), float(me["rows"])))
-	if noise_tex and book.begins_with("he"):
-		mt.set_shader_parameter("noise_tex", noise_tex)
-	elif noise_tex and book.begins_with("blast"):
-		mt.set_shader_parameter("noise_tex", noise_tex)
-		mt.set_shader_parameter("detail", 0.8)
-		mt.set_shader_parameter("tint", Vector3(0.95, 0.74, 0.5))      # benzin alevi: koyu turuncu, isli
+	mt.set_shader_parameter("noise_tex", noise_tex)
+	mt.set_shader_parameter("seed", randf())
 	s.material = mt
 	return s
 
@@ -149,6 +146,8 @@ func blast(wpos: Vector2, z: float, size: float, heavy: bool, fuel := false) -> 
 		_throw_bit(wpos, z, wpos + Vector2(cos(a), sin(a)) * dist, randf_range(0.8, 2.1) * pm * size, randf_range(0.45, 0.85), randf_range(0.5, 0.9) if fuel else 0.0)
 	# 6) yerde kalan is ve toprak izi
 	burn_mark(wpos, z, size * 0.72, fuel)
+	if heavy:
+		fx.scar("c", wpos, z, clampf(size * randf_range(0.62, 0.74), 0.5, 0.95))
 
 
 func burn_mark(wpos: Vector2, z: float, size: float, ember := true) -> void:
@@ -236,29 +235,47 @@ func add_light(p: Vector2, r: float, e: float, dur: float) -> void:
 
 
 func _push_lights() -> void:
-	var cur: Array = []
+	var cur: Array = steady.duplicate()
+	steady.clear()
 	for l in lights:
 		var k: float = 1.0 - float(l["t"]) / float(l["dur"])
 		cur.append(Vector4(l["p"].x, l["p"].y, l["r"], float(l["e"]) * k * k))
-	cur.sort_custom(func(a, b): return a.w * a.z > b.w * b.z)
+	cur.sort_custom(func(a, b): return absf(a.w) * a.z > absf(b.w) * b.z)
 	for i in LIGHT_MAX:
 		RenderingServer.global_shader_parameter_set("fx_l%d" % i, cur[i] if i < cur.size() else Vector4(0, 0, 1, 0))
 
 
 # ------------------------------------------------------------------ sürekli ateş ve duman
-func loop(book: String, pos: Vector2, z: int, k: float, parent: Node, rate := 1.0, body := 1.0) -> Sprite2D:
+## Kare kitabından süren ateş. ign: tutuşma kareleriyle başlar (yoksa döngünün rastgele bir yerinden).
+func loop(book: String, pos: Vector2, z: int, k: float, parent: Node, rate := 1.0) -> Sprite2D:
 	var s := _flip_sprite(book)
 	if s == null:
 		return null
+	var me: Dictionary = books[book]["meta"]
 	var q := _book_scale(book, k)
-	s.scale = Vector2(q, q)
+	s.scale = Vector2(q * randf_range(0.92, 1.08), q)
 	s.position = pos
 	s.z_index = z
 	s.material.set_shader_parameter("flip", 1.0 if randf() < 0.5 else 0.0)
-	s.material.set_shader_parameter("body", body)
 	parent.add_child(s)
-	loops.append({"spr": s, "mat": s.material, "book": book, "t": randf() * 3.0, "rate": rate})
+	var n0 := float(me.get("loop0", 0))
+	var l := {"spr": s, "mat": s.material, "book": book, "t": (n0 + randf() * (float(me["n"]) - n0)) / float(me["fps"]), "rate": rate}
+	loops.append(l)
+	_loop_frame(l)
 	return s
+
+
+func _loop_frame(l: Dictionary) -> void:
+	var me: Dictionary = books[l["book"]]["meta"]
+	var n := float(me["n"])
+	var n0 := float(me.get("loop0", 0))
+	var f: float = float(l["t"]) * float(me["fps"])
+	if f >= n:
+		f = n0 + fmod(f - n0, n - n0)
+	var i := floorf(f)
+	l["mat"].set_shader_parameter("f0", i)
+	l["mat"].set_shader_parameter("f1", i + 1.0 if i + 1.0 < n else n0)
+	l["mat"].set_shader_parameter("k", f - i)
 
 
 func clear() -> void:
@@ -292,7 +309,7 @@ func _process(delta: float) -> void:
 		if not b["on"]:
 			continue
 		# ateş topu çabuk şişip söner, duman ağır ağır dağılır; toz sütunu gerçek zamanlı akar
-		b["t"] = float(b["t"]) + delta * float(b["speed"]) * ((1.45 if float(b["t"]) < 0.4 else 0.85) if b["fuel"] else 1.0)
+		b["t"] = float(b["t"]) + delta * float(b["speed"]) * (1.3 if b["fuel"] else 1.0)
 		var me: Dictionary = books[b["book"]]["meta"]
 		var fr: Array = me["frames"]
 		var ft: float = 1.0 + float(b["t"]) * float(me["fps"])
@@ -305,8 +322,9 @@ func _process(delta: float) -> void:
 		mt.set_shader_parameter("f1", float(i + 1))
 		mt.set_shader_parameter("k", k)
 		var last: float = float(fr[fr.size() - 1])
-		mt.set_shader_parameter("fade", 1.0 - (smoothstep(last * 0.36, last * 0.92, ft) if b["fuel"] else smoothstep(last * 0.2, last * 0.98, ft)))
-		mt.set_shader_parameter("crowd", crowd)
+		mt.set_shader_parameter("fade", 1.0 - (smoothstep(last * 0.5, last * 0.98, ft) if b["fuel"] else smoothstep(last * 0.2, last * 0.98, ft)))
+		if not b["fuel"]:
+			mt.set_shader_parameter("crowd", crowd)
 		if ft >= last:
 			b["on"] = false
 			b["spr"].visible = false
@@ -315,12 +333,8 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(l["spr"]):
 			loops.remove_at(i)
 			continue
-		var n: float = float(books[l["book"]]["meta"]["n"])
 		l["t"] = float(l["t"]) + delta * float(l["rate"])
-		var f: float = fmod(float(l["t"]) * float(books[l["book"]]["meta"]["fps"]), n)
-		l["mat"].set_shader_parameter("f0", floorf(f))
-		l["mat"].set_shader_parameter("f1", fmod(floorf(f) + 1.0, n))
-		l["mat"].set_shader_parameter("k", f - floorf(f))
+		_loop_frame(l)
 	for i in range(bits.size() - 1, -1, -1):
 		var b: Dictionary = bits[i]
 		b["t"] = float(b["t"]) + delta

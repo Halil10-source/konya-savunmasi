@@ -1,0 +1,94 @@
+// Ateş kareleri (tools/build_fire.py): dokuda renk değil ışık ölçüsü vardır, rengi film eğrisi verir.
+// R kök(alev ışıması / 8), G kök(ateşin dumana vurduğu ışık / 8), B kök(göğün dumana vurduğu ışık), A örtme.
+// Az ışık koyu kızıl, orta ışık turuncu, çok ışık sarı-beyaz olur. Alev haritadaki nesnelerin arkasında kalır.
+shader_type canvas_item;
+render_mode blend_premul_alpha, unshaded;
+
+global uniform sampler2D map_depth;
+global uniform vec4 map_rect;
+global uniform vec4 iso_params;
+global uniform float night_amount;
+#include "res://shaders/weather.gdshaderinc"
+
+uniform vec2 grid = vec2(7.0, 6.0);
+uniform float f0 = 0.0;
+uniform float f1 = 0.0;
+uniform float k = 0.0;
+uniform float flip = 0.0;
+uniform float fade = 1.0;       // tümüyle sönme (duman dahil)
+uniform float fuel = 1.0;       // yakıt azaldıkça alev incelir, delinir, diller kısalır
+uniform float expo = 1.0;       // pozlama
+uniform float body = 1.0;       // dumanın örtücülüğü
+uniform float seed = 0.0;
+uniform float sway = 1.0;       // döngü tekrarını bozan esinti (kare yüksekliğine göre)
+uniform vec4 base = vec4(0.0, 0.0, 0.0, 0.0);   // x: ocağın derinliği, y: tuvaldeki dikey yeri, w: 1 ise derinlik sınaması
+uniform float cut = 0.0;        // alevin dibi bu kadar piksel içinde belirir (camdan dışarı vuran diller)
+uniform float spread = 0.0;     // yere yayılan alevin dibi genişler (damla gibi sarkmaz)
+uniform sampler2D noise_tex : repeat_enable, filter_linear;
+
+varying vec4 md;
+varying vec2 cpos;
+
+void vertex() {
+	md = COLOR;
+	cpos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+}
+
+float depth_at(ivec2 i, ivec2 sz) {
+	vec2 t = texelFetch(map_depth, clamp(i, ivec2(0), sz - ivec2(1)), 0).rg;
+	return (floor(t.r * 255.0 + 0.5) * 256.0 + floor(t.g * 255.0 + 0.5)) / 65535.0 * iso_params.w + iso_params.z;
+}
+
+vec2 cell(vec2 uv, float f, vec2 px) {
+	vec2 c = vec2(mod(f, grid.x), floor(f / grid.x));
+	return (c + clamp(uv, px, vec2(1.0) - px)) / grid;
+}
+
+void fragment() {
+	vec2 uv = fract(UV * grid * 0.99999);
+	if (flip > 0.5) { uv.x = 1.0 - uv.x; }
+	vec2 px = TEXTURE_PIXEL_SIZE * grid * 0.6;
+	// ateşle birlikte yükselen ince kıvrımlar ve ağır esinti
+	float up = 1.0 - uv.y;
+	float tt = TIME + seed * 37.0;
+	vec3 n1 = texture(noise_tex, vec2(uv.x * 0.9 + seed, uv.y * 0.7 + tt * 0.55)).rgb - 0.5;
+	vec3 n2 = texture(noise_tex, vec2(uv.x * 2.6 - seed, uv.y * 1.9 + tt * 1.25)).rgb;
+	uv.x += (n1.x * 0.055 + sin(tt * 1.7) * 0.012 + sin(tt * 2.9 + 1.0) * 0.008) * up * sway;
+	uv += (n2.xy - 0.5) * vec2(0.014, 0.020);
+	if (spread > 0.0) {
+		float fh = max(0.0, base.y - cpos.y);
+		uv.x = 0.5 + (uv.x - 0.5) / (1.0 + spread * exp(-fh / 9.0));
+	}
+	vec4 c = mix(texture(TEXTURE, cell(uv, f0, px)), texture(TEXTURE, cell(uv, f1, px)), k);
+	vec2 e = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.05), vec2(1.0) - uv);
+	c *= e.x * e.y;
+	if (base.w > 0.5) {
+		// ocağın dik düzlemi; ayak çizgisinin altında yerde öne yayılan alev
+		float ce = iso_params.x; float se = iso_params.y;
+		float h = (base.y - cpos.y) / ce;
+		float fd = h > 0.0 ? base.x - h * se : base.x + h * ce * ce / se * 1.0;
+		// dört komşu derinliğin karışımı: önündeki nesnenin kenarı basamaklı görünmez
+		ivec2 sz = textureSize(map_depth, 0);
+		vec2 tp = (cpos - map_rect.xy) / map_rect.zw * vec2(sz) - 0.5;
+		ivec2 ti = ivec2(floor(tp));
+		vec2 tf = smoothstep(0.0, 1.0, fract(tp));
+		vec4 vis = smoothstep(vec4(-14.0), vec4(2.0), vec4(depth_at(ti, sz), depth_at(ti + ivec2(1, 0), sz), depth_at(ti + ivec2(0, 1), sz), depth_at(ti + ivec2(1, 1), sz)) - fd);
+		c *= mix(mix(vis.x, vis.y, tf.x), mix(vis.z, vis.w, tf.x), tf.y);
+	}
+	if (cut > 0.0) {
+		c *= smoothstep(0.0, cut, base.y - cpos.y + (n2.z - 0.5) * cut * 0.8);
+	}
+	float L = c.r * c.r * 8.0;
+	float g = c.g * c.g * 8.0;
+	float sky = c.b * c.b;
+	L *= 0.62 + 0.76 * n2.z;
+	L = max(0.0, L * mix(0.35, 1.0, fuel) - (1.0 - fuel) * (0.25 + 2.2 * n1.z + 1.4 * up)) * smoothstep(0.0, 0.12, fuel);
+	L *= expo * fade;
+	vec3 lin = L * vec3(1.0, 0.27, 0.022) + g * vec3(0.050, 0.0165, 0.0040) * fade * fuel + sky * vec3(0.020, 0.021, 0.024) * fade * mix(5.0, 1.0, night_amount) * mix(1.0, 9.0, clamp(weather.w, 0.0, 1.0));
+	vec3 col = pow(1.0 - exp(-lin), vec3(0.4545));
+	// ışık doğrusal toplanır, ekran sRGB karıştırır: parlak alev altındaki zemini oransal kısar
+	float lum = pow(1.0 - exp(-L), 0.4545);
+	float hide = 1.0 - (sqrt(lum * lum + 0.09) - lum) / 0.3;
+	float a = max(c.a * body * fade, hide);
+	COLOR = vec4(col * md.rgb, a) * md.a;
+}

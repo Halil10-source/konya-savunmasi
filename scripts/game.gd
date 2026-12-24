@@ -870,6 +870,7 @@ func _on_night_end(won: bool) -> void:
 	state["scrap"] += st["scrap"]
 	state["kills"] = int(state.get("kills", 0)) + st["kills"]
 	state["bar_hp"] = front.bar.hp_fracs()
+	state["scars"] = front.fx.scars_out()      # patlama çukurları ve yanık izleri sokakta kalır
 	state["wire_hp"] = front.bar.wire_fracs()
 	var extra := []
 	# düşen adamlar; sağ kalanlar tecrübe kazanır
@@ -927,6 +928,8 @@ func _on_night_end(won: bool) -> void:
 	_train_morning(extra)
 	if not front.goal.is_empty():
 		extra.push_front("Gece görevi (%s): %s" % [front.goal["text"], "başarıldı, +%d hurda." % front.goal["scrap"] if front.goal_done else "olmadı."])
+	for ln in front.special.result:
+		extra.push_front(ln)
 	back.want_tex(back_step())      # sabah sahnesi sonuç ekranında arka planda yüklenir
 	state.erase("mod")      # geceye özgü hâller sabah biter
 	Events.roll(self)
@@ -1031,6 +1034,11 @@ func _process(delta: float) -> void:
 			[8.2, "p_silah"], [9.0, "s_silah"], [9.2, "p_tren"], [10.0, "s_tren"], [10.5, "quit"]]
 	if OS.get_environment("ST_FX") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "night"], [26.0, "fx"], [26.06, "fs1"], [26.35, "fs2"], [27.2, "fs3"], [29.5, "fs4"], [30.0, "quit"]]
+	if OS.get_environment("ST_AT") != "":      # gece başladıktan sonra istenen saniyelerde birer görüntü: "14,15.5,18"
+		plan = [[0.3, "new"], [1.0, "night"]]
+		for x in OS.get_environment("ST_AT").split(","):
+			plan.append([1.0 + float(x), "at_" + x])
+		plan.append([plan[-1][0] + 0.3, "quit"])
 	if OS.get_environment("ST_END") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "end"], [9.0, "e1"], [14.0, "e2"], [19.5, "e3"], [23.5, "e4"], [34.0, "e5"], [35.0, "quit"]]
 	if OS.get_environment("ST_MENU") != "":      # başlık, zorluk, ayarlar, öğretici ve duraklatma
@@ -1045,6 +1053,8 @@ func _process(delta: float) -> void:
 	if test_step < plan.size() and test_t >= plan[test_step][0]:
 		var what: String = plan[test_step][1]
 		test_step += 1
+		if what.begins_with("at_"):
+			_shot(what)
 		match what:
 			"title": _shot("01_title")
 			"new":

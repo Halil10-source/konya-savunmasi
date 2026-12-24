@@ -23,7 +23,9 @@ for f in maps:
         # ekran kartında sıkışık (ASTC 4x4 / BC7): bellek dörtte bir, sahne geçişinde WebP çözme beklemesi yok
         # tren katmanları (aynı anda yalnız biri bellekte) dosyada yer kaplamasın: yüksek nitelikli WebP
         small = re.search(r"back/(t\d\d|loco)\.png", f)
-        setp(f, **{"compress/mode": 1 if small else 2, "compress/lossy_quality": 0.82 if WEB else 0.95, "compress/high_quality": "true", "mipmaps/generate": "true"})
+        # sokağın gündüz hali gece yalnız ışık hesabında okunur: ETC2 yeter, yarı yer tutar
+        hq = "false" if f.endswith("/day.webp.import") else "true"
+        setp(f, **{"compress/mode": 1 if small else 2, "compress/lossy_quality": 0.82 if WEB else 0.95, "compress/high_quality": hq, "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 if os.path.exists("assets/scenes/back/loco_d.png.import"):
@@ -64,10 +66,14 @@ for f in glob.glob("assets/fx/*.png.import"):
     if re.search(r"/(noise|tile|rain|snow)\.png", f):      # gürültü ve yağış dokuları veri gibi okunur: kayıpsız kalır
         setp(f, **{"compress/mode": 0, "mipmaps/generate": "true", "process/fix_alpha_border": "false"})
         continue
-    if re.search(r"/(he|blast|fire|jet)\d+\.png", f):      # büyük kare kitapları ekran kartında sıkışık
+    if re.search(r"/(he|burst|pool|wreck|drum|body|jet)\d+\.png", f):      # büyük kare kitapları ekran kartında sıkışık
         setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
         continue
-    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+    if re.search(r"/truck(_n)?\.png", f):      # devrilen kamyon (gündüz + gece ışığı)
+        setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "true", "process/fix_alpha_border": "true"})
+        continue
+    mip = "true" if re.search(r"/(crater|scorch\d)\.png", f) else "false"      # yerde küçülerek çizilen izler
+    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": mip, "process/fix_alpha_border": "true" if "crater" in f else "false"})
 
 # sesler: kısa sesler QOA sıkıştırmalı WAV, döngüler/müzik döngülü OGG
 for f in glob.glob("assets/sfx/*.wav.import"):

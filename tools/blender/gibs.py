@@ -2,7 +2,7 @@
 ve ortak parçalar (kaburga, bağırsak, et, kemik). Kesit yüzeyi et + kemikle kapatılır. Her parça 12 takla karesi.
 build_humans.py --gibs ile çalışır; ham kareler <out>/raw/gibs__<parça>.npz, paketleme pack_sheets.py --gibs."""
 
-GIB_VARS = ["walker", "walker5", "walker7", "soldier", "runner", "runner2", "runner3", "runner4", "runner5", "brute", "office", "bride", "fireman", "coat", "walker3"]
+GIB_VARS = ["walker", "walker5", "walker7", "soldier", "runner", "runner2", "runner3", "runner4", "runner5", "brute", "office", "bride", "fireman", "coat", "walker3", "brute2", "soldier2", "bloater2", "climber2"]
 # parça: (uzuv kodu aralıkları {uzuv: (t0, t1)}, kesik noktaları [(uzuv, t)])
 CUTS = {
     "arm": ({1: (0.2, 1)}, [(1, 0.2)]), "fore": ({1: (0.52, 1)}, [(1, 0.52)]), "hand": ({1: (0.76, 1)}, [(1, 0.76)]),

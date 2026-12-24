@@ -69,6 +69,8 @@ func _process(delta: float) -> bool:
 			var f = g.front
 			print("%d;%s;%d;%d;%d;%d;%d;%d;%d;%s;%s" % [f.night_n, "kazandı" if g.mode != "over" else "KAYBETTİ", int(f.t), f.stats["kills"], f.stats["scrap"], int(f.bar.total_frac() * 100),
 				int(f.stats["wall"]), f.defenders.size() - 1, g.crew().size(), "+" if f.goal_done else "-", str(int(g.state["scrap"]))])
+			if f.special.kind != "":
+				print("  özel gece %s: %d, %s" % [f.special.kind, f.special.won, " ".join(f.special.result)])
 			if g.mode == "over":      # neden kaybedildi: sahada kim kaldı, kahramanın canı, siperin parçaları
 				var left := {}
 				for z in f.zombies:

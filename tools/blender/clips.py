@@ -219,7 +219,39 @@ def perch_clips(ch, fire):
 
 # ================================================================ üretim
 
+def guest_clips(ch):
+    """Gara sığınan siviller: topallayarak yürüme, korkudan sinme, vurulup düşme. 180 = gara (-x) bakar."""
+    s = ch.s; sd = s.get("seed", 5); k = s.get("scale", 1.0); D5 = [120, 150, 180, 210, 240]; D3 = [140, 180, 220]
+    N = lambda lst, **kw: dict(poses=[(p,) for p in lst], **kw)
+    if s["guest"] == "sling":        # sağ kolu askıda, sol eliyle böğrünü tutar, bir bacağı çekmiyor
+        g = dict(L=0.46, st=0.62, lift=0.06, drag=0.6, lean=15, sway=6, bob=0.035, arms="hang", twist=6, head=(6, 5, 4), curl=30, knee=0.03)
+        arm = {"upperarm_r.x": -14, "upperarm_r.y": 4, "lowerarm_r.x": -96, "hand_r.x": 6, "upperarm_l.x": -26, "upperarm_l.y": -10, "lowerarm_l.x": -78, "hand_l.x": 10}
+    elif s["guest"] == "hurt":       # iki eliyle böğrünü bastırır, sağ bacağı tutmuyor
+        g = dict(L=0.5, st=0.6, lift=0.07, drag=0.45, lean=21, sway=8, bob=0.04, arms="hang", twist=8, head=(-4, 6, -10), curl=32, knee=0.03)
+        arm = {"upperarm_r.x": -20, "upperarm_r.y": -4, "lowerarm_r.x": -88, "hand_r.x": 10, "upperarm_l.x": 14, "upperarm_l.y": 10, "lowerarm_l.x": -40}
+    else:                            # kucağındaki sarılı çocukla hızlı hızlı yürür, arkasına bakar
+        g = dict(L=0.6, st=0.56, lift=0.10, drag=0.0, lean=13, sway=4, bob=0.03, arms="hang", twist=6, head=(2, 0, 10), curl=34, knee=0.02)
+        arm = {"upperarm_r.x": -34, "upperarm_r.y": -6, "lowerarm_r.x": -84, "hand_r.x": 14, "upperarm_l.x": -30, "upperarm_l.y": 8, "lowerarm_l.x": -92, "hand_l.x": 14}
+
+    def W(t):
+        P = z_walk(g, t, sd, 2); a = 2 * math.pi * t; P.update(arm)
+        for q in ("upperarm_l.x", "upperarm_r.x"):
+            P[q] += 3 * math.sin(2 * a)
+        return P
+    out = {"walk": N([W(i / 12.0) for i in range(12)], dirs=D5, loop=True, meta={"stride": g["L"] / g["st"] * k})}
+    cow = dict(W(0.25)); cow.update({"pel.dz": -0.34, "pel.dy": 0.03, "fl.y": -0.10, "fr.y": 0.26, "fl.z": 0, "fr.z": 0, "fl.p": 0, "fr.p": 38, "spine_01.x": 14, "spine_02.x": 14, "spine_03.x": 14, "head.x": 14, "neck_01.x": 10})
+    if s["guest"] == "sling":
+        cow.update({"upperarm_l.x": -118, "upperarm_l.y": -14, "lowerarm_l.x": -92})
+    sh = lambda t: add_pose(cow, {"spine_03.y": 3 * math.sin(2 * math.pi * t), "head.z": 14 * math.cos(2 * math.pi * t), "pel.dz": 0.01 * math.cos(4 * math.pi * t)})
+    out["cower"] = N([sh(i / 4.0) for i in range(4)], dirs=D3, loop=True)
+    P0 = W(0.15); sg = 1 if sd % 2 else -1
+    out["die"] = rag_clip(ch, P0, {"head": (0.2, -1.5, 0), "neck": (0, -1.3, 0), "shl": (0, -1.2 - 0.4 * sg, 0), "shr": (0, -1.2 + 0.4 * sg, 0), "all": (0, -0.3, 0)}, D3, sd + 3, muscle=0.35, mleg=0.12, tag="face")
+    return out
+
+
 def clips_for(name, ch):
+    if ch.s.get("guest"):
+        return guest_clips(ch)
     if ch.s.get("zombie"):
         return zombie_clips(ch)
     return crew_clips(ch)
@@ -448,7 +480,7 @@ def zombie_clips(ch):
                   "lowerarm_r.x": -44 - 36 * math.sin(2 * a)})
         return P
     out["burn"] = N([brn(i / 8.0) for i in range(8)], dirs=D5, loop=True, meta={"stride": gb["L"] / gb["st"] * k})
-    if name in ("climber", "runner"):
+    if name in ("climber", "climber2", "runner"):
         def clm(t):
             a = 2 * math.pi * t; c = math.cos(a)
             P = {"pel.dz": -0.1 + 0.03 * math.cos(2 * a), "pel.x": 6, "spine_02.x": 8, "spine_02.z": 12 * c, "spine_03.z": 10 * c, "neck_01.x": -26, "head.x": -20, "pel.y": 6 * c, "curl": 50}

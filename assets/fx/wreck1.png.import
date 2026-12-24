@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b62d4nd7qwlyj"
-path.bptc="res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.bptc.ctex"
-path.astc="res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.astc.ctex"
+uid="uid://cua6qfpbbe6lh"
+path.bptc="res://.godot/imported/wreck1.png-8ba2e3d7056d691026a2fbc6332f126c.bptc.ctex"
+path.astc="res://.godot/imported/wreck1.png-8ba2e3d7056d691026a2fbc6332f126c.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,15 +12,15 @@ metadata={
 
 [deps]
 
-source_file="res://assets/fx/blast1.png"
-dest_files=["res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.bptc.ctex", "res://.godot/imported/blast1.png-3d49128c9b687931cda7972b58b1cf9f.astc.ctex"]
+source_file="res://assets/fx/wreck1.png"
+dest_files=["res://.godot/imported/wreck1.png-8ba2e3d7056d691026a2fbc6332f126c.bptc.ctex", "res://.godot/imported/wreck1.png-8ba2e3d7056d691026a2fbc6332f126c.astc.ctex"]
 
 [params]
 
 compress/mode=2
 compress/high_quality=true
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

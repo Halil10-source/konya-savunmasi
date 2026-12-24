@@ -77,6 +77,7 @@ var die_ts: Array = []
 var die_deg := 180.0
 var shredded := false    # patlamada parçalandı: gövdesi yok
 var gone := false
+var hid := false         # sisin içinde: görünmez, vurulmaz, yürümez (special.gd)
 
 
 ## Yerde mi (sürünüyor, serilmiş, kalkıyor)? Nişan noktası buna göre alçalır.

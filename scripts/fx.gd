@@ -619,6 +619,97 @@ func decal(wpos: Vector2, z: float, size: float, grow := 0.0, col := Color(1, 1,
 	return s
 
 
+# ------------------------------------------------------------------ kalıcı izler
+## Büyük patlamanın çukuru ("c") ve yanan benzinin isi ("b") sonraki gecelere de kalır; her gece biraz silinir,
+## dört gece sonra kaybolur. Kan ve küçük izlerden ayrı tutulur, sayıları sınırlıdır (yol okunur kalsın).
+const SCAR_MAX := {"c": 16, "b": 10}
+const SCAR_AGE := [1.0, 0.9, 0.76, 0.58, 0.36]
+var scars: Array = []           # {p, z, k, i, s, flip, n, spr}
+var scar_ok := Callable()       # front: burada iz kalabilir mi? (yol; siper dibi ve enkaz altı değil)
+var scar_night := 0
+var crater_tex: Texture2D
+var crater_meta := {}
+
+
+func scar(k: String, wpos: Vector2, z: float, size: float) -> void:
+	if not scar_ok.is_valid() or not scar_ok.call(wpos):
+		return
+	for o in scars:      # üst üste düşen bombalar tek çukuru büyütür
+		if o["k"] == k and o["n"] == scar_night and o["p"].distance_to(wpos) < 34.0 * maxf(size, float(o["s"])):
+			if size * 1.06 > float(o["s"]) and float(o["s"]) < 1.1:
+				o["s"] = minf(1.1, maxf(size, float(o["s"])) * 1.06)
+				_scar_place(o)
+			return
+	_scar_add({"p": wpos, "z": z, "k": k, "i": randi() % 12, "s": size, "flip": randf() < 0.5, "n": scar_night})
+	var same := scars.filter(func(o): return o["k"] == k)
+	if same.size() > int(SCAR_MAX[k]):
+		_scar_drop(same[0])
+
+
+func _scar_add(o: Dictionary) -> void:
+	if crater_tex == null and ResourceLoader.exists("res://assets/fx/crater.png"):
+		crater_tex = load("res://assets/fx/crater.png")
+		crater_meta = JSON.parse_string(FileAccess.get_file_as_string("res://assets/fx/crater.json"))
+	var s := Sprite2D.new()
+	if o["k"] == "c":
+		if crater_tex == null:
+			return
+		s.texture = crater_tex
+		s.region_enabled = true
+		var w: float = crater_meta["w"]
+		s.region_rect = Rect2(w * (int(o["i"]) % int(crater_meta["n"])), 0, w, crater_meta["h"])
+	else:
+		if boom.scorch.is_empty():
+			return
+		s.texture = boom.scorch[int(o["i"]) % boom.scorch.size()]
+	s.material = decal_mat
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	decal_layer.add_child(s)
+	decal_layer.move_child(s, 0)      # kanın ve cesetlerin altında
+	o["spr"] = s
+	_scar_place(o)
+	scars.append(o)
+
+
+func _scar_place(o: Dictionary) -> void:
+	var s: Sprite2D = o["spr"]
+	s.position = iso.screen(o["p"], o["z"])
+	var k: float = float(o["s"])
+	if o["k"] == "c":
+		k /= float(crater_meta["scale"])
+		s.scale = Vector2(-k if o["flip"] else k, k)
+	else:
+		k *= 3.6 * float(iso.px_per_m) / float(s.texture.get_width())
+		s.scale = Vector2(-k if o["flip"] else k, k * 0.6)
+	s.modulate.a = SCAR_AGE[clampi(scar_night - int(o["n"]), 0, SCAR_AGE.size() - 1)]
+
+
+func _scar_drop(o: Dictionary) -> void:
+	if is_instance_valid(o["spr"]):
+		o["spr"].queue_free()
+	scars.erase(o)
+
+
+func clear_scars() -> void:
+	for o in scars:
+		if is_instance_valid(o["spr"]):
+			o["spr"].queue_free()
+	scars.clear()
+
+
+## Kayda yazılan hâli: [tür, x, y, z, boy, şekil, ayna, gece]
+func scars_out() -> Array:
+	return scars.map(func(o): return [o["k"], snappedf(o["p"].x, 0.1), snappedf(o["p"].y, 0.1), snappedf(o["z"], 0.1), snappedf(o["s"], 0.01), o["i"], o["flip"], o["n"]])
+
+
+func scars_in(list: Array, night_: int) -> void:
+	clear_scars()
+	scar_night = night_
+	for e in list:
+		if e is Array and e.size() >= 8 and night_ - int(e[7]) < SCAR_AGE.size() and night_ >= int(e[7]):
+			_scar_add({"k": String(e[0]), "p": Vector2(e[1], e[2]), "z": float(e[3]), "s": float(e[4]), "i": int(e[5]), "flip": bool(e[6]), "n": int(e[7])})
+
+
 func clear_decals() -> void:
 	for d in decals:
 		if is_instance_valid(d):
@@ -668,65 +759,155 @@ func explosion(wpos: Vector2, z: float, radius_px: float, heavy := true, fuel :=
 	debris(iso.screen(wpos, z), int(iso.sort_z(wpos, z)) + 40, "concrete", 0.9 if heavy else 0.5)
 
 
-## Sürekli yanan ateş (varil, yanmış araba, kamp ateşi): alev dilleri, köz, duman ve titreyen ışık.
-func fire(pos: Vector2, z: int, size := 1.0, smoke := true, parent: Node = null) -> Node2D:
+## Sürekli yanan ateş. as: "drum" (varil, kamp ateşi, küçük yangın), "wreck" (araç ve oda yangını, isli),
+## "pool" (yere saçılmış benzin), "body" (tutuşmuş beden), "crawl" (yerde yanan beden), "corpse" (yanan ölü).
+## at: yerdeki nokta ve yükseklik verilirse alev haritadaki nesnelerin arkasında kalır ve çevresini gerçek yönüyle
+## aydınlatır. ign: tutuşma anından başlar, alev ortadan kenarlara yayılır.
+## parts: [kare kitabı, ekranda x, y (px), boy, dibinin eridiği yükseklik (px), sıra farkı]. Yayılan ateş tek leke değil,
+## her biri kendi zamanında yanan ayrı alev dilleridir. Bedende yedinci değer alevin tuttuğu yerdir (bel, göğüs, bacak, boyun).
+const FIRES := {
+	"drum": {"reach": 62.0, "power": 0.85, "lift": 24.0, "ember": 5, "r": 105.0, "e": 0.55, "parts": [["drum1", 0, 0, 1.0, 0, 0]]},
+	"wreck": {"reach": 118.0, "power": 1.15, "lift": 46.0, "ember": 12, "r": 190.0, "e": 0.8, "parts": [["wreck1", 0, 0, 1.0, 0, 0]]},
+	"pool": {"reach": 128.0, "power": 1.2, "lift": 26.0, "ember": 12, "r": 200.0, "e": 0.95, "parts": [
+		["wreck1", -26, -19, 0.27, 8, 0], ["wreck1", 24, -17, 0.29, 8, 0], ["wreck1", -47, 1, 0.24, 7, 0], ["wreck1", -4, -1, 0.46, 9, 0], ["wreck1", 43, 3, 0.27, 7, 0],
+		["wreck1", -23, 18, 0.27, 7, 0], ["wreck1", 20, 20, 0.29, 7, 0], ["drum1", -63, -9, 0.4, 7, 0], ["drum1", 62, -8, 0.42, 7, 0], ["wreck1", -2, 28, 0.23, 7, 0]]},
+	"body": {"reach": 58.0, "power": 0.6, "lift": 40.0, "ember": 3, "r": 95.0, "e": 0.5, "parts": [
+		["drum1", 1, -20, 0.7, 14, -2, "waist"], ["drum1", -3, -33, 0.52, 12, 1, "chest"], ["drum1", 3, -11, 0.44, 12, 1, "lr"], ["drum1", 1, -46, 0.38, 9, 1, "neck"]]},
+	"crawl": {"reach": 52.0, "power": 0.6, "lift": 14.0, "ember": 3, "r": 90.0, "e": 0.5, "parts": [
+		["drum1", -13, -5, 0.44, 10, 1, "chest"], ["drum1", 1, -4, 0.56, 11, 1, "waist"], ["drum1", 3, -3, 0.36, 9, -2, "neck"]]},
+	"corpse": {"reach": 52.0, "power": 0.6, "lift": 12.0, "ember": 2, "r": 90.0, "e": 0.45, "parts": [
+		["drum1", -17, -2, 0.36, 8, 0], ["drum1", -4, 3, 0.55, 10, 0], ["drum1", 10, -3, 0.45, 9, 0], ["drum1", 21, 2, 0.3, 7, 0]]},
+}
+const FIRELIGHT := preload("res://shaders/firelight.gdshader")
+var white_tex: ImageTexture
+
+
+func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
 	(parent if parent else top_layer).add_child(root)
-	# simülasyondan gelen alev; kareler yüklenemezse parçacıkla
-	var fl: Sprite2D = boom.loop("fire1", Vector2(0, 2), z + 2, 1.12 * size, root, randf_range(0.9, 1.15)) if boom else null
-	if fl:
-		fl.material.set_shader_parameter("dense", 0.25)
+	var kind := String(opt.get("as", "drum"))
+	var d: Dictionary = FIRES[kind]
+	var many: bool = (d["parts"] as Array).size() > 1
+	var mats: Array = []
+	var parts: Array = []
+	for e in d["parts"]:
+		var off := Vector2(e[1], e[2]) * size
+		var k: float = float(e[3]) * (pow(size, 0.75) if many else size)
+		if many:
+			off += Vector2(randf_range(-4, 4), randf_range(-2, 2)) * size
+			k *= randf_range(0.86, 1.14)
+		var dz: int = int(e[5]) if int(e[5]) != 0 or not many else int(off.y * 0.6)
+		var fl: Sprite2D = boom.loop(e[0], off, z + 2 + dz, k, root, randf_range(0.9, 1.08) / sqrt(clampf(k, 0.5, 1.2)))
+		var mt: ShaderMaterial = fl.material
+		mt.set_shader_parameter("body", (0.42 if many else 0.8) if e[0] == "wreck1" else 0.7)
+		mt.set_shader_parameter("spread", 0.95 if many and kind != "body" else 0.0)
+		mt.set_shader_parameter("cut", float(opt.get("cut", 0.0)) if not many else float(e[4]) * pow(size, 0.75))
+		if kind == "body" or kind == "crawl":
+			mt.set_shader_parameter("sway", 0.6)
+		mt.set_shader_parameter("base", Vector4(0.0, pos.y + off.y, 0.0, 0.0))
+		if opt.has("at") and not opt.get("free", false):
+			var at: Vector3 = opt["at"]
+			var gp: Vector2 = Vector2(at.x, at.y) if off == Vector2.ZERO else iso.ground(pos + off, at.z)
+			mt.set_shader_parameter("base", Vector4(iso.depth(gp, at.z), pos.y + off.y, 0.0, 1.0))
+		if opt.get("ign", false):
+			mt.set_shader_parameter("fuel", 0.0)
+			var ti := fl.create_tween()
+			ti.tween_interval(off.length() / 76.0 * 0.38 + randf() * 0.12)
+			ti.tween_method(func(v: float): mt.set_shader_parameter("fuel", v), 0.0, 1.0, 0.34).set_ease(Tween.EASE_OUT)
+		mats.append(mt)
+		parts.append([fl, dz, e[6] if e.size() > 6 else "", off, fl.position])
+	root.set_meta("mats", mats)
+	root.set_meta("parts", parts)
+	root.set_meta("kind", kind)
+	root.set_meta("size", size)
+	root.set_meta("ph", randf() * 20.0)
+	root.set_meta("power", 1.0)
+	if opt.has("at"):
+		var at: Vector3 = opt["at"]
+		if white_tex == null:
+			var im := Image.create(4, 4, false, Image.FORMAT_L8)
+			im.fill(Color.WHITE)
+			white_tex = ImageTexture.create_from_image(im)
+		var ls := Sprite2D.new()
+		var lm := ShaderMaterial.new()
+		var reach: float = float(d["reach"]) * sqrt(size)
+		var up: float = float(d["lift"]) * size
+		lm.shader = FIRELIGHT
+		lm.set_shader_parameter("src", Vector3(pos.x, (pos.y + at.z * iso.ce) / iso.se + 6.0, at.z + up))
+		lm.set_shader_parameter("reach", reach)
+		lm.set_shader_parameter("power", 0.0)
+		ls.texture = white_tex
+		ls.material = lm
+		ls.scale = Vector2(reach * 4.6, reach * 3.2) / 4.0
+		ls.position = Vector2(0, -up * 0.4)
+		ls.z_index = -4090
+		ls.z_as_relative = false
+		root.add_child(ls)
+		root.set_meta("light", lm)
 	else:
-		_fire_particles(root, z, size)
+		var gl := Sprite2D.new()
+		gl.texture = glow_tex
+		gl.z_index = -4090
+		gl.z_as_relative = false
+		gl.position = Vector2(0, 6)
+		gl.material = add_mat
+		gl.modulate = Color(1, 0.5, 0.18, 0.3)
+		gl.scale = Vector2(1.9, 1.05) * size * float(d["reach"]) / 62.0
+		root.add_child(gl)
+		root.set_meta("glow", gl)
+	# havaya savrulan közler: ince, titrek, soğudukça kızaran noktalar
 	var em := CPUParticles2D.new()
 	em.z_index = z + 3
 	em.z_as_relative = false
-	em.amount = int(6 * size) + 2
-	em.lifetime = 1.4
-	em.texture = chip_tex
-	em.direction = Vector2(0, -1)
-	em.spread = 25
-	em.initial_velocity_min = 30
-	em.initial_velocity_max = 80 * size
-	em.gravity = Vector2(10, -20)
-	em.scale_amount_min = 0.15
-	em.scale_amount_max = 0.3
-	em.color_ramp = _grad([Color(1, 0.8, 0.4, 1), Color(1, 0.4, 0.1, 0)])
+	em.amount = maxi(2, int(float(d["ember"]) * size * lerpf(0.6, 1.0, q)))
+	em.lifetime = 1.7
+	em.lifetime_randomness = 0.5
+	em.texture = glow_tex
+	em.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	em.emission_rect_extents = Vector2(float(d["reach"]) * 0.22, 5.0) * size
+	em.position = Vector2(0, -float(d["lift"]) * 0.7 * size)
+	em.direction = Vector2(0.1, -1)
+	em.spread = 20
+	em.initial_velocity_min = 26.0
+	em.initial_velocity_max = 74.0
+	em.gravity = Vector2(7, -22)
+	em.tangential_accel_min = -34.0
+	em.tangential_accel_max = 34.0
+	em.scale_amount_min = 0.018
+	em.scale_amount_max = 0.034
+	em.color_ramp = _grad([Color(1, 0.86, 0.5, 1), Color(1, 0.5, 0.14, 0.95), Color(0.8, 0.16, 0.03, 0)], [0.0, 0.45, 1.0])
 	em.material = add_mat
 	root.add_child(em)
-	if smoke and (boom == null or boom.loop("smoke1", Vector2(0, -12 * size), z + 1, 0.75 * sqrt(size), root, randf_range(0.85, 1.05), 0.8) == null):
-		var sm := CPUParticles2D.new()
-		sm.z_index = z + 1
-		sm.z_as_relative = false
-		sm.amount = int((8 * size + 4) * q) + 1
-		sm.lifetime = 3.0
-		sm.texture = soft_tex
-		sm.position = Vector2(0, -14 * size)
-		sm.direction = Vector2(0.15, -1)
-		sm.spread = 10
-		sm.initial_velocity_min = 18
-		sm.initial_velocity_max = 30
-		sm.gravity = Vector2(6, -6)
-		sm.scale_amount_min = 0.4 * size
-		sm.scale_amount_max = 0.8 * size
-		var ss := Curve.new()
-		ss.add_point(Vector2(0, 0.4)); ss.add_point(Vector2(1, 1.8))
-		sm.scale_amount_curve = ss
-		sm.color_ramp = _grad([Color(0.15, 0.13, 0.12, 0), Color(0.14, 0.13, 0.13, 0.45), Color(0.1, 0.1, 0.1, 0)], [0.0, 0.15, 1.0])
-		root.add_child(sm)
-	var gl := Sprite2D.new()
-	gl.texture = glow_tex
-	gl.z_index = -4090
-	gl.z_as_relative = false
-	gl.position = Vector2(0, 6)
-	gl.material = add_mat
-	gl.modulate = Color(1, 0.5, 0.18, 0.35)
-	gl.scale = Vector2(3.0, 1.6) * size
-	gl.set_meta("flicker", 0.35)
-	root.add_child(gl)
-	root.set_meta("glow", gl)
 	return root
+
+
+## Ateş sönüyor: yakıt biter, diller kısalır, ışık azalır; bitince düğüm silinir.
+func fire_out(root: Node2D, dur: float, wait := 0.0) -> void:
+	if not is_instance_valid(root) or root.has_meta("out"):
+		return
+	root.set_meta("out", true)
+	var tw := root.create_tween()
+	if wait > 0.0:
+		tw.tween_interval(wait)
+	tw.tween_method(func(v: float):
+		for mt in root.get_meta("mats"):
+			mt.set_shader_parameter("fuel", v)
+		root.set_meta("power", v), 1.0, 0.0, dur)
+	tw.tween_callback(root.queue_free)
+
+
+## Her karede: alevin titremesi, haritaya ve karakterlere vuran ışığı.
+func flicker(root: Node2D, t: float) -> void:
+	var d: Dictionary = FIRES[root.get_meta("kind")]
+	var ph: float = root.get_meta("ph")
+	var k: float = 0.80 + 0.11 * sin(t * 11.3 + ph) * sin(t * 6.1 + ph * 1.7) + 0.09 * sin(t * 17.0 + ph * 0.6) * sin(t * 4.3 + ph)
+	k *= float(root.get_meta("power"))
+	if root.has_meta("light"):
+		root.get_meta("light").set_shader_parameter("power", float(d["power"]) * k)
+		boom.steady.append(Vector4(root.position.x, root.position.y, float(d["r"]) * sqrt(float(root.get_meta("size"))), -float(d["e"]) * k))
+	elif root.has_meta("glow"):
+		root.get_meta("glow").modulate.a = 0.34 * k
 
 
 ## Yerde yanan işaret fişeği: karton gövde, akkor uç, ucundan fışkıran kıvılcım, kızıla boyanmış duman.
@@ -806,7 +987,6 @@ func flame_jet(who, from: Vector2, dir: Vector2, z: int) -> void:
 			return
 		j = {"spr": s, "k0": s.scale.x}
 		s.modulate.a = 0.0
-		s.material.set_shader_parameter("dense", 0.85)
 		_jets[who] = j
 	var sp: Sprite2D = j["spr"]
 	var me: Dictionary = boom.books["jet1"]["meta"]
@@ -832,37 +1012,6 @@ func clear_jets() -> void:
 		if is_instance_valid(_jets[k]["spr"]):
 			_jets[k]["spr"].queue_free()
 	_jets.clear()
-
-
-func _fire_particles(root: Node2D, z: int, size: float) -> void:
-	var fl := CPUParticles2D.new()
-	fl.z_index = z + 2
-	fl.z_as_relative = false
-	fl.amount = int((18 * size + 6) * q) + 2
-	fl.lifetime = 0.55
-	fl.texture = soft_tex
-	fl.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-	fl.emission_sphere_radius = 6.0 * size
-	fl.direction = Vector2(0, -1)
-	fl.spread = 12
-	fl.initial_velocity_min = 25 * size
-	fl.initial_velocity_max = 60 * size
-	fl.gravity = Vector2(0, -50)
-	fl.scale_amount_min = 0.25 * size
-	fl.scale_amount_max = 0.5 * size
-	var sc := Curve.new()
-	sc.add_point(Vector2(0, 0.6)); sc.add_point(Vector2(0.3, 1.0)); sc.add_point(Vector2(1, 0.1))
-	fl.scale_amount_curve = sc
-	fl.color_ramp = _grad([Color(1, 0.95, 0.6, 0.9), Color(1, 0.55, 0.12, 0.85), Color(0.6, 0.12, 0.03, 0)], [0.0, 0.35, 1.0])
-	fl.material = add_mat
-	root.add_child(fl)
-
-
-func flicker(root: Node2D, t: float) -> void:
-	var gl: Sprite2D = root.get_meta("glow")
-	if gl:
-		var base: float = gl.get_meta("flicker")
-		gl.modulate.a = base * (0.75 + 0.25 * sin(t * 13.0 + root.position.x) * sin(t * 7.3 + root.position.y))
 
 
 func lamp_glow(pos: Vector2, cold: bool) -> Sprite2D:

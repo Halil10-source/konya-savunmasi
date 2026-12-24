@@ -1,16 +1,29 @@
 #!/usr/bin/env python3
 """İmzasız APK'yı yeniden paketler: ASTC ve ETC2 dokuları (Godot bunları sıkıştırmadan koyar) kayıpsız deflate ile sıkışır.
 Görüntü ve ekran kartındaki bellek aynı kalır, dosya yaklaşık üçte bir küçülür. Karakter sayfaları arka planda yüklenir;
-harita, siper ve patlama dokuları sahne kurulurken bir kez açılır.
+harita, siper ve patlama dokuları sahne kurulurken bir kez açılır. `pip install deflate` varsa (libdeflate, 12. düzey)
+yüzde iki kadar daha küçük çıkar; açılması aynı hızdadır.
 
   python3 tools/pack_apk.py girdi.apk çıktı.apk      (imzalamadan ÖNCE)
 """
 import glob, os, re, sys, zipfile
 
+try:
+    import deflate
+
+    class Best:      # zipfile'ın beklediği arayüz: veriyi topla, sonunda tek seferde sıkıştır
+        def __init__(self): self.b = []
+        def compress(self, d): self.b.append(bytes(d)); return b""
+        def flush(self): return bytes(deflate.deflate_compress(b"".join(self.b), 12))
+    _old = zipfile._get_compressor
+    zipfile._get_compressor = lambda t, level=None: Best() if t == zipfile.ZIP_DEFLATED else _old(t, level)
+except ImportError:
+    print("deflate yok: zlib ile sıkıştırılıyor")
+
 src, dst = sys.argv[1], sys.argv[2]
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 names = set()
-for f in glob.glob(os.path.join(root, "assets/**/*.png.import"), recursive=True):
+for f in glob.glob(os.path.join(root, "assets/**/*.png.import"), recursive=True) + glob.glob(os.path.join(root, "assets/**/*.webp.import"), recursive=True):
     names.update(re.findall(r"res://(\.godot/imported/[^\"\s]+\.(?:astc|etc2)\.ctex)", open(f).read()))
 n = a = b = 0
 with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, "w", allowZip64=False) as zo:

@@ -29,6 +29,7 @@
   "explosion_small": 3,
   "flame": 3,
   "flashlight": 1,
+  "giant_step": 3,
   "glass": 2,
   "growl": 5,
   "headshot": 4,
@@ -64,6 +65,8 @@
   "thump": 2,
   "thunder": 3,
   "train_depart": 1,
+  "truck_crash": 1,
+  "truck_run": 1,
   "whistle": 2
  }
 }

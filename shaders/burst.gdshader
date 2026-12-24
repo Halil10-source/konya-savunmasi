@@ -34,9 +34,9 @@ void vertex() {
 	}
 }
 
-vec4 cell(sampler2D t, vec2 uv, float f, vec2 px) {
+vec2 cell(vec2 uv, float f, vec2 px) {
 	vec2 c = vec2(mod(f, grid.x), floor(f / grid.x));
-	return texture(t, (c + clamp(uv, px, vec2(1.0) - px)) / grid);
+	return (c + clamp(uv, px, vec2(1.0) - px)) / grid;
 }
 
 void fragment() {
@@ -47,7 +47,7 @@ void fragment() {
 	vec3 n = texture(noise_tex, uv * 1.3 + vec2(seed, seed * 1.7 - age * 0.003)).rgb;
 	float grow = smoothstep(1.0, 14.0, age);
 	uv += (n.xy - 0.5) * 0.035 * grow;
-	vec4 c = mix(cell(TEXTURE, uv, f0, px), cell(TEXTURE, uv, f1, px), k);
+	vec4 c = mix(texture(TEXTURE, cell(uv, f0, px)), texture(TEXTURE, cell(uv, f1, px)), k);
 	vec2 e = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(0.0), vec2(0.06), vec2(1.0) - uv);
 	c *= e.x * e.y;
 	float a = c.a;
