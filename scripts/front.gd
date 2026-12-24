@@ -2567,8 +2567,6 @@ func _burn_follow(z) -> void:
 	var mats: Array = n.get_meta("mats")
 	for i in mats.size():
 		mats[i].set_shader_parameter("base", Vector4(0.0, sp.y + n.get_meta("parts")[i][0].position.y, 0.0, 0.0))
-	var lm: ShaderMaterial = n.get_meta("light")
-	lm.set_shader_parameter("src", Vector3(sp.x, (sp.y + z.z * iso.ce) / iso.se + 6.0, z.z + 40.0))
 	fx.flicker(n, t)
 
 

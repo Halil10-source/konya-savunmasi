@@ -62,7 +62,8 @@ void fragment() {
 	vec4 c = mix(texture(TEXTURE, cell(uv, f0, px)), texture(TEXTURE, cell(uv, f1, px)), k);
 	vec2 e = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.05), vec2(1.0) - uv);
 	c *= e.x * e.y;
-	if (base.w > 0.5) {
+	bool none = c.a + c.r + c.b < 0.012;        // boş yer: gerisi hesaplanmaz
+	if (base.w > 0.5 && !none) {
 		// ocağın dik düzlemi; ayak çizgisinin altında yerde öne yayılan alev
 		float ce = iso_params.x; float se = iso_params.y;
 		float h = (base.y - cpos.y) / ce;
@@ -78,6 +79,9 @@ void fragment() {
 	if (cut > 0.0) {
 		c *= smoothstep(0.0, cut, base.y - cpos.y + (n2.z - 0.5) * cut * 0.8);
 	}
+	if (none) {
+		COLOR = vec4(0.0);
+	} else {
 	float L = c.r * c.r * 8.0;
 	float g = c.g * c.g * 8.0;
 	float sky = c.b * c.b;
@@ -92,4 +96,5 @@ void fragment() {
 	hide = mix(lum, hide, 0.35);          // üst üste binen alevlerin kenarında koyu çizgi kalmaz
 	float a = max(c.a * body * fade, hide);
 	COLOR = vec4(col * md.rgb, a) * md.a;
+	}
 }

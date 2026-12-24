@@ -61,9 +61,10 @@ func _flip_sprite(book: String) -> Sprite2D:
 	var s := Sprite2D.new()
 	s.texture = b["tex"]
 	s.region_enabled = true
-	s.region_rect = Rect2(0, 0, float(me["px"]), float(me["px"]))
+	var bx: Array = me.get("box", [0, 0, me["px"], me["px"]])      # karelerin üst ve alt boşluğu çizilmez (yanlar kalır: alev aynalanır, dibi yayılır)
+	s.region_rect = Rect2(float(bx[0]), float(bx[1]), float(bx[2]) - float(bx[0]), float(bx[3]) - float(bx[1]))
 	s.centered = false
-	s.offset = -Vector2(float(me["foot"][0]), float(me["foot"][1]))
+	s.offset = Vector2(float(bx[0]) - float(me["foot"][0]), float(bx[1]) - float(me["foot"][1]))
 	s.z_as_relative = false
 	var mt := ShaderMaterial.new()
 	mt.shader = BURST if book.begins_with("he") else FLAME

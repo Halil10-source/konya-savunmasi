@@ -779,6 +779,7 @@ const FIRES := {
 		["drum1", -17, -2, 0.36, 8, 0], ["drum1", -4, 3, 0.55, 10, 0], ["drum1", 10, -3, 0.45, 9, 0], ["drum1", 21, 2, 0.3, 7, 0]]},
 }
 const FIRELIGHT := preload("res://shaders/firelight.gdshader")
+const FIRELIT := preload("res://shaders/firelit.gdshader")
 var white_tex: ImageTexture
 
 
@@ -833,13 +834,18 @@ func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> 
 		var lm := ShaderMaterial.new()
 		var reach: float = float(d["reach"]) * sqrt(size)
 		var up: float = float(d["lift"]) * size
-		lm.shader = FIRELIGHT
-		lm.set_shader_parameter("src", Vector3(pos.x, (pos.y + at.z * iso.ce) / iso.se + 6.0, at.z + up))
-		lm.set_shader_parameter("reach", reach)
-		lm.set_shader_parameter("power", 0.0)
+		if kind in ["body", "crawl", "corpse"]:
+			lm.shader = FIRELIT
+			lm.set_shader_parameter("power", 0.0)
+		else:
+			lm.shader = FIRELIGHT
+			lm.set_shader_parameter("src", Vector3(pos.x, (pos.y + at.z * iso.ce) / iso.se + 6.0, at.z + up))
+			lm.set_shader_parameter("reach", reach)
+			lm.set_shader_parameter("power", 0.0)
+			root.set_meta("bake", ls)
 		ls.texture = white_tex
 		ls.material = lm
-		ls.scale = Vector2(reach * 4.6, reach * 3.2) / 4.0
+		ls.scale = Vector2(reach * 3.9, reach * 2.75) / 4.0
 		ls.position = Vector2(0, -up * 0.4)
 		ls.z_index = -4090
 		ls.z_as_relative = false
@@ -897,6 +903,39 @@ func fire_out(root: Node2D, dur: float, wait := 0.0) -> void:
 	tw.tween_callback(root.queue_free)
 
 
+## Yerinden kıpırdamayan ateşin ışığı bir kez hesaplanır (derinlik, yüz yönü), resmi saklanır; sonra her karede
+## yalnız o resim titreşerek çizilir. Ağır hesap her karede yapılınca telefonun ekran kartını yarı yarıya dolduruyordu.
+func _bake_light(root: Node2D, power: float) -> void:
+	var ls: Sprite2D = root.get_meta("bake")
+	root.remove_meta("bake")
+	var sz: Vector2 = (ls.scale * 4.0).ceil()
+	var c: Vector2 = ls.global_position
+	var vp := SubViewport.new()
+	vp.size = Vector2i(sz)
+	vp.disable_3d = true
+	vp.transparent_bg = true
+	vp.gui_disable_input = true
+	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var s := Sprite2D.new()
+	s.texture = white_tex
+	s.scale = ls.scale
+	s.position = c
+	s.material = ls.material
+	s.material.set_shader_parameter("power", power)
+	vp.add_child(s)
+	root.add_child(vp)
+	vp.canvas_transform = Transform2D(0.0, sz * 0.5 - c)
+	var lm := ShaderMaterial.new()
+	lm.shader = FIRELIT
+	lm.set_shader_parameter("baked", true)
+	ls.texture = vp.get_texture()
+	ls.scale = Vector2.ONE
+	ls.material = lm
+	root.set_meta("light", lm)
+	root.set_meta("baked", true)
+
+
 ## Her karede: alevin titremesi, haritaya ve karakterlere vuran ışığı.
 func flicker(root: Node2D, t: float) -> void:
 	var d: Dictionary = FIRES[root.get_meta("kind")]
@@ -904,7 +943,9 @@ func flicker(root: Node2D, t: float) -> void:
 	var k: float = 0.80 + 0.11 * sin(t * 11.3 + ph) * sin(t * 6.1 + ph * 1.7) + 0.09 * sin(t * 17.0 + ph * 0.6) * sin(t * 4.3 + ph)
 	k *= float(root.get_meta("power"))
 	if root.has_meta("light"):
-		root.get_meta("light").set_shader_parameter("power", float(d["power"]) * k)
+		if root.has_meta("bake"):
+			_bake_light(root, float(d["power"]))
+		root.get_meta("light").set_shader_parameter("power", k if root.has_meta("baked") else float(d["power"]) * k)
 		boom.steady.append(Vector4(root.position.x, root.position.y, float(d["r"]) * sqrt(float(root.get_meta("size"))), -float(d["e"]) * k))
 	elif root.has_meta("glow"):
 		root.get_meta("glow").modulate.a = 0.34 * k
@@ -991,7 +1032,7 @@ func flame_jet(who, from: Vector2, dir: Vector2, z: int) -> void:
 	var sp: Sprite2D = j["spr"]
 	var me: Dictionary = boom.books["jet1"]["meta"]
 	var full := float(me["span_m"]) * 0.60 * float(iso.px_per_m)
-	sp.offset = -Vector2(float(me["x0"]) / float(me["span_m"]) * float(me["px"]), float(me["foot"][1]) - float(me["z0"]) * 0.819 / float(me["span_m"]) * float(me["px"]))
+	sp.offset = -Vector2(float(me["x0"]) / float(me["span_m"]) * float(me["px"]), float(me["foot"][1]) - float(me["z0"]) * 0.819 / float(me["span_m"]) * float(me["px"])) + sp.region_rect.position
 	sp.position = from
 	sp.z_index = z
 	sp.rotation = dir.angle()

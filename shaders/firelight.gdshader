@@ -7,7 +7,6 @@ global uniform sampler2D map_depth;
 global uniform sampler2D map_day;
 global uniform vec4 map_rect;
 global uniform vec4 iso_params;
-global uniform float night_amount;
 
 uniform vec3 src = vec3(0.0);   // ışığın yeri: tuval x, yerde izleyiciye doğru v, yükseklik
 uniform float reach = 90.0;     // yarı şiddet uzaklığı (px)
@@ -47,5 +46,5 @@ void fragment() {
 	alb = alb / (1.0 + 0.9 * max(alb.r, max(alb.g, alb.b)));      // açık renkli yüzler patlamasın
 	vec3 c = (alb * 1.45 + 0.012) * vec3(1.0, 0.41, 0.115) * power * att;
 	c = c / (1.0 + 0.55 * c.r);
-	COLOR = vec4(c * COLOR.a * mix(0.35, 1.0, night_amount), 1.0);
+	COLOR = vec4(c, 1.0);
 }

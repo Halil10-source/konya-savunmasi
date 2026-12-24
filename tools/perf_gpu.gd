@@ -1,5 +1,5 @@
 ## Çizim maliyeti ölçümü: gece sahnesini dondurup katmanları tek tek kapatarak kare süresini karşılaştırır.
-## xvfb-run godot --path . --resolution 1560x720 --disable-vsync --fixed-fps 60 -s tools/perf_gpu.gd -- --night=3 --men=5 --sec=30 [--wx=rain]
+## xvfb-run godot --path . --resolution 1560x720 --disable-vsync --fixed-fps 60 -s tools/perf_gpu.gd -- --night=3 --men=5 --sec=30 [--wx=rain] [--only=ates]
 ## Yazılım çizicide (llvmpipe) süreler telefonunkine eşit değildir; katmanların birbirine oranı anlamlıdır.
 extends "res://tools/perf.gd"
 
@@ -12,6 +12,7 @@ var base := 0.0
 var undo := Callable()
 var wx := ""
 var frames := 7
+var only := ""
 
 
 func _initialize() -> void:
@@ -19,6 +20,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--wx="):
 			wx = a.substr(5)
+		if a.begins_with("--only="):
+			only = a.substr(7)
 	RenderingServer.render_loop_enabled = false
 
 
@@ -69,9 +72,27 @@ func _plan() -> void:
 		["üst katman yok", func(): return _hide([f.top_layer])],
 		["oyuncu katmanı yok", func(): return _hide([f.actor_layer])],
 		["hüzme yok", func(): return _hide([f.beams])],
+		["ateş yok", func(): return _hide(f.amb_fires)],
+		["tam (ara)", func(): return Callable()],
 		["fx yok", func(): return _hide([f.fx])],
 		["arayüz yok", func(): return _hide(g.hud.get_children().filter(func(c): return c is CanvasItem))],
 		["tam (yeniden)", func(): return Callable()]]
+	if only == "ates":      # sokaktaki ateşlerin parçaları, üçer kez
+		var fl := []
+		var li := []
+		var em := []
+		for r in f.amb_fires:
+			var ps: Array = r.get_meta("parts").map(func(q): return q[0])
+			for c in r.get_children():
+				if c is Sprite2D:
+					(fl if ps.has(c) else li).append(c)
+				elif c is CPUParticles2D:
+					em.append(c)
+			for s in ps:
+				print("alev %s ekranda %dx%d" % [r.get_meta("kind"), s.region_rect.size.x * s.scale.x * g.cam.zoom.x, s.region_rect.size.y * s.scale.y * g.cam.zoom.y])
+		tests = [["tam", func(): return Callable()]]
+		for i in 3:
+			tests += [["alev dilleri yok", func(): return _hide(fl)], ["ateş ışığı yok", func(): return _hide(li)], ["kıvılcım yok", func(): return _hide(em)], ["ateş yok", func(): return _hide(f.amb_fires)], ["tam", func(): return Callable()]]
 
 
 func _process(delta: float) -> bool:
@@ -88,6 +109,15 @@ func _process(delta: float) -> bool:
 					im.decompress()
 					g.tex["front_" + k] = ImageTexture.create_from_image(im)
 			g.front.map_spr.texture = g.tex["front_day"]
+			var bk: Dictionary = g.front.fx.boom.books
+			for k in bk:
+				var im: Image = bk[k]["tex"].get_image()
+				if im.is_compressed():
+					im.decompress()
+					var tx := ImageTexture.create_from_image(im)
+					for l in g.front.fx.boom.loops + g.front.fx.boom.blasts:
+						if l["book"] == k:
+							l["spr"].texture = tx
 			g.front.apply_globals()
 			return false
 		if g and g.is_node_ready() and g.mode == "night" and wx != "" and g.front.weather != wx:
