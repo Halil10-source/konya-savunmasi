@@ -1165,8 +1165,6 @@ func _update_zombie(z, delta: float) -> void:
 	if z.burn > 0.0:
 		z.burn -= delta
 		_hurt(z, 12.0 * delta * (1 + lvl("yanici")) * 0.6, Vector2.ZERO, false, true)
-		if z.burn_fx:
-			_burn_follow(z)
 		if z.burn <= 0.0 and z.burn_fx:
 			z.burn_fx.queue_free()
 			z.burn_fx = null
@@ -1514,6 +1512,8 @@ const HIT_T := 0.3
 
 func _place(z) -> void:
 	z.view.place(iso, z.pos, z.z)
+	if z.burn_fx:      # yerine oturduktan sonra: alev bir kare geriden gelmesin
+		_burn_follow(z)
 
 
 # ------------------------------------------------------------------ hasar
