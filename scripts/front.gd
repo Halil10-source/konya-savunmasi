@@ -571,9 +571,10 @@ func start_night(n: int) -> void:
 	set_weather(wk if wk != "" else special.weather(data.weather_of(n, game.state.get("final", false))))
 	plan_i = 0
 	total_enemies = plan.size() + special.pending()
-	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can)
-		for e in plan:
-			e[0] = OS.get_environment("ST_KIND").get_slice(":", 0)
+	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can, "brute,soldier" = sırayla)
+		var ks := OS.get_environment("ST_KIND").get_slice(":", 0).split(",")
+		for i in plan.size():
+			plan[i][0] = ks[i % ks.size()]
 	_prepare_sheets(_crew_sheets() + special.sheets())
 	sweep()
 	fx.scars_in(game.state.get("scars", []), n)
@@ -938,6 +939,7 @@ func set_weather(kind: String) -> void:
 	var pm := precip.material as ShaderMaterial
 	var fogm := game.fog.material as ShaderMaterial
 	fogm.set_shader_parameter("thick", 0.0)
+	fogm.set_shader_parameter("bank", 0.0)
 	beams.set_fog(kind == "fog")
 	wx_layer.visible = false
 	splash.emitting = false
@@ -963,6 +965,7 @@ func set_weather(kind: String) -> void:
 			game.sfx.weather("storm", -14.0)
 		"fog":
 			fogm.set_shader_parameter("thick", 0.78)
+			fogm.set_shader_parameter("bank", 0.78 if special.kind == "sisdev" else 0.0)
 		"blackout":
 			power_t = 0.01
 	RenderingServer.global_shader_parameter_set("weather", wx)

@@ -19,6 +19,7 @@ var loops: Array = []           # sürekli yanan ateşler {spr, mat, meta, t, ra
 var trails: Array = []          # {line, pts, age, life, on, head, glow}
 var bits: Array = []            # savrulan közler
 var lights: Array = []          # {p, r, e, t, dur}
+var lit := false                # gölgelendiricilerde yanan bir ışık var mı
 var steady: Array = []          # bu karede yanan ateşlerin karakterlere vuran ışığı (Vector4)
 var scorch: Array[Texture2D] = []
 var ring_tex: Texture2D
@@ -243,7 +244,9 @@ func _push_lights() -> void:
 	for l in lights:
 		var k: float = 1.0 - float(l["t"]) / float(l["dur"])
 		cur.append(Vector4(l["p"].x, l["p"].y, l["r"], float(l["e"]) * k * k))
-	cur.sort_custom(func(a, b): return absf(a.w) * a.z > absf(b.w) * b.z)
+	lit = not cur.is_empty()
+	if cur.size() > LIGHT_MAX:
+		cur.sort_custom(func(a, b): return absf(a.w) * a.z > absf(b.w) * b.z)
 	for i in LIGHT_MAX:
 		RenderingServer.global_shader_parameter_set("fx_l%d" % i, cur[i] if i < cur.size() else Vector4(0, 0, 1, 0))
 
@@ -369,9 +372,10 @@ func _process(delta: float) -> void:
 			if pts.size() < 2 or tr["line"].modulate.a <= 0.0:
 				tr["line"].queue_free()
 				trails.remove_at(i)
-	if not lights.is_empty():
-		for i in range(lights.size() - 1, -1, -1):
-			lights[i]["t"] = float(lights[i]["t"]) + delta
-			if float(lights[i]["t"]) >= float(lights[i]["dur"]):
-				lights.remove_at(i)
+	for i in range(lights.size() - 1, -1, -1):
+		lights[i]["t"] = float(lights[i]["t"]) + delta
+		if float(lights[i]["t"]) >= float(lights[i]["dur"]):
+			lights.remove_at(i)
+	# her karede: süren ateşlerin listesi de burada boşalır (yoksa patlama olana dek birikir)
+	if lit or not lights.is_empty() or not steady.is_empty():
 		_push_lights()
