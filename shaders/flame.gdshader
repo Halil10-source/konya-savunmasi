@@ -89,6 +89,7 @@ void fragment() {
 	// ışık doğrusal toplanır, ekran sRGB karıştırır: parlak alev altındaki zemini oransal kısar
 	float lum = pow(1.0 - exp(-L), 0.4545);
 	float hide = 1.0 - (sqrt(lum * lum + 0.09) - lum) / 0.3;
+	hide = mix(lum, hide, 0.35);          // üst üste binen alevlerin kenarında koyu çizgi kalmaz
 	float a = max(c.a * body * fade, hide);
 	COLOR = vec4(col * md.rgb, a) * md.a;
 }

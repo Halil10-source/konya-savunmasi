@@ -492,7 +492,7 @@ func _truck_rest() -> void:
 	tk["mouth"] = v2.call("mouth")
 	tk["out"] = v2.call("out")
 	tk["engine"] = v2.call("engine")
-	tk["fuse"] = 17.0
+	tk["fuse"] = 17.0 if OS.get_environment("ST_FUSE") == "" else float(OS.get_environment("ST_FUSE"))
 	for i in 6:      # yolda engel: zombiler çevresinden dolanır
 		var q: Vector2 = tk["a"].lerp(tk["b"], i / 5.0)
 		f.g_obs.append(Vector3(q.x, q.y, f.m(1.15)))
