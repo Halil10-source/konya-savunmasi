@@ -11,6 +11,9 @@ const Sfx = preload("res://scripts/sfx.gd")
 const Events = preload("res://scripts/events.gd")
 const Prefs = preload("res://scripts/prefs.gd")
 const Maps = preload("res://scripts/front_maps.gd")
+const Store = preload("res://scripts/store.gd")
+const Career = preload("res://scripts/career.gd")
+const Endless = preload("res://scripts/endless.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
 
@@ -35,6 +38,8 @@ var back
 var hud
 var sfx
 var prefs
+var career           # silinmeyen sicil: toplamlar, rekorlar, başarımlar
+var endless          # sonsuz savunma
 var auto := false
 var shots_dir := ""
 var test_t := 0.0
@@ -93,6 +98,10 @@ func _ready() -> void:
 	fm.shader = load("res://shaders/fog_overlay.gdshader")
 	fog.material = fm
 	fl.add_child(fog)
+	endless = Endless.new()
+	endless.setup(self)
+	career = Career.new()
+	career.setup(self)
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -535,6 +544,7 @@ func _expedition_morning(extra: Array) -> void:
 		loot.append("el bombası +%d" % gr)
 	if md > 0:
 		loot.append("ilaç +%d" % md)
+	career.trip()
 	extra.append("Sefer döndü (%s): %s." % [E["name"], ", ".join(loot)])
 	if randf() < float(E["recruit"]) and crew().size() < capacity():
 		var nc := _new_member(int(state.get("crew_seq", 0)))
@@ -680,38 +690,23 @@ func _migrate() -> void:
 		state["crew"].append(_new_member(0))
 
 
+## Oyunun kaydı: sonsuz savunma ayrı dosyada durur, asıl oyunun kaydına dokunmaz.
 func save() -> void:
-	_write_save(state)
+	career.check()
+	Store.write(Endless.FILE if endless.on() else SAVE, state)
+	career.save()
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE) or FileAccess.file_exists(SAVE + ".bak")
+	return Store.has(SAVE)
 
 
-## Kayıt önce yan dosyaya yazılır, eskisi yedek kalır: yazarken telefon kapansa da ilerleme silinmez.
 func _write_save(d: Dictionary) -> void:
-	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify(d))
-	var ok := f.get_error() == OK
-	f.close()
-	if not ok:      # yer kalmamış: eski kayıt olduğu gibi durur
-		return
-	var p := ProjectSettings.globalize_path(SAVE)
-	if FileAccess.file_exists(SAVE):
-		DirAccess.rename_absolute(p, p + ".bak")
-	DirAccess.rename_absolute(p + ".tmp", p)
+	Store.write(SAVE, d)
 
 
-## Kaydı okur; bozuksa bir önceki yedeği.
 func _read_save() -> Dictionary:
-	for p in [SAVE, SAVE + ".bak"]:
-		if FileAccess.file_exists(p):
-			var js := JSON.new()
-			if js.parse(FileAccess.get_file_as_string(p)) == OK and js.data is Dictionary and js.data.has("night"):
-				return js.data
-	return {}
+	return Store.read(SAVE, "night")
 
 
 func new_game(diff := 1) -> void:
@@ -779,8 +774,37 @@ func to_title() -> void:
 		sfx.ambience(true, -13.0, "night"), 1.0)
 
 
+## Sonsuz savunma kayıttan kart ekranına döner (başlıktan).
+func enter_cards() -> void:
+	hud.fade_through(Color(0, 0, 0), func():
+		mode = "cards"
+		back.active = false
+		back.visible = false
+		front.sweep()
+		front.visible = true
+		front.set_process(true)
+		_load_front_stage(lv("gar"))
+		front.apply_globals()
+		set_night_look(0.6)
+		RenderingServer.global_shader_parameter_set("night_amount", 0.6)
+		_fit()
+		sfx.ambience(true, -13.0, "night")
+		hud.boards.cards())
+
+
+## Oyuncu sonsuz savunmayı kendi bitirir: o ana kadarki puan yazılır.
+func end_endless() -> void:
+	if not endless.on() or not (mode == "night" or mode == "cards"):
+		return
+	front.running = false
+	sfx.music_stop()
+	sfx.weather("")
+	hud.coach.cancel()
+	endless.finish()
+
+
 func pause() -> void:
-	if hud.menu.is_open() or not (mode == "day" or mode == "night"):
+	if hud.menu.is_open() or not (mode == "day" or mode == "night" or mode == "cards"):
 		return
 	hud.menu.open(hud.menu.pause_page)
 
@@ -820,7 +844,7 @@ func _go_back() -> void:
 		hud.close_panel()
 	elif mode == "title":
 		hud.menu.open(hud.menu.confirm_page.bind("OYUNDAN ÇIK", "Son Tren kapatılsın mı?", "ÇIK", func(): get_tree().quit()))
-	elif mode == "day" or mode == "night":
+	elif mode == "day" or mode == "night" or mode == "cards":
 		pause()
 
 
@@ -858,6 +882,12 @@ func start_night() -> void:
 		state["final"] = true
 	save()
 	hud.close_panel()
+	_begin_night()
+
+
+## Geceye (sonsuz savunmada dalgaya) geçiş: ekran kararır, harita ve sayfalar hazır olunca açılır.
+func _begin_night() -> void:
+	hud.wait_lbl.text = "SIRADAKİ DALGA" if endless.on() else "GECE ÇÖKÜYOR"
 	front.prefetch_crew()
 	_prepare_maps()
 	hud.fade_through(Color(0, 0, 0), func():
@@ -880,7 +910,16 @@ func _on_night_end(won: bool) -> void:
 	sfx.music_stop()
 	sfx.weather("")
 	var n: int = state["night"]
+	if won:
+		front.goal_settle()
+	var was_open: bool = career.endless_open()
+	career.night_over(front, won, n, endless.on())
+	if endless.on():
+		endless.wave_end(won)
+		return
 	if not won:
+		career.check()
+		career.save()
 		mode = "over"
 		# yenilgi boşa gitmez: toplanan hurdanın yarısı kalır, sonraki deneme biraz hafif olur
 		var kept: int = int(front.stats["scrap"]) / 2
@@ -892,16 +931,58 @@ func _on_night_end(won: bool) -> void:
 		hud.show_gameover(n, kept)
 		return
 	state.erase("mercy")
-	front.goal_settle()
 	var st: Dictionary = front.stats.duplicate()
 	st["combo"] = front.best_combo
 	st["bar"] = front.bar.total_frac()
 	state["scrap"] += st["scrap"]
 	state["kills"] = int(state.get("kills", 0)) + st["kills"]
+	var extra := []
+	var fresh := _crew_after(extra)
+	if state.get("final", false):
+		mode = "ending"
+		career.departed(difficulty() >= 2)
+		career.check()
+		career.save()
+		Store.erase(SAVE)
+		_departure(n)
+		return
+	state["night"] = n + 1
+	_expedition_morning(extra)
+	_heal_morning(extra, fresh)
+	# sabah: yarı onarım bedava, yeni gelen
+	for i in state["bar_hp"].size():
+		state["bar_hp"][i] = minf(1.0, float(state["bar_hp"][i]) + 0.25)
+	if crew().size() < capacity():
+		var nc := _new_member(int(state.get("crew_seq", 0)))
+		state["crew"].append(nc)
+		extra.append("Sabah %s garın kapısına geldi (%s)." % [nc["name"], data.TRADES.get(nc["body"], "")])
+	# tren parçası: her sabah 1, hurdacı ekibi şansı, gece düşen parçalar
+	var pg: int = 1 + int(front.stats.get("parts", 0))
+	for k in lv("hurdaci"):
+		if randf() < 0.35:
+			pg += 1
+	state["parts"] = int(state.get("parts", 0)) + pg
+	extra.append("Tren parçası +%d (elde %d)." % [pg, state["parts"]])
+	_train_morning(extra)
+	if not front.goal.is_empty():
+		extra.push_front("Gece görevi (%s): %s" % [front.goal["text"], "başarıldı, +%d hurda." % front.goal["scrap"] if front.goal_done else "olmadı."])
+	for ln in front.special.result:
+		extra.push_front(ln)
+	if not was_open and career.endless_open():
+		extra.push_front("Ana menüde SONSUZ SAVUNMA açıldı.")
+	back.want_tex(back_step())      # sabah sahnesi sonuç ekranında arka planda yüklenir
+	state.erase("mod")      # geceye özgü hâller sabah biter
+	Events.roll(self)
+	mode = "results"
+	hud.show_results(n, st, extra)
+	save()
+
+
+## Kazanılan gecenin sahadan duruma dönüşü: siper, izler, ekip (sonsuz savunma da kullanır). Yeni yaralıları döndürür.
+func _crew_after(extra: Array) -> Array:
 	state["bar_hp"] = front.bar.hp_fracs()
 	state["scars"] = front.fx.scars_out()      # patlama çukurları ve yanık izleri sokakta kalır
 	state["wire_hp"] = front.bar.wire_fracs()
-	var extra := []
 	# düşen adamlar; sağ kalanlar tecrübe kazanır
 	var alive := []
 	var fresh := []
@@ -939,40 +1020,7 @@ func _on_night_end(won: bool) -> void:
 			alive.append(c)
 	state["crew"] = alive
 	state["bonus_gren"] = mini(int(state.get("bonus_gren", 0)), front.grenades)
-	if state.get("final", false):
-		mode = "ending"
-		for p in [SAVE, SAVE + ".bak"]:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
-		_departure(n)
-		return
-	state["night"] = n + 1
-	_expedition_morning(extra)
-	_heal_morning(extra, fresh)
-	# sabah: yarı onarım bedava, yeni gelen
-	for i in state["bar_hp"].size():
-		state["bar_hp"][i] = minf(1.0, float(state["bar_hp"][i]) + 0.25)
-	if crew().size() < capacity():
-		var nc := _new_member(int(state.get("crew_seq", 0)))
-		state["crew"].append(nc)
-		extra.append("Sabah %s garın kapısına geldi (%s)." % [nc["name"], data.TRADES.get(nc["body"], "")])
-	# tren parçası: her sabah 1, hurdacı ekibi şansı, gece düşen parçalar
-	var pg: int = 1 + int(front.stats.get("parts", 0))
-	for k in lv("hurdaci"):
-		if randf() < 0.35:
-			pg += 1
-	state["parts"] = int(state.get("parts", 0)) + pg
-	extra.append("Tren parçası +%d (elde %d)." % [pg, state["parts"]])
-	_train_morning(extra)
-	if not front.goal.is_empty():
-		extra.push_front("Gece görevi (%s): %s" % [front.goal["text"], "başarıldı, +%d hurda." % front.goal["scrap"] if front.goal_done else "olmadı."])
-	for ln in front.special.result:
-		extra.push_front(ln)
-	back.want_tex(back_step())      # sabah sahnesi sonuç ekranında arka planda yüklenir
-	state.erase("mod")      # geceye özgü hâller sabah biter
-	Events.roll(self)
-	mode = "results"
-	hud.show_results(n, st, extra)
-	save()
+	return fresh
 
 
 ## Final: son gece kazanıldı. Şafakta üsse dönülür; ekip trene biner, tren raylardan kayıp gider.
@@ -1060,6 +1108,50 @@ func nudge_world() -> void:
 		world.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+## Ekran görüntüsü denemesi: uydurma sicille rekor, başarım ve kart ekranları.
+func _board_step(what: String) -> void:
+	match what:
+		"b_sicil":
+			var r := RandomNumberGenerator.new()
+			r.seed = 5
+			career.d.merge({"nights": 14, "best_night": 9, "kills": 1312, "head": 164, "boom": 211, "burn": 48, "shots": 5120, "hits": 3480, "lost": 6, "saved": 3, "goals": 9, "combo": 34, "multi": 7, "giants": 2, "best_wave": 17, "best_score": 48210}, true)
+			for i in 7:
+				career.d["runs"].append({"w": 17 - i * 2, "s": 48210 - i * 6110 + r.randi() % 900, "k": 812 - i * 97, "h": 120 - i * 9, "d": [1, 2, 1, 0, 1, 1, 0][i], "t": 1540 - i * 170, "at": "2026-12-%02d" % (24 - i)})
+			career.check()
+			hud.show_title(true)
+		"b_sayfa": hud.menu.open(hud.menu.endless_page)
+		"b_rekor": hud.menu.open(hud.menu.records_page)
+		"b_basarim": hud.menu.open(hud.menu.feats_page)
+		"b_basla":
+			hud.menu.close()
+			endless.begin(1)
+		"b_kart":
+			var w := int(OS.get_environment("ST_BOARDS"))
+			if w > 1:
+				state["night"] = w
+				front.night_n = w
+				state["lv"].merge({"siper": 2, "kapasite": 4, "bombaatar": 1, "gar": 1, "w_lmg": 1, "varil": 1, "silah_hasar": 3}, true)
+				state["crew"].append(_new_member(2))
+			front.stats["points"] = 640
+			front.stats["scrap"] = 212
+			front.stats["kills"] = 41
+			front.running = false
+			_on_night_end(true)
+			if OS.get_environment("ST_CARDS") != "":
+				state["offer"] = Array(OS.get_environment("ST_CARDS").split(","))
+				hud.boards.cards(false)
+		"b_al":
+			endless.take(endless.offer()[1])
+			hud.boards.cards(false)
+		"b_kart2":
+			endless.reroll()
+			hud.boards.cards(false)
+		"b_mola": pause()
+		"b_son":
+			hud.menu.close()
+			end_endless()
+
+
 func _process(delta: float) -> void:
 	_govern(delta)
 	_rest_world()
@@ -1111,6 +1203,9 @@ func _process(delta: float) -> void:
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "p_sefer"], [5.3, "sel"], [6.0, "s_sefer"], [6.3, "go"], [7.0, "s_sefer2"], [7.2, "morning"], [8.0, "p_ekip"], [8.8, "s_ekip"], [9.0, "quit"]]
 	if OS.get_environment("ST_EVENT") != "":      # sabah olayı kartı
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "event"], [6.2, "s_event"], [6.4, "ev_pick"], [7.6, "s_event2"], [7.8, "quit"]]
+	if OS.get_environment("ST_BOARDS") != "":      # sonsuz savunma, rekorlar, başarımlar
+		plan = [[0.5, "b_sicil"], [1.0, "s_b_baslik"], [1.2, "b_sayfa"], [1.7, "s_b_sayfa"], [1.9, "b_rekor"], [2.4, "s_b_rekor"], [2.6, "b_basarim"], [3.1, "s_b_basarim"], [3.3, "b_basla"], [10.0, "s_b_gece"], [10.2, "b_kart"],
+			[11.2, "s_b_kart"], [11.4, "b_al"], [11.9, "s_b_kart2"], [12.1, "b_kart2"], [12.6, "s_b_kart3"], [12.8, "b_mola"], [13.2, "s_b_mola"], [13.4, "b_son"], [14.4, "s_b_son"], [14.6, "quit"]]
 	if test_step < plan.size() and test_t >= plan[test_step][0]:
 		var what: String = plan[test_step][1]
 		test_step += 1
@@ -1136,6 +1231,10 @@ func _process(delta: float) -> void:
 				hud.open_building(q[0], false)
 		if what.begins_with("ps_"):
 			_shot("p_" + what.substr(3).replace(":", "_").to_ascii_buffer().get_string_from_ascii().validate_filename())
+		if what.begins_with("s_b_"):
+			_shot(what.substr(2))
+		if what.begins_with("b_"):
+			_board_step(what)
 		match what:
 			"title": _shot("01_title")
 			"new":

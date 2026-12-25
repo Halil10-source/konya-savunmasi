@@ -59,7 +59,7 @@ for f in glob.glob("assets/props/*.png.import"):
     setp(f, **{"compress/mode": 2 if big else 1, "compress/high_quality": "true", "compress/lossy_quality": 0.92, "mipmaps/generate": "true"})
 # siper atlasları (gündüz + gece): ekran kartında sıkışık durur, bellek dörtte bire iner
 for f in glob.glob("assets/barricade/*.png.import"):
-    setp(f, **{"compress/mode": 2, "mipmaps/generate": "true"})
+    setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "true"})      # ASTC 4x4: ETC2 ile aynı bellek, daha net
 
 # patlama/ateş kareleri önçarpılmış alfa taşır: kenar düzeltmesi rengi bozar, kapalı olmalı
 for f in glob.glob("assets/fx/*.png.import"):

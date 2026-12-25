@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://2la7u3tiwqrt"
-path.s3tc="res://.godot/imported/barricade.png-1d176fc193359e699c4b76400b4fb65a.s3tc.ctex"
-path.etc2="res://.godot/imported/barricade.png-1d176fc193359e699c4b76400b4fb65a.etc2.ctex"
+path.bptc="res://.godot/imported/barricade.png-1d176fc193359e699c4b76400b4fb65a.bptc.ctex"
+path.astc="res://.godot/imported/barricade.png-1d176fc193359e699c4b76400b4fb65a.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/barricade/barricade.png"
-dest_files=["res://.godot/imported/barricade.png-1d176fc193359e699c4b76400b4fb65a.s3tc.ctex", "res://.godot/imported/barricade.png-1d176fc193359e699c4b76400b4fb65a.etc2.ctex"]
+dest_files=["res://.godot/imported/barricade.png-1d176fc193359e699c4b76400b4fb65a.bptc.ctex", "res://.godot/imported/barricade.png-1d176fc193359e699c4b76400b4fb65a.astc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.92
 compress/uastc_level=0

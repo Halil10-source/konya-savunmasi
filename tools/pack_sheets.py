@@ -85,6 +85,19 @@ def sade(ia):
     return o
 
 
+def temiz(nx, ny, back, code):
+    """Yardımcı dokunun oyunda okunmayan yerlerini sabitler; 4x4'lük sıkıştırma blokları yalnız gerekeni taşır (dosya
+    yarıya iner, gövdedeki normaller netleşir). Normal: gövdesi olmayan blok düz. Arkadaki gövde: yalnız kol ve başta
+    (kod < 109) okunur, bloğun geri kalanı onların ortalamasını alır."""
+    H, W = code.shape; h, w = (H + 3) // 4, (W + 3) // 4
+    bl = lambda x: np.pad(x.astype(np.int64), ((0, h * 4 - H), (0, w * 4 - W))).reshape(h, 4, w, 4).sum((1, 3))
+    up = lambda x: np.repeat(np.repeat(x, 4, 0), 4, 1)[:H, :W]
+    body = code > 0; arm = body & (code < 109)
+    on = up(bl(body) > 0); na = bl(arm)
+    fill = np.where(na > 0, bl(np.where(arm, back, 0)) // np.maximum(na, 1), 255).astype(np.uint8)
+    return np.dstack([np.where(on, nx, 128), np.where(on, ny, 128), np.where(arm, back, up(fill))]).astype(np.uint8)
+
+
 def sheet(name, files, out, C2=0):
     crew = None
     frames = []      # (klip, kare verisi)
@@ -179,7 +192,7 @@ def sheet(name, files, out, C2=0):
     Image.fromarray(im).save(os.path.join(out, name + ".png"), optimize=False, compress_level=6)
     ia = np.asarray(sade(ia))      # uzuv kodu ayrı dosyada: normaller ekran kartında sıkışabilir, kod bozulmaz
     Image.fromarray(ia[..., 2]).save(os.path.join(out, name + "_u.png"), compress_level=6)
-    Image.fromarray(np.dstack([ia[..., 0], ia[..., 1], ia[..., 3]])).save(os.path.join(out, name + "_a.png"), compress_level=6)
+    Image.fromarray(temiz(ia[..., 0], ia[..., 1], ia[..., 3], ia[..., 2])).save(os.path.join(out, name + "_a.png"), compress_level=6)
     Image.fromarray(fi).save(os.path.join(out, name + "_f.png"), compress_level=6)
     names = PTS_CREW if crew else PTS_Z
     P = np.concatenate(pts_all)[:, [PT_NAMES.index(q) for q in names]]

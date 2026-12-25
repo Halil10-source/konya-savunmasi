@@ -228,14 +228,17 @@ static func goal_of(n: int, lv: Callable) -> Dictionary:
 	return {"key": g["key"], "n": target, "text": String(g["text"]) % target, "scrap": 25 + 9 * n, "parts": 1 if n % 3 == 0 else 0}
 
 
-static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
+## o: sonsuz savunmanın kısa dalgaları için: waves dalga sayısı, k kalabalık çarpanı, boss dev sayısı.
+static func night_plan(n: int, rng: RandomNumberGenerator, o := {}) -> Array:
 	var plan := []
-	var waves := 3 if n < 4 else (4 if n < 12 else 5)
+	var waves: int = o.get("waves", 3 if n < 4 else (4 if n < 12 else 5))
+	var bosses: int = o.get("boss", 0 if n % 5 != 0 else (2 if n >= 20 else 1))
 	var total := mini(170, 14 + int(minf(n, 11.0 + (n - 11.0) * 0.45) * 7 * float(tune["count"])))      # 11. geceden sonra kalabalık daha yavaş artar, tür ve can ağırlaşır
+	total = int(total * float(o.get("k", 1.0)))
 	var t := 2.0
 	for w in waves:
 		var cnt := int(total / waves * (0.8 + 0.2 * w))
-		if n % 5 == 0 and w == waves - 1:
+		if bosses > 0 and w == waves - 1:
 			cnt = int(cnt * (0.85 if n < 10 else 0.62))      # son dalgada dev var: yanındaki sürü daha seyrek
 		var gap := maxf(0.35, 1.6 - n * 0.09 - w * 0.12)
 		# dalganın ortasında sürü: üçte biri (gece ilerledikçe yarısı) omuz omuza gelir
@@ -250,10 +253,9 @@ static func night_plan(n: int, rng: RandomNumberGenerator) -> Array:
 				t += rng.randf_range(0.08, 0.3)
 			else:
 				t += gap * rng.randf_range(0.5, 1.5)
-		if n % 5 == 0 and w == waves - 1:
-			plan.append(["boss", t + 2.0])
-			if n >= 20:
-				plan.append(["boss", t + 8.0])
+		if w == waves - 1:
+			for b in bosses:
+				plan.append(["boss", t + 2.0 + 6.0 * b])
 		t += 9.0
 	return plan
 

@@ -1,5 +1,6 @@
 ## Denge denemesi: oyunu baştan oynayan basit bir robot. Ekransız, gerçek zamandan hızlı çalışır.
 ## godot --headless --fixed-fps 30 --path . -s tools/balance.gd -- [--nights=12] [--skill=0.7] [--diff=1] [--tune=can,hız,sayı,vuruş]
+##   --endless=N  sonsuz savunmayı düşene kadar N kez oynar
 ##   --dump=GECE:dosya  o gecenin sabahındaki kaydı yazar;  --load=dosya --tries=6  o sabahtan başlayıp aynı geceyi defalarca oynar
 extends SceneTree
 
@@ -20,6 +21,8 @@ var clock := 0.0
 var dump := ""
 var from := {}
 var tries := 6
+var endless := 0
+var took: Array = []
 
 
 func _initialize() -> void:
@@ -33,6 +36,8 @@ func _initialize() -> void:
 			tune = {"hp": float(q[0]), "speed": float(q[1]), "count": float(q[2]), "dmg": float(q[3])}
 		elif a.begins_with("--diff="):
 			diff = int(a.get_slice("=", 1))
+		elif a.begins_with("--endless="):
+			endless = int(a.get_slice("=", 1))
 		elif a.begins_with("--dump="):
 			dump = a.get_slice("=", 1)
 		elif a.begins_with("--load="):
@@ -49,6 +54,12 @@ func _process(delta: float) -> bool:
 	if g == null or not g.is_node_ready():
 		return false
 	if g.mode == "title" or g.mode == "":
+		if clock > 1.0 and endless > 0:
+			g.prefs.d["tips"] = false
+			g.sfx.set_muted(true)
+			g.mode = "wait"
+			g.endless.begin(diff)
+			return false
 		if clock > 1.0:
 			g.state = g._default_state()
 			if not from.is_empty():
@@ -61,6 +72,8 @@ func _process(delta: float) -> bool:
 			g.sfx.set_muted(true)      # onlarca kat hızlı koşarken motorun ses iş parçacığıyla yarışmasın
 			g._enter_day()
 		return false
+	if endless > 0:
+		return _endless(delta)
 	if g.mode != last_mode:
 		var was: String = last_mode
 		last_mode = g.mode
@@ -119,6 +132,63 @@ func _process(delta: float) -> bool:
 		"night":
 			_aim(delta)
 	return false
+
+
+## Sonsuz savunma: karşısına çıkan kartlardan işe en çok yarayanı alır, parası yeterse siperi onarır ve ikinci kartı alır.
+func _endless(delta: float) -> bool:
+	if g.mode != last_mode:
+		var was: String = last_mode
+		last_mode = g.mode
+		t0 = clock
+		var f = g.front
+		if was == "night" and (g.mode == "cards" or g.mode == "over"):
+			print("%d;%s;%d;%d;%d;%d;%d;%d/%d;puan %d;cepte %d;%s;%s" % [f.night_n, "tuttu" if g.mode == "cards" else "DÜŞTÜ", int(f.t), f.stats["kills"], f.stats["scrap"], int(f.bar.total_frac() * 100), int(f.stats["wall"]),
+				f.defenders.size() - 1, g.crew().size(), int(g.state["score"]), int(g.state["scrap"]), f.weather + " " + f.special.kind, " ".join(took)])
+			took.clear()
+	match g.mode:
+		"over":
+			endless -= 1
+			if endless <= 0:
+				quit()
+				return true
+			last_mode = "wait"
+			g.mode = "wait"
+			g.endless.begin(diff)
+		"cards":
+			if clock - t0 > 0.5:
+				t0 = clock + 1000.0
+				var E = g.endless
+				for k in 6:
+					var o: Array = E.offer().filter(func(x): return x != "")
+					if o.is_empty():
+						break
+					var fix: int = g.repair_cost()
+					if E.free_left() <= 0 and fix > 0 and g.bar_frac() < 0.6 and fix <= int(g.state["scrap"]):
+						g.state["scrap"] -= fix
+						g.state["bar_hp"] = []
+						g.state["wire_hp"] = []
+						took.append("ONARIM")
+						continue
+					if E.price() > int(g.state["scrap"]):
+						break
+					var wt := {}
+					for x in o:
+						wt[x] = _worth(x)
+					o.sort_custom(func(a, b): return wt[a] > wt[b])
+					took.append(o[0] if E.free_left() > 0 else o[0] + "$")
+					E.take(o[0])
+				g.state["phase"] = "fight"
+				g.save()
+				g._begin_night()
+		"night":
+			_aim(delta)
+	return false
+
+
+func _worth(id: String) -> float:
+	if id == "onar":
+		return 3.0 if g.bar_frac() < 0.5 else 0.8
+	return {"adam": 2.8, "kapasite": 2.6, "siper": 2.4, "silah_hasar": 2.3, "bombaatar": 2.2, "havan": 2.2, "w_lmg": 2.2, "w_shotgun": 1.9, "mg": 2.1, "silah_hiz": 2.0, "gar": 1.4, "ilac": 1.6, "hurda": 0.4, "talim": 1.2}.get(id, 1.5) + randf() * 0.8
 
 
 func _shop() -> void:

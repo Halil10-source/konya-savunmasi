@@ -55,6 +55,23 @@ const MORNING := [
 ]
 
 
+## Sonsuz savunma: tren yolda, garda kalanlarla konuşur (her ikinci dalgada).
+const T := "TREN"
+const ENDLESS := [
+	[[T, "Haydarpaşa, Pendik'i geçtik. Orada kalan var mı?"], [H, "Biz kaldık. Kapıyı arkanızdan tutuyoruz."], [T, "Yol açılınca döneceğiz. Dayanın."]],
+	[[T, "İzmit'teyiz. Köprü tuttu. Arkamıza bakıyoruz, ışık göremiyoruz."], [H, "Işık burada. Daha sönmedi."]],
+	[[E, "Haydarpaşa, tren perona girdi. Üç yüz kişi indi."], [H, "Güzel. Biz biraz daha buradayız."]],
+	[[T, "Siper duruyor mu?"], [H, "Duruyor. Önünde yer kalmadı."]],
+	[[E, "Defteri açık tutuyoruz. Kaç oldu?"], [H, "Saymayı bıraktık. Siz devam edin."]],
+	[[T, "Kazanı soğutmadık. Ray açılırsa geri geleceğiz."], [H, "Acele etmeyin. Kapı sağlam."]],
+	[[E, "Çocuklar soruyor, garda kalanlar kim diye."], [H, "Kapıyı kapatanlar, de."]],
+]
+
+
+static func endless(w: int) -> Array:
+	return ENDLESS[(w / 2) % ENDLESS.size()] if w % 2 == 1 else []
+
+
 static func opening(n: int, special: String, final: bool) -> Array:
 	if final:
 		return FINAL

@@ -86,6 +86,9 @@ func _wide(text: String, kind: String, icon: String, cb: Callable) -> Button:
 # ------------------------------------------------------------------ sayfalar
 func pause_page() -> void:
 	_title("DURAKLATILDI")
+	if game.endless.on():
+		_endless_pause()
+		return
 	var night: bool = game.mode == "night"
 	body.add_child(hud._center(hud._label("Gece %d · %s" % [int(game.state["night"]), game.data.DIFFS[game.difficulty()]["name"]] if night else "Gün %d · %s" % [int(game.state["night"]), game.data.DIFFS[game.difficulty()]["name"]], 17, hud.DIM, "bold")))
 	_wide("DEVAM ET", "primary", "check", close)
@@ -132,7 +135,7 @@ func settings_page() -> void:
 	_choice("Görüntü", ["HIZLI", "DENGELİ", "KESKİN"], int(p["gfx"]), func(i): game.prefs.put("gfx", i))
 	_choice("Kare hızı", ["30 (pil)", "60"], 0 if int(p["fps"]) == 30 else 1, func(i): game.prefs.put("fps", 30 if i == 0 else 60))
 	_choice("Kare sayacı", ["KAPALI", "AÇIK"], int(p["show_fps"]), func(i): game.prefs.put("show_fps", i == 1))
-	if not game.state.is_empty() and game.mode != "title":
+	if not game.state.is_empty() and game.mode != "title" and not game.endless.on():
 		_choice("Zorluk", game.data.DIFFS.map(func(q): return game.data.up(q["name"])), game.difficulty(), func(i): game.set_difficulty(i))
 	_choice("Ekip konuşmaları", ["KAPALI", "AÇIK"], int(p.get("talk", true)), func(i): game.prefs.put("talk", i == 1); if game.front.talk: game.front.talk.toggle(i == 1))
 	_choice("İpuçları", ["KAPALI", "AÇIK"], int(p["tips"]), func(i):
@@ -175,6 +178,86 @@ func difficulty_page() -> void:
 	var c := _wide("VAZGEÇ", "normal", "", back)
 	c.custom_minimum_size = Vector2(220, 54)
 	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+# ------------------------------------------------------------------ sonsuz savunma, rekorlar, başarımlar
+func _endless_pause() -> void:
+	var fight: bool = game.mode == "night"
+	body.add_child(hud._center(hud._label("Sonsuz savunma · Dalga %d · %s" % [game.endless.wave(), game.data.DIFFS[game.difficulty()]["name"]], 17, hud.DIM, "bold")))
+	_wide("DEVAM ET", "primary", "check", close)
+	_wide("AYARLAR", "normal", "gear", func(): push(settings_page))
+	_wide("SAVUNMAYI BİTİR", "normal", "cup", func(): push(confirm_page.bind("SAVUNMAYI BİTİR", "Puanın rekor tablosuna yazılır, bu savunma kapanır.", "BİTİR", func():
+		close()
+		game.end_endless())))
+	_wide("ANA MENÜ", "normal", "train", func():
+		if fight:
+			push(confirm_page.bind("ANA MENÜ", "Savunma kayıtlı. Döndüğünde %d. dalga baştan başlar." % game.endless.wave(), "ANA MENÜYE DÖN", game.to_title))
+		else:
+			game.to_title())
+
+
+func endless_page() -> void:
+	_title("SONSUZ SAVUNMA")
+	var l: Label = hud._center(hud._label("Son tren kalktı, sen garda kaldın. Gündüz yok: dalgalar art arda gelir, kahraman düşene kadar sürer.\nHer dalgadan sonra sandıktan bir kart seçersin. Asıl oyunun kaydına dokunmaz.", 19, hud.PAPER))
+	l.custom_minimum_size = Vector2(840, 0)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	body.add_child(l)
+	if not game.career.endless_open():
+		body.add_child(hud._center(hud._label("%d. geceyi atlatınca açılır. En ileri gecen: %d." % [game.endless.OPEN_NIGHT, int(game.career.d["best_night"])], 22, hud.AMBER, "headm")))
+		var k := _wide("TAMAM", "primary", "check", back)
+		k.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		return
+	var s: Dictionary = game.endless.saved()
+	if not s.is_empty():
+		var r := _wide("DEVAM ET  ·  DALGA %d  ·  %s PUAN" % [int(s["night"]), hud.boards.dots(int(s.get("score", 0)))], "primary", "inf", func():
+			close()
+			game.endless.resume())
+		r.custom_minimum_size.y = 70
+		body.add_child(hud._center(hud._label("Yeni savunma, süren savunmanın yerine geçer.", 17, hud.RED, "bold")))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	for i in game.data.DIFFS.size():
+		var q: Dictionary = game.data.DIFFS[i]
+		var b: Button = hud._button("", 20, "primary" if i == 1 and s.is_empty() else "normal")
+		b.custom_minimum_size = Vector2(262, 118)
+		var v := VBoxContainer.new()
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_theme_constant_override("separation", 0)
+		v.add_child(hud._center(hud._label(game.data.up(q["name"]), 28, hud.ON_TAB, "head")))
+		v.add_child(hud._center(hud._label("Puan x%s" % String.num(game.endless.SCORE_K[i], 1).replace(".", ","), 18, hud.PAPER, "bold")))
+		b.add_child(v)
+		b.pressed.connect(func():
+			close()
+			game.endless.begin(i))
+		h.add_child(b)
+	body.add_child(h)
+	var best := int(game.career.d["best_score"])
+	if best > 0:
+		body.add_child(hud._center(hud._label("En iyi: %s puan, %d dalga" % [hud.boards.dots(best), int(game.career.d["best_wave"])], 19, hud.AMBER, "bold")))
+	var c := _wide("VAZGEÇ", "normal", "", back)
+	c.custom_minimum_size = Vector2(220, 54)
+	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+func records_page() -> void:
+	_title("REKORLAR")
+	hud.boards.records(body)
+	_done()
+
+
+func feats_page() -> void:
+	_title("BAŞARIMLAR  %d/%d" % [game.career.done_n(), game.career.FEATS.size()])
+	hud.boards.feats(body)
+	_done()
+
+
+func _done() -> void:
+	var b := _wide("TAMAM", "primary", "check", back)
+	b.custom_minimum_size.y = 56
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 # ------------------------------------------------------------------ satırlar

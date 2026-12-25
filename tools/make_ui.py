@@ -321,6 +321,62 @@ def i_check(d, s):
     d.line(P([(0.14, 0.52), (0.4, 0.78), (0.88, 0.22)], s), fill=255, width=int(0.13 * s), joint="curve")
 
 
+def i_inf(d, s):   # sonsuz işareti
+    w = int(0.1 * s)
+    pts = []
+    for i in range(121):
+        a = i * 2 * math.pi / 120
+        k = 0.43 / (1 + math.sin(a) ** 2)
+        pts.append((0.5 + math.cos(a) * k, 0.5 + math.sin(a) * math.cos(a) * k * 1.25))
+    d.line(P(pts, s), fill=255, width=w, joint="curve")
+    for x, y in pts[::3]:
+        d.ellipse([(x * s - w / 2), (y * s - w / 2), (x * s + w / 2), (y * s + w / 2)], fill=255)
+
+
+def i_cup(d, s):   # kupa
+    d.arc(P([(0.06, 0.14), (0.42, 0.52)], s), 80, 280, fill=255, width=int(0.07 * s))
+    d.arc(P([(0.58, 0.14), (0.94, 0.52)], s), 260, 100, fill=255, width=int(0.07 * s))
+    d.polygon(P([(0.24, 0.08), (0.76, 0.08), (0.72, 0.4), (0.62, 0.56), (0.55, 0.6), (0.55, 0.76), (0.45, 0.76), (0.45, 0.6), (0.38, 0.56), (0.28, 0.4)], s), fill=255)
+    d.rectangle(P([(0.34, 0.74), (0.66, 0.8)], s), fill=255)
+    d.rectangle(P([(0.26, 0.82), (0.74, 0.92)], s), fill=255)
+
+
+def i_medal(d, s):   # kurdeleli madalya
+    d.polygon(P([(0.2, 0.05), (0.42, 0.05), (0.56, 0.42), (0.4, 0.48)], s), fill=255)
+    d.polygon(P([(0.8, 0.05), (0.58, 0.05), (0.44, 0.42), (0.6, 0.48)], s), fill=255)
+    d.ellipse(P([(0.24, 0.42), (0.76, 0.94)], s), fill=255)
+    d.ellipse(P([(0.3, 0.48), (0.7, 0.88)], s), fill=0)
+    st = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        r = 0.17 if i % 2 == 0 else 0.07
+        st.append((0.5 + math.cos(a) * r, 0.68 + math.sin(a) * r))
+    d.polygon(P(st, s), fill=255)
+
+
+def i_gren(d, s):   # el bombası
+    d.ellipse(P([(0.2, 0.32), (0.76, 0.94)], s), fill=255)
+    for y in (0.48, 0.63, 0.78):
+        d.line(P([(0.2, y), (0.76, y)], s), fill=0, width=int(0.035 * s))
+    for x in (0.38, 0.58):
+        d.line(P([(x, 0.34), (x, 0.92)], s), fill=0, width=int(0.035 * s))
+    d.rectangle(P([(0.38, 0.16), (0.58, 0.34)], s), fill=255)
+    d.polygon(P([(0.5, 0.1), (0.74, 0.1), (0.9, 0.46), (0.82, 0.5), (0.68, 0.2), (0.5, 0.2)], s), fill=255)
+    d.ellipse(P([(0.14, 0.08), (0.36, 0.3)], s), fill=255)
+    d.ellipse(P([(0.19, 0.13), (0.31, 0.25)], s), fill=0)
+
+
+def i_fire(d, s):   # alev
+    d.polygon(P([(0.52, 0.03), (0.62, 0.2), (0.76, 0.34), (0.84, 0.54), (0.8, 0.76), (0.66, 0.92), (0.5, 0.96), (0.32, 0.92), (0.2, 0.77), (0.17, 0.58), (0.25, 0.4), (0.32, 0.5), (0.4, 0.44), (0.42, 0.24)], s), fill=255)
+    d.polygon(P([(0.52, 0.5), (0.62, 0.64), (0.64, 0.78), (0.57, 0.89), (0.46, 0.9), (0.37, 0.81), (0.37, 0.7), (0.46, 0.66)], s), fill=0)
+
+
+def i_molo(d, s):   # molotof: şişe ve yanan bez
+    d.polygon(P([(0.28, 0.5), (0.36, 0.4), (0.38, 0.3), (0.56, 0.3), (0.58, 0.4), (0.66, 0.5), (0.66, 0.94), (0.28, 0.94)], s), fill=255)
+    d.rectangle(P([(0.33, 0.62), (0.61, 0.8)], s), fill=0)
+    d.polygon(P([(0.44, 0.3), (0.42, 0.2), (0.5, 0.02), (0.56, 0.12), (0.68, 0.06), (0.66, 0.2), (0.54, 0.3)], s), fill=255)
+
+
 for nm, fn in list(globals().items()):
     if nm.startswith("i_") and callable(fn):
         icon(nm[2:], fn)

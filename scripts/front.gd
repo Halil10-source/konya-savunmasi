@@ -48,6 +48,7 @@ var plan: Array = []
 var plan_i := 0
 var t := 0.0
 var night_n := 1
+var hard_n := 1            # can, vuruş ve hızın hesaplandığı gece (sonsuz savunmada dalgadan ileride)
 var running := false
 var ending := false
 var talk                   # ekibin sesi ve telsiz (talk.gd; arayüz kurulunca hud verir)
@@ -559,13 +560,14 @@ func sweep() -> void:
 
 func start_night(n: int) -> void:
 	night_n = n
+	hard_n = game.endless.hard(n) if game.endless.on() else n
 	_cache_layout()
 	apply_globals()
 	t = 0.0
 	running = true
 	ending = false
 	gameover_t = -1.0
-	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0, "head": 0, "boom": 0, "burn": 0, "hero": 0, "wall": 100, "combo": 0}
+	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0, "head": 0, "boom": 0, "burn": 0, "hero": 0, "wall": 100, "combo": 0, "points": 0, "multi": 0, "giants": []}
 	goal = data.goal_of(n, game.lv)
 	goal_done = false
 	combo = 0
@@ -576,12 +578,12 @@ func start_night(n: int) -> void:
 	var wk: String = OS.get_environment("ST_WX")
 	aim_settle = 0.0
 	settle_target = null
-	plan = Events.scale_plan(data.night_plan(n, rng), Events.mod(game, "count"), rng)
+	plan = Events.scale_plan(game.endless.plan(n, rng) if game.endless.on() else data.night_plan(n, rng), Events.mod(game, "count"), rng)
 	if game.state.get("final", false):
 		plan.append(["boss", plan[-1][1] + 4.0])
 		plan.append(["boss", plan[-1][1] + 10.0])
 	plan = special.plan(n, plan)
-	set_weather(wk if wk != "" else special.weather(data.weather_of(n, game.state.get("final", false))))
+	set_weather(wk if wk != "" else special.weather(data.weather_of(n + int(game.state.get("sky", 0)) if n > 1 else 1, game.state.get("final", false))))
 	plan_i = 0
 	total_enemies = plan.size() + special.pending()
 	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can, "brute,soldier" = sırayla)
@@ -591,7 +593,7 @@ func start_night(n: int) -> void:
 	_prepare_sheets(_crew_sheets() + special.sheets())
 	sweep()
 	fx.scars_in(game.state.get("scars", []), n)
-	dmg_k = data.night_dmg(n)
+	dmg_k = data.night_dmg(hard_n)
 	mercy_k = 1.0 - 0.08 * mini(4, int(game.state.get("mercy", 0)))      # aynı gecede yenildikçe sürü biraz hafifler
 	bar.set_state(lvl("siper"), lvl("tel"), game.state.get("bar_hp", []), game.state.get("wire_hp", []))
 	if goal["key"] == "wall":      # yıpranmış siperle başlanan gecede hedef de düşer
@@ -1139,16 +1141,16 @@ func _spawn_one(kind: String) -> void:
 		si = (si + 1) % sheet_list.size()
 	var sheet: String = sheet_list[si]
 	last_sheet[kind] = sheet
-	z.max_hp = z.spec["hp"] * data.night_hp(night_n) * mercy_k
+	z.max_hp = z.spec["hp"] * data.night_hp(hard_n) * mercy_k
 	z.dmg = z.spec["dmg"] * dmg_k * mercy_k
-	z.dmg_def = z.spec["dmg"] * data.night_dmg(night_n, 0.3) * mercy_k
+	z.dmg_def = z.spec["dmg"] * data.night_dmg(hard_n, 0.3) * mercy_k
 	if kind == "boss":      # devin canı ve vuruşu daha yavaş büyür: gece tek vuruşta bitmesin
-		z.max_hp = z.spec["hp"] * pow(data.night_hp(night_n), 0.72) * mercy_k * (0.76 if night_n < 10 else (0.88 if night_n < 15 else (0.7 if night_n < 20 else 0.6)))      # ilk dev tanışma niyetine
+		z.max_hp = z.spec["hp"] * pow(data.night_hp(hard_n), 0.72) * mercy_k * (0.76 if hard_n < 10 else (0.88 if hard_n < 15 else (0.7 if hard_n < 20 else 0.6)))      # ilk dev tanışma niyetine
 		z.dmg = z.spec["dmg"] * lerpf(1.0, dmg_k, 0.4) * mercy_k
 	if OS.get_environment("ST_KIND").contains(":"):
 		z.max_hp *= float(OS.get_environment("ST_KIND").get_slice(":", 1))
 	z.hp = z.max_hp
-	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15) * data.night_speed(night_n) * (0.88 if weather == "snow" else 1.0)
+	z.speed = m(z.spec["speed"]) * rng.randf_range(0.85, 1.15) * data.night_speed(hard_n) * (0.88 if weather == "snow" else 1.0)
 	z.r = m(z.spec["r"])
 	z.reward = z.spec["reward"]
 	z.pos = p
@@ -1606,7 +1608,9 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 		fx.popup(sp + Vector2(0, -60), "+%d TREN PARÇASI" % pc, Color(0.75, 0.9, 1.0), 16)
 	stats["kills"] += 1
 	stats["scrap"] += gain
+	stats["points"] += int(z.reward) * 10
 	if z.kind == "boss":
+		stats["giants"].append(z.boss)
 		talk.later(0.9, func(): talk.shout("devoldu"))
 	if z.spec.get("burst", false):
 		var bp: Vector2 = z.pos
@@ -1996,7 +2000,7 @@ func _bile_hit(p: Vector2, r: float) -> void:
 	_snd("bloat", p, z0, -5.0, 0.1, 10)
 	for d in defenders:
 		if d.alive() and d.pos.distance_to(p) < r and absf(d.z - z0) < m(1.3):
-			_hurt_def(d, (12.0 if d.is_hero else 18.0) * data.night_dmg(night_n, 0.3) * mercy_k, null)
+			_hurt_def(d, (12.0 if d.is_hero else 18.0) * data.night_dmg(hard_n, 0.3) * mercy_k, null)
 	if absf(p.x - bar.x) < m(1.5):
 		bar.damage(bar.seg_at(p.y), 70.0 * dmg_k * mercy_k, p.y)
 
@@ -2355,7 +2359,7 @@ func _goal_win() -> void:
 	stats["scrap"] += int(goal["scrap"])
 	stats["parts"] += int(goal["parts"])
 	game.sfx.play("reload_done", -4.0)
-	game.hud.toast("GECE GÖREVİ TAMAM   +%d hurda%s" % [goal["scrap"], "  +1 tren parçası" if int(goal["parts"]) > 0 else ""], Color(0.62, 0.86, 0.42), 3.2)
+	game.hud.toast("GÖREV TAMAM   +%d hurda%s" % [goal["scrap"], "  +1 tren parçası" if int(goal["parts"]) > 0 and not game.endless.on() else ""], Color(0.62, 0.86, 0.42), 3.2)
 
 
 ## Gece kazanılınca çağrılır (siper görevi burada sonuçlanır).
@@ -2690,6 +2694,7 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool, fuel := false) -
 		var i: int = bar.seg_at(p.y)
 		bar.damage(i, dmg * 0.25, p.y)
 	stats["boom"] += killed
+	stats["multi"] = maxi(int(stats["multi"]), killed)
 	if big:      # patlama yakındaki varili de ateşler: zincirleme, çok kısa arayla
 		for b in barrels:
 			if b["spr"].visible and not b.has("lit") and b["p"].distance_to(p) < radius + m(0.4):

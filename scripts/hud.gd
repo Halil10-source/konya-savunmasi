@@ -6,6 +6,7 @@ extends CanvasLayer
 const Menu = preload("res://scripts/menu.gd")
 const Coach = preload("res://scripts/coach.gd")
 const Pages = preload("res://scripts/pages.gd")
+const Boards = preload("res://scripts/boards.gd")
 const TouchScroll = preload("res://scripts/touch_scroll.gd")
 
 const Events = preload("res://scripts/events.gd")
@@ -54,6 +55,7 @@ var panel_scrap: Label
 var panel_parts: Label
 var panel_group := {}               # bina -> açık bölüm
 var pages: Pages
+var boards: Boards                 # kartlar, rekorlar, başarımlar
 var bought := ""                    # az önce alınan yükseltme: kartı bir an parlar
 var panel_title: Label
 var panel_desc: Label
@@ -152,6 +154,7 @@ func setup(p_game) -> void:
 	menu.setup(self)
 	coach.setup(self)
 	pages = Pages.new(self)
+	boards = Boards.new(self)
 
 
 # ------------------------------------------------------------------ stil yardımcıları
@@ -374,7 +377,7 @@ func _build_top() -> void:
 
 func set_top(phase: String) -> void:
 	lbl_phase.text = phase
-	top_phase_icon.texture = _tex("res://assets/ui/i_%s.png" % ("moon" if phase.begins_with("GECE") or phase.begins_with("SON") else "sun"))
+	top_phase_icon.texture = _tex("res://assets/ui/i_%s.png" % ("inf" if game.endless.on() else ("moon" if phase.begins_with("GECE") or phase.begins_with("SON") else "sun")))
 	lbl_scrap.text = str(int(game.state["scrap"]))
 	lbl_parts.text = str(int(game.state.get("parts", 0)))
 	lbl_crew.text = "%d/%d" % [game.crew().size(), game.capacity()]
@@ -449,11 +452,11 @@ func _build_night() -> void:
 	btn_gun.custom_minimum_size = Vector2(172, 72)
 	btn_gun.pressed.connect(func(): game.front.next_hero_gun())
 	br.add_child(btn_gun)
-	btn_gren = _button("BOMBA 0", 17, "normal", "skull")
+	btn_gren = _button("BOMBA 0", 17, "normal", "gren")
 	btn_gren.custom_minimum_size = Vector2(160, 72)
 	btn_gren.pressed.connect(func(): game.front.use_skill("grenade"))
 	br.add_child(btn_gren)
-	btn_molo = _button("MOLOTOF 0", 17, "primary", "sun")
+	btn_molo = _button("MOLOTOF 0", 17, "primary", "molo")
 	btn_molo.custom_minimum_size = Vector2(160, 72)
 	btn_molo.pressed.connect(func(): game.front.use_skill("molotov"))
 	br.add_child(btn_molo)
@@ -519,7 +522,7 @@ func update_night(f) -> void:
 		if goal_col != gc:      # tema değişimi bütün yazıyı yeniden kurar: yalnız renk değişince
 			goal_col = gc
 			lbl_goal.add_theme_color_override("font_color", gc)
-	lbl_kills.text = "Leş %d" % f.stats["kills"]
+	lbl_kills.text = "Puan %s" % Boards.dots(int(game.state["score"]) + int(int(f.stats["points"]) * game.endless.score_k())) if game.endless.on() else "Leş %d" % f.stats["kills"]
 	lbl_scrap.text = "%d  +%d" % [int(game.state["scrap"]), f.stats["scrap"]]
 	btn_gren.text = "BOMBA %d" % f.grenades
 	btn_molo.text = "MOLOTOF %d" % f.molotovs
@@ -557,18 +560,19 @@ func show_night(n: int) -> void:
 	chip_crew.visible = false
 	btn_sound.visible = true
 	night_box.visible = true
-	set_top("GECE %d" % n)
+	var endless: bool = game.endless.on()
+	set_top(("DALGA %d" if endless else "GECE %d") % n)
 	set_skill_mode("")
-	var title := "GECE %d" % n
+	var title := ("DALGA %d" if endless else "GECE %d") % n
 	if game.state.get("final", false):
 		title = "SON GECE"
-	var sub := "Siperi tut. Sabaha az kaldı."
+	var sub := "Kapıyı tut. Sabah yok, yalnız sıradaki dalga var." if endless else "Siperi tut. Sabaha az kaldı."
 	var THREAT := {"runner": "Koşucular geliyor: hızlılar, erken vur.", "crawler": "Sürünenler: bacaksız, yerden gelir; alçağa nişan al.",
 		"bloater": "Şişkolar: ölünce patlar. Siperin dibine varmadan indir.", "brute": "İriler: siperi döver, ağır kurşun ister.",
 		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar.", "charred": "Yanıklar: kömürleşmiş deri ateş tutmaz; molotof işlemez, kurşunla indir."}
 	var news: Array = []
 	for k in data_types_from():
-		if int(data_types_from()[k]) == n:
+		if int(data_types_from()[k]) == n and not endless:
 			news.append(THREAT.get(k, ""))
 	if news.size() > 0:
 		sub = "YENİ TEHDİT\n" + "\n".join(news)
@@ -1466,11 +1470,24 @@ func show_title(has_save: bool) -> void:
 	n.custom_minimum_size = Vector2(250, 70)
 	n.pressed.connect(func(): menu.open(menu.difficulty_page))
 	h.add_child(n)
-	var st := _button("AYARLAR", 24, "normal", "gear")
-	st.custom_minimum_size = Vector2(220, 70)
-	st.pressed.connect(func(): menu.open(menu.settings_page))
-	h.add_child(st)
+	var c = game.career
+	var open: bool = c.endless_open()
+	var en := _button("SONSUZ SAVUNMA", 24, "normal", "inf" if open else "lock")
+	en.custom_minimum_size = Vector2(290, 70)
+	if not open:
+		en.add_theme_color_override("font_color", DIM)
+	en.pressed.connect(func(): menu.open(menu.endless_page))
+	h.add_child(en)
 	v.add_child(h)
+	var h2 := HBoxContainer.new()
+	h2.alignment = BoxContainer.ALIGNMENT_CENTER
+	h2.add_theme_constant_override("separation", 12)
+	for q in [["REKORLAR", "cup", menu.records_page], ["BAŞARIMLAR  %d/%d" % [c.done_n(), c.FEATS.size()], "medal", menu.feats_page], ["AYARLAR", "gear", menu.settings_page]]:
+		var b := _button(q[0], 19, "normal", q[1])
+		b.custom_minimum_size = Vector2(200, 58)
+		b.pressed.connect(func(): menu.open(q[2]))
+		h2.add_child(b)
+	v.add_child(h2)
 
 
 func show_results(n: int, st: Dictionary, extra: Array) -> void:
@@ -1689,10 +1706,15 @@ func show_win(n: int, kills: int) -> void:
 	ep.custom_minimum_size = Vector2(820, 0)
 	ep.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(ep)
-	var b := _button("YENİ OYUN", 22, "primary", "train")
-	b.custom_minimum_size = Vector2(260, 66)
-	b.pressed.connect(func(): game.new_game())
-	v.add_child(_ccenter(b))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	for q in [["GARDA KAL: SONSUZ SAVUNMA", "inf", "primary", func(): menu.open(menu.endless_page)], ["YENİ OYUN", "sun", "normal", func(): menu.open(menu.difficulty_page)], ["ANA MENÜ", "train", "normal", func(): game.to_title()]]:
+		var b := _button(q[0], 21, q[2], q[1])
+		b.custom_minimum_size = Vector2(210, 66)
+		b.pressed.connect(q[3])
+		h.add_child(b)
+	v.add_child(h)
 
 
 # ------------------------------------------------------------------ bildirimler

@@ -128,7 +128,7 @@ func begin() -> void:
 	if not on:
 		return
 	var g = hud.game
-	radio(Radio.opening(f.night_n, f.special.kind, bool(g.state.get("final", false))), 2.6)
+	radio(Radio.endless(f.night_n) if g.endless.on() else Radio.opening(f.night_n, f.special.kind, bool(g.state.get("final", false))), 2.6)
 	if L.has(f.weather):
 		later(rng.randf_range(16.0, 24.0), func(): shout(f.weather))
 
