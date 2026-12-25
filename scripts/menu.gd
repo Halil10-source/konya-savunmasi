@@ -123,6 +123,7 @@ func confirm_page(title: String, text: String, yes: String, cb: Callable) -> voi
 
 func settings_page() -> void:
 	var p: Dictionary = game.prefs.d
+	body.add_theme_constant_override("separation", 5)      # on satır ve düğme 720 satıra sığsın
 	_title("AYARLAR")
 	_slider("Efekt sesi", "sfx", 0.0, 1.0, func(): game.sfx.play("click", -4.0))
 	_slider("Müzik", "mus", 0.0, 1.0)
@@ -138,17 +139,15 @@ func settings_page() -> void:
 		if i == 1:
 			game.prefs.d["learn"] = {}
 		game.prefs.put("tips", i == 1))
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 2)
-	body.add_child(sp)
 	var b := _wide("TAMAM", "primary", "check", back)
+	b.custom_minimum_size.y = 56
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 ## Yeni oyun: zorluk seçimi. Kayıt varsa silineceğini söyler.
 func difficulty_page() -> void:
 	_title("ZORLUK SEÇ")
-	if FileAccess.file_exists(game.SAVE):
+	if game.has_save():
 		body.add_child(hud._center(hud._label("Yeni oyun eski kaydın üzerine yazılır.", 17, hud.RED, "bold")))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)

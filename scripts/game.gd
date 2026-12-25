@@ -121,7 +121,7 @@ func _ready() -> void:
 	set_night_look(0.75)
 	RenderingServer.global_shader_parameter_set("night_amount", 0.75)
 	_fit()
-	hud.show_title(FileAccess.file_exists(SAVE))
+	hud.show_title(has_save())
 	sfx.ambience(true, -13.0, "night")
 
 
@@ -176,6 +176,7 @@ func apply_res() -> void:
 	var sz := Vector2i((win * _world_lines() / win.y).round())
 	if world.size != sz:
 		world.size = sz
+		nudge_world()
 	var o := Vector2i(vs.round())
 	if world.size_2d_override != o:
 		world.size_2d_override = o
@@ -680,9 +681,37 @@ func _migrate() -> void:
 
 
 func save() -> void:
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(state))
+	_write_save(state)
+
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE) or FileAccess.file_exists(SAVE + ".bak")
+
+
+## Kayıt önce yan dosyaya yazılır, eskisi yedek kalır: yazarken telefon kapansa da ilerleme silinmez.
+func _write_save(d: Dictionary) -> void:
+	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(d))
+	var ok := f.get_error() == OK
+	f.close()
+	if not ok:      # yer kalmamış: eski kayıt olduğu gibi durur
+		return
+	var p := ProjectSettings.globalize_path(SAVE)
+	if FileAccess.file_exists(SAVE):
+		DirAccess.rename_absolute(p, p + ".bak")
+	DirAccess.rename_absolute(p + ".tmp", p)
+
+
+## Kaydı okur; bozuksa bir önceki yedeği.
+func _read_save() -> Dictionary:
+	for p in [SAVE, SAVE + ".bak"]:
+		if FileAccess.file_exists(p):
+			var js := JSON.new()
+			if js.parse(FileAccess.get_file_as_string(p)) == OK and js.data is Dictionary and js.data.has("night"):
+				return js.data
+	return {}
 
 
 func new_game(diff := 1) -> void:
@@ -695,13 +724,12 @@ func new_game(diff := 1) -> void:
 
 
 func continue_game() -> void:
-	if not FileAccess.file_exists(SAVE):
+	var d := _read_save()
+	if d.is_empty():
 		new_game()
 		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 	state = _default_state()
-	if d is Dictionary:
-		state.merge(d, true)
+	state.merge(d, true)
 	_migrate()
 	set_difficulty(difficulty(), false)
 	hud.fade_through(Color(0, 0, 0), _enter_day)
@@ -747,7 +775,7 @@ func to_title() -> void:
 		set_night_look(0.75)
 		RenderingServer.global_shader_parameter_set("night_amount", 0.75)
 		_fit()
-		hud.show_title(FileAccess.file_exists(SAVE))
+		hud.show_title(has_save())
 		sfx.ambience(true, -13.0, "night"), 1.0)
 
 
@@ -762,6 +790,8 @@ func _notification(what: int) -> void:
 		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_go_back()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		nudge_world()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		# telefon çaldı, başka uygulamaya geçildi: gece durur
 		if mode == "night" and front.running and not auto:
@@ -854,14 +884,11 @@ func _on_night_end(won: bool) -> void:
 		mode = "over"
 		# yenilgi boşa gitmez: toplanan hurdanın yarısı kalır, sonraki deneme biraz hafif olur
 		var kept: int = int(front.stats["scrap"]) / 2
-		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE)) if FileAccess.file_exists(SAVE) else null
-		if d is Dictionary:
+		var d := _read_save()
+		if not d.is_empty():
 			d["scrap"] = int(d.get("scrap", 0)) + kept
 			d["mercy"] = int(d.get("mercy", 0)) + 1
-			var f := FileAccess.open(SAVE, FileAccess.WRITE)
-			if f:
-				f.store_string(JSON.stringify(d))
-				f.close()
+			_write_save(d)
 		hud.show_gameover(n, kept)
 		return
 	state.erase("mercy")
@@ -914,7 +941,8 @@ func _on_night_end(won: bool) -> void:
 	state["bonus_gren"] = mini(int(state.get("bonus_gren", 0)), front.grenades)
 	if state.get("final", false):
 		mode = "ending"
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+		for p in [SAVE, SAVE + ".bak"]:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 		_departure(n)
 		return
 	state["night"] = n + 1
@@ -995,7 +1023,9 @@ func buy(uid: String) -> void:
 		back.sync_crew()
 	elif u.has("w") and uid.begins_with("w_"):
 		hud.toast("Yeni silah: %s. Koğuştan ekibe dağıt." % data.WEAPONS[u["w"]]["name"], Color(1, 0.85, 0.5), 3.0)
+	hud.bought = uid
 	back.refresh_labels()
+	nudge_world()
 	hud.refresh_day()
 	save()
 
@@ -1014,8 +1044,25 @@ func repair() -> void:
 
 
 # ------------------------------------------------------------------ otomatik test (--auto, --shots=klasör)
+## Yönetim ekranı açıkken arkadaki üs yeniden çizilmez: menü en zayıf telefonda bile akıcı kayar.
+var world_rests := false
+
+func _rest_world() -> void:
+	var r: bool = mode == "day" and hud.panel.visible and hud.panel.modulate.a > 0.99
+	if r != world_rests:
+		world_rests = r
+		world.render_target_update_mode = SubViewport.UPDATE_ONCE if r else SubViewport.UPDATE_ALWAYS
+
+
+## Donuk arka plan bir kez tazelenir (satın alma, boyut değişimi, uygulamaya dönüş).
+func nudge_world() -> void:
+	if world_rests:
+		world.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func _process(delta: float) -> void:
 	_govern(delta)
+	_rest_world()
 	if not auto:
 		return
 	test_t += delta
@@ -1039,8 +1086,13 @@ func _process(delta: float) -> void:
 	if OS.get_environment("ST_LONG") != "":
 		plan = plan.slice(0, plan.size() - 1) + [[46.0, "n4b"], [58.0, "n5"], [70.0, "n6"], [82.0, "n7"], [95.0, "n8"]]
 	if OS.get_environment("ST_PANELS") != "":
-		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "panel"], [7.0, "panel_shot"], [7.2, "p_ekip"], [8.0, "s_ekip"],
-			[8.2, "p_silah"], [9.0, "s_silah"], [9.2, "p_tren"], [10.0, "s_tren"], [10.5, "quit"]]
+		plan = [[0.5, "new"], [2.0, "day"]]
+		var tt := 2.2
+		for q in OS.get_environment("ST_PANELS").split(","):      # "atolye:Mermi,ekip,silahhane:lmg"
+			plan.append([tt, "pg_" + q])
+			plan.append([tt + 0.7, "ps_" + q])
+			tt += 0.8
+		plan.append([tt, "quit"])
 	if OS.get_environment("ST_FX") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.5, "day"], [6.0, "night"], [26.0, "fx"], [26.06, "fs1"], [26.35, "fs2"], [27.2, "fs3"], [29.5, "fs4"], [30.0, "quit"]]
 	if OS.get_environment("ST_AT") != "":      # gece başladıktan sonra istenen saniyelerde birer görüntü: "14,15.5,18"
@@ -1064,6 +1116,26 @@ func _process(delta: float) -> void:
 		test_step += 1
 		if what.begins_with("at_"):
 			_shot(what)
+		if what.begins_with("pg_"):      # yönetim ekranı sayfası: "atolye:Mermi", "silahhane:lmg", "sonuc"
+			var q := what.substr(3).split(":")
+			if q[0] == "sonuc":
+				var ex: Array = []
+				for i in 9:
+					ex.append(["Kemal yaralı, 2 gün yatacak.", "Zeynep terfi etti: Onbaşı", "Sefer: Karakoldan 60 hurda, 1 parça geldi", "Tren: Kazan boruları tamamlandı"][i % 4])
+				hud.show_results(4, {"kills": 58, "scrap": 214, "shots": 300, "hits": 210, "parts": 2, "combo": 14, "bar": 0.72}, ex)
+			elif q[0] == "menu":
+				hud.menu.open(hud.menu.settings_page)
+			elif q[0] == "yarali":
+				for i in 3:
+					state["crew"][i]["injured"] = i + 1
+				hud.open_building("revir", false)
+			else:
+				if q.size() > 1:
+					hud.panel_group[q[0]] = q[1]
+					hud.pages.gun = q[1]
+				hud.open_building(q[0], false)
+		if what.begins_with("ps_"):
+			_shot("p_" + what.substr(3).replace(":", "_").to_ascii_buffer().get_string_from_ascii().validate_filename())
 		match what:
 			"title": _shot("01_title")
 			"new":

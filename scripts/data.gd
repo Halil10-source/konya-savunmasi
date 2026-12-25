@@ -76,6 +76,9 @@ const NAMES_M := ["Kemal", "Murat", "Hasan", "Yusuf", "Ahmet", "Rıza", "Cemil",
 const NAMES_F := ["Zeynep", "Elif", "Ayşe", "Deniz", "Selin", "Nermin"]
 const TRADES := {"survivor1": "Eski asker", "survivor2": "Demiryolu ustası", "survivor3": "Hemşire", "civilian": "Liman işçisi"}
 
+## Atölyenin bölüm şeridine sığan kısa adlar
+const GROUP_SHORT := {"Silah": "Tüfek", "Kahraman silahı": "Yeni silah", "Vuruş": "Mermi", "Otomatik": "Mevziler"}
+
 ## Yükseltmeler: bina, ad, açıklama, en fazla seviye, fiyatlar (her seviye)
 const UPGRADES := {
 	# atölye: silah
