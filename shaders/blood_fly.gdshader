@@ -69,7 +69,7 @@ void vertex() {
 	q = ex * q.x + vec2(-ex.y, ex.x) * q.y;
 	if (t < 0.0 || t > life) { q = vec2(0.0); }
 	vec4 c = cells[int(COLOR.a + 0.5)];
-	uv0 = (c.xy + 0.5 + UV * (c.zw - 1.0)) / 1024.0;
+	uv0 = (c.xy + 0.5 + UV * (c.zw - 1.0)) / vec2(1024.0, 1280.0);
 	mine = -(ce * gp.y / se + INSTANCE_CUSTOM.w / se) - h * se;
 	lt = vec3(1.0);
 	if (t >= 0.0 && t <= life && night_amount > 0.001) {

@@ -106,11 +106,12 @@ func walk(z, moved: float) -> void:
 	if z.legless:
 		# sürünme izi
 		z.trail += moved
-		if z.trail > 15.0:
+		if z.trail > 19.0:
 			z.trail = 0.0
 			z.trail_n += 1
 			var a: float = clampf(1.1 - z.trail_n * 0.012, 0.3, 1.0)
-			g.stain("smear", z.pos - z.face * 16.0, z.z, 40.0, g.ang_of(z.face), 0.12, a, 0.0, 0.34 if z.cut2.y > 0.0 else 0.22)
+			var sd := Vector2(-z.face.y, z.face.x) * rng.randf_range(-2.5, 2.5)
+			g.stain("crawl", z.pos - z.face * rng.randf_range(12.0, 20.0) + sd, z.z, rng.randf_range(54, 74) * z.view.size_k, g.ang_of(z.face) + rng.randf_range(-0.09, 0.09), 0.12, a * rng.randf_range(0.75, 1.0), 0.0, rng.randf_range(0.55, 0.7) if z.cut2.y > 0.0 else rng.randf_range(0.44, 0.58))
 
 
 func idle(z) -> void:
@@ -219,7 +220,7 @@ func act_tick(z, dt: float) -> bool:
 				f._snd("thump", z.pos, z.z, -14.0, 0.2, 60)
 				g.stain("splat", z.pos, z.z, rng.randf_range(26, 40), INF, 0.12, 0.95)
 				if z.vel.length() > 60.0:
-					g.stain("smear", z.pos + z.vel.normalized() * 18.0, z.z, clampf(z.vel.length() * 0.5, 36.0, 90.0), g.ang_of(z.vel), 0.3, 0.85, 0.05, 0.3)
+					g.stain("drag", z.pos + z.vel.normalized() * 16.0, z.z, clampf(z.vel.length() * 0.55, 44.0, 96.0), g.ang_of(z.vel) + rng.randf_range(-0.07, 0.07), 0.3, 1.0, 0.05, rng.randf_range(0.42, 0.56))
 		"land":
 			var sp: float = exp(-z.act_t * 7.0)
 			if sp > 0.02:

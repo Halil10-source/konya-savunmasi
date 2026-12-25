@@ -62,13 +62,13 @@ func setup(p_iso, p_height: Callable, ground: Node2D, actors: Node2D) -> void:
 	ex = iso.screen(Vector2(1, 0)) - iso.screen(Vector2.ZERO)
 	ey = iso.screen(Vector2(0, 1)) - iso.screen(Vector2.ZERO)
 	var js: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIRS + "blood.json"))
-	for n in ["splat", "cast", "pool", "smear", "spot", "drop", "strand", "chunk", "chip", "mist"]:
+	for n in ["splat", "cast", "pool", "drag", "crawl", "spot", "drop", "strand", "chunk", "chip", "mist"]:
 		cells[n] = [cell_tab.size(), js[n].size()]
 		for q in js[n]:
 			cell_tab.append(Vector4(q[0], q[1], q[2], q[3]))
 	# köşe dizisi küçük kalsın diye yer lekeleri ve uçanlar ayrı tablo kullanır
 	var atlas: Texture2D = load(DIRS + "blood.png")
-	dec_mat = _mat("res://shaders/blood_decal.gdshader", atlas, 0, 24)
+	dec_mat = _mat("res://shaders/blood_decal.gdshader", atlas, 0, 32)
 	fly_mat = _mat("res://shaders/blood_fly.gdshader", atlas, int(cells["drop"][0]), 40)
 	dec_mm = _multi(MAX_DEC, dec_mat, ground, 0, true)
 	fly_mm = _multi(MAX_FLY, fly_mat, actors, 3906, false)
@@ -179,7 +179,8 @@ func stain_scr(kind: String, s: Vector2, size: float, ang := INF, grow := 0.0, a
 		ang = randf() * TAU
 	dec_mm.set_instance_transform_2d(i, Transform2D(Vector2(size, ang), Vector2(now + delay, maxf(grow, 0.12)), s))
 	dec_mm.set_instance_color(i, Color(tint.r, tint.g, tint.b, a))
-	dec_mm.set_instance_custom_data(i, Color(_cell(kind), aspect, 0.0, life))
+	var rub := kind == "drag" or kind == "crawl"
+	dec_mm.set_instance_custom_data(i, Color(_cell(kind), aspect * (-1.0 if rub and randf() < 0.5 else 1.0), 1.0 if rub else 0.0, life))
 
 
 ## Cesedin altında yavaşça büyüyen göl.

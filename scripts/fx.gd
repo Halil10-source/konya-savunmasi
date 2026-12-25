@@ -768,9 +768,7 @@ func explosion(wpos: Vector2, z: float, radius_px: float, heavy := true, fuel :=
 const FIRES := {
 	"drum": {"reach": 62.0, "power": 0.85, "lift": 24.0, "ember": 5, "r": 105.0, "e": 0.55, "parts": [["drum1", 0, 0, 1.0, 0, 0]]},
 	"wreck": {"reach": 118.0, "power": 1.15, "lift": 46.0, "ember": 12, "r": 190.0, "e": 0.8, "parts": [["wreck1", 0, 0, 1.0, 0, 0]]},
-	"pool": {"reach": 128.0, "power": 1.2, "lift": 26.0, "ember": 12, "r": 200.0, "e": 0.95, "parts": [
-		["wreck1", -26, -19, 0.27, 8, 0], ["wreck1", 24, -17, 0.29, 8, 0], ["wreck1", -47, 1, 0.24, 7, 0], ["wreck1", -4, -1, 0.46, 9, 0], ["wreck1", 43, 3, 0.27, 7, 0],
-		["wreck1", -23, 18, 0.27, 7, 0], ["wreck1", 20, 20, 0.29, 7, 0], ["drum1", -63, -9, 0.4, 7, 0], ["drum1", 62, -8, 0.42, 7, 0], ["wreck1", -2, 28, 0.23, 7, 0]]},
+	"pool": {"reach": 128.0, "power": 1.2, "lift": 26.0, "ember": 12, "r": 200.0, "e": 0.95, "parts": []},      # her seferinde _spill dizer
 	"body": {"reach": 58.0, "power": 0.6, "lift": 40.0, "ember": 3, "r": 95.0, "e": 0.5, "parts": [
 		["drum1", 1, -20, 0.7, 14, -2, "waist"], ["drum1", -3, -33, 0.52, 12, 1, "chest"], ["drum1", 3, -11, 0.44, 12, 1, "lr"], ["drum1", 1, -46, 0.38, 9, 1, "neck"]]},
 	"crawl": {"reach": 52.0, "power": 0.6, "lift": 14.0, "ember": 3, "r": 90.0, "e": 0.5, "parts": [
@@ -783,16 +781,51 @@ const FIRELIT := preload("res://shaders/firelit.gdshader")
 var white_tex: ImageTexture
 
 
+## Yere saçılan benzinin biçimi: her seferinde başka. Girintili çıkıntılı bir gölcük (loblar, uzama yönü), kızgın bir
+## ocak ve ilerisine sıçramış bir iki küçük birikinti. dir: şişenin geliş yönü (tuvalde), sıfırsa rastgele.
+func _spill(dir := Vector2.ZERO) -> Array:
+	var th: float = randf() * TAU if dir == Vector2.ZERO else Vector2(dir.x, dir.y * 1.7).angle() + randf_range(-0.35, 0.35)
+	var ax := Vector2.from_angle(th)
+	var st := randf_range(1.0, 1.5)                    # uzama
+	var a2 := randf_range(0.10, 0.28)
+	var a3 := randf_range(0.08, 0.24)
+	var p2 := randf() * TAU
+	var p3 := randf() * TAU
+	var core := Vector2.from_angle(randf() * TAU) * randf_range(0.0, 0.42)
+	var rim := func(a: float) -> float: return 1.0 + a2 * cos(2.0 * a + p2) + a3 * cos(3.0 * a + p3)
+	var pts: Array = [core]
+	var tries := 0
+	while pts.size() < 9 and tries < 90:
+		tries += 1
+		var a := randf() * TAU
+		var q: Vector2 = Vector2.from_angle(a) * sqrt(randf()) * rim.call(a)
+		var gap := 0.44 - tries * 0.002
+		if pts.all(func(o): return (o as Vector2).distance_to(q) > gap):
+			pts.append(q)
+	var out: Array = []
+	for i in pts.size():
+		var q: Vector2 = pts[i]
+		var edge: float = clampf(q.distance_to(core) / 1.25, 0.0, 1.0)
+		var w: Vector2 = ax * q.dot(ax) * st + ax.orthogonal() * q.dot(ax.orthogonal()) / sqrt(st)
+		var k: float = lerpf(0.46, 0.21, pow(edge, 0.7)) * randf_range(0.82, 1.18)
+		out.append(["wreck1" if k > 0.225 or randf() < 0.5 else "drum1", w.x * 47.0, w.y * 25.0, k if k > 0.225 else k * 1.7, 8, 0, "", edge])
+	for i in randi() % 3:                              # sıçrayıp ayrı yanan damlalar
+		var w: Vector2 = ax.rotated(randf_range(-0.7, 0.7)) * randf_range(1.5, 1.95)
+		out.append(["drum1", w.x * 47.0, w.y * 25.0, randf_range(0.22, 0.4), 6, 0, "", 1.0])
+	return out
+
+
 func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
 	(parent if parent else top_layer).add_child(root)
 	var kind := String(opt.get("as", "drum"))
 	var d: Dictionary = FIRES[kind]
-	var many: bool = (d["parts"] as Array).size() > 1
+	var plan: Array = d["parts"] if kind != "pool" else _spill(opt.get("dir", Vector2.ZERO))
+	var many: bool = plan.size() > 1
 	var mats: Array = []
 	var parts: Array = []
-	for e in d["parts"]:
+	for e in plan:
 		var off := Vector2(e[1], e[2]) * size
 		var k: float = float(e[3]) * (pow(size, 0.75) if many else size)
 		if many:
@@ -816,6 +849,11 @@ func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> 
 			var ti := fl.create_tween()
 			ti.tween_interval(off.length() / 76.0 * 0.38 + randf() * 0.12)
 			ti.tween_method(func(v: float): mt.set_shader_parameter("fuel", v), 0.0, 1.0, 0.34).set_ease(Tween.EASE_OUT)
+		var life: float = float(opt.get("dur", 0.0)) - 2.8
+		if e.size() > 7 and float(e[7]) > 0.35 and life > 0.5:      # benzin kenarda incedir: oradaki diller önce söner
+			var te := fl.create_tween()
+			te.tween_interval(life * lerpf(1.0, 0.4, float(e[7])) * randf_range(0.8, 1.0))
+			te.tween_method(func(v: float): mt.set_shader_parameter("fuel", v), 1.0, 0.0, 1.2)
 		mats.append(mt)
 		parts.append([fl, dz, e[6] if e.size() > 6 else "", off, fl.position])
 	root.set_meta("mats", mats)
@@ -898,7 +936,9 @@ func fire_out(root: Node2D, dur: float, wait := 0.0) -> void:
 		tw.tween_interval(wait)
 	tw.tween_method(func(v: float):
 		for mt in root.get_meta("mats"):
-			mt.set_shader_parameter("fuel", v)
+			var own: Variant = mt.get_shader_parameter("fuel")
+			if own == null or float(own) > v:
+				mt.set_shader_parameter("fuel", v)
 		root.set_meta("power", v), 1.0, 0.0, dur)
 	tw.tween_callback(root.queue_free)
 

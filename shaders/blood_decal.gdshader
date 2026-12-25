@@ -1,6 +1,6 @@
 // Yerdeki kan lekeleri (MultiMesh, tek çizim): kalınlık alanına göre loblar hâlinde yayılır, haritanın ışığıyla
 // aydınlanır, ıslakken parlar, zamanla koyulaşıp matlaşır.
-// Örnek verisi — x ekseni: (boy px, açı), y ekseni: (doğuş anı, yayılma süresi), COLOR: ton + kuvvet, CUSTOM: (hücre, en oranı, -, ömür)
+// Örnek verisi — x ekseni: (boy px, açı), y ekseni: (doğuş anı, yayılma süresi), COLOR: ton + kuvvet, CUSTOM: (hücre, en oranı (eksi: aynalı), sürtünme izi mi, ömür)
 shader_type canvas_item;
 render_mode skip_vertex_transform;
 
@@ -15,7 +15,7 @@ global uniform float night_amount;
 #include "res://shaders/fxlight.gdshaderinc"
 
 uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
-uniform vec4 cells[24];
+uniform vec4 cells[32];
 uniform float now = 0.0;
 
 varying vec2 cpos;
@@ -24,6 +24,8 @@ varying flat vec2 rot;
 varying flat float grow;
 varying flat float age;
 varying flat vec4 tint;
+varying flat float rubbed;
+varying flat float side;
 
 void vertex() {
 	vec2 a0 = MODEL_MATRIX[0].xy;
@@ -32,6 +34,8 @@ void vertex() {
 	age = now - a1.x;
 	float life = INSTANCE_CUSTOM.w;
 	tint = COLOR;
+	rubbed = INSTANCE_CUSTOM.z;
+	side = sign(INSTANCE_CUSTOM.y);
 	// ömrün sonunda solar
 	tint.a *= 1.0 - smoothstep(life * 0.82, life, age);
 	float e = clamp(age / max(a1.y, 0.01), 0.0, 1.0);
@@ -42,7 +46,7 @@ void vertex() {
 	v.y *= iso_params.y;
 	if (age < 0.0 || age > life) { v = vec2(0.0); }
 	vec4 c = cells[int(INSTANCE_CUSTOM.x + 0.5)];
-	uv0 = (c.xy + 1.0 + UV * (c.zw - 2.0)) / 1024.0;
+	uv0 = (c.xy + 1.0 + UV * (c.zw - 2.0)) / vec2(1024.0, 1280.0);
 	VERTEX = org + v;
 	cpos = VERTEX;
 }
@@ -67,9 +71,16 @@ void fragment() {
 	float th = clamp(t.b, 0.0, 1.0);
 	float dry = smoothstep(6.0, 70.0, age);
 	vec2 n = t.rg * 2.0 - 1.0;
+	n.y *= side;
 	n = vec2(n.x * rot.x - n.y * rot.y, n.x * rot.y + n.y * rot.x);
 	vec2 uv = (cpos - map_rect.xy) / map_rect.zw;
 	vec3 dc = textureLod(map_day, uv, 1.0).rgb;
+	vec3 g0 = textureLod(map_day, uv, 0.0).rgb;       // altındaki yolun kendi dokusu
+	float rel = dot(g0 - textureLod(map_day, uv, 3.5).rgb, vec3(0.33));
+	if (rubbed > 0.5) {       // sürtünen beden taşın başına kan bırakır, çatlağa ve oyuğa değmez
+		a *= clamp(1.12 + rel * 8.0 - 0.2 * (1.0 - t.b), 0.0, 1.0);
+		if (a < 0.02) { discard; }
+	}
 	vec3 lt = vec3(1.0);
 	vec3 refl = vec3(0.45, 0.5, 0.55);
 	if (night_amount > 0.001) {
@@ -84,6 +95,9 @@ void fragment() {
 	// ince tabaka kırmızı, kalın tabaka neredeyse siyah; kuruyunca kahverengi
 	vec3 alb = mix(vec3(0.225, 0.016, 0.013), vec3(0.075, 0.005, 0.006), smoothstep(0.1, 0.75, th));
 	alb = mix(alb, vec3(0.105, 0.035, 0.022), dry * 0.7);
+	// ince tabaka saydamdır: yolun pürüzü ve çatlağı altından kızarmış olarak görünür
+	vec3 film = g0 * vec3(0.60, 0.075, 0.055) * mix(1.0, 0.8, dry) + vec3(0.012, 0.0, 0.0);
+	alb = mix(film, alb * (1.0 + clamp(rel * 2.0, -0.4, 0.5)), smoothstep(0.08, 0.55, th));
 	alb *= tint.rgb;
 	float gl = pow(clamp(length(n) * 0.9 + 0.12, 0.0, 1.0), 2.0) * mix(0.95, 0.22, dry) * smoothstep(0.05, 0.3, th + 0.1);
 	vec3 col = alb * lt * (0.75 + 0.5 * clamp(-n.y * 0.8 + 0.4, 0.0, 1.0)) + refl * gl * 0.55;

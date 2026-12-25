@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kan dokuları atlası: assets/gibs/blood.png (1024x1024) + hücre tablosu assets/gibs/blood.json.
+"""Kan dokuları atlası: assets/gibs/blood.png (1024x1280) + hücre tablosu assets/gibs/blood.json.
 
 Lekeler damlacık birikiminden benzetilir (kalınlık alanı); kanallar: R,G yüzey normali, B kalınlık/yayılma sırası, A örtme.
 Göllenmede B alanı kenara uzaklıktır: shader eşiği düşürdükçe leke loblar hâlinde yayılır.
@@ -112,15 +112,74 @@ def pool(sz, seed):
     return finish(f, 6.5, seed, True)
 
 
-def smear(w, h, seed):
+def _grit(H, W, seed):
+    """Asfaltın pürüzü 0..1: iri taş başları + ince kum; temas eden beden yalnız yüksek yerlere kan bırakır."""
+    r = np.random.RandomState(seed)
+    a = ndi.gaussian_filter(r.rand(H, W), 0.8 * SSAA); b = ndi.gaussian_filter(r.rand(H, W), 2.2 * SSAA); c = ndi.gaussian_filter(r.rand(H, W), 7 * SSAA)
+    n = lambda q: (q - q.mean()) / q.std()
+    g = n(a) * 0.5 + n(b) * 0.75 + n(c) * 0.45
+    return np.clip(0.5 + g * 0.2, 0, 1)
+
+
+def _wander(W, seed, amp, base=3):
+    return (fbm(4, W, base, 3, seed)[1] - 0.5) * 2 * amp
+
+
+def rub(w, h, seed, lanes, blot=0.0, drops=30, seep=0.0):
+    """Sürtünme izi, +x yönünde. lanes: (y, en, baş, son, yük, kesinti) — her biri bedenin yere değen bir yeri.
+    Kan yükü yol aldıkça azalır: önce dolu ve ıslak, sonra pürüze takılan kuru fırça izi, sonra tek tük benek."""
     r = np.random.RandomState(seed); H, W = h * SSAA, w * SSAA
-    st = ndi.gaussian_filter(r.rand(H, W), (0.9 * SSAA, 26 * SSAA)); st = (st - st.min()) / (st.max() - st.min())
-    y = (np.arange(H) / H - 0.5)[:, None] + 0.05 * np.sin(np.arange(W) / W * 6.28 + seed)[None, :]
-    prof = np.clip(1 - (np.abs(y) / 0.33) ** 2.5, 0, 1); x = np.arange(W) / W
-    ends = np.clip(x / 0.22, 0, 1) * np.clip((1 - x) / 0.22, 0, 1)
-    t = np.clip((st * 1.75 - 0.42) * prof * ends[None, :] * 1.3 + 0.25 * (fbm(H, W, 30, 2, seed) - 0.5) * prof, 0, 1)
-    f = Field(w, h); f.t = t.astype(np.float32) * 0.8
-    return finish(f, 1.0, seed)
+    grit = _grit(H, W, seed + 3); x = np.arange(W) / W; y = (np.arange(H) / H - 0.5)[:, None]
+    t = np.zeros((H, W))
+    for li, (ly, lw, x0, x1, load, brk) in enumerate(lanes):
+        sd = seed * 31 + li * 7
+        cy = ly + _wander(W, sd, 0.10)
+        wd = lw * (0.75 + 0.9 * np.clip(fbm(4, W, 6, 3, sd + 1)[1], 0, 1)) * np.clip((x - x0) / 0.05, 0.25, 1) * (1 - 0.45 * np.clip((x - x0) / max(x1 - x0, 1e-3), 0, 1))
+        u = (y - cy[None, :]) / wd[None, :]
+        # kenar düz çizgi değil: enine tırtık
+        u = u * (1 + 0.55 * (fbm(H, W, 16, 3, sd + 2) - 0.5) * 2)
+        prof = np.clip(1.25 - np.abs(u) ** 2.2, 0, 1.0)
+        k = np.clip((x - x0) / max(x1 - x0, 1e-3), 0, 1)
+        ld = load * (1 - k) ** 1.25 * ((x > x0) & (x < x1)) * np.clip((x - x0) / 0.03, 0, 1) * np.clip((x1 - x) / 0.10, 0, 1)
+        if brk > 0:      # beden kalkıp iner: iz kesik kesik koyulaşır
+            ld = ld * np.clip(0.30 + 1.5 * fbm(4, W, 7, 2, sd + 4)[2] ** 1.6 * 1.6 - brk * 0.55, 0.04, 1.25)
+        # boyuna çizikler: kumaşın kıvrımı, sürüklenen kum; kısa ve kopuk
+        st = ndi.gaussian_filter(r.rand(H, W), (0.8 * SSAA, 9 * SSAA)); st = (st - st.mean()) / st.std()
+        wet = ld[None, :] * prof * (1 + 0.34 * st)
+        d = np.clip((wet - (1 - grit) * 0.62) * 2.6, 0, 1) * np.clip(wet * 2.2, 0, 1)
+        t = np.maximum(t, d * np.clip(0.18 + 0.75 * wet, 0, 0.9)) + 0.15 * np.minimum(t, d)
+    f = Field(w, h); f.t = t.astype(np.float32)
+    if blot > 0:      # ilk değdiği yerde ezilmiş ıslak leke
+        q = Field(w, h)
+        for _ in range(34):
+            a = r.rand() * 6.28; e = r.rand() ** 0.6 * h * 0.17 * blot
+            q.drop(w * 0.16 + np.cos(a) * e * 1.5, h * 0.5 + np.sin(a) * e, h * r.uniform(0.02, 0.075) * blot, 1.7, r.normal(0, 0.3), 0.8)
+        yy, xx = np.mgrid[0:H, 0:W]; wx, wy = (fbm(H, W, 14, 3, sd2) - 0.5 for sd2 in (seed + 40, seed + 41))
+        b = ndi.map_coordinates(q.t, [yy + wy * h * 0.16 * SSAA, xx + wx * h * 0.2 * SSAA], order=1)
+        f.t = np.maximum(f.t, np.clip(b * 1.1 - (1 - grit) * 0.35, 0, 1)).astype(np.float32)
+    for _ in range(drops):      # yana sıçrayan ince damlalar
+        dx = r.beta(1.2, 1.8); f.drop(w * (0.06 + 0.86 * dx), h * 0.5 + r.normal(0, h * 0.17), max(0.45, 0.5 * (1 + r.pareto(2.2)) * (1.15 - 0.5 * dx)), r.uniform(1.0, 2.6), r.normal(0, 0.35), 0.8)
+    return finish(f, 1.7, seed)
+
+
+def drag(w, h, seed):
+    """Yere çarpıp kayan beden: ıslak başlar, sürtündükçe kurur."""
+    r = np.random.RandomState(seed); L = []
+    L.append((r.normal(0, 0.03), r.uniform(0.10, 0.14), 0.05, r.uniform(0.72, 0.95), 1.15, 0.0))
+    for _ in range(r.randint(2, 5)):
+        x0 = r.uniform(0.08, 0.35); L.append((r.normal(0, 0.15), r.uniform(0.018, 0.06), x0, x0 + r.uniform(0.25, 0.58), r.uniform(0.6, 1.0), 0.3))
+    return rub(w, h, seed, L, r.uniform(0.7, 1.15), 40)
+
+
+def crawl(w, h, seed):
+    """Sürünen gövdenin izi: ortada kopuktan sızan kesik iz, yanlarda çekilen dirsek ve el sürtmeleri. Uçlar incelir, üst üste biner."""
+    r = np.random.RandomState(seed); L = []
+    a = r.uniform(0.05, 0.10) * (1 if seed % 2 else -1)
+    L.append((a, r.uniform(0.045, 0.075), 0.02, 0.98, 1.05, 0.55)); L.append((-a * r.uniform(0.6, 1.2), r.uniform(0.02, 0.045), r.uniform(0.0, 0.25), r.uniform(0.7, 1.0), 0.85, 0.8))
+    for sgn in (-1, 1):
+        if r.rand() < 0.7:
+            x0 = r.uniform(0.1, 0.55); L.append((sgn * r.uniform(0.2, 0.29), r.uniform(0.015, 0.035), x0, x0 + r.uniform(0.16, 0.34), r.uniform(0.55, 0.8), 0.2))
+    return rub(w, h, seed, L, 0.0, 16)
 
 
 def mist(sz, seed):
@@ -174,17 +233,17 @@ def chip(sz, seed):
 
 
 def main():
-    A = np.zeros((1024, 1024, 4), np.uint8); A[..., :2] = 128; T = {}
+    A = np.zeros((1280, 1024, 4), np.uint8); A[..., :2] = 128; T = {}
 
     def put(n, im, x, y):
         A[y:y + im.shape[0], x:x + im.shape[1]] = im; T.setdefault(n, []).append([x, y, im.shape[1], im.shape[0]])
     for i in range(4):
         put("splat", splat(256, 21 + i), i * 256, 0)
         put("cast", cast(256, 41 + i, (0.30, 0.2, 0.42, 0.13)[i], (260, 220, 300, 160)[i]), i * 256, 256)
-    for i in range(3):
+    for i in range(4):
         put("pool", pool(256, 61 + i), i * 256, 512)
-    for i in range(2):
-        put("smear", smear(256, 128, 71 + i), 768, 512 + i * 128)
+        put("crawl", crawl(256, 128, 171 + i), i * 256, 1024)
+        put("drag", drag(256, 128, 191 + i), i * 256, 1152)
     for i in range(4):
         put("mist", mist(128, 81 + i), i * 128, 768)
         put("spot", splat(128, 91 + i), 512 + i * 128, 768)

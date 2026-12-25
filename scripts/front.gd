@@ -674,15 +674,15 @@ func start_night(n: int) -> void:
 	slots.shuffle()
 	var nm := 2 * lvl("mayin")
 	var nb := 2 * lvl("varil")
+	var bk := rng.randi() % 5
 	for i in slots.size():
 		var p := Vector2(slots[i][0], slots[i][1])
 		if nm > 0:
 			nm -= 1
-			mines.append({"p": p, "spr": _prop("mine", p, height_at(p), -40), "armed": true})
+			mines.append({"p": p, "spr": _prop("mine%d" % (rng.randi() % 3), p, height_at(p), -40), "armed": true})
 		elif nb > 0:
 			nb -= 1
-			barrels.append({"p": p, "spr": _prop("barrel", p, height_at(p)), "hp": 2})
-			barrels[-1]["spr"].modulate = Color(0.66, 0.6, 0.56)      # solmuş, kirli boya
+			barrels.append({"p": p, "spr": _prop("barrel%d" % ((bk + barrels.size()) % 5), p, height_at(p)), "hp": 2})
 	grenades = lvl("el_bombasi") + int(game.state.get("bonus_gren", 0))
 	molotovs = lvl("molotof")
 	special.begin()
@@ -1636,10 +1636,24 @@ func debug_fx() -> void:
 	if OS.get_environment("ST_FX") == "2":
 		_debug_booms()
 		return
+	if OS.get_environment("ST_FX") == "4":      # kan: sürüklenme, sürünme, sıçrama, gölcük
+		for i in 10:
+			var a := i * TAU / 10.0
+			gore.stain("drag", Vector2(m(3.0 + (i % 5) * 2.6), m(-4.6 + (i / 5) * 3.0)), 0.0, 50.0 + i * 5.0, a, 0.3, 1.0, 0.0, 0.5)
+		for j in 3:
+			var q := Vector2(m(3.0 + j * 4.5), m(2.4))
+			var dv := Vector2.from_angle(PI + (j - 1) * 0.5)
+			for i in 10:
+				gore.stain("crawl", q - dv * 19.0 * i, 0.0, randf_range(42, 58), gore.ang_of(dv) + randf_range(-0.09, 0.09), 0.12, randf_range(0.7, 1.0) * (1.0 - i * 0.05), 0.0, randf_range(0.4, 0.6))
+		for i in 4:
+			gore.stain("pool", Vector2(m(3.0 + i * 3.0), m(5.0)), 0.0, 52.0, INF, 3.0)
+			gore.stain("splat", Vector2(m(4.5 + i * 3.0), m(4.6)), 0.0, 52.0, INF, 0.1)
+			gore.stain("cast", Vector2(m(4.5 + i * 3.0), m(5.8)), 0.0, 60.0, 0.6 * i, 0.1, 1.0, 0.0, 0.8)
+		return
 	if OS.get_environment("ST_FX") == "3":      # yanan benzin (yeni tutuşan ve eskisi), yanan zombiler, varil, çukurlar
 		_fire_area(Vector2(m(3.2), m(-1.0)), m(1.9), 60.0, 0.0, true)
 		_fire_area(Vector2(m(8.0), m(1.6)), m(1.9), 60.0, 0.0)
-		_explode_barrel({"p": Vector2(m(12.0), m(-1.2)), "spr": _prop("barrel", Vector2(m(12.0), m(-1.2)), 0.0), "hp": 0})
+		_explode_barrel({"p": Vector2(m(12.0), m(-1.2)), "spr": _prop("barrel0", Vector2(m(12.0), m(-1.2)), 0.0), "hp": 0})
 		for i in 6:
 			fx.scar("c", Vector2(m(4.0 + i * 2.0), m(4.4 - (i % 2) * 1.4)), 0.0, [0.55, 0.7, 0.85, 0.95][i % 4])
 		var n := 0
@@ -2626,13 +2640,20 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool, fuel := false) -
 		var i: int = bar.seg_at(p.y)
 		bar.damage(i, dmg * 0.25, p.y)
 	stats["boom"] += killed
+	if big:      # patlama yakındaki varili de ateşler: zincirleme, çok kısa arayla
+		for b in barrels:
+			if b["spr"].visible and not b.has("lit") and b["p"].distance_to(p) < radius + m(0.4):
+				b["lit"] = true
+				get_tree().create_timer(rng.randf_range(0.16, 0.38), false).timeout.connect(func():
+					if is_instance_valid(b["spr"]) and barrels.has(b):
+						_explode_barrel(b))
 	return killed
 
 
 ## Yere saçılıp yanan benzin: tek, bütün bir alev gölü. ign: gözümüzün önünde tutuşur (şişe kırıldığında).
-func _fire_area(p: Vector2, r: float, dur: float, dps: float, ign := false) -> void:
+func _fire_area(p: Vector2, r: float, dur: float, dps: float, ign := false, dir := Vector2.ZERO) -> void:
 	var z0 := height_at(p)
-	var n: Node2D = fx.fire(iso.screen(p, z0), iso.sort_z(p, z0) + 10, r / m(1.9), null, {"as": "pool", "at": Vector3(p.x, p.y, z0), "ign": ign})
+	var n: Node2D = fx.fire(iso.screen(p, z0), iso.sort_z(p, z0) + 10, r / m(1.9), null, {"as": "pool", "at": Vector3(p.x, p.y, z0), "ign": ign, "dur": dur, "dir": dir})
 	fx.boom.burn_mark(p, z0, r / m(2.2))
 	fx.scar("b", p, z0, r / m(2.2))
 	fire_areas.append({"p": p, "r": r, "t": dur, "dps": dps, "nodes": [n]})
@@ -2699,7 +2720,7 @@ func _update_throws(delta: float) -> void:
 			else:
 				game.sfx.play("glass", -6.0)
 				_snd("flame", th["to"], height_at(th["to"]), -3.0, 0.05, 60)
-				_fire_area(th["to"], m(2.2), 6.0, 45.0, true)
+				_fire_area(th["to"], m(2.2), 6.0, 45.0, true, iso.screen(th["to"]) - iso.screen(th["from"]))
 			throws.remove_at(i)
 
 
