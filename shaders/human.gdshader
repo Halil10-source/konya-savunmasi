@@ -36,6 +36,8 @@ uniform vec2 cut2 = vec2(2.0, -1.0);  // baş; gövdenin altı (ikiye bölünme)
 uniform vec4 wnd = vec4(-1.0);        // iki yara: uzuv, konum
 uniform float char_k = 0.0;           // yanık karartması
 uniform float fade = 1.0;             // sönme
+uniform float prop_cut = 2.0;         // sökülebilen donanım (uzuv 6: anonsçunun hoparlörleri): bu konumdan sonrası yok
+uniform float glow = 1.0;             // ışıyan yüzeyin gücü (uzuv 7: ocak ağzı, lamba teli)
 uniform float air = 0.0;              // havada: yerdeki gölge küçülür (yükseklik px)
 
 varying vec2 lp;
@@ -54,7 +56,7 @@ void vertex() {
 	lp = VERTEX;
 	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 	v_shadow = MODEL_MATRIX[1].y > MODEL_MATRIX[0].x * 1.005 ? 1.0 : 0.0;
-	v_cut = min(min(min(cut.x, cut.y), min(cut.z, cut.w)), cut2.x) < 1.5 || cut2.y > 0.0 ? 1.0 : 0.0;
+	v_cut = min(min(min(cut.x, cut.y), min(cut.z, cut.w)), min(cut2.x, prop_cut)) < 1.5 || cut2.y > 0.0 ? 1.0 : 0.0;
 	float ce = iso_params.x; float se = iso_params.y;
 	v_tint = vec3(1.0); v_dir = normalize(vec3(-0.35, 0.6, 0.7)); v_dk = 0.35; v_haze = vec3(0.0); v_fx = vec3(0.0); v_fxd = vec3(0.0, 0.0, 1.0);
 	if (night_amount > 0.001) {
@@ -95,8 +97,13 @@ vec3 cut_at(ivec2 q) {
 	float at = (code - limb * 36.0) / 35.0;
 	float wn = wx_hash(vec2(q)) - 0.5;
 	vec3 r = vec3(1.0, 0.0, 0.0);
-	float cmax = limb < 0.5 ? cut2.x : (limb < 1.5 ? cut.x : (limb < 2.5 ? cut.y : (limb < 3.5 ? cut.z : (limb < 4.5 ? cut.w : 2.0))));
-	if (cmax < 1.5) {
+	float cmax = limb < 0.5 ? cut2.x : (limb < 1.5 ? cut.x : (limb < 2.5 ? cut.y : (limb < 3.5 ? cut.z : (limb < 4.5 ? cut.w : (limb > 5.5 && limb < 6.5 ? prop_cut : 2.0)))));
+	if (cmax < 1.5 && limb > 5.5) {      // donanım: kansız; ardında baş ya da gövde varsa kararmış hâli kalır
+		if (at > cmax) {
+			float bk = texelFetch(aux_tex, q, 0).b;
+			r = vec3(bk > 0.05 ? 1.0 : 0.0, 0.0, -0.3 - 0.7 * bk);
+		}
+	} else if (cmax < 1.5) {
 		float ed = at - cmax + wn * 0.05;
 		if (ed <= 0.0) { r.y = smoothstep(-0.17, -0.02, ed); }
 		else {
@@ -150,7 +157,8 @@ void fragment() {
 		if (c.x < 0.42 && code >= 0.0) { discard; }
 		col.a *= smoothstep(0.42, 0.7, c.x);
 		gore = c.y;
-		col.rgb = mix(col.rgb, vec3(0.15, 0.013, 0.011) * (0.5 + c.z), min(c.z * 1.4, 0.9));
+		if (c.z < 0.0) { col.rgb = mix(col.rgb, vec3(0.085, 0.075, 0.075) * -c.z, min(-c.z * 2.2, 1.0)); }
+		else { col.rgb = mix(col.rgb, vec3(0.15, 0.013, 0.011) * (0.5 + c.z), min(c.z * 1.4, 0.9)); }
 	}
 	if (limb < 6.0) {
 		float w1 = abs(limb - wnd.x) < 0.5 ? 1.0 - smoothstep(0.03, 0.2, abs(at - wnd.y) + (wn - 0.5) * 0.16) : 0.0;
@@ -254,6 +262,10 @@ void fragment() {
 			lit = mix(alb, nl, night_amount);
 		} else {
 			lit = alb * (0.72 + 0.42 * max(dot(n, v_dir), 0.0));
+		}
+		if (limb > 6.5 && limb < 8.0) {      // kor ve lamba kendi ışığıyla parlar
+			vec3 hot = col.rgb * col.rgb * 1.5 + col.rgb * 0.35;
+			lit = mix(alb * 0.25, min(hot * glow, vec3(1.0, 0.92, 0.75)), clamp(glow * 1.4, 0.0, 1.0));
 		}
 		lit *= mix(1.0, occ, 0.85);
 		// harita render'ındaki ince tane

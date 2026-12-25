@@ -87,9 +87,15 @@ def _m_behind(nb, t):
     nb.link(g_.outputs["Normal"], v.inputs[0])
     s = nb.node("ShaderNodeSeparateXYZ"); nb.link(v.outputs[0], s.inputs[0])
     sh = nb.math("MULTIPLY_ADD", nb.math("ABSOLUTE", s.outputs[2]), 0.5, 0.5)
-    e = nb.node("ShaderNodeEmission"); nb.link(sh, e.inputs[0])
+    # sökülebilen donanım (218..252) da saydam; baş ve kollar geçerken yeşile yazılır: donanımın ardındaki baş kaybolmasın
+    kp = nb.math("MULTIPLY", nb.math("GREATER_THAN", lim, 217.5 / 255), nb.math("LESS_THAN", lim, 252.5 / 255))
+    cr = nb.node("ShaderNodeCombineXYZ"); nb.link(sh, cr.inputs[0])
+    cg = nb.node("ShaderNodeCombineXYZ"); nb.link(sh, cg.inputs[1])
+    e = nb.node("ShaderNodeEmission"); nb.link(cr.outputs[0], e.inputs[0])
+    eg = nb.node("ShaderNodeEmission"); nb.link(cg.outputs[0], eg.inputs[0]); nb.link(k, eg.inputs[1])
     tr = nb.node("ShaderNodeBsdfTransparent")
-    mx = nb.node("ShaderNodeMixShader"); nb.link(k, mx.inputs[0]); nb.link(e.outputs[0], mx.inputs[1]); nb.link(tr.outputs[0], mx.inputs[2])
+    ad = nb.node("ShaderNodeAddShader"); nb.link(tr.outputs[0], ad.inputs[0]); nb.link(eg.outputs[0], ad.inputs[1])
+    mx = nb.node("ShaderNodeMixShader"); nb.link(nb.math("MAXIMUM", k, kp), mx.inputs[0]); nb.link(e.outputs[0], mx.inputs[1]); nb.link(ad.outputs[0], mx.inputs[2])
     o = nb.node("ShaderNodeOutputMaterial"); nb.link(mx.outputs[0], o.inputs[0])
 
 
@@ -427,7 +433,10 @@ def render_clip(ch, name, clip, C, px, samples=None, passes=("color", "aux")):
         d["flow"] = np.stack([np.where(msk, mv[..., 0], 0), np.where(msk, -mv[..., 1], 0), msk.astype(np.float32)], -1)[:, ::2, ::2].astype(np.float16)
     if "behind" in out:
         b_ = out["behind"]
-        d["behind"] = (np.clip(b_[..., 0] * (b_[..., 3] > 0.5), 0, 1) * 255 + 0.5).astype(np.uint8)
+        bv = b_[..., 0] * (b_[..., 3] > 0.5)
+        if "aux" in d:
+            bv = np.where(d["aux"][..., 2] >= 218, np.maximum(bv, np.clip(b_[..., 1], 0, 1)), bv)
+        d["behind"] = (np.clip(bv, 0, 1) * 255 + 0.5).astype(np.uint8)
     return d
 
 

@@ -164,6 +164,19 @@ func shell_tex(kind: String) -> Texture2D:
 				bi.set_pixel(x, y, Color(bc.r + hl * 0.3, bc.g + hl * 0.3, bc.b + hl * 0.22, al))
 		_shells[kind] = ImageTexture.create_from_image(bi)
 		return _shells[kind]
+	if kind == "coal":      # köz: köşeli taş kömürü, çatlakları akkor
+		var ki := Image.create(16, 13, false, Image.FORMAT_RGBA8)
+		for y in 13:
+			for x in 16:
+				var kq := Vector2((x + 0.5) / 8.0 - 1.0, (y + 0.5) / 6.5 - 1.0)
+				var ka := kq.angle()
+				var ke := 0.74 + 0.14 * sin(ka * 2.0 + 0.4) + 0.1 * sin(ka * 5.0 + 1.3)
+				var hot := clampf(0.62 - 0.5 * kq.y + 0.22 * sin(x * 0.55 + 0.6) * cos(y * 0.7 - x * 0.2), 0.0, 1.0)      # altı akkor, üstü kararmış
+				hot *= 0.55 + 0.45 * smoothstep(0.0, 0.22, absf(kq.y * 0.8 - kq.x * 0.5 + 0.12 * sin(x * 0.9)))      # ortasında koyu çatlak
+				var kc := Color(0.16, 0.05, 0.03).lerp(Color(1.0, 0.36, 0.07), hot).lerp(Color(1.0, 0.82, 0.42), clampf(hot * 2.6 - 1.7, 0.0, 1.0))
+				ki.set_pixel(x, y, Color(kc.r, kc.g, kc.b, clampf((ke - kq.length()) * 5.0, 0.0, 1.0)))
+		_shells[kind] = ImageTexture.create_from_image(ki)
+		return _shells[kind]
 	if kind == "mortar":      # 82 mm havan bombası: damla gövde, ince kuyruk, kanatçık; hızla geçtiği için ucu bulanık
 		var mi := Image.create(30, 9, false, Image.FORMAT_RGBA8)
 		for y in 9:

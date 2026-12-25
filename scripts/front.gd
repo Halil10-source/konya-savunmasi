@@ -19,6 +19,7 @@ const Crew = preload("res://scripts/crew.gd")
 const Aid = preload("res://scripts/aid.gd")
 const Zed = preload("res://scripts/zed.gd")
 const Special = preload("res://scripts/special.gd")
+const Giants = preload("res://scripts/giants.gd")
 const ACTOR_SHADER = preload("res://shaders/actor.gdshader")
 const MAP_SHADER = preload("res://shaders/map_bg.gdshader")
 
@@ -32,8 +33,11 @@ var gore                 # kan, et, kopan parçalar
 var crew                 # savunmacıların siper davranışı
 var zed                  # zombi gövdesi: yürüyüş, sarsılma, kopma, ölüm
 var special                  # özel geceler (special.gd)
+var giants                   # kazancı, çengelci, anonsçu (giants.gd)
 var hum                  # insan/zombi sayfaları deposu
 var night_sheets := {}   # tür -> bu gece görünen sayfalar
+var boss_i := 0          # bu gece kaçıncı dev
+var boss_list: Array = []      # bu gecenin devleri, geliş sırasıyla
 var last_sheet := {}          # tür -> son çıkan sayfa
 var hit_how := "shot"    # son isabetin yeri: ölüm animasyonunu seçer
 var bar
@@ -176,6 +180,8 @@ func setup(p_game) -> void:
 		return true
 	special = Special.new()
 	special.setup(self)
+	giants = Giants.new()
+	giants.setup(self)
 	bar = Barricade.new()
 	actor_layer.add_child(bar)
 	var blk: Array = L["block"]
@@ -441,8 +447,13 @@ func _prepare_sheets(crew_names: Array) -> void:
 		for n in data.ZOMBIES[k]["sheets"]:
 			if HumanLib.Sheet.exists(n):
 				all.append(n)
-		if k == "boss":                    # devler sırayla gelir; son gecede üçü birden
-			var bs: Array = data.BOSSES.keys() if game.state.get("final", false) else [data.boss_of(night_n) if special.boss_sheet() == "" else special.boss_sheet()]
+		if k == "boss":                    # gecenin devleri belli bir sırayla gelir (data.gd)
+			var bs: Array = data.bosses_endless(night_n) if game.endless.on() else data.bosses_of(night_n)
+			if game.state.get("final", false):
+				bs = data.FINAL_BOSS
+			elif special.boss_sheet() != "":
+				bs = [special.boss_sheet()]
+			boss_list = bs.duplicate()
 			bs = bs.filter(func(q): return HumanLib.Sheet.exists(q))
 			if not bs.is_empty():
 				all = bs
@@ -553,6 +564,7 @@ func sweep() -> void:
 	fx.boom.clear()
 	gore.clear()
 	special.clear()
+	giants.clear()
 	hero = null
 	cross.queue_redraw()
 	laser.queue_redraw()
@@ -572,6 +584,7 @@ func start_night(n: int) -> void:
 	goal_done = false
 	combo = 0
 	best_combo = 0
+	boss_i = 0
 	night_amt = 0.0
 	holding = true
 	warm_n = 0
@@ -580,8 +593,10 @@ func start_night(n: int) -> void:
 	settle_target = null
 	plan = Events.scale_plan(game.endless.plan(n, rng) if game.endless.on() else data.night_plan(n, rng), Events.mod(game, "count"), rng)
 	if game.state.get("final", false):
-		plan.append(["boss", plan[-1][1] + 4.0])
-		plan.append(["boss", plan[-1][1] + 10.0])
+		plan = plan.filter(func(e): return e[0] != "boss")      # son gece: üç bölge devi arka arkaya
+		var tl: float = plan[-1][1]
+		for i in data.FINAL_BOSS.size():
+			plan.append(["boss", tl + 2.0 + 9.0 * i])
 	plan = special.plan(n, plan)
 	set_weather(wk if wk != "" else special.weather(data.weather_of(n + int(game.state.get("sky", 0)) if n > 1 else 1, game.state.get("final", false))))
 	plan_i = 0
@@ -808,6 +823,7 @@ func _process(delta: float) -> void:
 	zed.tick(delta)
 	_spawn(delta)
 	special.tick(delta)
+	giants.tick(delta)
 	_build_grid()
 	aid.tick(delta)
 	talk.tick(delta)
@@ -1137,7 +1153,11 @@ func _spawn_one(kind: String) -> void:
 	if not in_mem.is_empty():
 		sheet_list = in_mem
 	var si := rng.randi() % sheet_list.size()
-	if sheet_list.size() > 1 and sheet_list[si] == last_sheet.get(kind, ""):      # aynı görünüş art arda gelmesin
+	if kind == "boss" and not boss_list.is_empty():      # sayfası yüklenemediyse huyu yine kendisinindir
+		z.boss = boss_list[boss_i % boss_list.size()]
+		si = maxi(0, sheet_list.find(z.boss))
+		boss_i += 1
+	elif sheet_list.size() > 1 and sheet_list[si] == last_sheet.get(kind, ""):      # aynı görünüş art arda gelmesin
 		si = (si + 1) % sheet_list.size()
 	var sheet: String = sheet_list[si]
 	last_sheet[kind] = sheet
@@ -1227,6 +1247,10 @@ func _update_zombie(z, delta: float) -> void:
 		if z.phase >= 2:
 			spd *= 1.4
 		spd = _boss_skill(z, delta, spd)
+		if z.charge != "" and giants.pose(z):      # köz savurma, kanca, çığlık: olduğu yerde
+			_separate(z)
+			_place(z)
+			return
 	if z.flail and z.burn > 0.0:
 		spd = maxf(spd, m(1.5))
 	spd *= zed.pace(z)
@@ -1558,6 +1582,8 @@ func _place(z) -> void:
 func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) -> bool:
 	if not z.alive() or z.hid:
 		return false
+	if z.boss != "":
+		amount = giants.scale(z, amount)
 	z.hp -= amount
 	if z.boss != "":
 		_boss_hurt(z, amount, dir)
@@ -1611,6 +1637,7 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 	stats["scrap"] += gain
 	stats["points"] += int(z.reward) * 10
 	if z.kind == "boss":
+		giants.died(z)
 		stats["giants"].append(z.boss)
 		talk.later(0.9, func(): talk.shout("devoldu"))
 	if z.spec.get("burst", false):
@@ -1753,6 +1780,8 @@ func debug_fx() -> void:
 
 
 func _armor_of(z) -> float:
+	if z.open:      # kazancının ocak kapağı açık: zırh yok
+		return 0.0
 	return z.armor if z.armor > 0.0 else float(z.spec.get("armor", 0.0))
 
 
@@ -1819,7 +1848,8 @@ const HELM_N := 10.0       # dalgıcın başlığı bu kadar kafadan isabette ç
 
 ## Dev sahaya girer: uyarı, kükreme, türüne özgü zırh.
 func _boss_arrive(z) -> void:
-	z.boss = OS.get_environment("ST_BOSS") if OS.get_environment("ST_BOSS") != "" else z.sheet      # ST_BOSS: huyu denemek için
+	if OS.get_environment("ST_BOSS") != "" or z.boss == "":      # ST_BOSS: huyu denemek için
+		z.boss = OS.get_environment("ST_BOSS") if OS.get_environment("ST_BOSS") != "" else z.sheet
 	var nm := "DEV"
 	var tip := ""
 	if data.BOSSES.has(z.boss):
@@ -1833,6 +1863,7 @@ func _boss_arrive(z) -> void:
 		"boss_sea":
 			z.helm = int(HELM_N)
 			z.skill_cd = rng.randf_range(9.0, 12.0)
+	giants.arrive(z)
 	if not zombies.any(func(o): return o.boss == z.boss and o.alive()):      # aynı türden ikincisi yalnız kükrer
 		game.hud.toast("%s GELİYOR. %s" % [nm, tip], Color(1.0, 0.42, 0.3), 5.0)
 	game.sfx.play("roar_boss", -7.0, 0.05)
@@ -1844,6 +1875,8 @@ func _boss_arrive(z) -> void:
 func _boss_skill(z, delta: float, spd: float) -> float:
 	z.skill_cd -= delta
 	var gap: float = z.pos.x - L["barricade_x"]
+	if Giants.has(z.boss):
+		return giants.skill(z, delta, spd, gap)
 	match z.boss:
 		"boss_rail":
 			if z.charge == "wind":
@@ -1918,6 +1951,7 @@ func _boss_ram(z) -> void:
 func _boss_hurt(z, amount: float, dir: Vector2) -> void:
 	if z.hp <= 0.0:
 		return
+	giants.hurt(z, amount, dir)
 	if z.armor_hp > 0.0:
 		z.armor_hp -= amount
 		if z.armor_hp <= 0.0:
@@ -2640,7 +2674,7 @@ func _burn_follow(z) -> void:
 
 
 func _ignite(z, dur: float) -> void:
-	if z.spec.get("fireproof", false):
+	if z.spec.get("fireproof", false) or z.boss == "boss_stoker":      # kazancı ateşten anlamaz
 		return
 	z.burn = dur
 	if not z.legless and z.spec["mass"] < 2.5 and rng.randf() < 0.75:
@@ -3047,6 +3081,8 @@ func _update_shells(delta: float) -> void:
 			fx.boom.end_trail(sh["tr"])
 			if sh.get("bile", false):
 				_bile_hit(sh["to"], sh["radius"])
+			elif sh.has("coal"):
+				giants.coal_hit(sh["to"], sh["coal"])
 			else:
 				var n := _explode(sh["to"], sh["radius"], sh["dmg"], false)
 				if sh["by"] != null:

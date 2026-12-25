@@ -65,7 +65,7 @@ func wave() -> int:
 
 
 func plan(w: int, r: RandomNumberGenerator) -> Array:
-	return game.data.night_plan(mini(w + 3, 26), r, {"waves": 2 if w < 8 else 3, "k": 0.6, "boss": 0 if w % 5 != 0 else 1 + w / 15})
+	return game.data.night_plan(mini(w + 3, 26), r, {"waves": 2 if w < 8 else 3, "k": 0.6, "boss": game.data.bosses_endless(w).size()})
 
 
 # ------------------------------------------------------------------ başlat, sürdür, bitir

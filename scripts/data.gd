@@ -232,14 +232,14 @@ static func goal_of(n: int, lv: Callable) -> Dictionary:
 static func night_plan(n: int, rng: RandomNumberGenerator, o := {}) -> Array:
 	var plan := []
 	var waves: int = o.get("waves", 3 if n < 4 else (4 if n < 12 else 5))
-	var bosses: int = o.get("boss", 0 if n % 5 != 0 else (2 if n >= 20 else 1))
+	var bosses: int = o.get("boss", bosses_of(n).size())
 	var total := mini(170, 14 + int(minf(n, 11.0 + (n - 11.0) * 0.45) * 7 * float(tune["count"])))      # 11. geceden sonra kalabalık daha yavaş artar, tür ve can ağırlaşır
 	total = int(total * float(o.get("k", 1.0)))
 	var t := 2.0
 	for w in waves:
 		var cnt := int(total / waves * (0.8 + 0.2 * w))
 		if bosses > 0 and w == waves - 1:
-			cnt = int(cnt * (0.85 if n < 10 else 0.62))      # son dalgada dev var: yanındaki sürü daha seyrek
+			cnt = int(cnt * ((0.85 if n < 10 else 0.62) if n % 5 == 0 or o.has("boss") else 0.72))      # son dalgada dev var: yanındaki sürü daha seyrek
 		var gap := maxf(0.35, 1.6 - n * 0.09 - w * 0.12)
 		# dalganın ortasında sürü: üçte biri (gece ilerledikçe yarısı) omuz omuza gelir
 		var horde := int(cnt * clampf(0.2 + n * 0.025, 0.2, 0.5)) if n > 1 else 0
@@ -291,16 +291,35 @@ const TYPE_FROM := {"runner": 2, "crawler": 2, "bloater": 3, "brute": 3, "charre
 const WEATHER_ORDER := ["clear", "rain", "clear", "fog", "clear", "storm", "clear", "blackout", "clear", "snow", "clear", "rain", "clear", "fog", "clear", "blackout"]
 
 
-## Devler sırayla gelir (5. gece dev, 10 yol ustası, 15 dalgıç, 20 yine dev...); son gecede üçü birden. Anahtar: sayfa adı.
+## Devler: her beşinci gece eskilerden biri (5 dev, 10 yol ustası, 15 dalgıç...), 7. geceden başlayarak iki gece sonra
+## bölge devlerinden biri (7 kazancı, 12 çengelci, 17 anonsçu...); 20. geceden sonra ikişer. Anahtar: sayfa adı.
 const BOSSES := {
 	"boss": {"name": "DEV", "tip": "Canı azaldıkça kudurur; siperi güçlü tut."},
 	"boss_rail": {"name": "YOL USTASI", "tip": "Koşup sipere toslar: hücumunu yoğun ateşle ya da patlayıcıyla kes."},
 	"boss_sea": {"name": "DALGIÇ", "tip": "Pirinç başlığı kurşun geçirmez: önce başlığı kır, sonra kafaya vur."},
+	"boss_stoker": {"name": "KAZANCI", "tip": "Ocak kapağını açınca bütün ateşi ona ver. Ölürken kazanı patlar: siperden uzakta devir."},
+	"boss_hook": {"name": "ÇENGELCİ", "tip": "Kancasını sipere takıp söker: zincir gerginken yüklen, kopar."},
+	"boss_horn": {"name": "ANONSÇU", "tip": "Çığlığı yatan ölüleri kaldırır: hoparlörlerini tek tek kır."},
 }
+const OLD_BOSS := ["boss", "boss_rail", "boss_sea"]
+const NEW_BOSS := ["boss_stoker", "boss_hook", "boss_horn"]
+const FINAL_BOSS := ["boss_hook", "boss_stoker", "boss_horn"]      # son gece
+const ENDLESS_BOSS := ["boss_stoker", "boss_rail", "boss_hook", "boss_sea", "boss_horn", "boss"]
 
 
-static func boss_of(n: int) -> String:
-	return ["boss", "boss_rail", "boss_sea"][maxi(0, n / 5 - 1) % 3]
+## Gecenin devleri (geliş sırasıyla); boşsa dev yok.
+static func bosses_of(n: int) -> Array:
+	if n % 5 == 2 and n >= 7:
+		return [NEW_BOSS[(n / 5 - 1) % 3]] if n < 27 else [NEW_BOSS[(n / 5 - 1) % 3], OLD_BOSS[n / 5 % 3]]
+	if n % 5 != 0 or n < 5:
+		return []
+	return [OLD_BOSS[(n / 5 - 1) % 3]] if n < 20 else [OLD_BOSS[(n / 5 - 1) % 3], NEW_BOSS[n / 5 % 3]]
+
+
+## Sonsuz savunmada w. dalganın devleri (sayısı endless.gd'nin planında).
+static func bosses_endless(w: int) -> Array:
+	var i := maxi(0, w / 5 - 1)
+	return [ENDLESS_BOSS[i % 6], ENDLESS_BOSS[(i + 2) % 6], ENDLESS_BOSS[(i + 4) % 6]].slice(0, clampi(1 + w / 15, 1, 3)) if w % 5 == 0 and w > 0 else []
 
 
 ## Gecenin havası (gece numarasına bağlı, her oyunda aynı): ilk gece açık, son gece fırtına.

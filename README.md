@@ -19,6 +19,9 @@ Sahneler Blender'da modellenip render edilmiş diorama görünümlü haritalard�
   - **Revir:** kahramanın canı, yaralı bakımı.
   - **Depo:** toplanan hurda, cephane.
   - **Lokomotif:** beş onarım (kazan, ocak, biyel, fren, kömür). Bitince son gece başlar; sabaha çıkarsan son tren kalkar.
+- **Devler:** Beşinci gecelerde Dev, Yol Ustası ve Dalgıç sırayla gelir. 7, 12 ve 17. gecelerde bölge devleri çıkar; her birinin zayıf anı vardır:
+  Kazancı (ocak kapağı açıkken hasar katlanır, ölürken kazanı patlar), Çengelci (kancasını sipere takıp söker, zincir gerginken yüklenince kopar),
+  Anonsçu (çığlığı yatan ölüleri kaldırır, dört hoparlörü kırılınca susar). 20. geceden sonra ikişer, son gece üç bölge devi birden gelir.
 - **Sonsuz savunma:** 3. geceyi atlatınca ana menüde açılır. Gündüz yoktur; her dalgadan sonra sandıktan çıkan üç karttan biri
   bedava alınır, ötekiler ve onarım hurdayla. Kahraman düşünce puan rekor tablosuna yazılır. Kaydı ayrıdır (`user://sonsuz.json`).
 - **Rekorlar ve başarımlar:** silinmeyen sicilde durur (`user://sicil.json`); başarımların hurda ödülü o anki oyuna eklenir.
@@ -27,6 +30,7 @@ Sahneler Blender'da modellenip render edilmiş diorama görünümlü haritalard�
 
 - `scripts/game.gd` oyun akışı ve kayıt, `front.gd` gece savaşı, `back.gd` gündüz üssü, `hud.gd` arayüz,
   `barricade.gd` siper, `fx.gd` efektler, `sfx.gd` sentez sesler, `iso.gd` izdüşüm.
+- `giants.gd` bölge devlerinin huyları; çizimleri `tools/blender/giants.py`, sahaya düşen parçaları `giant_props.py`, sesleri `tools/gen_sfx_giants.py`.
 - `endless.gd` sonsuz savunma ve kartlar, `career.gd` sicil ve başarımlar, `boards.gd` bunların ekranları, `store.gd` kayıt dosyaları.
 - `tools/blender/`: `build_front.py` (gece sahnesi), `build_back.py` (üs), `build_barricade.py` (siper atlası),
   `build_props.py`, `build_characters.py`. Blender 5 `bpy` ile çalışır.

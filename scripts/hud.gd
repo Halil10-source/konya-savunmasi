@@ -497,6 +497,11 @@ func _update_boss(f) -> void:
 		return
 	lbl_boss.text = game.data.BOSSES.get(b.boss, game.data.BOSSES["boss"])["name"]
 	boss_bar.value = clampf(b.hp / b.max_hp, 0.0, 1.0)
+	if b.boss in game.data.NEW_BOSS:
+		var g: float = f.giants.gauge(b)
+		boss_arm.visible = g >= 0.0
+		boss_arm.value = maxf(g, 0.0)
+		return
 	boss_arm.visible = b.armor_hp > 0.0 or b.helm > 0
 	boss_arm.value = b.armor_hp / (b.max_hp * f.PLATE_K) if b.boss == "boss_rail" else float(b.helm) / f.HELM_N
 
@@ -727,8 +732,9 @@ func refresh_day() -> void:
 			s += "Sıradaki iş: %s" % D.TRAIN_STEPS[step]["name"]
 		lbl_train.text = s
 		btn_night.text = "GECE %d" % int(game.state["night"])
-		if int(game.state["night"]) % 5 == 0:
-			lbl_train.text += "\nBu gece dev bekleniyor: " + String(D.BOSSES[D.boss_of(int(game.state["night"]))]["name"])
+		var bs: Array = D.bosses_of(int(game.state["night"]))
+		if not bs.is_empty():
+			lbl_train.text += "\nBu gece dev bekleniyor: " + " ve ".join(bs.map(func(b): return D.BOSSES[b]["name"]))
 		var spk: String = D.special_of(int(game.state["night"]))
 		if spk != "":
 			lbl_train.text += "\n" + String(D.SPECIALS[spk]["day"])

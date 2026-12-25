@@ -168,8 +168,11 @@ func cards(animate := true) -> void:
 func _next_text(w: int) -> String:
 	var D = game.data
 	var out: Array = []
-	if w % 5 == 0:
-		out.append("%s geliyor: %s" % [D.BOSSES[D.boss_of(w)]["name"], D.BOSSES[D.boss_of(w)]["tip"]])
+	var bs: Array = D.bosses_endless(w)
+	if bs.size() == 1:
+		out.append("%s geliyor: %s" % [D.BOSSES[bs[0]]["name"], D.BOSSES[bs[0]]["tip"]])
+	elif not bs.is_empty():
+		out.append(" ve ".join(bs.map(func(b): return D.BOSSES[b]["name"])) + " birlikte geliyor.")
 	var sp: String = D.special_of(w)
 	if sp != "":
 		out.append(D.cap(String(D.SPECIALS[sp]["name"]).replace("İ", "i").replace("I", "ı").to_lower()) + ".")

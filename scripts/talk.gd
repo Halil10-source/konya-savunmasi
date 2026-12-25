@@ -33,6 +33,13 @@ const L := {
 	"climber": [2, 40.0, 0.9, ["Tırmanıcı var, siperi aşar!", "Şu zıplayanı indirin, duvarı aşacak!"]],
 	"charred": [2, 40.0, 0.9, ["Yanıklar geliyor, ateş işlemez!", "Kömürleşmiş olanlara kurşun!"]],
 	"boss": [3, 20.0, 1.0, ["Dev geliyor! Toplanın!", "Yer sallanıyor... Dev bu!", "k:Allah'ım, şuna bak!", "s:Dev! Bütün namlular ona!"]],
+	"boss_stoker": [3, 20.0, 1.0, ["Sırtında kazan taşıyor bu! Yanıyor!", "Kazancı geliyor! Kapağı açılınca vurun!", "m:Kaloriferci geldi, geç kaldı ama geldi."]],
+	"boss_hook": [3, 20.0, 1.0, ["Elinde vinç kancası var, siperi çekecek!", "Çengelci! Zincirine dikkat!", "s:Kancayı atarsa hepiniz ona!"]],
+	"boss_horn": [3, 20.0, 1.0, ["Sırtındaki hoparlörlere ateş!", "Anonsçu bu! Bağırtmayın onu!", "k:O ses... Garın eski anonsu bu."]],
+	"koz": [2, 12.0, 0.9, ["Köz atıyor! Üstünüzü silkin!", "Kapak açık! Ocağa sıkın!", "Yanıyoruz, söndürün şunu!"]],
+	"kanca": [3, 12.0, 1.0, ["Sipere kanca taktı! Yüklenin!", "Söküyor! Zinciri koparın!", "s:Bütün ateş çengelciye!"]],
+	"koptu": [2, 8.0, 1.0, ["Zincir koptu!", "Bıraktı! Siper yerinde!"]],
+	"ciglik": [3, 14.0, 1.0, ["Kalkıyorlar! Ölüler kalkıyor!", "Kulaklarınızı kapatın!", "k:Yerdekiler kıpırdadı! Yemin ederim kıpırdadı!"]],
 	"boss_ek": [2, 20.0, 1.0, ["Ağır silahlar deve!", "Kafasına nişan alın!", "b:Sakin. Hepimiz aynı yere."]],
 	"sarsinti": [2, 14.0, 0.7, ["Tutunun!", "Eğilin!"]],
 	"egil": [2, 13.0, 0.6, ["Eğilin!", "Başını eğ!", "Yat, yat!", "k:Kulaklarım!", "m:Bir dahakine haber ver!"]],
@@ -195,11 +202,12 @@ func _look() -> void:
 			seen[z.kind] = true
 			if L.has(z.kind):
 				if z.kind == "boss":
-					later(0.4, func(): shout("boss", null, null, true))
+					var bk: String = z.boss if L.has(z.boss) else "boss"
+					later(0.4, func(): shout(bk, null, null, true))
 					later(3.0, func(): shout("boss_ek"))
 					if not r_said.has("boss"):
 						r_said["boss"] = true
-						radio(Radio.pick(Radio.BOSS, rng), 5.0)
+						radio(Radio.pick(Radio.BOSS if not Radio.GIANT.has(z.boss) else Radio.GIANT[z.boss], rng), 5.0)
 				else:
 					var k: String = z.kind
 					later(rng.randf_range(0.3, 1.0), func(): shout(k))

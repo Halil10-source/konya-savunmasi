@@ -6,17 +6,18 @@ const RAG_T := [0.06, 0.16, 0.28, 0.42, 0.56, 0.72, 0.95, 1.5]
 const KNEE_T := [0.1, 0.28, 0.45, 0.63, 0.79, 0.95, 1.2, 1.95]
 const LAND_T := [0.05, 0.13, 0.24, 0.42, 1.0]
 const G := 440.0
+const RISE_T := 1.7
 const STUMP := {"al": 0, "ar": 1, "ll": 2, "lr": 3}
 ## Yürüyüşün adım içindeki hızlanıp yavaşlaması (topallayan, sendeleyen öne atılır gibi yürür).
 const SURGE := {"walker": 0.42, "walker2": 0.16, "walker3": 0.3, "walker4": 0.5, "walker5": 0.16, "walker6": 0.3, "walker7": 0.42, "soldier": 0.4,
-	"brute": 0.3, "boss": 0.34, "boss_rail": 0.26, "boss_sea": 0.32, "bloater": 0.28, "charred": 0.35, "fireman": 0.28, "bride": 0.18, "office": 0.35, "coat": 0.3, "runner2": 0.14, "runner4": 0.24,
+	"brute": 0.3, "boss": 0.34, "boss_rail": 0.26, "boss_sea": 0.32, "boss_stoker": 0.3, "boss_hook": 0.34, "boss_horn": 0.18, "bloater": 0.28, "charred": 0.35, "fireman": 0.28, "bride": 0.18, "office": 0.35, "coat": 0.3, "runner2": 0.14, "runner4": 0.24,
 	"brute2": 0.22, "soldier2": 0.26, "bloater2": 0.34, "climber2": 0.2, "charred2": 0.42}
 ## Fazla temiz duran giysiler sokağın kirine çekilir, gece kaybolan koyu giysiler hafif açılır.
 const GRIME := {"runner3": Vector3(1.4, 1.36, 1.3), "runner5": Vector3(1.22, 1.2, 1.12), "runner4": Vector3(0.84, 0.76, 0.68), "walker7": Vector3(0.82, 0.74, 0.64), "walker2": Vector3(0.92, 0.88, 0.84),
 	"fireman": Vector3(0.84, 0.75, 0.66), "bride": Vector3(0.86, 0.8, 0.74)}
 ## Kopan parçanın giysisi: sayfa -> gibs.json ön eki
 const GIB_OF := {"walker": "walker", "walker2": "office", "walker3": "walker3", "walker4": "soldier", "walker5": "walker5", "walker6": "bride", "walker7": "walker7",
-	"runner": "runner", "runner2": "runner2", "runner3": "runner3", "runner4": "runner4", "runner5": "runner5", "brute": "brute", "boss": "brute", "boss_rail": "walker7", "boss_sea": "office", "bloater": "office", "climber": "walker5", "charred": "walker5",
+	"runner": "runner", "runner2": "runner2", "runner3": "runner3", "runner4": "runner4", "runner5": "runner5", "brute": "brute", "boss": "brute", "boss_rail": "walker7", "boss_sea": "office", "boss_stoker": "walker5", "boss_hook": "brute", "boss_horn": "bride", "bloater": "office", "climber": "walker5", "charred": "walker5",
 	"brute2": "brute2", "soldier2": "soldier2", "bloater2": "bloater2", "climber2": "climber2", "charred2": "walker5",
 	"soldier": "soldier", "fireman": "fireman", "office": "office", "bride": "bride", "coat": "coat"}
 ## Koşucuların temposu bedenine göre: formalı sporcu uzun adımla açılır, sırtı yüklü kurye biraz geride kalır (ortalama aynı).
@@ -241,6 +242,15 @@ func act_tick(z, dt: float) -> bool:
 				z.face = Vector2.from_angle(deg_to_rad(z.air_deg))
 				if z.air_clip == "blast_f" and absf(wrapf(z.air_deg - 180.0, -180.0, 180.0)) > 100.0:
 					z.face = Vector2(-1, 0)
+		"rise":      # anonsçunun çığlığı: düşüşünü tersinden yaşayıp doğrulur
+			var kt: float = clampf(z.act_t / RISE_T, 0.0, 1.0)
+			var e: float = 1.0 - kt
+			v.pose(z.die_clip, (e * e * 0.35 + e * 0.65) * 7.0 + 0.25 * sin(z.act_t * 21.0) * e * kt, lerp_angle(deg_to_rad(z.die_deg), PI, smoothstep(0.55, 1.0, kt)) * 180.0 / PI, 0.12)
+			if kt >= 1.0:
+				z.act = ""
+				z.die_clip = ""
+				z.face = Vector2(-1, 0)
+				z.voice_cd = f.rng.randf_range(0.0, 0.5)
 		"still":
 			return true
 	f._place(z)

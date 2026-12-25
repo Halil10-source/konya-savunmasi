@@ -128,8 +128,9 @@ func sheets() -> Array:
 
 
 ## Dev sayfası: sisteki dev her zaman aynı.
+## Sisteki dev: 11. gecede dev, 18. gecede yol ustası, sonra sırayla.
 func boss_sheet() -> String:
-	return "boss" if kind == "sisdev" else ""
+	return ["boss", "boss_rail", "boss_sea"][f.night_n / 7 - 1 if f.night_n < 21 else f.night_n % 3] if kind == "sisdev" else ""
 
 
 ## Saha kurulduktan sonra.
@@ -589,7 +590,7 @@ func _fog_giant(dt: float) -> void:
 				return
 			_steps(dt, 0.0)
 			var q: float = boss.hp / boss.max_hp
-			if hides < 2 and q < [0.68, 0.36][hides] and boss.state == "walk" and boss.act == "":
+			if hides < 2 and q < [0.68, 0.36][hides] and boss.state == "walk" and boss.act == "" and boss.charge == "":
 				hides += 1
 				boss.hid = true
 				boss.target_def = null

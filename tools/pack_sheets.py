@@ -20,6 +20,7 @@ FLOW_K = 0.25        # bir birim = 0.25 kare pikseli
 PTS_CREW = ["mz", "lz"]
 PTS_Z = ["neck", "head", "chest", "waist", "al", "ar", "ll", "lr"]
 PT_NAMES = ["neck", "head", "chest", "waist", "al", "ar", "ll", "lr", "mz", "lz"]
+PTS_FX = ["fx1", "fx2", "fx3"]        # devlerin donanımındaki noktalar (tools/blender/giants.py)
 AX, AY = 0.5, 0.78
 
 
@@ -194,8 +195,12 @@ def sheet(name, files, out, C2=0):
     Image.fromarray(ia[..., 2]).save(os.path.join(out, name + "_u.png"), compress_level=6)
     Image.fromarray(temiz(ia[..., 0], ia[..., 1], ia[..., 3], ia[..., 2])).save(os.path.join(out, name + "_a.png"), compress_level=6)
     Image.fromarray(fi).save(os.path.join(out, name + "_f.png"), compress_level=6)
-    names = PTS_CREW if crew else PTS_Z
-    P = np.concatenate(pts_all)[:, [PT_NAMES.index(q) for q in names]]
+    names = list(PTS_CREW if crew else PTS_Z)
+    P0 = np.concatenate(pts_all)
+    ix_ = [PT_NAMES.index(q) for q in names]
+    if P0.shape[1] > len(PT_NAMES) and (P0[:, len(PT_NAMES)] < 9000).any():
+        ix_ += range(len(PT_NAMES), P0.shape[1]); names += PTS_FX
+    P = P0[:, ix_]
     P = np.clip(np.nan_to_num(P) * 16, -32768, 32767).round().astype("<i2")
     js = {"size": [int(im.shape[1]), int(im.shape[0])], "v": 2, "ss": ss, "clips": clips, "pts": names, "tab": base64.b64encode(tab.astype("<i2").tobytes()).decode(), "pt": base64.b64encode(P.tobytes()).decode()}
     json.dump(js, open(os.path.join(out, name + ".json"), "w"), separators=(",", ":"))

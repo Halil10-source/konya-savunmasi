@@ -30,6 +30,7 @@ ap.add_argument("--sheets", action="store_true", help="gece karakterleri: klip t
 ap.add_argument("--wear", action="store_true", help="cephe arkası iş sayfaları (*_work) gece kıyafetleriyle (wear.py)")
 ap.add_argument("--portraits", action="store_true", help="ekip ekranı portreleri (portraits.py)")
 ap.add_argument("--gibs", action="store_true", help="kopan uzuv atlası (gibs.py)")
+ap.add_argument("--props", action="store_true", help="--sheets ile: devlerin kanca, zincir ve hoparlör parçaları (giant_props.py)")
 ap.add_argument("--clips", default="", help="--sheets ile yalnız bu klipler")
 ap.add_argument("--dirs", default="", help="--sheets önizleme: yalnız bu yerel yönler (derece)")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
@@ -1580,6 +1581,10 @@ if args.sheets or args.gibs or args.portraits:
     exec(compile(open(os.path.join(_here, "wear.py")).read(), "wear.py", "exec"))
     exec(compile(open(os.path.join(_here, "sheets.py")).read(), "sheets.py", "exec"))
     exec(compile(open(os.path.join(_here, "clips.py")).read(), "clips.py", "exec"))
+    exec(compile(open(os.path.join(_here, "giants.py")).read(), "giants.py", "exec"))
+    if args.props:
+        exec(compile(open(os.path.join(_here, "giant_props.py")).read(), "giant_props.py", "exec"))
+        sys.exit(0)
     if args.portraits:
         exec(compile(open(os.path.join(_here, "portraits.py")).read(), "portraits.py", "exec"))
         run_portraits(only)

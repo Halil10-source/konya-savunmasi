@@ -21,7 +21,10 @@ const FEATS := [
 	{"id": "patlama", "icon": "gren", "name": "Barut kokusu", "desc": "Patlamayla 300 zombi indir.", "key": "boom", "n": 300, "pay": 120},
 	{"id": "ates", "icon": "fire", "name": "Kundakçı", "desc": "Ateşle 200 zombi indir.", "key": "burn", "n": 200, "pay": 120},
 	{"id": "dev1", "icon": "crew", "name": "Dev avcısı", "desc": "Bir dev devir.", "key": "giants", "n": 1, "pay": 80},
-	{"id": "dev3", "icon": "crew", "name": "Üçü de yattı", "desc": "Dev, Yol Ustası ve Dalgıç: üçünü de devir.", "key": "giant_kinds", "n": 3, "pay": 200},
+	{"id": "dev3", "icon": "crew", "name": "Üçü de yattı", "desc": "Birbirinden farklı üç dev devir.", "key": "giant_kinds", "n": 3, "pay": 200},
+	{"id": "dev6", "icon": "crew", "name": "Devler mezarlığı", "desc": "Altı devin altısını da devir.", "key": "giant_kinds", "n": 6, "pay": 500},
+	{"id": "zincir", "icon": "crew", "name": "Zincir kıran", "desc": "Çengelcinin zincirini 3 kez kopar.", "key": "chains", "n": 3, "pay": 160},
+	{"id": "sus", "icon": "crew", "name": "Anons bitti", "desc": "Anonsçunun dört hoparlörünü de kır.", "key": "muted", "n": 1, "pay": 160},
 	{"id": "duvar", "icon": "shield", "name": "Çelik duvar", "desc": "6. geceden sonra bir geceyi kayıpsız, siperi %80 üstünde tutarak atlat.", "key": "flawless", "n": 1, "pay": 120},
 	{"id": "omuz", "icon": "cross", "name": "Arkada adam kalmaz", "desc": "Düşen 5 arkadaşını sürükleyip kurtar.", "key": "saved", "n": 5, "pay": 100},
 	{"id": "yarali", "icon": "heart", "name": "Kapı açık", "desc": "Yaralı grubunun tamamını sağ salim gara ulaştır.", "key": "guests_all", "n": 1, "pay": 120},
@@ -41,7 +44,7 @@ const FEATS := [
 var game
 var fresh: Array = []           # bu açılışta kazanılan, sayfası henüz açılmamış başarımlar
 var d := {"v": 1, "nights": 0, "best_night": 0, "kills": 0, "head": 0, "boom": 0, "burn": 0, "hero": 0, "shots": 0, "hits": 0, "lost": 0, "saved": 0,
-	"goals": 0, "combo": 0, "multi": 0, "giants": 0, "giant_kinds": 0, "giant_seen": {}, "flawless": 0, "guests": 0, "guests_all": 0, "trips": 0,
+	"goals": 0, "combo": 0, "multi": 0, "giants": 0, "giant_kinds": 0, "giant_seen": {}, "chains": 0, "muted": 0, "flawless": 0, "guests": 0, "guests_all": 0, "trips": 0,
 	"rank": 0, "gar": 0, "guns": 0, "train": 0, "wins": 0, "wins_hard": 0, "best_wave": 0, "best_score": 0, "run_n": 0, "time": 0.0, "runs": [], "done": {}}
 
 
@@ -76,7 +79,7 @@ func _from_save() -> void:
 ## Gece (ya da dalga) bitti: sahadaki sayılar toplama eklenir.
 func night_over(f, won: bool, n: int, endless: bool) -> void:
 	var s: Dictionary = f.stats
-	for k in ["kills", "head", "boom", "burn", "hero", "shots", "hits", "saved"]:
+	for k in ["kills", "head", "boom", "burn", "hero", "shots", "hits", "saved", "chains", "muted"]:
 		d[k] = int(d[k]) + int(s.get(k, 0))
 	d["lost"] = int(d["lost"]) + maxi(0, int(s["lost"]))
 	d["time"] = float(d["time"]) + f.t

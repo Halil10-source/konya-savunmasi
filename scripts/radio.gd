@@ -14,17 +14,17 @@ const NIGHTS := {
 	4: [[K, "Tramvaya yaklaşmayın. Dürbünle baktım, camları içeriden buğulu."], [H, "İçinde kaç kişi var?"], [K, "Kişi yok, Haydarpaşa."]],
 	5: [[K, "Yer sallandı az önce. Deprem değil. Bir şey yürüyor."], [H, "Ne kadar büyük?"], [K, "Sokak lambası beline geliyor."]],
 	6: [[K, "Caddenin ucunda dört kişi gördüm. Yürüyorlar ama insan gibi."], [H, "Kapıyı açık tutacağız."], [K, "Birinin kucağında çocuk var. Ne olur dikkat edin."]],
-	7: [[G, "Pendik'e kadar ray temiz. Bir vagon devrilmiş, kaldırıyoruz."], [H, "Kaç kişisiniz usta?"], [G, "Dün beştik. Sen treni yürüt."]],
+	7: [[G, "Pendik'e kadar ray temiz. Yalnız ateşçimiz kayıp, kazanı da yok."], [H, "Kaç kişi kaldınız usta?"], [G, "Dün beştik. Caddenizde duman görürseniz, odur."]],
 	8: [[K, "Çevre yolundan bir motor sesi geliyor. Direksiyonunda kimse yok gibi."], [H, "Bize doğru mu?"], [K, "Yokuş aşağı size doğru."]],
 	9: [[E, "Burası Eskişehir. Duyan varsa: surların içindeyiz. Ekmek var, hekim var."], [H, "Eskişehir! Burası Haydarpaşa. Trenle geleceğiz."], [E, "Haydarpaşa mı? Orası düştü sanıyorduk."]],
 	10: [[G, "Bizim ustabaşı dün gece döndü. Dönen o değildi. Çekici hâlâ elinde."], [H, "Hangi yöne gitti?"], [G, "Rayı izliyor. Size geliyor."]],
 	11: [[K, "Sis bastı, sizi göremiyorum. Ama ayak seslerini duyuyorum."], [H, "Kaç tane?"], [K, "Bir tane. Çok ağır basıyor."]],
-	12: [[G, "İzmit'e vardık. Köprü ayakta, bir traversi eksik."], [H, "Bir traversle tren geçer mi?"], [G, "Yavaş geçerse geçer."]],
+	12: [[K, "Rıhtımdaki büyük vinç boş. Kancası da yok yerinde."], [H, "Biri mi söktü?"], [K, "Bir şey sürüklüyor caddede. Demir sesi."], [G, "İzmit köprüsü ayakta bu arada. Siz oraya bakın, ben buraya."]],
 	13: [[K, "Yine gelenler var. Işığınızı görmüşler, size güveniyorlar."], [H, "Biz de sana güveniyoruz Nazlı. Yolu söyle onlara."]],
 	14: [[K, "O tramvay yine doldu. Karanlık olan her yere giriyorlar."], [H, "Camlar kırılmadan yakarız."]],
 	15: [[K, "Su kabarcıklanıyor rıhtımın dibinde. Eski dalgıçlardan biri olmalı."], [H, "Denizden mi çıkıyor?"], [K, "Pirinç başlığı ay ışığında parlıyor."]],
 	16: [[K, "Bir motor sesi daha. Bu kez sizi uyarmak için sabaha kadar uyumadım."], [H, "Sen ne zaman uyuyorsun?"], [K, "Tren kalkınca."]],
-	17: [[E, "Peronu temizledik. İstasyon şefi her akşam lambayı yakıyor."], [H, "Söyle ona, yağı idareli kullansın. Geliyoruz."]],
+	17: [[E, "Peronu temizledik. İstasyon şefi her akşam lambayı yakıyor."], [H, "Söyle ona, yağı idareli kullansın. Geliyoruz."], [K, "Haydarpaşa... Hattın dışında biri anons yapıyor. Bu sizden değil."]],
 	18: [[K, "Sis yine çöktü. Bu gece konuşmayın, dinleyin."], [H, "Anlaşıldı. Telsiz sessiz."]],
 	19: [[K, "Son bir grup daha gördüm. Arkalarından caddede ışık kalmadı."], [H, "Hepsine yer var trende."]],
 	20: [[G, "Hat Eskişehir'e kadar açık! Duyuyor musunuz? Açık!"], [H, "Duyduk usta. Trene seni almaya geleceğiz."], [G, "Peronda bekliyorum. Çayım da var."]],
@@ -45,6 +45,13 @@ const BOSS := [
 	[[K, "Haydarpaşa, o şey caddeye girdi! Bütün ateşi ona verin!"]],
 	[[K, "Onu gördüm. Durmuyor, hiçbir şeye bakmadan size yürüyor."]],
 ]
+
+## Bölge devleri sahaya girince (scripts/giants.gd).
+const GIANT := {
+	"boss_stoker": [[[G, "O sizin ateşçi. Dün kazan dairesinden çıkmış, sırtındaki hâlâ yanıyor."], [H, "Ocağı açarsa içine sıkarız."]]],
+	"boss_hook": [[[K, "Rıhtımdaki vinççi bu. Kancasını sürüklüyor, sesi buraya kadar geliyor."], [H, "Sipere takmasına izin vermeyiz."]]],
+	"boss_horn": [[[K, "Hoparlörlerden bir ses... Eski anonsları tekrarlıyor. Yerdekiler ona dönüyor."], [H, "Yayını keselim öyleyse."]]],
+}
 
 const MORNING := [
 	[[K, "Silahlar sustu. Haydarpaşa? Ses verin."], [H, "Buradayız Nazlı. Sabah oldu."]],
