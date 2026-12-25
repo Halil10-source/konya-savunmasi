@@ -542,10 +542,11 @@ func _expedition_morning(extra: Array) -> void:
 
 
 ## Sabah: yaralılar bir gün iyileşir; revir ve ilaç süreyi kısaltır.
-func _heal_morning(extra: Array) -> void:
+## Yatanlar bir gün iyileşir; bu gece yaralananın (fresh) günleri yeni başlar.
+func _heal_morning(extra: Array, fresh: Array) -> void:
 	for c in crew():
 		var d: int = int(c.get("injured", 0))
-		if d <= 0:
+		if d <= 0 or fresh.has(c):
 			continue
 		d -= 1
 		if d > 0 and randf() < 0.35 * lv("tedavi"):
@@ -876,6 +877,7 @@ func _on_night_end(won: bool) -> void:
 	var extra := []
 	# düşen adamlar; sağ kalanlar tecrübe kazanır
 	var alive := []
+	var fresh := []
 	for d in front.defenders:
 		if d.is_hero or not d.member.has("id"):      # kahraman ve pencere nişancısı ekip listesinde değil
 			continue
@@ -891,10 +893,12 @@ func _on_night_end(won: bool) -> void:
 			alive.append(c)
 		elif d.saved:
 			c["injured"] = 2
+			fresh.append(c)
 			alive.append(c)
 			extra.append("Arkadaşları yetişti: %s 2 gün yatacak." % c["name"])
 		elif randf() < 0.3 * lv("tedavi") + 0.06 * int(state.get("meds", 0)):
 			c["injured"] = 3
+			fresh.append(c)
 			alive.append(c)
 			extra.append("Revir kurtardı: %s 3 gün yatacak." % c["name"])
 		else:
@@ -915,7 +919,7 @@ func _on_night_end(won: bool) -> void:
 		return
 	state["night"] = n + 1
 	_expedition_morning(extra)
-	_heal_morning(extra)
+	_heal_morning(extra, fresh)
 	# sabah: yarı onarım bedava, yeni gelen
 	for i in state["bar_hp"].size():
 		state["bar_hp"][i] = minf(1.0, float(state["bar_hp"][i]) + 0.25)
@@ -1147,7 +1151,7 @@ func _process(delta: float) -> void:
 			"morning":
 				var ex := []
 				_expedition_morning(ex)
-				_heal_morning(ex)
+				_heal_morning(ex, [])
 				print("MORNING ", ex)
 			"fx":
 				front.debug_fx()

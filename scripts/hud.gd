@@ -1850,15 +1850,24 @@ func fade_through(col: Color, mid: Callable, dur := 0.8, hold := Callable()) -> 
 ## Perde, sahnenin bütün dokuları yüklenene dek kapalı kalır (hold true dönene dek; en çok 20 sn).
 func _unfade(dur: float, hold: Callable) -> void:
 	var t0 := Time.get_ticks_msec()
-	while hold.is_valid() and not hold.call() and Time.get_ticks_msec() - t0 < 20000:
+	var ok: bool = not hold.is_valid() or hold.call()
+	while not ok and Time.get_ticks_msec() - t0 < 20000:
 		wait_lbl.visible = Time.get_ticks_msec() - t0 > 400
 		await get_tree().process_frame
+		ok = hold.call()
 	wait_lbl.visible = false
+	if not ok:      # çok yavaş telefon: perde açılır ama yükleme izlenmeye devam eder (yoksa gece donuk kalır)
+		_keep_holding(hold)
 	var tw := fade_rect.create_tween()
 	tw.tween_property(fade_rect, "color:a", 0.0, dur)
 	tw.tween_callback(func():
 		fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		fade_rect.visible = false)
+
+
+func _keep_holding(hold: Callable) -> void:
+	while not hold.call():
+		await get_tree().process_frame
 
 
 ## Ayarlardaki kare sayacı: kare hızı, işlemci süresi, dünya görüntüsünün satır sayısı, doku belleği.
