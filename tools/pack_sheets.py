@@ -89,17 +89,18 @@ def sade(ia):
 def temiz(nx, ny, back, code):
     """Yardımcı dokunun oyunda okunmayan yerlerini sabitler; 4x4'lük sıkıştırma blokları yalnız gerekeni taşır (dosya
     yarıya iner, gövdedeki normaller netleşir). Normal: gövdesi olmayan blok düz. Arkadaki gövde: yalnız kol ve başta
-    (kod < 109) okunur, bloğun geri kalanı onların ortalamasını alır."""
+    (kod < 109) ve sökülebilen donanımda (218..252, devlerin hoparlörleri) okunur, bloğun geri kalanı onların ortalamasını alır."""
     H, W = code.shape; h, w = (H + 3) // 4, (W + 3) // 4
     bl = lambda x: np.pad(x.astype(np.int64), ((0, h * 4 - H), (0, w * 4 - W))).reshape(h, 4, w, 4).sum((1, 3))
     up = lambda x: np.repeat(np.repeat(x, 4, 0), 4, 1)[:H, :W]
-    body = code > 0; arm = body & (code < 109)
+    body = code > 0; arm = body & ((code < 109) | ((code >= 218) & (code <= 252)))
     on = up(bl(body) > 0); na = bl(arm)
     fill = np.where(na > 0, bl(np.where(arm, back, 0)) // np.maximum(na, 1), 255).astype(np.uint8)
     return np.dstack([np.where(on, nx, 128), np.where(on, ny, 128), np.where(arm, back, up(fill))]).astype(np.uint8)
 
 
-def sheet(name, files, out, C2=0):
+def sheet(name, files, out, K=0.0):
+    """K: 0 değilse bütün klipler bu oranda küçültülür (kare boyu klipten klibe değişebilir)."""
     crew = None
     frames = []      # (klip, kare verisi)
     clips = {}
@@ -110,8 +111,8 @@ def sheet(name, files, out, C2=0):
     for f in order:
         cn = os.path.basename(f)[:-4].split("__", 1)[1]
         d = np.load(f)
-        if C2:
-            d = kucult(d, C2)
+        if K:
+            d = kucult(d, int(round(int(d["C"]) * K / 8)) * 8)
         n, nd, C = int(d["n"]), int(d["nd"]), int(d["C"])
         dirs = d["dirs"]
         clips[cn] = {"f0": f0, "n": n, "nd": nd, "a0": float(dirs[0]), "da": float(dirs[1] - dirs[0]) if nd > 1 else 0.0, "loop": bool(d["loop"])}
@@ -163,7 +164,8 @@ def sheet(name, files, out, C2=0):
             frames.append((c4, a4, fl, x0 - ax, y0 - ay))
         pts_all.append(d["pt"])
         f0 += n * nd
-        ss = ss or float(d["ss"])
+        if ss is None or C < C0:
+            ss = float(d["ss"]); C0 = C
     sizes = [(c.shape[1] + 4, c.shape[0] + 4) for c, *_ in frames]
     area = sum(w * h for w, h in sizes)
     best = None
@@ -178,9 +180,9 @@ def sheet(name, files, out, C2=0):
         if W * W > area * 1.7 and best:
             break
     if best is None:
-        C2 = int(C * (ALAN_HEDEF / area) ** 0.5) // 8 * 8
-        print("%s 4096'ya sığmıyor: kare %d -> %d" % (name, C, C2), flush=True)
-        return sheet(name, files, out, C2)
+        C2 = int(C0 * (ALAN_HEDEF / area) ** 0.5) // 8 * 8
+        print("%s 4096'ya sığmıyor: kare %d -> %d" % (name, C0, C2), flush=True)
+        return sheet(name, files, out, C2 / C0)
     _, W, H, pos = best
     H = (H + 7) // 8 * 8
     im = np.zeros((H, W, 4), np.uint8); ia = np.zeros((H // 2, W // 2, 4), np.uint8); fi = np.full((H // 4, W // 4, 3), 128, np.uint8)

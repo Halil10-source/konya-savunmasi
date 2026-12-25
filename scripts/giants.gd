@@ -478,7 +478,7 @@ func _raise_near(z) -> int:
 
 
 func _can_rise(o) -> bool:
-	return o.kind != "boss" and o.act == "still" and o.die_clip != "" and not o.shredded and not o.gone and not o.legless and o.burn <= 0.0 and o.cut2.x > 1.5 and o.cut2.y <= 0.0 and o.cut.z > 1.5 and o.cut.w > 1.5 and int(o.rises) < 1 and not o.spec.get("burst", false)
+	return o.kind != "boss" and o.act == "still" and o.die_clip != "" and o.die_clip != "die_spin" and not o.shredded and not o.gone and not o.legless and o.burn <= 0.0 and o.cut2.x > 1.5 and o.cut2.y <= 0.0 and o.cut.z > 1.5 and o.cut.w > 1.5 and int(o.rises) < 1 and not o.spec.get("burst", false)
 
 
 ## Yatan ölü geri kalkar: düşüşünü tersinden yaşar, sonra yürür.

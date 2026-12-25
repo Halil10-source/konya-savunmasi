@@ -51,7 +51,8 @@ def steam(r, i):
     y = (hp(nz, 1900) * 0.8 + bp(nz, 700, 2400) * 0.6 * (0.8 + 0.3 * smooth_noise(n, 24, r))) * env_pts(n, [(0, 0), (0.02, 1), (0.5, 0.75), (d, 0)])
     w = 2 * np.pi * np.cumsum(1760 * (1 - 0.13 * t / d) + 18 * smooth_noise(n, 8, r)) / SR
     y += np.sin(w) * 0.10 * env_pts(n, [(0, 0), (0.1, 1), (1.2, 0.6), (d, 0)])
-    return rm(y * 0.8, r, 0.2, 1.4, 5200)
+    y = lp(y, 5200) + lp(y, 1500) * 0.5      # tiz cızırtı değil, dolgun basınç sesi
+    return rm(y * 0.9, r, 0.2, 1.4, 4200)
 
 
 def link(r, k=1.0):
@@ -75,7 +76,7 @@ def chain_hit(r, i):
     y = thump(d, 150, 62, 0.07, r) * 1.7 + bp(nz, 300, 3000) * np.exp(-t / 0.025) * 1.2
     add(y, modal([r.uniform(290, 340), 770, 1420, 2380, 3900], [0.55, 0.32, 0.2, 0.1, 0.05], [1, .8, .6, .4, .2], 1.0, r), 0, 0.8)
     for _ in range(14):
-        add(y, link(r), (0.04 + r.exponential(0.12)) * SR if True else 0, r.uniform(0.06, 0.25))
+        add(y, link(r), (0.04 + r.exponential(0.12)) * SR, r.uniform(0.06, 0.25))
     return rm(y, r, 0.22, 1.6)
 
 
