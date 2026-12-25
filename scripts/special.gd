@@ -1050,6 +1050,9 @@ func _guest(g, dt: float) -> void:
 				var mv: float = g.speed * hurry * dt
 				g.pos += g.face * mv
 				g.pos.y = clampf(g.pos.y, f.g_by0 + 12.0, f.g_by1 - 12.0)
+				if g.pos.x < bx + f.m(0.75):      # duvarın dibi: içinden geçemez, dibinden geçide kayar
+					g.pos.x = bx + f.m(0.75)
+					g.pos.y = move_toward(g.pos.y, gy, mv)
 				g.z = f.height_at(g.pos)
 				_stride(g, mv)
 				if g.pos.x < bx + f.m(1.35) and absf(g.pos.y - gy) < f.m(0.9):

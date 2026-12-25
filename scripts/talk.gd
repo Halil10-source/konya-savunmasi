@@ -286,11 +286,11 @@ func _chat() -> bool:
 		return false
 	last["chat"] = clock
 	_remember(c[0])
-	_put(a, c[0], 0)
+	_put(a, Lang.t(c[0]), 0)
 	quiet = HUSH[0]
 	later(1.4 + 0.045 * String(c[0]).length(), func():
 		if b.alive() and b.state == "ready":
-			_put(b, c[1], 0))
+			_put(b, Lang.t(c[1]), 0))
 	return true
 
 

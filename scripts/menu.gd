@@ -139,7 +139,7 @@ func settings_page() -> void:
 	_slider("Müzik", "mus", 0.0, 1.0)
 	_slider("Gece parlaklığı", "light", 0.8, 1.5)
 	_choice("Titreşim", ["KAPALI", "AÇIK"], int(p["vib"]), func(i): game.prefs.put("vib", i == 1); game.prefs.buzz(40))
-	_choice("Görüntü", ["HIZLI", "DENGELİ", "KESKİN"], int(p["gfx"]), func(i): game.prefs.put("gfx", i))
+	_choice("Görüntü", ["HIZLI", "DENGELİ", "YÜKSEK"], int(p["gfx"]), func(i): game.prefs.put("gfx", i))
 	_choice("Kare hızı", ["30 (pil)", "60"], 0 if int(p["fps"]) == 30 else 1, func(i): game.prefs.put("fps", 30 if i == 0 else 60))
 	_choice("Kare sayacı", ["KAPALI", "AÇIK"], int(p["show_fps"]), func(i): game.prefs.put("show_fps", i == 1))
 	if not game.state.is_empty() and game.mode != "title" and not game.endless.on():
@@ -160,6 +160,7 @@ func _lang_row() -> void:
 	var h := HBoxContainer.new()
 	h.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 	h.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	h.grow_vertical = Control.GROW_DIRECTION_BOTH
 	h.add_theme_constant_override("separation", 8)
 	var bs: Array = []
 	for i in 2:

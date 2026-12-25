@@ -62,6 +62,7 @@ func _process(delta: float) -> bool:
 			return false
 		if clock > 1.0:
 			g.state = g._default_state()
+			g.state["perch"] = false
 			if not from.is_empty():
 				g.state = from["state"].duplicate(true)
 				wi = from["wi"]

@@ -267,14 +267,22 @@ func _tab(ts: Array, t: float) -> float:
 
 
 func _slide(z, d: Vector2) -> void:
+	var x0: float = z.pos.x
 	z.pos += d
 	var blk: Array = f.L["block"]
 	z.pos.y = clampf(z.pos.y, blk[2] + z.r, blk[3] - z.r)
 	z.pos.x = minf(z.pos.x, f.L["quay_x"] - f.m(0.2))
 	# siperin ve teras duvarının içinden geçmez
 	var bx: float = f.L["barricade_x"]
-	if z.pos.x < bx + f.m(0.5) and z.pos.x > bx - f.m(0.7) and d.x < 0.0 and not f.bar.passable(z.pos.y):
-		z.pos.x = bx + f.m(0.5)
+	if z.pos.x < bx + f.m(0.5) and z.pos.x > bx - f.m(0.7) and not f.bar.passable(z.pos.y):
+		if x0 >= bx and d.x < 0.0:
+			z.pos.x = bx + f.m(0.5)
+			z.vel.x *= -0.2
+		elif x0 < bx and d.x > 0.0:      # içeri girmiş zombi dışarı savrulurken de duvara çarpar
+			z.pos.x = minf(x0, bx - f.m(0.7))
+			z.vel.x *= -0.2
+	elif (x0 - bx) * (z.pos.x - bx) < 0.0 and not f.bar.passable(z.pos.y):
+		z.pos.x = x0
 		z.vel.x *= -0.2
 	if z.pos.x < f.L["terrace_x"] + z.r and z.z < f.L["terrace_z"] * 0.5:
 		z.pos.x = f.L["terrace_x"] + z.r

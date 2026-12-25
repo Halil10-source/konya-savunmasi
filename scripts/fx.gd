@@ -8,6 +8,7 @@ const BoomScript = preload("res://scripts/boom.gd")
 var iso
 var glow_tex: Texture2D
 var soft_tex: Texture2D
+var dust_texs: Array = []
 var chip_tex: Texture2D
 var clod_tex: Texture2D
 var streak_tex: Texture2D
@@ -38,6 +39,8 @@ func _init() -> void:
 		MAX_DECALS = 110
 	glow_tex = _radial(64, [Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)], [0.0, 0.25, 1.0])
 	soft_tex = load("res://assets/fx/puff.png") if ResourceLoader.exists("res://assets/fx/puff.png") else _soft_blob(64)
+	for i in 3:
+		dust_texs.append(load("res://assets/fx/dust%d.png" % i) if ResourceLoader.exists("res://assets/fx/dust%d.png" % i) else soft_tex)
 	chip_tex = _radial(8, [Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.0, 0.6, 1.0])
 	clod_tex = _clod()
 	streak_tex = _streak()
@@ -736,8 +739,12 @@ func clear_decals() -> void:
 
 func dust(pos: Vector2, z: int, col: Color, amount := 1.0, size := 1.0) -> void:
 	var c := _nightc(col)
-	_particles(pos, z + 1, int(6 * amount), 1.1, soft_tex, _grad([Color(c.r, c.g, c.b, 0.0), Color(c.r, c.g, c.b, 0.55), Color(c.r, c.g, c.b, 0)], [0.0, 0.15, 1.0]),
-		Vector2(15, 55) * size, Vector2(0, -1), 80, Vector2(0, -12), Vector2(0.35, 0.8) * size, false, 30.0)
+	# iki ayrı bulut dokusu: önce hızlı çıkan küçük topaklar, ardından yavaş açılıp yatışan geniş bulut
+	var k := randi() % dust_texs.size()
+	_particles(pos, z + 1, ceili(3.0 * amount), 0.75, dust_texs[k], _grad([Color(c.r, c.g, c.b, 0.0), Color(c.r, c.g, c.b, 0.8), Color(c.r, c.g, c.b, 0)], [0.0, 0.08, 1.0]),
+		Vector2(40, 110) * size, Vector2(0, -1), 70, Vector2(0, 40), Vector2(0.14, 0.3) * size, false, 90.0)
+	_particles(pos, z + 1, ceili(3.0 * amount), 1.5, dust_texs[(k + 1) % dust_texs.size()], _grad([Color(c.r, c.g, c.b, 0.0), Color(c.r, c.g, c.b, 0.5), Color(c.r, c.g, c.b, 0.22), Color(c.r, c.g, c.b, 0)], [0.0, 0.14, 0.5, 1.0]),
+		Vector2(12, 42) * size, Vector2(0, -1), 85, Vector2(4, -5), Vector2(0.3, 0.62) * size, false, 24.0)
 
 
 ## Asfaltta sürünen sacın kıvılcımı: gidiş yönünün tersine alçaktan uzun, sıcak çizgiler ve kısa bir ışık.

@@ -1598,6 +1598,14 @@ func _separate(z) -> void:
 	z.pos = p
 
 
+## Vuruş ve patlama itmesi: sağlam siperin öbür yanına geçiremez.
+func _shove(z, d: Vector2) -> void:
+	var to: Vector2 = z.pos + d
+	if (z.pos.x - bar.x) * (to.x - bar.x) < 0.0 and not bar.passable(to.y):
+		to.x = z.pos.x
+	z.pos = to
+
+
 func _constrain(z) -> void:
 	var p: Vector2 = z.pos
 	var r: float = z.r
@@ -1650,7 +1658,7 @@ func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) 
 			# koşarken ya da sendelerken vurulan yere kapaklanabilir
 			if rng.randf() < (0.2 if z.spec["speed"] > 1.4 else 0.07):
 				zed.stumble(z)
-		z.pos += dir * m(0.12) / z.spec["mass"]
+		_shove(z, dir * m(0.12) / z.spec["mass"])
 		if rng.randf() < 0.6:
 			zed.wound(z)
 	if z.hp <= 0.0:
@@ -2779,7 +2787,7 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool, fuel := false) -
 		if dd < radius + z.r:
 			var f := 1.0 - clampf(dd / (radius + z.r), 0.0, 1.0) * 0.6
 			var dirv: Vector2 = (z.pos - p).normalized()
-			z.pos += dirv * m(0.6) * f / z.spec["mass"]
+			_shove(z, dirv * m(0.6) * f / z.spec["mass"])
 			if _hurt(z, dmg * f, dirv):
 				killed += 1
 			_blast_victim(z, p, radius + z.r, 2.0 if big else 1.0)

@@ -492,12 +492,20 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
     for i in range(n):
         x0 = XT + (XS - XT) * i / n; x1 = XT + (XS - XT) * (i + 1) / n
         z = ZT * (n - i) / (n + 0.0)
-        raw_box((x0 + x1) / 2 - 0.02, yc + R.uniform(-0.01, 0.01), -0.05, x1 - x0 + 0.05, w, z - ZT / n + 0.06, MAT["conc"], bev=0.018, coll=ground_coll)
+        raw_box((x0 + x1) / 2 - 0.02, yc + R.uniform(-0.01, 0.01), -0.05, x1 - x0 + 0.05, w, z - ZT / n + 0.06, MAT["ashlar"], bev=0.022, coll=ground_coll)
+    slope = lambda u: ZT * (1 - (u - XT) / (XS - XT))
+    # izleyiciye bakan yanak: istinat duvarıyla aynı kesme taş örgü, üstünde eğimli kapak taşı
+    ruined_wall("stair_side", XT, XS + 0.05, -0.2, ZT + 0.1, wall_x(yc + w / 2 + 0.23), MAT["ashlar_core"], MAT["ashlar"], [], (), 143, 0.1, lambda u: slope(u) + 0.02)
     for s in (-1, 1):
         y = yc + s * (w / 2 + 0.1)
         v = [(XT, y - 0.1, -0.1), (XS, y - 0.1, -0.1), (XT, y - 0.1, ZT + 0.12), (XS, y - 0.1, 0.18), (XT, y + 0.1, -0.1), (XS, y + 0.1, -0.1), (XT, y + 0.1, ZT + 0.12), (XS, y + 0.1, 0.18)]
-        o = raw_mesh("stringer", v, [(0, 1, 3, 2), (4, 6, 7, 5), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], MAT["conc"], ground_coll)
+        o = raw_mesh("stringer", v, [(0, 1, 3, 2), (4, 6, 7, 5), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], MAT["ashlar_core"], ground_coll)
         md = o.modifiers.new("b", "BEVEL"); md.width = 0.025
+        for k in range(4):      # kapak taşları
+            xa, xb = XT + (XS - XT) * (k + 0.012) / 4, XT + (XS - XT) * (k + 0.988) / 4
+            xc = (xa + xb) / 2
+            yo, wd = (y + 0.05, 0.36) if s > 0 else (y, 0.24)
+            raw_box(xc, yo + R.uniform(-0.008, 0.008), slope(xc) + 0.05, math.hypot(xb - xa, slope(xa) - slope(xb)), wd, 0.11, MAT["ashlar"], ry=math.atan2(ZT, XS - XT) + R.uniform(-0.01, 0.01), bev=0.022, coll=ground_coll)
         if s < 0:
             tube("handrail", [(XT + 0.1, y, ZT + 1.0), (XS - 0.6, y, 1.25), (XS - 0.1, y + 0.1, 0.95)], 0.022, MAT["rust2"], bez=False)
             for k in range(5):
