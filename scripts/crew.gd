@@ -79,7 +79,7 @@ func shot(d) -> void:
 
 
 func _deg(d) -> float:
-	return rad_to_deg(d.ang)
+	return rad_to_deg(d.ang + d.va)
 
 
 func muzzle(d) -> Variant:
@@ -111,6 +111,7 @@ func update(d, dt: float) -> void:
 	if d.shoot_t > d.shoot_p:      # bu karede ateş etti
 		shot(d)
 	d.shoot_p = d.shoot_t
+	_sight(d, dt)
 	d.view.tick(dt)
 	if d.is_hero:
 		_hero(d, dt)
@@ -121,6 +122,32 @@ func update(d, dt: float) -> void:
 	# dipçik omuza vurur: gövde bir an geri itilir
 	var kick: float = exp(-d.fire_t * 16.0) * (1.5 if d.ws.get("weapon", "") in ["shotgun", "sniper", "glauncher"] else 0.8) if d.fire_t < 0.35 else 0.0
 	d.view.place(f.iso, d.pos - Vector2.from_angle(d.ang) * kick, d.z)
+
+
+## Namlu hedefin kendisine bakar: gövde yönü sayfadan gelir, aradaki fark ve aşağı eğim omuzdan döndürülür.
+func _sight(d, dt: float) -> void:
+	var v = d.view
+	var on := false
+	if d.is_hero:
+		if f.laser_init and f.reload_t <= 0.0:
+			v.aim_p = f.laser_end
+			on = true
+	elif d.target != null and d.reload_t <= 0.0:
+		var z = d.target
+		var r: float = maxf(d.pos.distance_to(z.pos), f.m(1.2))
+		v.aim_p = f.iso.screen(d.pos + Vector2.from_angle(d.ang) * r, z.z) + Vector2(0, -f.m(1.15) * f.iso.ce)
+		on = true
+	# sayfadaki tüfek yere paraleldir; hedef aşağıda kalınca ekrandaki açısı kayar. Gövde, tüfeği ekranda hedefe
+	# en yakın duran yöne çevrilir, kalan küçük fark omuzdan tamamlanır.
+	var va := 0.0
+	if on:
+		var s: Vector2 = v.aim_p - v.position - Vector2(12.0, -27.0) * v.size_k
+		if s.length_squared() > 900.0:
+			va = clampf(angle_difference(d.ang, f.iso.ground(s).angle()), -0.45, 0.45)
+	d.va = move_toward(d.va, va, dt * 2.6)
+	v.aim_k = move_toward(v.aim_k, 1.0 if on else 0.0, dt * 7.0)
+	if not d.perch:
+		v.aim_k = minf(v.aim_k, d.up * d.up)      # doğrulurken tüfek hizaya yavaş yavaş girer
 
 
 func _man(d, dt: float) -> void:

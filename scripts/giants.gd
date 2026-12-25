@@ -96,7 +96,7 @@ func skill(z, delta: float, spd: float, gap: float) -> float:
 				return _hooking(z, delta)
 			if z.skill_cd <= 0.0 and z.state == "walk" and z.act == "" and z.stagger < 0.3 and gap > f.m(2.6) and gap < f.m(11.5):
 				var si: int = f.bar.seg_at(clampf(z.pos.y, f.L["block"][2] + f.m(0.4), f.L["block"][3] - f.m(0.4)))
-				if f.bar.segs[si]["stage"] < 3:
+				if not f.bar.breached(si):
 					z.charge = "cast"
 					z.charge_t = 0.0
 					z.gd["seg"] = si
@@ -305,7 +305,7 @@ func _hooking(z, delta: float) -> float:
 	if not h["set"]:      # kanca daha havada
 		z.charge_t = 0.0
 		return 0.0
-	if s["stage"] == 3:
+	if f.bar.breached(z.gd["seg"]):
 		_unhook(z, false)
 		return 0.0
 	z.gd["tick"] -= delta

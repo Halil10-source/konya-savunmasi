@@ -678,7 +678,7 @@ func _dock_button(id: String) -> Control:
 	var ic := _icon(TAB_ICON[id], 34, AMBER)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
-	v.add_child(_center(_label(game.data.up(_tab_name(id)), 14, PAPER, "headm")))
+	v.add_child(_center(_label(game.data.up_key(_tab_name(id)), 14, PAPER, "headm")))
 	b.add_child(v)
 	var bd := _badge(0)
 	bd.position = Vector2(66, 4)
@@ -789,7 +789,7 @@ func _build_panel() -> void:
 		var ic := _icon(TAB_ICON[id], 26, PAPER)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(ic)
-		var l := _label(game.data.up(_tab_name(id)), 18, PAPER, "headm")
+		var l := _label(game.data.up_key(_tab_name(id)), 18, PAPER, "headm")
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(l)
@@ -939,7 +939,7 @@ func _fill_panel(id: String) -> void:
 					var gs: int = game.lv("gar")
 					panel_body.add_child(_info_line("shield", "Gar binası: %s — %s" % [D.GAR[gs]["name"], D.GAR[gs]["desc"]]))
 			if id == "kogus":
-				panel_body.add_child(_info_line("bed", "Yatak: %d / %d. Her sabah boş yatağa yeni bir sağ kalan gelir." % [game.crew().size(), game.capacity()]))
+				panel_body.add_child(_info_line("bed", "Yatak: %d / %d. Boş yatak varken gece sokaktan biri gara koşar; geçide sağ varırsa ekibe katılır." % [game.crew().size(), game.capacity()]))
 			_fill_upgrades(id, gr)
 			if id == "revir":
 				pages.patients(panel_body)
@@ -1194,7 +1194,7 @@ func _fill_expedition() -> void:
 		tv.add_child(dl)
 		h.add_child(tv)
 		var rv := VBoxContainer.new()
-		rv.custom_minimum_size = Vector2(250, 0)
+		rv.custom_minimum_size = Vector2(318, 0)
 		rv.add_theme_constant_override("separation", 1)
 		var rk: float = float(E["risk"])
 		rv.add_child(_stat_row("Tehlike", rk, 0.6, ["Düşük", "Orta", "Yüksek", "Ölümcül"][clampi(int(rk / 0.15), 0, 3)], RED if rk > 0.35 else AMBER))
@@ -1584,7 +1584,8 @@ func show_event() -> void:
 		c.add_child(l)
 		h.add_child(c)
 	v.add_child(h)
-	game.sfx.play("radio", -10.0)
+	if game.sfx.voice("ev_%s_0" % ev["id"]) <= 0.0 or e["tag"] == "TELSİZ":      # kapıya, rıhtıma gelen kendi sesiyle konuşur
+		game.sfx.play("radio", -14.0)
 
 
 func _event_card(e: Dictionary) -> VBoxContainer:
@@ -1621,6 +1622,7 @@ func _event_text(s: String) -> Label:
 
 func _event_done(e: Dictionary, i: int) -> void:
 	var r: Array = Events.pick(game, i)
+	game.sfx.voice("")
 	var v := _event_card(e)
 	v.add_child(_event_text(r[0]))
 	if not r[1].is_empty():

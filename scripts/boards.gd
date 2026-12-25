@@ -301,7 +301,7 @@ func _art(id: String, F: Dictionary) -> Control:
 		"mayin": cut = _prop("mine1")
 		"siper", "onar":
 			var k: int = mini(game.lv("siper") + (1 if id == "siper" else 0), D.TIERS.size() - 1)
-			cut = _wall("%s_0_1" % D.TIERS[k]["id"])
+			cut = _wall("%s_0_0" % D.TIERS[k]["id"])
 		"tel": cut = _wall("wire_0_1")
 		"gar": cut = {"tex": game.tex["front_day"], "r": Rect2(Vector2(game.tex["front_day"].get_size()) * Vector2(0.055, 0.06), Vector2(game.tex["front_day"].get_size()) * Vector2(0.24, 0.17)), "cover": true}
 	if not cut.is_empty() and cut["r"].size.x > 1.0:
@@ -334,9 +334,7 @@ func _soft() -> ShaderMaterial:
 
 func _turret(n: String) -> Dictionary:
 	var f: Dictionary = game.turret_meta["frames"].get(n, {})
-	var m := {"mg_2": [24, 10, 112, 114], "agl_2": [36, 38, 88, 82], "mortar_2": [22, 36, 128, 84]}      # boş kenarlar kırpılır
-	var c: Array = m.get(n, [0, 0, 160, 160])
-	return {} if f.is_empty() else {"tex": game.tex["turrets"], "r": Rect2(f["rect"][0] + c[0], f["rect"][1] + c[1], c[2], c[3])}
+	return {} if f.is_empty() else {"tex": game.tex["turrets"], "r": Rect2(f["rect"][0], f["rect"][1], f["rect"][2], f["rect"][3])}
 
 
 func _prop(n: String) -> Dictionary:

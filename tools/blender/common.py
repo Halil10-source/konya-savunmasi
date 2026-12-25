@@ -781,8 +781,8 @@ def mat_layered(name, base, layers, grime=0.25, rough_mul=1.0, normal=1.0, metal
         wet = b.node("ShaderNodeMapRange", i_From_Min=plo - 0.08, i_From_Max=plo)
         b.link(pn, wet.inputs[0])
         col = b.mix(b.math("MULTIPLY", wet.outputs[0], 0.45), col, (0.0, 0.0, 0.0))     # ıslak kenar koyulaşır
-        col = b.mix(pm.outputs[0], col, (0.012, 0.013, 0.014))
-        rough = b.math("MULTIPLY", rough, b.math("SUBTRACT", 1.0, b.math("MULTIPLY", wet.outputs[0], 0.97)))
+        col = b.mix(pm.outputs[0], col, (0.026, 0.022, 0.017))     # bulanık su
+        rough = b.math("MULTIPLY", rough, b.math("SUBTRACT", 1.0, b.math("MULTIPLY", wet.outputs[0], 0.86)))
         h = b.math("MULTIPLY", h, b.math("SUBTRACT", 1.0, pm.outputs[0]))     # su yüzeyi düz
     b.set("Base Color", col)
     b.set("Roughness", b.math("MINIMUM", rough, 1.0))

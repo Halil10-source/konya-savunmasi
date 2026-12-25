@@ -35,6 +35,7 @@ var reload_t := 0.0
 var burst_left := 0
 var settle := 0.0
 var ang := 0.0
+var va := 0.0                # ekrandaki nişan için gövdeye eklenen küçük dönüş (yalnız görüntü)
 # siper davranışı (crew.gd)
 var st := "duck"         # duck, rise, aim, drop, reload, flinch, look, calm, die
 var st_t := 0.0          # durumun kalan süresi

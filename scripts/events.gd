@@ -137,9 +137,9 @@ static func _pct(k: float) -> String:
 
 static func _parts(fx: Dictionary) -> Array:
 	var a := []
-	for k in [["scrap", "hurda"], ["parts", "parça"], ["meds", "ilaç"], ["gren", "bomba"]]:
+	for k in [["scrap", "%+d hurda"], ["parts", "%+d parça"], ["meds", "%+d ilaç"], ["gren", "%+d bomba"]]:
 		if fx.has(k[0]):
-			a.append("%+d %s" % [int(fx[k[0]]), k[1]])
+			a.append(k[1] % int(fx[k[0]]))
 	if fx.has("member"):
 		a.append("+1 kişi (yer yoksa +30 hurda)" if int(fx["member"]) == 0 else "+1 kişi")
 	if fx.has("bar"):

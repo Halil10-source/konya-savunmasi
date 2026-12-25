@@ -652,6 +652,67 @@ def impact_steel(r, i):
     return norm(trim(room(y, r, 0.25, 1.4)))
 
 
+def bit(kind):
+    """Siperden kopan parçanın yere çarpması."""
+    def fn(r, i):
+        t = T(0.7)
+        y = np.zeros(len(t))
+        hits = [0.0] + list(np.cumsum(r.uniform(0.07, 0.16, r.integers(1, 3)) * np.array([1.0, 0.7])[: 1]))
+        for k, at in enumerate(hits):
+            g = 0.45 ** k
+            if kind == "wood":
+                b = r.uniform(260, 420); h = modal([b, b * 2.4, b * 4.3, b * 6.8], [0.07, 0.045, 0.03, 0.015], [1, .7, .45, .25], 0.3, r) + click(0.3, r, 900, 5000, 0.003) * 0.7
+            elif kind == "sand":
+                h = thump(0.3, 105, 55, 0.05, r) + lp(r.standard_normal(int(0.3 * SR)), 500) * np.exp(-T(0.3) / 0.045)
+                g *= 0.6 ** k
+            elif kind == "tin":
+                b = r.uniform(420, 700); h = modal([b, b * 1.63, b * 2.7, b * 4.4, b * 6.1], [0.2, 0.17, 0.12, 0.09, 0.05], [1, .8, .7, .5, .3], 0.55, r, 0.06) * (1 + 0.5 * np.sin(2 * np.pi * r.uniform(16, 26) * T(0.55)))
+            elif kind == "metal":
+                b = r.uniform(330, 520); h = modal([b, b * 2.76, b * 5.4, b * 8.9], [0.32, 0.2, 0.11, 0.05], [1, .7, .5, .3], 0.6, r) + click(0.6, r, 2000, 9000, 0.003)
+            elif kind == "rubber":
+                h = thump(0.3, 150, 85, 0.06, r)
+            else:
+                h = thump(0.25, 210, 120, 0.018, r) + bp(r.standard_normal(int(0.25 * SR)), 1200, 6000) * np.exp(-T(0.25) / 0.012)
+            add(y, h, at * SR, g)
+        return norm(trim(room(y, r, 0.16, 0.8)), 0.8)
+    return fn
+
+
+def crumble(r, i, full=False):
+    """Siperin bir sırası dökülür (full: bölüm bütünüyle çöker): gıcırtı, kopuş, ardı ardına düşen parçalar, akan toprak."""
+    d = 2.6 if full else 1.5
+    t = T(d)
+    y = np.zeros(len(t))
+    cr = bp(r.standard_normal(len(t)), 260, 900) * (np.clip(smooth_noise(len(t), 38, r), 0, 1) ** 2) * np.exp(-((t - 0.09) / 0.09) ** 2)      # tahta/sac gerilir
+    y += cr * 1.4
+    for k in range(26 if full else 11):
+        at = 0.10 + r.gamma(2.0, 0.17 if full else 0.11)
+        kd = r.choice(["wood", "stone", "sand", "stone", "tin", "sand"])
+        h = bit(kd)(r, k)
+        add(y, h, at * SR, r.uniform(0.15, 0.6) * np.exp(-at * 0.7))
+    e = np.clip((t - 0.08) / 0.12, 0, 1) * np.exp(-np.clip(t - 0.25, 0, None) / (0.6 if full else 0.32))
+    y += lp(r.standard_normal(len(t)), 420) * e * (1.5 if full else 0.8)
+    y += bp(r.standard_normal(len(t)), 1800, 6500) * e * 0.20 * np.clip(smooth_noise(len(t), 70, r) + 0.55, 0, 1.2)
+    if full:
+        add(y, thump(1.0, 70, 34, 0.22, r), 0.12 * SR, 2.6); add(y, thump(0.8, 90, 42, 0.12, r), 0.42 * SR, 1.4)
+    return norm(trim(room(y, r, 0.24, 1.5)))
+
+
+def gate_snd(r, i):
+    """Geçit: sürgü kalkar, paslı menteşe inler, tekerlek taşta döner, kanat dayanır."""
+    d = 1.7
+    t = T(d)
+    y = np.zeros(len(t))
+    add(y, clack(r, 0.8, 1.6, 0.25), 0.0, 0.7); add(y, clack(r, 0.6, 2.0, 0.25), 0.11 * SR, 0.5)
+    f = 310 + 90 * np.sin(2 * np.pi * r.uniform(0.7, 1.1) * t + r.uniform(0, 6)) + 60 * smooth_noise(len(t), 9, r)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    sq = (np.sin(ph) + 0.6 * np.sin(2.02 * ph) + 0.4 * np.sin(3.1 * ph)) * np.clip(smooth_noise(len(t), 24, r) + 0.25, 0, 1) * np.sin(np.pi * np.clip((t - 0.15) / 1.15, 0, 1)) ** 0.7
+    y += bp(sq, 300, 4200) * 0.5
+    y += bp(r.standard_normal(len(t)), 250, 1500) * np.clip(np.sin(2 * np.pi * 9 * t) * 0.5 + 0.6, 0, 1) * np.sin(np.pi * np.clip((t - 0.15) / 1.15, 0, 1)) * 0.35
+    add(y, impact_wood(r, 1), 1.22 * SR, 0.6)
+    return norm(trim(room(y, r, 0.2, 1.0)))
+
+
 def glass(r, i):
     y = np.zeros(int(1.4 * SR))
     add(y, click(0.05, r, 2500, 12000, 0.002), 0, 2.0)
@@ -830,6 +891,11 @@ def sounds_world():
     variants("impact_kum", 3, impact_sand)
     variants("impact_beton", 3, impact_concrete)
     variants("impact_celik", 3, impact_steel)
+    for k in ("wood", "sand", "tin", "metal", "rubber", "stone"):
+        variants("bit_" + k, 3, bit(k))
+    variants("crumble", 4, crumble)
+    variants("collapse", 2, lambda r, i: crumble(r, i, True))
+    variants("gate", 2, gate_snd)
     variants("glass", 2, glass)
     variants("throw", 2, whoosh)
     variants("thump", 2, launcher)

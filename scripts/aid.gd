@@ -298,7 +298,8 @@ func victory() -> void:
 		var d = able[k]
 		var key := "buruk" if lost != "" and k == 0 else "zafer"
 		f.talk.later(0.5 + k * 1.15, func(): f.talk.say(d, key, true, lost))
-	f.talk.later(1.6, func(): f.talk.radio(f.talk.Radio.pick(f.talk.Radio.MORNING, rng)))
+	if rng.randf() < 0.35:
+		f.talk.later(1.6, func(): f.talk.radio(f.talk.Radio.pick(f.talk.Radio.MORNING, rng)))
 
 
 ## Sahne bitti mi?

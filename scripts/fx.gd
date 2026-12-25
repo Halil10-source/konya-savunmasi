@@ -740,6 +740,81 @@ func dust(pos: Vector2, z: int, col: Color, amount := 1.0, size := 1.0) -> void:
 		Vector2(15, 55) * size, Vector2(0, -1), 80, Vector2(0, -12), Vector2(0.35, 0.8) * size, false, 30.0)
 
 
+## Asfaltta sürünen sacın kıvılcımı: gidiş yönünün tersine alçaktan uzun, sıcak çizgiler ve kısa bir ışık.
+func scrape(pos: Vector2, z: int, back: Vector2) -> void:
+	var d := (back.normalized() + Vector2(0, -0.35)).normalized()
+	_particles(pos, z, 9, 0.5, streak_tex, _grad([Color(1, 0.93, 0.68), Color(1, 0.55, 0.14), Color(0.8, 0.16, 0.03, 0)], [0.0, 0.45, 1.0]),
+		Vector2(120, 460), d, 17, Vector2(0, 520), Vector2(0.14, 0.34), true)
+	var g := _sprite(glow_tex, pos, z + 1, true, Color(1.0, 0.62, 0.25, 0.5), Vector2(0.45, 0.3))
+	_fade_free(g, 0.09, Vector2(0.2, 0.14))
+	if randf() < 0.3:
+		boom.add_light(pos, 130.0, 0.5 * night, 0.08)
+
+
+## Patlayan radyatörün buharı: hızla fışkırır, açılır, dağılır.
+func steam(pos: Vector2, z: int, amount := 1.0) -> void:
+	var c := _nightc(Color(0.86, 0.88, 0.9))
+	_particles(pos, z, 2, 1.25, soft_tex, _grad([Color(c.r, c.g, c.b, 0.0), Color(c.r, c.g, c.b, 0.42 * amount), Color(c.r, c.g, c.b, 0)], [0.0, 0.12, 1.0]),
+		Vector2(50, 120) * (0.5 + 0.5 * amount), Vector2(-0.25, -1).normalized(), 24, Vector2(14, -10), Vector2(0.16, 0.62), false, 40.0)
+
+
+## Fren izi (diş oluklu lastik) ve asfalt çiziği dokusu: boyuna kesintili, kenarları dağınık.
+var _skid_t := {}
+func skid_tex(tyre: bool) -> Texture2D:
+	if not _skid_t.has(tyre):
+		var n := FastNoiseLite.new()
+		n.seed = 7
+		n.frequency = 0.045
+		var im := Image.create(192, 16, true, Image.FORMAT_RGBA8)
+		for x in 192:
+			var k := clampf(0.72 + 1.1 * (n.get_noise_2d(cos(x / 192.0 * TAU) * 34.0, sin(x / 192.0 * TAU) * 34.0)), 0.0, 1.0)
+			for y in 16:
+				var v := (y + 0.5) / 16.0
+				var edge := smoothstep(0.0, 0.16, v) * smoothstep(1.0, 0.84, v)
+				var a := k * edge * (0.72 + 0.5 * n.get_noise_2d(x * 5.0, y * 16.0))
+				if tyre:
+					a *= 0.45 if absf(v - 0.36) < 0.05 or absf(v - 0.64) < 0.05 else 1.0
+				im.set_pixel(x, y, Color(1, 1, 1, clampf(a, 0.0, 1.0)))
+		im.generate_mipmaps()
+		_skid_t[tyre] = ImageTexture.create_from_image(im)
+	return _skid_t[tyre]
+
+
+## Yere yayılan mazot: girintili çıkıntılı kenar, ortası koyu, kıyısında hafif parıltı.
+var _oil: Texture2D
+func oil_tex() -> Texture2D:
+	if _oil == null:
+		var n := FastNoiseLite.new()
+		n.seed = 21
+		n.frequency = 0.03
+		n.fractal_octaves = 3
+		var im := Image.create(128, 128, true, Image.FORMAT_RGBA8)
+		for x in 128:
+			for y in 128:
+				var q := Vector2(x - 63.5, y - 63.5) / 63.5
+				var r := q.length() + 0.55 * n.get_noise_2d(x, y)
+				var a := smoothstep(0.78, 0.68, r)
+				var rim := smoothstep(0.5, 0.68, r) * a
+				im.set_pixel(x, y, Color(1.0, 1.0, 1.0, a * (1.0 - 0.25 * rim)))
+		im.generate_mipmaps()
+		_oil = ImageTexture.create_from_image(im)
+	return _oil
+
+
+## Sıcak namludan tüten ince duman.
+func wisp(pos: Vector2, z: int, amount := 1.0) -> void:
+	var c := _nightc(Color(0.66, 0.65, 0.63))
+	_particles(pos, z, 2, 1.5, soft_tex, _grad([Color(c.r, c.g, c.b, 0.0), Color(c.r, c.g, c.b, 0.26 * amount), Color(c.r, c.g, c.b, 0)], [0.0, 0.2, 1.0]),
+		Vector2(5, 16), Vector2(0.15, -1).normalized(), 16, Vector2(5, -16), Vector2(0.07, 0.17), false, 40.0)
+
+
+## Delinen torbadan akan kum: ince, dümdüz aşağı.
+func sand(pos: Vector2, z: int) -> void:
+	var c := _nightc(Color(0.68, 0.58, 0.40))
+	_particles(pos, z, 5, 0.42, clod_tex, _grad([c, Color(c.r * 0.9, c.g * 0.9, c.b * 0.9, 0.9), Color(c.r, c.g, c.b, 0)], [0.0, 0.8, 1.0]),
+		Vector2(6, 30), Vector2(0.4, 0.3).normalized(), 24, Vector2(0, 420), Vector2(0.045, 0.10))
+
+
 func debris(pos: Vector2, z: int, kind: String, amount := 1.0) -> void:
 	var cols := {
 		"wood": [Color(0.55, 0.4, 0.24), Color(0.35, 0.24, 0.13)],

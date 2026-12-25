@@ -3,6 +3,8 @@
 ##   kamyon   frensiz kamyon caddeye dalar, savrulup yan yatar; kasasından zombiler çıkar, deposu patlar, gövdesi yolda kalır
 ##   sisdev   yoğun sis, az zombi ve tek bir dev: yaralandıkça sise karışır, başka yerden çıkar
 ##   yarali   caddenin ucundan gelen dört sivili siperin arkasına sağ ulaştır
+## Bunlardan ayrı olarak, garda boş yatak varken geceleri biri caddeden gara koşar (run_*): geçitten sağ girerse silahını
+## alıp boş mevziye geçer ve ekibe katılır. Oyun kahraman yalnızken başlar; camdaki nişancı da böyle gelir.
 extends RefCounted
 
 const TRAM_A := Vector2(606, -268)            # tramvay gövdesi: iki uç, yarıçap (patlama ve ateş içeridekilere vurur)
@@ -10,6 +12,7 @@ const TRAM_B := Vector2(884, -268)
 const TRAM_R := 54.0
 const TRAM_OUT := [Vector2(640, -216), Vector2(668, -215), Vector2(700, -214), Vector2(730, -213), Vector2(762, -212), Vector2(800, -211)]      # kırılan yan camların önü
 const TRUCK := "res://assets/fx/truck"
+const SPILL := "res://assets/fx/spill"
 const COL_W := 26.0                           # yatan kamyon sütun sütun sıralanır: zombi önünden de arkasından da geçer
 const GUESTS := ["guest1", "guest2", "guest3", "guest1"]
 const GUEST_TONE := [Vector3(1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, 1), Vector3(0.74, 0.78, 0.92)]
@@ -33,7 +36,13 @@ var boss = null
 var hide_t := 0.0
 var step_t := 0.0
 var hides := 0
+var run_at := INF                             # koşarak gelecek olanlar: zamanı, evresi, kimler
+var run_st := 0
+var runners: Array = []
+var joined: Array = []                        # bu gece içeri girenlerin adları
+var perch_in := false                         # bu gelen nişancı camdaki yerini aldı
 var tk := {}                                  # kamyon
+var spill_meta: Dictionary = {}
 var tk_meta := {}
 var result: Array = []                        # sonuç ekranına satırlar
 
@@ -44,7 +53,7 @@ class Guest:
 	var z := 0.0
 	var hp := 100.0
 	var max_hp := 100.0
-	var state := "walk"          # walk, cower, over (siperi aşıyor), in (içeride), dead, gone
+	var state := "walk"          # walk, cower, wait (kapının açılmasını bekler), pass (geçitte), in (avludan gara), dead, gone
 	var t := 0.0
 	var anim := 0.0
 	var speed := 40.0
@@ -54,10 +63,14 @@ class Guest:
 	var x0 := 0.0
 	var r := 10.0
 	var cry := 2.0
+	var leg := 0
+	var d = null                 # koşarak gelen: siperde yerini alacak savunmacı (defender.gd)
+	var go := "walk"             # yürüyüş ve siniş klipleri
+	var low := "cower"
 	func alive() -> bool:
 		return state != "dead" and state != "gone"
 	func out() -> bool:          # zombilerin ulaşabileceği yerde
-		return state == "walk" or state == "cower"
+		return state == "walk" or state == "cower" or state == "wait" or state == "pass"
 
 
 func setup(front) -> void:
@@ -86,6 +99,7 @@ func plan(n: int, p: Array) -> Array:
 	hides = 0
 	boss = null
 	at = INF
+	_plan_runners(n, p)
 	match kind:
 		"tramvay", "kamyon":
 			var i0 := int(p.size() * (0.36 if kind == "tramvay" else 0.3))
@@ -119,12 +133,37 @@ func plan(n: int, p: Array) -> Array:
 	return p
 
 
+## İlk gece kahraman yalnızdır. Sonraki gecelerde garda boş yatak varsa biri gelir; üçüncü geceden sonra önce camdaki nişancı.
+func _plan_runners(n: int, p: Array) -> void:
+	run_at = INF
+	run_st = 0
+	runners.clear()
+	joined.clear()
+	perch_in = false
+	var g = f.game
+	if (n == 1 and OS.get_environment("ST_RUN") == "") or kind == "yarali" or g.endless.on() or g.state.get("final", false) or p.is_empty():
+		return
+	var room: int = g.capacity() - g.crew().size()
+	if n >= 3 and not g.state.get("perch", true):
+		runners.append(g.perch_member())
+	elif room > 0:
+		for i in mini(room, 1 if n < 5 else 2):
+			runners.append(g._new_member(int(g.state.get("crew_seq", 0))))
+	if not runners.is_empty():
+		run_at = p[int(p.size() * 0.38)][1] + 2.0
+	if OS.get_environment("ST_RUN") != "":
+		run_at = 4.0
+
+
 func weather(w: String) -> String:
 	return "fog" if kind == "sisdev" else w
 
 
 func sheets() -> Array:
-	return ["guest1", "guest2", "guest3"] if kind == "yarali" else []
+	var a: Array = ["guest1", "guest2", "guest3"] if kind == "yarali" else []
+	for c in runners:
+		a.append(f.game.sheet_name(c["body"], c["weapon"]))
+	return a
 
 
 ## Dev sayfası: sisteki dev her zaman aynı.
@@ -157,7 +196,7 @@ func clear() -> void:
 
 ## Gecenin bitmesini bekleten iş var mı?
 func busy() -> bool:
-	return pending() > 0 or guests.any(func(g): return g.out() or g.state == "over") or (kind in ["tramvay", "kamyon"] and not done and st < 3) or (kind == "yarali" and st == 0)
+	return pending() > 0 or guests.any(func(g): return g.out()) or (run_st == 0 and not runners.is_empty()) or (kind in ["tramvay", "kamyon"] and not done and st < 3) or (kind == "yarali" and st == 0)
 
 
 ## Henüz ortaya çıkmamış zombi sayısı.
@@ -167,6 +206,8 @@ func pending() -> int:
 
 # ------------------------------------------------------------------ her kare
 func tick(dt: float) -> void:
+	if not runners.is_empty() and run_st < 2:
+		_runners(dt)
 	if kind == "":
 		return
 	st_t += dt
@@ -327,7 +368,8 @@ func fire(p: Vector2, r: float, dt: float) -> void:
 func _truck_load() -> void:
 	if tk_meta.is_empty() and FileAccess.file_exists(TRUCK + ".json"):
 		tk_meta = JSON.parse_string(FileAccess.get_file_as_string(TRUCK + ".json"))
-	if tk_meta.is_empty():
+	if not tk_meta.has("rest"):
+		tk_meta = {}
 		kind = ""
 		done = true
 		kinds.clear()
@@ -338,7 +380,10 @@ func _truck_load() -> void:
 	mat.set_shader_parameter("night_tex", load(TRUCK + "_n.png"))
 	mat.set_shader_parameter("bias", 90.0)
 	mat.set_shader_parameter("gain", 1.12)
-	tk = {"nodes": [], "cols": [], "mat": mat, "tex": load(TRUCK + ".png"), "f": -1, "burnt": false, "hp": 130.0, "fires": [], "v": 0.0}
+	tk = {"nodes": [], "cols": [], "mat": mat, "tex": load(TRUCK + ".png"), "f": -1, "burnt": false, "hp": 130.0, "fires": [], "v": 0.0,
+		"items": [], "skids": [], "skid_t": 0.0, "spin": 22.0, "ang": 0.0, "steam": 0.0}
+	spill_meta = JSON.parse_string(FileAccess.get_file_as_string(SPILL + ".json"))
+	tk["spill"] = load(SPILL + ".png")
 	var glow: Sprite2D = f.fx.lamp_glow(Vector2.ZERO, false)
 	glow.visible = false
 	tk["glow"] = glow
@@ -396,24 +441,26 @@ func _truck(dt: float) -> void:
 		return
 	var pth: Array = tk_meta["path"]
 	var ts: Array = tk_meta["t"]
-	var last := pth.size() - 2           # yatan son kare; sonuncusu yanmış hâli
+	var last := int(tk_meta["rest"])           # yatan son kare; ardından dönen tekerlek kareleri ve yanmış hâli
+	_items(dt)
 	match st:
 		0:
 			if _due():
 				_next(1)
 				_say("FRENSİZ BİR KAMYON GELİYOR", Color(1.0, 0.6, 0.35), 3.0)
 				f.game.sfx.play("truck_run", -3.0, 0.02)
-		1:      # caddenin ucundan dalar
+		1:      # caddenin ucundan dalar; farları önce sisin içinde büyür
 			var x0 := Vector2(pth[0][0], pth[0][1])
 			var v := (Vector2(pth[1][0], pth[1][1]) - x0) / float(ts[1])
-			var tt := st_t - 1.7
-			if tt < -1.0:
+			var tt := st_t - 2.5
+			if tt < -1.15:
 				return
 			if tt < 0.0:
-				_truck_drive(0, x0 + v * tt, dt)
+				_truck_drive(int(st_t * 24.0) % 2, x0 + v * tt, dt)
 			else:
 				_next(2)
 				tk["snd"] = false
+				f.game.sfx.play("truck_skid", -5.0, 0.03)
 		2:      # savrulur, devrilir, sürüklenir
 			var i := 0
 			while i < last and st_t >= float(ts[i + 1]):
@@ -422,22 +469,16 @@ func _truck(dt: float) -> void:
 			if i < last:
 				c = c.lerp(Vector2(pth[i + 1][0], pth[i + 1][1]), clampf((st_t - float(ts[i])) / (float(ts[i + 1]) - float(ts[i])), 0.0, 1.0))
 			_truck_drive(i, c, dt)
-			if not tk["snd"] and float(pth[i][3]) > 60.0:
+			_skid(c, float(pth[i][2]), float(pth[i][3]), i >= last)
+			if not tk["snd"] and st_t >= float(tk_meta["hit"]):
 				tk["snd"] = true
-				f.game.sfx.play("truck_crash", 0.0, 0.02)
-				f.game.prefs.buzz(260, 1.0)
-				f.fx.shake(7.0)
-				for j in 5:
-					var q: Vector2 = tk["a"].lerp(tk["b"], j / 4.0)
-					f.fx.dust(f.iso.screen(q, 6.0), f.iso.sort_z(q, 0.0) + 6, Color(0.42, 0.37, 0.31), 1.6, 1.9)
-					f.fx.debris(f.iso.screen(q, 10.0), f.iso.sort_z(q, 0.0) + 8, "metal", 1.3)
-				_glass(tk["a"])
+				_truck_hit(c, float(pth[i][2]))
 			if i >= last:
 				_truck_rest()
 				_next(3)
 				out_cd = 1.6
 		3:      # kasadan sürünerek çıkarlar; motor yanar, sonunda depo patlar
-			tk["glow"].visible = false
+			_truck_settle(dt)
 			out_cd -= dt
 			if out_cd <= 0.0 and inside > 0:
 				out_cd = f.rng.randf_range(0.3, 0.95)
@@ -459,23 +500,39 @@ func _truck(dt: float) -> void:
 				done = true
 
 
+## Kamyonun kendi ekseninde bir nokta (metre: ileri, sağ) -> yer noktası. Gövde sağ alt kenarının üstüne yatar.
+func _tk_at(c: Vector2, yaw: float, ahead: float, right: float) -> Vector2:
+	var hd := Vector2.from_angle(PI - deg_to_rad(yaw))
+	return c + hd * f.m(ahead) + Vector2(-hd.y, hd.x) * f.m(right)
+
+
 func _truck_drive(k: int, c: Vector2, dt: float) -> void:
-	var jolt := Vector2(0, sin(f.t * 41.0) * 0.9) if k < 4 else Vector2.ZERO
+	var yaw := float(tk_meta["path"][k][2])
+	var roll := float(tk_meta["path"][k][3])
+	var jolt := Vector2(0, sin(f.t * 41.0) * 0.9) if k < 2 else Vector2.ZERO
 	_truck_show(k, c)
 	for s in tk["cols"]:
 		s.position += jolt
-	var hd := Vector2.from_angle(PI - deg_to_rad(float(tk_meta["path"][k][2])))
+	var hd := Vector2.from_angle(PI - deg_to_rad(yaw))
 	var gl: Sprite2D = tk["glow"]
-	gl.visible = float(tk_meta["path"][k][3]) < 80.0
+	gl.visible = roll < 86.0 or f.rng.randf() < 0.6
 	gl.position = f.iso.screen(c + hd * f.m(4.6), 0.0)
-	gl.modulate.a = 0.75
-	# lastik dumanı, kıvılcım
-	if f.rng.randf() < dt * 26.0:
-		var q: Vector2 = c - hd * f.m(f.rng.randf_range(1.0, 3.2))
-		f.fx.dust(f.iso.screen(q, 2.0), f.iso.sort_z(q, 0.0) - 2, Color(0.36, 0.34, 0.32), 1.0, 1.3)
-	if k >= 7:
-		var q2: Vector2 = tk["a"].lerp(tk["b"], f.rng.randf())
-		f.fx.sparks(f.iso.screen(q2, 3.0), f.iso.sort_z(q2, 0.0) + 4, 1.4)
+	gl.modulate.a = 0.75 if roll < 40.0 else 0.5
+	# yolda toz, yanan lastiğin dumanı; yatınca saçtan asfalta kıvılcım sağanağı
+	if roll < 70.0 and f.rng.randf() < dt * (18.0 if st < 2 else 46.0):
+		var q := _tk_at(c, yaw, [2.3, -1.75][f.rng.randi() % 2], f.rng.randf_range(0.5, 1.1))
+		if st < 2:
+			f.fx.dust(f.iso.screen(q, 2.0), f.iso.sort_z(q, 0.0) - 2, Color(0.36, 0.34, 0.32), 1.0, 1.3)
+		else:
+			f.fx.dust(f.iso.screen(q, 3.0), f.iso.sort_z(q, 0.0) + 3, Color(0.62, 0.62, 0.63), 0.9, 1.15)
+	if roll > 84.0 and st_t < float(tk_meta["t"][int(tk_meta["rest"]) - 1]):
+		for j in 2:
+			if f.rng.randf() < dt * 34.0:
+				var q2 := _tk_at(c, yaw, [3.1, 1.2, -3.2][f.rng.randi() % 3], f.rng.randf_range(1.2, 3.2))
+				f.fx.scrape(f.iso.screen(q2, 2.0), f.iso.sort_z(q2, 0.0) + 5, f.iso.screen(q2 - hd * 40.0, 0.0) - f.iso.screen(q2, 0.0))
+		if f.rng.randf() < dt * 14.0:
+			var q3 := _tk_at(c, yaw, f.rng.randf_range(-3.2, 3.0), f.rng.randf_range(1.2, 3.0))
+			f.fx.dust(f.iso.screen(q3, 3.0), f.iso.sort_z(q3, 0.0) + 5, Color(0.42, 0.38, 0.33), 0.9, 1.3)
 	_crush()
 	# önüne çıkanı ezer
 	for z in f.zombies:
@@ -485,6 +542,132 @@ func _truck_drive(k: int, c: Vector2, dt: float) -> void:
 				won += 1
 			f.zed.blast(z, z.pos - dv * f.m(0.8), f.m(2.0), 1.4)
 			f._snd("splat", z.pos, 10.0, -3.0, 0.1, 40)
+
+
+## Fren izi ve kazıntı: tekerlekler yerdeyken siyah lastik, gövde sürürken asfaltta açık renk çizikler. Yerde kalır.
+func _skid(c: Vector2, yaw: float, roll: float, end: bool) -> void:
+	var L: Array = tk["skids"]
+	if L.is_empty():
+		for w in [[2.3, 0.93, 0], [-1.75, 0.88, 0], [2.3, -0.93, 1], [-1.75, -0.88, 1], [3.15, 1.75, 2], [3.05, 3.1, 2], [1.2, 3.15, 2], [-3.3, 3.2, 2], [-3.3, 1.35, 2], [-1.2, 1.2, 2]]:
+			var l := Line2D.new()
+			var tyre: bool = w[2] < 2
+			l.width = 9.5 if tyre else f.rng.randf_range(1.2, 3.4)
+			l.default_color = f.fx._nightc(Color(0.02, 0.019, 0.018, 0.62)) if tyre else f.fx._nightc(Color(0.66, 0.63, 0.58, 0.42))
+			l.material = f.fx.decal_mat
+			l.texture = f.fx.skid_tex(tyre)
+			l.texture_mode = Line2D.LINE_TEXTURE_TILE
+			l.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+			l.joint_mode = Line2D.LINE_JOINT_ROUND
+			f.fx.decal_layer.add_child(l)
+			tk["nodes"].append(l)
+			L.append({"l": l, "w": w})
+	for q in L:
+		var w: Array = q["w"]
+		var on := (st_t > 0.18 and roll < 60.0) if w[2] == 0 else ((st_t > 0.18 and roll < 2.5) if w[2] == 1 else roll > 80.0)
+		if on and not end:
+			(q["l"] as Line2D).add_point(f.iso.screen(_tk_at(c, yaw, w[0], w[1]), 0.0))
+
+
+## Yere vurduğu an: sarsıntı, toz duvarı, camlar, saçılan yük, takılı kalan korna.
+func _truck_hit(c: Vector2, yaw: float) -> void:
+	f.game.sfx.play("truck_crash", 0.0, 0.02)
+	f.game.sfx.play("truck_horn", -9.0, 0.02)
+	f.game.prefs.buzz(260, 1.0)
+	f.fx.shake(7.0)
+	for j in 9:
+		var q := _tk_at(c, yaw, lerpf(-3.4, 3.3, j / 8.0), f.rng.randf_range(2.4, 3.4))
+		f.fx.dust(f.iso.screen(q, 5.0), f.iso.sort_z(q, 0.0) - 2, Color(0.42, 0.37, 0.31), 1.5, 2.0)
+	for j in 4:
+		var q := _tk_at(c, yaw, lerpf(-2.8, 3.2, j / 3.0), 1.0)
+		f.fx.dust(f.iso.screen(q, 3.0), f.iso.sort_z(q, 0.0) + 8, Color(0.42, 0.37, 0.31), 1.1, 1.5)
+		f.fx.debris(f.iso.screen(q, 10.0), f.iso.sort_z(q, 0.0) + 8, "metal", 1.2)
+	_glass(_tk_at(c, yaw, 3.2, 1.6))
+	_glass(_tk_at(c, yaw, 2.6, 2.0))
+	var hd := Vector2.from_angle(PI - deg_to_rad(yaw))
+	var rt := Vector2(-hd.y, hd.x)
+	# kapılar vuruşla açılır: kasalar arkadan ve üstten döküle döküle gelir
+	for j in 20:
+		var kind_: String = ["crate", "cabbage", "cabbage", "crateb", "cabbage", "sack", "crateb", "crate"][j % 8]
+		var at := _tk_at(c, yaw, f.rng.randf_range(-4.0, -3.3), f.rng.randf_range(1.0, 2.9))
+		var v: Vector2 = hd * f.m(f.rng.randf_range(-1.6, 5.2)) + rt * f.m(f.rng.randf_range(-3.6, 1.6))
+		_toss(kind_, at, f.m(f.rng.randf_range(0.4, 1.9)), v, f.m(f.rng.randf_range(0.6, 3.2)), f.rng.randf_range(0.0, 0.5))
+	_toss("hubcap", _tk_at(c, yaw, 2.3, 0.2), f.m(1.2), hd * f.m(5.5) - rt * f.m(3.4), f.m(2.6), 0.0)
+	_toss("mirror", _tk_at(c, yaw, 3.3, 2.0), f.m(0.5), hd * f.m(4.0) + rt * f.m(1.5), f.m(2.8), 0.0)
+	_toss("panel", _tk_at(c, yaw, 3.4, 1.2), f.m(0.6), hd * f.m(3.2) - rt * f.m(1.8), f.m(3.4), 0.0)
+
+
+## Saçılan parça: yerçekimiyle düşer, seker, yuvarlanıp durur.
+func _toss(what: String, at: Vector2, z: float, v: Vector2, vz: float, wait: float) -> void:
+	var cell: float = spill_meta["cell"]
+	var s := Sprite2D.new()
+	s.texture = tk["spill"]
+	s.region_enabled = true
+	s.region_rect = Rect2(0, spill_meta["rows"].find(what) * cell, cell, cell)
+	s.scale = Vector2.ONE / float(spill_meta["scale"])
+	s.flip_h = f.rng.randf() < 0.5
+	s.modulate = f.fx._nightc(Color(1.25, 1.2, 1.12))
+	s.z_as_relative = false
+	s.visible = false
+	f.actor_layer.add_child(s)
+	tk["nodes"].append(s)
+	tk["items"].append({"s": s, "p": at, "z": z, "v": v, "vz": vz, "wait": wait, "r": f.rng.randf() * 7.0, "roll": what in ["cabbage", "hubcap"], "n": 0, "k": what})
+
+
+func _items(dt: float) -> void:
+	var cell: float = spill_meta["cell"]
+	for it in tk["items"]:
+		if it["n"] < 0:
+			continue
+		it["wait"] -= dt
+		if it["wait"] > 0.0:
+			continue
+		var s: Sprite2D = it["s"]
+		s.visible = true
+		it["p"] += it["v"] * dt
+		it["vz"] -= f.m(9.8) * dt
+		it["z"] += it["vz"] * dt
+		var sp: float = (it["v"] as Vector2).length()
+		if it["z"] <= 0.0:
+			it["z"] = 0.0
+			if it["vz"] < -f.m(1.2):
+				it["n"] += 1
+				if it["n"] <= 2:
+					f._snd("bit_tin" if it["k"] in ["hubcap", "mirror", "panel"] else "crate_hit", it["p"], 0.0, -9.0 - 5.0 * it["n"], 0.14, 45)
+				it["vz"] *= -(0.42 if it["roll"] else 0.26)
+				it["v"] *= 0.62
+			else:
+				it["vz"] = 0.0
+				it["v"] = (it["v"] as Vector2).move_toward(Vector2.ZERO, f.m(1.6 if it["roll"] else 6.5) * dt)
+		it["r"] += dt * (3.0 + sp / f.m(1.0) * 3.4)
+		var col := int(it["r"]) % 7
+		if it["z"] <= 0.0 and sp < f.m(0.12):
+			it["n"] = -1
+			if not (it["k"] in ["cabbage"]):
+				col = 7
+		s.region_rect.position.x = col * cell
+		s.position = f.iso.screen(it["p"], f.height_at(it["p"]) + it["z"])
+		s.z_index = f.iso.sort_z(it["p"], 0.0)
+
+
+## Durduktan sonra: üstte kalan tekerlekler yavaşlayarak döner, far titreyip söner, radyatörden buhar fışkırır.
+func _truck_settle(dt: float) -> void:
+	if tk["burnt"]:
+		tk["glow"].visible = false
+		return
+	var gl: Sprite2D = tk["glow"]
+	gl.visible = st_t < 7.0 and (st_t < 1.0 or fmod(sin(f.t * 13.7) * 43.0 + sin(f.t * 3.1) * 17.0, 1.0) > lerpf(-0.6, 0.7, st_t / 7.0))
+	gl.modulate.a = 0.5 * (1.0 - st_t / 9.0)
+	if tk["spin"] > 0.7:
+		tk["spin"] *= exp(-dt * 0.42)
+		tk["ang"] += tk["spin"] * dt
+		var fr: int = tk_meta["spin"][int(rad_to_deg(tk["ang"]) / 15.0) % 4]
+		if fr != tk["f"]:
+			_truck_show(fr, Vector2(tk_meta["path"][fr][0], tk_meta["path"][fr][1]))
+	tk["steam"] -= dt
+	if st_t < 6.5 and tk["steam"] <= 0.0:
+		tk["steam"] = 0.09 + st_t * 0.02
+		var p: Vector2 = tk["engine"]
+		f.fx.steam(f.iso.screen(p, 38.0), f.iso.sort_z(tk["a"], 0.0) + 6, 1.0 - st_t / 8.0)
 
 
 func _truck_rest() -> void:
@@ -499,6 +682,11 @@ func _truck_rest() -> void:
 		var q: Vector2 = tk["a"].lerp(tk["b"], i / 5.0)
 		f.g_obs.append(Vector3(q.x, q.y, f.m(1.15)))
 	_crush()
+	# delinen depodan yola yayılan mazot
+	var foot: Vector2 = tk["tank"] - (Vector2(F["axis"][0][0], F["axis"][0][1]) - Vector2(F["axis"][1][0], F["axis"][1][1])).orthogonal().normalized() * f.m(0.5)
+	var leak: Sprite2D = f.fx.decal(foot, 0.0, 0.2, 0.0, f.fx._nightc(Color(0.02, 0.018, 0.02, 0.85)))
+	leak.texture = f.fx.oil_tex()
+	leak.create_tween().tween_property(leak, "scale", Vector2(1.5, 0.93), 13.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	_say("KASASI AÇILDI: İÇİ DOLU. Yakıt deposuna ateş edersen hepsi birden gider.", Color(1.0, 0.72, 0.36), 4.5)
 
 
@@ -520,8 +708,8 @@ func _under(p: Vector2) -> bool:
 
 func _truck_fires(_dt: float) -> void:
 	var fires: Array = tk["fires"]
-	if fires.is_empty() and st_t > 1.2:
-		_truck_fire("engine", 0.42, "wreck", 34.0)
+	if fires.is_empty() and st_t > 4.2:      # buhar kesilirken motor tutuşur
+		_truck_fire("engine", 0.36, "wreck", 34.0)
 	for n in fires:
 		if is_instance_valid(n):
 			f.fx.flicker(n, f.t)
@@ -552,7 +740,15 @@ func _truck_boom() -> void:
 	f._explode(p, f.m(3.8), 260.0, true, true)
 	f.game.sfx.play("explosion", 0.0, 0.05)
 	f._fire_area(p + Vector2(f.m(0.6), f.m(1.7)), f.m(1.8), 9.0, 30.0)
-	_truck_show(tk_meta["path"].size() - 1, Vector2(tk_meta["path"][-1][0], tk_meta["path"][-1][1]))
+	var bk := int(tk_meta["burnt"])
+	_truck_show(bk, Vector2(tk_meta["path"][bk][0], tk_meta["path"][bk][1]))
+	for it in tk["items"]:      # yakındaki yük kömürleşir, savrulur
+		if (it["p"] as Vector2).distance_to(p) < f.m(4.2):
+			it["s"].modulate = it["s"].modulate.darkened(0.72)
+			var away: Vector2 = ((it["p"] as Vector2) - p).normalized()
+			it["v"] = away * f.m(f.rng.randf_range(2.0, 5.0))
+			it["vz"] = f.m(f.rng.randf_range(2.0, 4.6))
+			it["n"] = 0
 	_truck_fire("tank", 0.62, "wreck", 26.0)
 	_truck_fire("mouth", 0.7, "drum", 14.0)
 
@@ -651,20 +847,94 @@ func hidden(z) -> bool:
 	return z.hid
 
 
+# ------------------------------------------------------------------ gara koşanlar
+func _runners(dt: float) -> void:
+	if run_st == 0:
+		if not (f.t > 6.0 + run_at or (f.t > 12.0 and f.plan_i >= f.plan.size() and f._alive_count() == 0)):
+			return
+		run_st = 1
+		var c0: Dictionary = runners[0]
+		if c0["weapon"] == "sniper":
+			_say("SIRTINDA DÜRBÜNLÜ TÜFEKLE BİRİ KOŞUYOR! Önünü aç, geçide ulaşsın.", Color(0.75, 0.9, 1.0), 4.5)
+		elif runners.size() > 1:
+			_say("İKİ KİŞİ GARA KOŞUYOR! Peşlerindekileri indir.", Color(0.75, 0.9, 1.0), 4.5)
+		else:
+			_say("BİRİ GARA KOŞUYOR! Geçide sağ varırsa sipere geçer.", Color(0.75, 0.9, 1.0), 4.5)
+		f.game.sfx.play("whistle", -10.0, 0.05)
+		f.talk.runner(c0)
+		for i in runners.size():
+			_add_runner(runners[i], i)
+	for g in guests:
+		_guest(g, dt)
+	_gate()
+	bars.queue_redraw()
+	if not guests.any(func(q): return q.alive()):
+		run_st = 2
+		guests.clear()
+		for c in runners:
+			if not joined.has(c["name"]):
+				result.append("%s geçide varamadı." % c["name"])
+
+
+## Sokağın en boş şeridinden girer; giysisi ve silahı siperde göreceğimiz adamınkiyle aynıdır.
+func _add_runner(c: Dictionary, i: int) -> void:
+	var d = f.make_man(c)
+	d.perch = c["weapon"] == "sniper" and not c.has("id")
+	var g := Guest.new()
+	g.d = d
+	g.go = "run"
+	g.low = "flinch"
+	var best := INF
+	for k in [-4.6, -2.4, 0.4, 2.8, 5.0]:
+		var y: float = f.m(k)
+		var w: float = absf(k) * 0.12
+		for z in f.zombies:
+			if z.alive() and absf(z.pos.y - y) < f.m(1.5):
+				w += 1.0
+		for o in guests:
+			w += 3.0 if absf(o.lane - y) < f.m(1.0) else 0.0
+		if w < best:
+			best = w
+			g.lane = y
+	g.pos = Vector2(f.g_quay - f.m(0.3), clampf(g.lane, f.m(-1.6), f.m(1.8)))
+	g.t = -i * 1.3
+	g.speed = f.m(2.35 + 0.15 * i)
+	g.max_hp = 80.0 + 8.0 * f.night_n
+	g.hp = g.max_hp
+	g.view = d.view
+	g.view.set_fade(0.0)
+	g.view.visible = true
+	guests.append(g)
+
+
+## İçeri girdi: koşmayı bırakmadan mevzisine (nişancı kapıdan yukarıya) geçer.
+func _join(g) -> void:
+	joined.append(g.d.member["name"])
+	perch_in = perch_in or g.d.perch
+	var first: bool = not f.defenders.any(func(q): return not q.is_hero)
+	f.join(g.d, g.pos)
+	g.state = "gone"
+	g.view = null
+	if first:
+		_say("ARTIK YALNIZ DEĞİLSİN. %s sipere geçiyor." % f.data.up(String(g.d.member["name"])), Color(0.62, 0.86, 0.42), 4.0)
+	result.append("%s sokaktan koşup geldi, artık bizimle." % g.d.member["name"])
+
+
 # ------------------------------------------------------------------ yaralı grubu
 func _guests(dt: float) -> void:
 	if st == 0:
 		if not _due():
 			return
 		_next(1)
-		_say("CADDENİN UCUNDA YARALILAR VAR. Siperin arkasına sağ ulaştır!", Color(0.75, 0.9, 1.0), 5.0)
+		_say("CADDENİN UCUNDA YARALILAR VAR. Geçide kadar koru: kapı onlara açılacak, ama zombiye de açık kalır!", Color(0.75, 0.9, 1.0), 5.0)
 		f.game.sfx.play("whistle", -10.0, 0.05)
 		for i in GUESTS.size():
 			_add_guest(i)
 	for g in guests:
 		_guest(g, dt)
+	_gate()
 	bars.queue_redraw()
-	if st == 1 and not guests.is_empty() and not guests.any(func(q): return q.out() or q.state == "over"):
+	if st == 1 and not guests.is_empty() and not guests.any(func(q): return q.out()):
 		_next(2)
 		done = true
 		var n: int = guests.size()
@@ -734,7 +1004,7 @@ func hurt_guest(g, amount: float) -> void:
 func _guest(g, dt: float) -> void:
 	g.t += dt
 	g.cry -= dt
-	if g.t < 0.0:
+	if g.t < 0.0 or g.view == null:
 		return
 	var v = g.view
 	v.tick(dt)
@@ -749,16 +1019,18 @@ func _guest(g, dt: float) -> void:
 			if g.state == "walk" and near < f.m(0.75) and g.cry < 1.2:
 				g.state = "cower"
 				g.x0 = f.t
-			elif g.state == "cower" and (near > f.m(1.5) or f.t - g.x0 > 2.4):
+			elif g.state == "cower" and (near > f.m(1.5) or f.t - g.x0 > (2.4 if g.d == null else 0.7)):
 				g.state = "walk"
 				g.cry = 3.4          # çömelip kalmaz: bir süre sonra yine koşar
 			if g.state == "cower":
 				g.anim += dt * 5.0
-				v.pose("cower", g.anim, 180.0, 0.18)
+				v.pose(g.low, g.anim if g.d == null else 1.5 + 0.5 * sin(g.anim * 3.0), 180.0, 0.18)
 			else:
 				var hurry := 1.28 if near < f.m(4.0) else 1.0
-				var to: Vector2 = Vector2(bx + f.m(0.9), g.lane) - g.pos
-				if g.pos.x > bx + f.m(3.0):
+				# kendi şeridinden gelir, son dört metrede geçide yönelir
+				var gy: float = f.bar.gate_y()
+				var to: Vector2 = Vector2(bx + f.m(1.0), gy) - g.pos
+				if g.pos.x > bx + f.m(4.2):
 					to = Vector2(-f.m(3.0), g.lane - g.pos.y)
 				var dv: Vector2 = to.normalized()
 				for o in f.g_obs:
@@ -767,42 +1039,57 @@ func _guest(g, dt: float) -> void:
 					if rel.length() < lim:
 						var tg := Vector2(-rel.y, rel.x).normalized()
 						dv += rel.normalized() * 0.8 + (tg if tg.dot(dv) > 0.0 else -tg) * 0.9
+				if g.d != null:          # koşan, önüne çıkan zombinin boş yanından dolanır
+					for z in f.zombies:
+						if z.alive() and not z.hid and z.pos.x < g.pos.x + f.m(0.4):
+							var rz: Vector2 = g.pos - z.pos
+							var lz: float = z.r + f.m(1.7)
+							if rz.length() < lz:
+								dv += Vector2(rz.x * 0.3, rz.y + signf(rz.y + 0.01) * f.m(0.4)).normalized() * 1.7 * (1.0 - rz.length() / lz)
 				g.face = g.face.lerp(dv.normalized(), minf(1.0, dt * 4.0)).normalized()
 				var mv: float = g.speed * hurry * dt
 				g.pos += g.face * mv
 				g.pos.y = clampf(g.pos.y, f.g_by0 + 12.0, f.g_by1 - 12.0)
 				g.z = f.height_at(g.pos)
-				var c: Dictionary = v.sh.clips["walk"]
-				var stride: float = float(c.get("stride", 0.8)) * f.PM
-				g.anim += mv / stride * float(c["n"])
-				v.pose("walk", g.anim, rad_to_deg(g.face.angle()), 0.12)
-				if g.pos.x < bx + f.m(1.0) and absf(g.pos.y - g.lane) < f.m(0.8):
-					g.state = "over"
+				_stride(g, mv)
+				if g.pos.x < bx + f.m(1.35) and absf(g.pos.y - gy) < f.m(0.9):
+					g.state = "pass" if f.bar.passable(gy) else "wait"
+					g.t = 1.0
+		"wait":      # kapı kapalı: duvarın dibine çömelir
+			g.anim += dt * 4.0
+			v.pose(g.low if g.d == null else "duck", g.anim, 180.0 if g.d == null else rad_to_deg((g.pos - Vector2(bx - f.m(2.0), g.pos.y)).angle()), 0.2)
+			if f.bar.passable(f.bar.gate_y()):
+				g.state = "pass"
+		"pass":      # kanadın önünden içeri: tek sıra, geçidin ortasından
+			var gy2: float = f.bar.gate_y()
+			var ahead := false
+			for o in guests:
+				if o != g and o.state == "pass" and o.pos.x < g.pos.x and g.pos.x - o.pos.x < f.m(0.62):
+					ahead = true
+			if not f.bar.passable(gy2) and g.pos.x > bx + f.m(0.5):
+				g.state = "wait"
+			else:
+				_go(g, Vector2(bx - f.m(1.0), gy2) if absf(g.pos.y - gy2) < f.m(0.3) or g.pos.x < bx + f.m(0.4) else Vector2(bx + f.m(0.75), gy2), 0.35 if ahead else 1.25, dt)
+				if g.pos.x < bx - f.m(0.9):
+					g.state = "in"
 					g.t = 0.0
-					g.x0 = g.pos.x
-		"over":      # siperin üstünden içeri alınır
-			var e: float = clampf(g.t / 1.5, 0.0, 1.0)
-			g.pos.x = lerpf(g.x0, bx - f.m(1.1), smoothstep(0.0, 1.0, e))
-			g.z = f.height_at(g.pos) + sin(e * PI) * f.m(1.0 + 0.12 * f.bar.tier)
-			g.anim += dt * 11.0
-			v.pose("walk", g.anim, 180.0, 0.12)
-			if e >= 1.0:
-				g.state = "in"
-				g.t = 0.0
-				won += 1
-				g.z = f.height_at(g.pos)
-				f.fx.popup(f.iso.screen(g.pos, 0.0) + Vector2(0, -74), "KURTULDU", Color(0.62, 0.9, 0.5), 16, 34)
-				f.game.sfx.play("scrap", -8.0, 0.05)
-		"in":      # avludan gara doğru yürür, gözden kaybolur
-			var mv2: float = g.speed * dt
-			var tg := Vector2(f.g_xt + f.m(0.5), f.m(1.2) if g.pos.y > 0.0 else -f.m(0.8))
-			var d2: Vector2 = (tg - g.pos).normalized()
-			g.pos += d2 * mv2
-			g.z = f.height_at(g.pos)
-			g.anim += mv2 / (0.8 * f.PM) * 12.0
-			v.pose("walk", g.anim, rad_to_deg(d2.angle()), 0.12)
-			v.set_fade(clampf(1.0 - (g.t - 2.2) / 0.9, 0.0, 1.0))
-			if g.t > 3.2:
+					g.leg = 0
+					f.fx.popup(f.iso.screen(g.pos, 0.0) + Vector2(0, -74), "KURTULDU", Color(0.62, 0.9, 0.5), 16, 34)
+					f.game.sfx.play("scrap", -8.0, 0.05)
+					if g.d != null:
+						_join(g)
+						return
+					won += 1
+		"in":      # avludan merdivene, terastan gar kapısına; içeri girince gözden kaybolur
+			var sm: float = f.stair_mid()
+			var door := Vector2(f.L["door"][0], f.L["door"][1])
+			var way := [Vector2(f.g_xs + f.m(0.4), sm), Vector2(f.g_xt - f.m(0.35), sm), door]
+			if g.pos.distance_to(way[g.leg]) < f.m(0.22) and g.leg < 2:
+				g.leg += 1
+			_go(g, way[g.leg], 1.3, dt)
+			var left: float = g.pos.distance_to(door) if g.leg == 2 else INF
+			v.set_fade(clampf((left - f.m(0.15)) / f.m(0.6), 0.0, 1.0))
+			if left < f.m(0.2):
 				g.state = "gone"
 				v.visible = false
 				v.set_shadow(false)
@@ -813,6 +1100,48 @@ func _guest(g, dt: float) -> void:
 		"gone":
 			return
 	v.place(f.iso, g.pos, g.z)
+
+
+func _go(g, to: Vector2, k: float, dt: float) -> void:
+	var d: Vector2 = to - g.pos
+	if d.length() > 1.0:
+		g.face = g.face.lerp(d.normalized(), minf(1.0, dt * 7.0)).normalized()
+	var mv: float = minf(g.speed * k * dt, d.length())
+	g.pos += d.normalized() * mv
+	g.z = f.height_at(g.pos)
+	_stride(g, mv)
+
+
+## Adım: gidilen yol kadar kare (ayak yerde kaymaz).
+func _stride(g, mv: float) -> void:
+	var c: Dictionary = g.view.sh.clips[g.go]
+	var sd := float(c.get("stride", 0.0))      # savunmacı sayfasında adım boyu yazılı değildir (0)
+	if sd < 0.05:
+		sd = 0.8 if g.go == "walk" else 1.875
+	g.anim += mv / (sd * f.PM) * float(c["n"])
+	g.view.pose(g.go, g.anim, rad_to_deg(g.face.angle()), 0.12)
+
+
+## Geçit yalnız kurtulan yaklaşınca ve kapının önü boşken açılır; açık kaldığı sürece zombi de girebilir. İçeri
+## giren kapıda beklemez, son kişi geçince ya da zombi kapıya dayanınca kanat kapanır.
+func _gate() -> void:
+	var gp := Vector2(f.g_bx, f.bar.gate_y())
+	var near := INF              # kapıya en yakın kurtulan ve zombi
+	var inside_ := false
+	for g in guests:
+		if g.out():
+			near = minf(near, g.pos.distance_to(gp))
+			inside_ = inside_ or (g.state == "pass" and g.pos.x < gp.x + f.m(0.55))
+	var zd := INF
+	for z in f.zombies:
+		if z.alive() and not z.hid and z.pos.x > gp.x - f.m(0.5):
+			zd = minf(zd, z.pos.distance_to(gp) - z.r)
+	if inside_:
+		f.bar.set_gate(true)
+	elif f.bar.gate_want > 0.5:
+		f.bar.set_gate(near < f.m(3.6) and zd > f.m(0.9))
+	else:
+		f.bar.set_gate(near < f.m(2.7) and zd > f.m(1.8))
 
 
 func _draw_bars() -> void:

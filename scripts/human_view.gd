@@ -26,6 +26,18 @@ var _k := -1.0
 var _fl := Color(1, 1, 1, 0)
 var size_k := 1.0
 var _fade := 1.0
+# nişan: sayfada 20 derecede bir yön var; aradaki fark tüfeği, kolları ve omzu omuz ekseninde döndürerek kapatılır
+const TWIST := {"aim": 0, "fire": 0, "aim_hi": 0, "fire_hi": 0, "perch_aim": 0, "perch_fire": 0, "rise": -1, "rise_hi": -1}
+const TW_MAX := 0.3         # radyan: iki yönün ortasındaki en büyük fark ve aşağı eğim
+const GUN_LEN := {"_smg": 0.62, "_shotgun": 0.86, "_lmg": 1.0, "_sniper": 1.06, "_glauncher": 0.62, "_flame": 0.9}
+var _iso
+var aim_p := Vector2.INF    # namlunun baktığı yer (tuval); INF: sayfadaki hâli
+var aim_k := 0.0            # dönüşün payı (kalkarken 0'dan 1'e)
+var fade_c := ""
+var fade_d := 0
+var _tw := Vector2.ZERO
+var _pa := Vector4.ZERO
+var _pb := Vector4.ZERO
 
 
 func setup(sheet, with_shadow := true) -> void:
@@ -64,6 +76,10 @@ func use_sheet(sheet) -> void:
 	fa = -1
 	_ra = -2
 	_rb = -2
+	_pa = Vector4.ZERO
+	_pb = Vector4.ZERO
+	mat.set_shader_parameter("twa", _pa)
+	mat.set_shader_parameter("twb", _pb)
 
 
 func set_size_k(s: float) -> void:
@@ -108,6 +124,8 @@ func pose(c: String, f: float, a: float, xf := 0.09) -> void:
 	var same := c == clip
 	var nd := _dir_of(q, a, same)
 	if (not same or nd != dir_i) and fa >= 0 and xf > 0.0:
+		fade_c = clip
+		fade_d = dir_i
 		fade_from = fb if k > 0.5 and fb >= 0 else fa
 		fade = xf
 		fade_t = 0.0
@@ -174,8 +192,9 @@ func _push() -> void:
 		mat.set_shader_parameter("oab", Vector4(ax, ay, bx, by))
 		var x0 := minf(ax, bx)
 		var y0 := minf(ay, by)
-		offset = Vector2(x0, y0)
-		region_rect = Rect2(0, 0, maxf(ax + t[i + 2], bx + t[j + 2]) - x0, maxf(ay + t[i + 3], by + t[j + 3]) - y0)
+		var pad := 18.0 if TWIST.has(clip) else 0.0      # dönen namlu karenin dışına taşar
+		offset = Vector2(x0 - pad, y0 - pad)
+		region_rect = Rect2(0, 0, maxf(ax + t[i + 2], bx + t[j + 2]) - x0 + pad * 2.0, maxf(ay + t[i + 3], by + t[j + 3]) - y0 + pad * 2.0)
 		if shadow_spr:
 			shadow_spr.offset = offset
 			shadow_spr.region_rect = region_rect
@@ -185,6 +204,51 @@ func _push() -> void:
 	if fl != _flow:
 		_flow = fl
 		mat.set_shader_parameter("flow_on", fl)
+	if aim_k > 0.0 or _tw != Vector2.ZERO:
+		var tb := _twist(clip, dir_i)
+		var ta := _twist(fade_c, fade_d) if fade > 0.0 and fade_from >= 0 else tb
+		if ta != _pa or tb != _pb:
+			_pa = ta
+			_pb = tb
+			_tw = Vector2(ta.w, tb.w)
+			mat.set_shader_parameter("twa", Vector4(ta.x * sh.ss, ta.y * sh.ss, ta.z, ta.w))
+			mat.set_shader_parameter("twb", Vector4(tb.x * sh.ss, tb.y * sh.ss, tb.z, tb.w))
+
+
+## Omuzdan namlu ucuna uzaklık (m).
+func _gun_len() -> float:
+	for k in GUN_LEN:
+		if String(sh.name).ends_with(k):
+			return GUN_LEN[k]
+	return 0.88
+
+
+## Omuz ekseni ve dönüş: x, y omuz (çapaya göre, oyun pikseli), z silahın sayfadaki ekran açısı, w eklenecek açı.
+func _twist(c: String, di: int) -> Vector4:
+	if not TWIST.has(c) or not sh.pt_i.has("lz") or aim_k <= 0.0 or aim_p.x == INF:
+		return Vector4.ZERO
+	var key := di * 16 + TWIST.keys().find(c)
+	var ax = sh.axis.get(key)
+	if ax == null:
+		if _iso == null:
+			return Vector4.ZERO
+		var q: Dictionary = sh.clips[c]
+		var i: int = ((q["f0"] + di * q["n"] + (q["n"] - 1 if TWIST[c] < 0 else 0)) * sh.pt_n + sh.pt_i["mz"]) * 2
+		# namlu ekseni: sayfadaki tüfek yere paraleldir, ekrandaki yönü izdüşümden bulunur; omuz namlunun bir tüfek boyu gerisinde
+		var g: Vector2 = _iso.screen(Vector2.from_angle(deg_to_rad(q["a0"] + q["da"] * di))) * _iso.px_per_m * _gun_len()
+		if c.begins_with("perch"):
+			g += Vector2(0, 0.09 * g.length())
+		ax = Vector3(sh.pts[i] / 16.0 - g.x, sh.pts[i + 1] / 16.0 - g.y, g.angle())
+		sh.axis[key] = ax
+	var piv := Vector2(ax.x, ax.y)
+	var to := (aim_p - position) / size_k - piv
+	if to.length_squared() < 900.0:
+		return Vector4.ZERO
+	return Vector4(ax.x, ax.y, ax.z, clampf(angle_difference(ax.z, to.angle()), -TW_MAX, TW_MAX) * aim_k)
+
+
+func _turned(p: Vector2, tw: Vector4) -> Vector2:
+	return p if tw.w == 0.0 else Vector2(tw.x, tw.y) + (p - Vector2(tw.x, tw.y)).rotated(tw.w)
 
 
 ## Ölçülmüş nokta (ekran). Kare geçişinde iki karenin ortası alınır.
@@ -197,7 +261,10 @@ func point(nm: String) -> Variant:
 	var p := Vector2(sh.pts[i], sh.pts[i + 1])
 	if p.x > 32000:
 		return null
-	return position + p.lerp(Vector2(sh.pts[j], sh.pts[j + 1]), k) * size_k / 16.0
+	p = p.lerp(Vector2(sh.pts[j], sh.pts[j + 1]), k) / 16.0
+	if _pb.w != 0.0 and (nm == "mz" or nm == "lz"):
+		p = _turned(p, _pb)
+	return position + p * size_k
 
 
 ## Belirli bir klip karesindeki nokta (o an gösterilmese de): ör. nişan karesindeki namlu ucu.
@@ -205,8 +272,12 @@ func point_at(nm: String, c: String, f: int, a: float) -> Variant:
 	if not sh.pt_i.has(nm) or not sh.clips.has(c):
 		return null
 	var q: Dictionary = sh.clips[c]
-	var i: int = ((q["f0"] + _dir_of(q, a, c == clip) * q["n"] + clampi(f, 0, q["n"] - 1)) * sh.pt_n + sh.pt_i[nm]) * 2
-	return position + Vector2(sh.pts[i], sh.pts[i + 1]) * size_k / 16.0
+	var di := _dir_of(q, a, c == clip)
+	var i: int = ((q["f0"] + di * q["n"] + clampi(f, 0, q["n"] - 1)) * sh.pt_n + sh.pt_i[nm]) * 2
+	var p := Vector2(sh.pts[i], sh.pts[i + 1]) / 16.0
+	if aim_k > 0.0 and (nm == "mz" or nm == "lz"):
+		p = _turned(p, _twist(c, di))
+	return position + p * size_k
 
 
 ## ActorView ile aynı ad: lazer çıkışı ve namlu için.
@@ -215,6 +286,7 @@ func gun_point(nm: String, _f := -1) -> Variant:
 
 
 func place(iso, wpos: Vector2, z: float) -> void:
+	_iso = iso
 	position = iso.screen(wpos, z)
 	z_index = iso.sort_z(wpos, z)
 	if shadow_spr:

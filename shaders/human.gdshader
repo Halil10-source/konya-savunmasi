@@ -20,6 +20,8 @@ uniform vec4 rb;
 uniform vec4 oab;                     // A ve B karelerinin çapaya göre sol üstü
 uniform float k = 0.0;                // A -> B geçişi
 uniform float flow_on = 0.0;
+uniform vec4 twa = vec4(0.0);         // nişan dönüşü: omuz x, y, silahın kare içindeki açısı, eklenecek açı (A ve B karesi)
+uniform vec4 twb = vec4(0.0);
 uniform float foot_z = 0.0;
 uniform float bias = 12.0;
 // penceredeki adam: x sol pervazın kenarı, y denizliğin oradaki ekran yüksekliği, z denizliğin eğimi, w tüfeğin torbaya
@@ -122,9 +124,22 @@ float scene_at(ivec2 i, ivec2 mx) {
 	return dec(texelFetch(map_depth, clamp(i, ivec2(0), mx), 0)) * iso_params.w + iso_params.z;
 }
 
+// Tüfek, kollar ve baş omuz ekseninde döner; bacak ve bel yerinde kalır
+vec2 turn(vec2 p, vec4 tw) {
+	vec2 d = p - tw.xy;
+	float c = cos(tw.w); float s = sin(tw.w);
+	vec2 r = vec2(c * d.x + s * d.y, c * d.y - s * d.x);
+	vec2 ax = vec2(cos(tw.z), sin(tw.z));
+	float fw = dot(r, ax);
+	float dn = r.y - ax.y * fw;      // silah ekseninin ekranda ne kadar altında
+	float w = smoothstep(-9.0, 14.0, fw) * (1.0 - smoothstep(20.0, 40.0, dn));
+	c = cos(tw.w * w); s = sin(tw.w * w);
+	return tw.xy + vec2(c * d.x + s * d.y, c * d.y - s * d.x);
+}
+
 void fragment() {
-	vec2 qa = lp - oab.xy;
-	vec2 qb = lp - oab.zw;
+	vec2 qa = (twa.w != 0.0 ? turn(lp, twa) : lp) - oab.xy;
+	vec2 qb = (twb.w != 0.0 ? turn(lp, twb) : lp) - oab.zw;
 	vec2 mv = vec2(0.0);
 	if (flow_on > 0.5) {
 		vec2 lo = vec2(2.5); 

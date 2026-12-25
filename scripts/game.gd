@@ -102,6 +102,7 @@ func _ready() -> void:
 	endless.setup(self)
 	career = Career.new()
 	career.setup(self)
+	Prefs.early_lang()
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -376,6 +377,15 @@ func _new_member(i: int) -> Dictionary:
 
 func crew() -> Array:
 	return state.get("crew", [])
+
+
+## Camdaki nişancı: ekip listesinde değildir, sefere gitmez. Adı kayıtta durur. Sırt çantasız çizim: çanta pencere kenarına taşar.
+func perch_member() -> Dictionary:
+	if not state.has("perch_name"):
+		var used: Array = crew().map(func(c): return c["name"])
+		var pool: Array = data.NAMES_M.filter(func(q): return not used.has(q))
+		state["perch_name"] = pool[randi() % pool.size()]
+	return {"body": "survivor1", "weapon": "sniper", "xp": 400, "name": state["perch_name"]}
 
 
 func weapon_unlocked(w: String) -> bool:
@@ -686,7 +696,7 @@ func _migrate() -> void:
 	if int(state["lv"].get("bombaatar", 0)) > 1:
 		state["lv"]["bombaatar"] = 1
 		state["lv"]["havan"] = 1
-	if state["crew"].is_empty():
+	if state["crew"].is_empty() and not state.has("perch"):      # eski kayıt: ekipsiz kalmasın
 		state["crew"].append(_new_member(0))
 
 
@@ -711,8 +721,8 @@ func _read_save() -> Dictionary:
 
 func new_game(diff := 1) -> void:
 	state = _default_state()
+	state["perch"] = false      # kahraman yalnız başlar; ekip sokaktan geldikçe büyür (special.gd)
 	set_difficulty(diff, false)
-	_migrate()
 	hud.fade_through(Color(0, 0, 0), func():
 		_enter_day()
 		hud.toast("Haydarpaşa Garı. Gece gelmeden siperi güçlendir.", Color(1, 0.85, 0.6), 4.0))
@@ -733,6 +743,19 @@ func continue_game() -> void:
 # ------------------------------------------------------------------ zorluk, duraklatma, geri tuşu
 func difficulty() -> int:
 	return clampi(int(state.get("diff", 1)), 0, data.DIFFS.size() - 1)
+
+
+## Dil ayarı: bütün yazılar yerinde değişir, telsiz sesi de o dile geçer.
+func set_lang(l: String) -> void:
+	prefs.Lang.setup(l)
+	prefs.put("lang", l)
+	if mode == "title":
+		hud.show_title(has_save())
+	elif mode == "day":
+		hud.refresh_day()
+	back.refresh_labels()
+	hud.menu.redraw()
+
 
 
 func set_difficulty(i: int, keep := true) -> void:
@@ -952,10 +975,13 @@ func _on_night_end(won: bool) -> void:
 	# sabah: yarı onarım bedava, yeni gelen
 	for i in state["bar_hp"].size():
 		state["bar_hp"][i] = minf(1.0, float(state["bar_hp"][i]) + 0.25)
-	if crew().size() < capacity():
+	if front.special.perch_in:
+		state["perch"] = true
+	# ekip geceleri sokaktan gelenlerle büyür; tek başına kalana sabah biri kapıyı çalar, yaralı grubundan biri silah ister
+	if crew().size() < capacity() and ((crew().is_empty() and n >= 2) or (front.special.kind == "yarali" and front.special.won > 0)):
 		var nc := _new_member(int(state.get("crew_seq", 0)))
 		state["crew"].append(nc)
-		extra.append("Sabah %s garın kapısına geldi (%s)." % [nc["name"], data.TRADES.get(nc["body"], "")])
+		extra.append(("Sabah %s garın kapısına geldi (%s)." if front.special.kind != "yarali" else "Yaralılardan %s silah istedi (%s).") % [nc["name"], data.TRADES.get(nc["body"], "")])
 	# tren parçası: her sabah 1, hurdacı ekibi şansı, gece düşen parçalar
 	var pg: int = 1 + int(front.stats.get("parts", 0))
 	for k in lv("hurdaci"):
@@ -1065,10 +1091,7 @@ func buy(uid: String) -> void:
 	elif uid == "tel":
 		state["wire_hp"] = []
 	elif uid == "kapasite":
-		var nc := _new_member(int(state.get("crew_seq", 0)))
-		state["crew"].append(nc)
-		hud.toast("%s ekibe katıldı." % nc["name"], Color(0.9, 0.95, 1.0))
-		back.sync_crew()
+		hud.toast("Yatak hazır. Işığımızı gören biri bu gece gara koşabilir.", Color(0.9, 0.95, 1.0), 3.0)
 	elif u.has("w") and uid.begins_with("w_"):
 		hud.toast("Yeni silah: %s. Koğuştan ekibe dağıt." % data.WEAPONS[u["w"]]["name"], Color(1, 0.85, 0.5), 3.0)
 	hud.bought = uid

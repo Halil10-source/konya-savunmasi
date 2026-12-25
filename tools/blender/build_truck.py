@@ -1,10 +1,13 @@
 """Son Tren: Haydarpaşa — devrilen kamyon gecesi: caddenin ucundan gelen kapalı kasa kamyon savrulur, yan yatar, sürüklenir.
 
-Yol sabittir; her kare kendi yerinde, ön sahnenin gündüzü ve gerçek gece ışıklarıyla (kule projektörü, teras ışıldağı, ay)
-çizilir, gölgesi yakalayıcı düzlemden gelir. Çıktı: <out>/truck.png (gündüz rengi, gece alfa), truck_n.png (gece), truck.json
-(kare dikdörtgenleri, çapa, yol, yatan gövdenin ayak izi, yakıt deposu ve kasa ağzı).
+Hareket saniyede 20 kare hesaplanır: gövde ters sarkaç gibi giderek hızlanarak devrilir, yere vurunca seker, sürtünerek durur;
+tekerlekler yola göre döner, devrildikten sonra boşta döner. Her kare kendi yerinde, hareket bulanıklığıyla, ön sahnenin gündüzü
+ve gerçek gece ışıklarıyla (kule projektörü, teras ışıldağı, ay) çizilir, gölgesi yakalayıcı düzlemden gelir.
+Çıktı: <out>/truck.png (gündüz rengi, gece alfa), truck_n.png (gece), truck.json (kare dikdörtgenleri, çapa, yol, dönen
+tekerlek kareleri, yatan gövdenin ayak izi, yakıt deposu ve kasa ağzı). --spill: saçılan yük (sebze kasaları) spill.png.
 
-Kullanım: python build_truck.py --out assets/fx [--scale 1.6] [--samples 40] [--frames 0,9]
+Kullanım: python build_truck.py --out assets/fx [--scale 1.6] [--samples 40] [--part 0/2] [--frames 0,9] [--spill]
+Kareler <tmp> klasöründe birikir; --part ile paylaşılıp çizildikten sonra seçeneksiz çalıştırma atlası kurar.
 """
 import sys, os, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +23,8 @@ ap.add_argument("--scale", type=float, default=1.6)
 ap.add_argument("--samples", type=int, default=40)
 ap.add_argument("--frames", default="")
 ap.add_argument("--tmp", default="")
+ap.add_argument("--part", default="")
+ap.add_argument("--spill", action="store_true")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 os.makedirs(args.out, exist_ok=True)
 TMP = args.tmp or os.path.join(args.out, "_truck"); os.makedirs(TMP, exist_ok=True)
@@ -37,13 +42,67 @@ common._obj_vec = _vec
 street.materials(MAT, m, {"burn": [], "rubble": []})
 P = street.painted
 MAT.update({
-    "cab": P("tr_cab", (0.05, 0.13, 0.17), 0.36, chip=1.5, dust=0.45), "box": P("tr_box", (0.50, 0.47, 0.38), 0.33, chip=1.3, dust=0.55), "rib": P("tr_rib", (0.40, 0.375, 0.30), 0.42, chip=1.8, dust=0.5),
+    "cab": P("tr_cab", (0.05, 0.125, 0.155), 0.27, chip=2.3, dust=0.6), "box": P("tr_box", (0.42, 0.395, 0.32), 0.24, chip=2.1, dust=0.7), "rib": P("tr_rib", (0.36, 0.335, 0.27), 0.36, chip=2.6, dust=0.6),
     "roofb": P("tr_roof", (0.36, 0.35, 0.31), 0.44, chip=1.0, dust=0.8), "frame": mat_pbr("tr_frame", "rusty_metal_03", 0.9, (0.27, 0.22, 0.19), 0.6, metal=0.3), "under": mat_pbr("tr_under", "burned_ground_01", 1.1, (0.42, 0.38, 0.34), 0.5),
     "glass": mat_simple("tr_glass", (0.02, 0.026, 0.028), 0.08, noise_amt=0.2), "rubber": mat_simple("tr_rubber", (0.014, 0.014, 0.014), 0.8, noise_amt=0.2),
     "chrome": mat_pbr("tr_chrome", "rusty_metal_02", 0.8, (0.62, 0.6, 0.57), 0.3, metal=0.8), "wood": mat_pbr("tr_wood", "weathered_planks", 1.2, (0.5, 0.42, 0.34), 0.5), "tank": P("tr_tank", (0.24, 0.24, 0.23), 0.4, chip=2.0),
     "lampon": mat_emit("tr_lampon", (1.0, 0.86, 0.62), 0.6, 30.0), "tail": mat_simple("tr_tail", (0.25, 0.012, 0.01), 0.25), "amber": mat_simple("tr_amber", (0.4, 0.14, 0.01), 0.3), "black": mat_simple("tr_black", (0.01, 0.0095, 0.009), 0.95, noise_amt=0.3),
     "sign": paint_mat("tr_sign", (0.20, 0.03, 0.02), 0.45), "burn": mat_pbr("tr_burn", "rusty_metal_03", 0.9, (0.20, 0.135, 0.105), 0.55, metal=0.15), "ash": mat_pbr("tr_ash", "burned_ground_01", 0.8, (0.34, 0.32, 0.31), 0.3),
 })
+
+
+def bloody(mat, x0=2.75, x1=3.25, z1=1.75):
+    """Önüne çıkanı ezmiş kamyon: burnunda, tamponunda ve camın altında sıçramış, süzülmüş koyu kan."""
+    nt = mat.node_tree; b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"); N, Lk = nt.nodes.new, nt.links.new
+    tc = N("ShaderNodeTexCoord"); sp = N("ShaderNodeSeparateXYZ"); Lk(tc.outputs["Object"], sp.inputs[0])
+
+    def mr(o, a, b_):
+        q = N("ShaderNodeMapRange"); q.inputs["From Min"].default_value = a; q.inputs["From Max"].default_value = b_; Lk(o, q.inputs[0]); return q.outputs[0]
+
+    def mul(a, b_):
+        q = N("ShaderNodeMath"); q.operation = "MULTIPLY"; Lk(a, q.inputs[0]); Lk(b_, q.inputs[1]); return q.outputs[0]
+    st_ = N("ShaderNodeMapping"); st_.inputs["Scale"].default_value = (3.2, 3.2, 1.1); Lk(tc.outputs["Object"], st_.inputs[0])       # aşağı süzülme: z boyunca uzamış leke
+    ns = N("ShaderNodeTexNoise"); ns.inputs["Scale"].default_value = 1.5; ns.inputs["Detail"].default_value = 8; ns.inputs["Roughness"].default_value = 0.68; Lk(st_.outputs[0], ns.inputs["Vector"])
+    k = mul(mul(mr(sp.outputs[0], x0, x1), mr(sp.outputs[2], z1, z1 - 0.7)), mr(ns.outputs["Fac"], 0.47, 0.56))
+    for inp, val in (("Base Color", (0.055, 0.004, 0.003, 1)), ("Roughness", 0.24)):
+        t = b.inputs[inp]; col = inp == "Base Color"; mx = N("ShaderNodeMix"); mx.data_type = "RGBA" if col else "FLOAT"; a_, b2, o_ = (6, 7, 2) if col else (2, 3, 0)
+        if t.is_linked:
+            Lk(t.links[0].from_socket, mx.inputs[a_])
+        else:
+            mx.inputs[a_].default_value = t.default_value
+        mx.inputs[b2].default_value = val; Lk(k, mx.inputs[0]); Lk(mx.outputs[o_], t)
+
+
+def grime(mat, k=1.0):
+    """Yıllarca yıkanmamış kasa: saçaklardan aşağı inen pas ve kir akıntısı, eteklerde sıçramış kuru çamur, köşelerde is."""
+    nt = mat.node_tree; b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"); N, Lk = nt.nodes.new, nt.links.new
+    tc = N("ShaderNodeTexCoord"); sp = N("ShaderNodeSeparateXYZ"); Lk(tc.outputs["Object"], sp.inputs[0])
+
+    def noise_(scl, sz, det=8):
+        q = N("ShaderNodeMapping"); q.inputs["Scale"].default_value = scl; Lk(tc.outputs["Object"], q.inputs[0]); n = N("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = sz; n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = 0.66; Lk(q.outputs[0], n.inputs["Vector"]); return n.outputs["Fac"]
+
+    def rng_(o, a, b_, c=0.0, d=1.0):
+        q = N("ShaderNodeMapRange"); q.inputs["From Min"].default_value = a; q.inputs["From Max"].default_value = b_; q.inputs["To Min"].default_value = c; q.inputs["To Max"].default_value = d; Lk(o, q.inputs[0]); return q.outputs[0]
+
+    def op(o, a, b_):
+        q = N("ShaderNodeMath"); q.operation = o; q.use_clamp = True; Lk(a, q.inputs[0]); Lk(b_, q.inputs[1]); return q.outputs[0]
+    t = b.inputs["Base Color"]; src = t.links[0].from_socket if t.is_linked else None
+    for fac, col in ((op("MULTIPLY", rng_(noise_((5.5, 5.5, 0.35), 1.6), 0.46, 0.66), rng_(noise_((1, 1, 1), 1.3), 0.36, 0.6, 0.0, 0.85 * k)), (0.075, 0.055, 0.04, 1)),
+                     (op("MULTIPLY", rng_(noise_((9, 9, 0.5), 1.4), 0.55, 0.64), rng_(noise_((1, 1, 1), 2.1), 0.45, 0.62, 0.0, 0.8 * k)), (0.15, 0.062, 0.026, 1)),
+                     (op("MULTIPLY", rng_(sp.outputs[2], 1.75, 0.85), rng_(noise_((1, 1, 1), 3.4), 0.36, 0.62, 0.1, 0.95 * k)), (0.10, 0.082, 0.062, 1))):
+        mx = N("ShaderNodeMix"); mx.data_type = "RGBA"; Lk(fac, mx.inputs[0]); mx.inputs[7].default_value = col
+        if src:
+            Lk(src, mx.inputs[6])
+        else:
+            mx.inputs[6].default_value = t.default_value
+        src = mx.outputs[2]
+    Lk(src, t)
+
+
+for q in ("box", "rib", "cab", "roofb", "tank", "sign"):
+    grime(MAT[q])
+for q in ("cab", "chrome"):
+    bloody(MAT[q])
 
 
 # ------------------------------------------------------------------ kamyon: x ileri, y sağ yan (oyunun y'si), z yukarı; metre
@@ -58,6 +117,8 @@ def baked(objs, name, warp=None, hide=()):
         if warp:
             n = len(me.vertices); co = np.empty(n * 3); me.vertices.foreach_get("co", co); co = warp(co.reshape(-1, 3)); me.vertices.foreach_set("co", co.ravel()); me.update()
         q = bpy.data.objects.new(name + "_" + o.name, me); sc.collection.objects.link(q); q.parent = root
+        if o.get("whl"):                 # tekerlek parçası: kendi ekseninde dönebilsin
+            c = Vector(o["whl"]); me.transform(Matrix.Translation(-c)); q.location = c; q["whl"] = 1
     return root
 
 
@@ -96,7 +157,10 @@ def wheel(x, y, w=0.27, r=0.47, out=1, bare=False):
     L.append(cyl_obj("hubc", x, y + out * w * 0.5, r, r * 0.2, 0.12, MAT["frame"], "y", 14, 0.015))
     for k in range(6):
         a = k * math.pi / 3
-        L.append(cyl_obj("nut", x + math.cos(a) * r * 0.31, y + out * w * 0.47, r + math.sin(a) * r * 0.31, 0.022, 0.05, MAT["chrome"], "y", 6))
+        L.append(cyl_obj("nut", x + math.cos(a) * r * 0.31, y + out * w * 0.47, r + math.sin(a) * r * 0.31, 0.022, 0.05, MAT["frame"], "y", 6))
+        L.append(cyl_obj("whole", x + math.cos(a + 0.5) * r * 0.43, y + out * w * 0.455, r + math.sin(a + 0.5) * r * 0.43, 0.034, 0.02, MAT["black"], "y", 10))       # jant delikleri: dönüş seçilsin
+    for o in L:
+        o["whl"] = (x, -y, r)
     return L
 
 
@@ -295,16 +359,77 @@ ROOTS = {
 
 # ------------------------------------------------------------------ yol: konum (m), yön sapması ve yatış (derece), zaman (sn)
 # yön 180 = gara doğru; sola (kameraya) kırar, sağ yanına (kuzeye) devrilir
-KEYS = [("drive", 23.0, -0.55, 0, 0, 0.0), ("drive", 19.6, -0.50, 5, 2, 0.36), ("drive", 18.2, -0.36, 12, 7, 0.52), ("tip", 17.0, -0.16, 19, 17, 0.66), ("tip", 15.9, 0.06, 25, 32, 0.80), ("tip", 14.9, 0.26, 29, 52, 0.94),
-        ("tip", 14.0, 0.42, 32, 74, 1.07), ("down", 13.3, 0.54, 34, 91, 1.18), ("down", 12.6, 0.66, 36, 86, 1.32), ("down", 12.0, 0.75, 37.5, 90, 1.47), ("burnt", 12.0, 0.75, 37.5, 90, 99.0)]
+X1, Y0, Y1, YAW1 = 12.0, -0.55, 0.75, 37.5              # durduğu yer
+V0, T_TIP, T_HIT, T_END = 10.6, 0.34, 1.22, 2.36        # hız (m/s), devrilmeye başlama, yere vurma, durma
+
+
+def motion(t):
+    """t anında (x, y, yön, yatış, yükselme, tekerlek açısı, hız). Yolun sonu hep aynı noktadır (oyundaki engel sabit)."""
+    vh = 7.4                                              # yere vurduğu andaki hız
+    A_ = lambda q: V0 * min(q, T_TIP) + (0 if q <= T_TIP else (lambda u: V0 * u - (V0 - vh) * u * u / (2 * (T_HIT - T_TIP)))(min(q, T_HIT) - T_TIP))
+    D = T_END - T_HIT
+    B_ = lambda q: 0.0 if q <= T_HIT else vh * D / 2.1 * (1 - (1 - min(1.0, (q - T_HIT) / D)) ** 2.1)      # sürtünerek yavaşlama
+    tot = A_(T_HIT) + B_(T_END); go = A_(t) + B_(t)
+    q = go / tot; yq = max(0.0, min(1.0, (t - 0.2) / (T_END - 0.55))); ys = yq * yq * (3 - 2 * yq)
+    yaw = YAW1 * (0.86 * min(1, ys * 1.25) + 0.14 * ys) if t < T_END else YAW1
+    x = X1 + (tot - go) * 0.97; y = Y0 + (Y1 - Y0) * max(0.0, (q - 0.18) / 0.82) ** 1.35
+    u = (t - T_TIP) / (T_HIT - T_TIP); k = 2.7; lift = 0.0
+    if u <= 0:
+        roll = -2.2 * max(0.0, 1 - abs(t - 0.24) / 0.14)      # kırışta yaylar önce ters yana yatar
+    elif u < 1:
+        roll = 90 * (math.exp(k * u) - 1) / (math.exp(k) - 1)
+    else:
+        w = t - T_HIT; roll = 90 - 9.5 * abs(math.sin(math.pi * w / 0.27)) * math.exp(-w * 7.5); lift = 0.07 * abs(math.sin(math.pi * w / 0.27)) * math.exp(-w * 9)
+    roll_dist = go if t < T_TIP else A_(T_TIP) + V0 * (t - T_TIP)       # boşta kalan tekerlek aynı hızla döner
+    return x, y, yaw, roll, lift, -roll_dist / 0.47
+
+
+DT = 1.0 / 20
+KEYS = [("drive",) + motion(0.0) + (0.0,), ("drive",) + motion(0.13) + (0.13,)]
+t_ = 0.13 + DT
+while t_ < T_HIT + 0.42:
+    KEYS.append(("drive" if t_ < T_TIP + 0.12 else ("tip" if t_ < T_HIT - 0.01 else "down"),) + motion(t_) + (t_,)); t_ += DT
+while t_ < T_END - 0.05:
+    KEYS.append(("down",) + motion(t_) + (t_,)); t_ += 0.15
+REST = len(KEYS)
+for q in range(4):                 # yatan kamyon: üstte kalan tekerlekler döner (altı bijon: 60 derecede bir aynı görüntü)
+    m_ = motion(T_END); KEYS.append(("down",) + m_[:5] + (-math.radians(15 * q), T_END + 0.001 * q))
+KEYS.append(("burnt",) + motion(T_END)[:5] + (0.0, 99.0)); BURNT = len(KEYS) - 1
 PIV = (0.0, 1.13, 0.06)            # yatışın döndüğü kenar (sağ alt)
 
 
-def pose(k):
-    kind, x, y, yaw, roll, t = KEYS[k]
+def pose_of(x, y, yaw, roll, lift):
     R1 = Matrix.Translation(Vector((PIV[0], -PIV[1], PIV[2]))) @ Matrix.Rotation(math.radians(roll), 4, "X") @ Matrix.Translation(-Vector((PIV[0], -PIV[1], PIV[2])))
     h = math.pi - math.radians(yaw)      # oyunun yönü (x'ten y'ye)
-    return Matrix.Translation(Vector((x, -y, 0.0))) @ Matrix.Rotation(-h, 4, "Z") @ R1
+    return Matrix.Translation(Vector((x, -y, lift))) @ Matrix.Rotation(-h, 4, "Z") @ R1
+
+
+def pose(k):
+    return pose_of(*KEYS[k][1:6])
+
+
+def animate(root, k):
+    """Hareket bulanıklığı: k. karenin 1/60 sn öncesi ve sonrası anahtar kare olur, 1/60 sn'lik pozlama ortada."""
+    kind, t = KEYS[k][0], KEYS[k][7]; still = k == 0 or k >= REST; h = 1 / 60.0
+    root.rotation_mode = "QUATERNION"; qa = None
+    if root.animation_data:
+        root.animation_data_clear()
+    for o in root.children:
+        if o.get("whl") and o.animation_data:
+            o.animation_data_clear()
+    for fr, tt in ((1, t - h), (2, t), (3, t + h)):
+        mo = motion(max(0.0, tt)) if k and k < REST else KEYS[k][1:7]
+        if k == 0:                       # düz gidiş karesi: yalnız tekerlek döner, gövde keskin kalır
+            mo = tuple(mo[:5]) + (motion(max(0.0, tt + h))[5],)
+        M_ = pose_of(*mo[:5]); q = M_.to_quaternion()
+        if qa is not None and q.dot(qa) < 0:
+            q.negate()
+        qa = q; root.location = M_.to_translation(); root.rotation_quaternion = q
+        root.keyframe_insert("location", frame=fr); root.keyframe_insert("rotation_quaternion", frame=fr)
+        for o in root.children:
+            if o.get("whl"):
+                o.rotation_euler = (0, mo[5], 0); o.keyframe_insert("rotation_euler", frame=fr)
+    sc.render.use_motion_blur = k < REST; sc.render.motion_blur_shutter = 0.5; sc.frame_set(2)
 
 
 def spt(M_, p):
@@ -353,9 +478,14 @@ sc.render.film_transparent = True; sc.render.image_settings.file_format = "PNG";
 common.render.__globals__["sc"] = sc
 
 want = [int(q) for q in args.frames.split(",")] if args.frames else range(len(KEYS))
-meta = {"scale": args.scale, "frames": [], "t": [], "path": []}
+if args.part:
+    a_, b_ = (int(q) for q in args.part.split("/")); want = [k for k in range(len(KEYS)) if k % b_ == a_]
+print("KARE", len(KEYS), "REST", REST, flush=True)
+if args.spill:
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "truck_spill.py")).read(), "truck_spill.py", "exec")); sys.exit()
+meta = {"scale": args.scale, "frames": [], "t": [], "path": [], "rest": REST, "burnt": BURNT, "spin": [REST + q for q in range(4)], "hit": T_HIT, "tip": T_TIP}
 for k in range(len(KEYS)):
-    kind, x, y, yaw, roll, t = KEYS[k]; M_ = pose(k); cx, cy = project(x * PX, y * PX, 0)
+    kind, x, y, yaw, roll, lift, wa, t = KEYS[k]; M_ = pose(k); cx, cy = project(x * PX, y * PX, 0)
     pts = [project(*[q * PX for q in spt(M_, (a, b_, c))]) for a in (-4.3 if roll > 80 else -3.55, 3.5) for b_ in (-1.25, 1.35) for c in (0.0, 3.2)]
     sx0, sx1 = math.floor(min(p[0] for p in pts)) - 6, math.ceil(max(p[0] for p in pts)) + 6; sy0, sy1 = math.floor(min(p[1] for p in pts)) - 6, math.ceil(max(p[1] for p in pts)) + 10
     if roll > 60:
@@ -364,10 +494,12 @@ for k in range(len(KEYS)):
     meta["path"].append([x * PX, y * PX, yaw, roll]); meta["t"].append(t); meta["frames"].append({"off": [sx0 - cx, sy0 - cy], "size": [sx1 - sx0, sy1 - sy0]})
     if k not in want:
         continue
+    if all(os.path.exists(os.path.join(TMP, "k%d_%s.png" % (k, md))) for md in "nd") and not args.frames:
+        continue
     for n_, r_ in ROOTS.items():
         for o in r_.children:
             o.hide_render = n_ != kind
-    ROOTS[kind].matrix_local = M_
+    animate(ROOTS[kind], k)
     for o in [q for q in sc.objects if q.type == "CAMERA"]:
         bpy.data.objects.remove(o)
     setup_camera(sx0, sy0, sx1 - sx0, sy1 - sy0, args.scale)
@@ -376,11 +508,11 @@ for k in range(len(KEYS)):
         if os.path.exists(fn) and not args.frames:
             continue
         mode(md); bpy.context.view_layer.update(); render(fn, args.samples)
-MF = pose(len(KEYS) - 2)
+MF = pose(REST)
 g = lambda p: [round(q * PX, 1) for q in spt(MF, p)]
 meta["final"] = {"foot": [g((3.35, 1.13, 0)), g((3.35, 1.13, 2.4)), g((1.3, 1.13, 3.1)), g((-3.4, 1.13, 3.1)), g((-3.4, 1.13, 0.0))], "tank": g((0.42, -0.84, 0.62)), "engine": g((2.6, 0.0, 1.0)), "mouth": g((-3.4, 0.4, 2.0)), "out": g((-5.0, 0.6, 2.0)), "cab": g((2.5, 0.0, 1.9)), "axis": [g((3.3, 0.6, 1.4)), g((-3.3, 0.6, 1.4))]}
 json.dump(meta, open(os.path.join(TMP, "truck_meta.json"), "w"))
-if args.frames:
+if args.frames or args.part:
     print("DONE"); sys.exit()
 # ------------------------------------------------------------------ atlas
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -391,7 +523,7 @@ def load(fn):
 
 
 ims = [(load(os.path.join(TMP, "k%d_d.png" % k)), load(os.path.join(TMP, "k%d_n.png" % k))) for k in range(len(KEYS))]
-WA = 2048; x = y = rowh = 0; order = sorted(range(len(ims)), key=lambda q: -ims[q][0].shape[0]); place = {}
+WA = 4096; x = y = rowh = 0; order = sorted(range(len(ims)), key=lambda q: -ims[q][0].shape[0]); place = {}
 for k in order:
     h, w = ims[k][0].shape[:2]
     if x + w > WA:

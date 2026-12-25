@@ -1,8 +1,10 @@
-"""Siper atlasını kur: build_barricade.py'nin kare kare çıktısını dolu alanına kırp, raf yöntemiyle iki atlasa paketle
-(barricade.png gündüz, barricade_n.png gece; yerleşim aynı).
-Her kare için [x, y, w, h, ox, oy] yazılır: ox/oy kırpılan karenin eski kare içindeki sol-üst köşesi (çapa aynı kalır).
+"""Siper atlaslarını kur: build_barricade.py'nin kare kare çıktısını dolu alanına kırpar, raf yöntemiyle paketler.
 
-Kullanım: python3 tools/pack_barricade.py GİRİŞ_KLASÖRÜ assets/barricade
+Kademe başına ayrı atlas (oyun yalnız kullandığını yükler): <kademe>.png gündüz, <kademe>_n.png gece (yerleşim aynı; saydamlık her
+ikisinin kendi alfası), <kademe>_s.png yere düşen gölge (yarım ölçek; R gündüz, G gece).
+barricade.png / _n.png: dikenli tel, kopup düşen parçalar ve menü resimleri. barricade.json: kareler [x, y, w, h, ox, oy].
+
+Kullanım: python3 tools/pack_barricade.py GİRİŞ_KLASÖRÜ assets/barricade [kademe...]
 """
 import json, os, sys
 import numpy as np
@@ -30,8 +32,7 @@ def bleed(im):
     rgb = a[..., :3].copy()
     acc, wt = rgb * al, al.copy()
     for r in (2, 5, 12):
-        f = lambda z: blur(z, r)
-        b, w = f(acc), f(wt)
+        b, w = blur(acc, r), blur(wt, r)
         fill = b / np.maximum(w, 1e-4)
         m = (al < 0.02) & (w > 1e-3)
         rgb = np.where(m, fill, rgb)
@@ -40,43 +41,143 @@ def bleed(im):
     return Image.fromarray(np.concatenate([np.clip(rgb, 0, 255), a[..., 3:4]], -1).astype(np.uint8), "RGBA")
 
 
-items = []
-for name in meta.pop("names"):
-    if not os.path.exists(os.path.join(src, name + "_n.png")):
-        print("eksik:", name)
-        continue
-    ims = [Image.open(os.path.join(src, "%s_%s.png" % (name, m))).convert("RGBA") for m in "dn"]
-    ims[1].putalpha(ims[0].getchannel("A"))
-    w, h = ims[0].size
-    bb = ims[0].getchannel("A").point(lambda v: 255 if v > 3 else 0).getbbox() or (0, 0, 1, 1)
-    bb = (max(0, bb[0] - 1), max(0, bb[1] - 1), min(w, bb[2] + 1), min(h, bb[3] + 1))
-    items.append((name, [bleed(i.crop(bb)) for i in ims], bb[0], bb[1]))
-items.sort(key=lambda it: -it[1][0].height)
-W = 2048
-while True:
-    x = y = shelf = 0
-    pos = {}
-    for name, (im, _), ox, oy in items:
-        if x + im.width > W:
-            x = 0; y += shelf + PAD; shelf = 0
-        pos[name] = (x, y)
-        x += im.width + PAD
-        shelf = max(shelf, im.height)
-    H = (y + shelf + 3) // 4 * 4
-    if H <= W * 1.15 or W >= 4096:
-        break
-    W += 256
-out = [Image.new("RGBA", (W, H), (0, 0, 0, 0)) for _ in range(2)]
-frames = {}
-for name, ims, ox, oy in items:
-    px, py = pos[name]
-    for o, im in zip(out, ims):
-        o.paste(im, (px, py))
-    frames[name] = [px, py, ims[0].width, ims[0].height, ox, oy]
-meta["frames"] = dict(sorted(frames.items()))
-meta["packed"] = True
+def load(name, m):
+    return Image.open(os.path.join(src, "%s_%s.png" % (name, m))).convert("RGBA")
+
+
+EY = (-0.0871, 0.5718)       # siper hattının (yerel y) ekrandaki yönü
+
+
+def close_ends(im, night=None):
+    """Bölümün uç yüzünü çizimde komşusu karartır; komşu yıkılınca o kapkara yüz açıkta kalır.
+    Kara yer, aynı duvarın yarım/bir bölüm ötedeki dokusuyla (gölgede kalmış hâliyle) doldurulur.
+    Gece karesi verilirse aynı yer orada da ay ışığı kadar aydınlanır; [gündüz, gece] döner."""
+    from scipy import ndimage as nd
+    a = np.asarray(im, np.float32)
+    al = a[..., 3]
+    lum = a[..., :3].max(-1)
+    sm = nd.gaussian_filter(lum * (al > 8), 1.2) / np.maximum(nd.gaussian_filter((al > 8).astype(np.float32), 1.2), 1e-3)
+    want = np.clip(1.0 - (sm - 3.0) / 17.0, 0, 1) * (al > 8)
+    big = nd.binary_opening(want > 0.5, iterations=2)
+    want = np.clip(1.0 - (lum - 4.0) / 26.0, 0, 1) * (al > 8) * nd.gaussian_filter(nd.binary_dilation(big, iterations=6).astype(np.float32), 1.5)
+    if want.max() <= 0:
+        return [im, night] if night else im
+    L = meta["seg_px"] * meta["scale"]
+    good = (al > 230) & (lum > 34)
+    good = nd.binary_erosion(good, iterations=1)
+    acc = np.zeros(a.shape[:2] + (3,), np.float32); w = np.zeros(a.shape[:2], np.float32)
+    for k in (-1.0, -0.82, -0.64, -0.46, -0.3, 0.46, 0.7, 1.0):
+        dx, dy = int(round(-EY[0] * L * k)), int(round(-EY[1] * L * k))
+        m = np.zeros_like(w); c = np.zeros_like(acc)
+        H, W = w.shape
+        y0, y1, x0, x1 = max(0, dy), min(H, H + dy), max(0, dx), min(W, W + dx)
+        m[y0:y1, x0:x1] = good[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
+        c[y0:y1, x0:x1] = a[y0 - dy:y1 - dy, x0 - dx:x1 - dx, :3]
+        m = nd.gaussian_filter(m, 1.5) * (m > 0)
+        t = m * (1.0 - w)
+        acc += c * t[..., None]; w += t
+    lack = w < 0.05
+    if lack.any() and (w > 0.5).any():
+        ix = nd.distance_transform_edt(w < 0.5, return_distances=False, return_indices=True)
+        acc = np.where(lack[..., None], acc[ix[0], ix[1]], acc)
+        w = np.where(lack, 1.0, w)
+    acc /= np.maximum(w, 1e-3)[..., None]
+    deep = nd.distance_transform_edt(want > 0.4)
+    gain = 0.5 - 0.2 * np.clip(deep / 26.0, 0, 1)
+    add = acc * (gain * want)[..., None]
+
+    def lift(b, k):
+        o = b.copy(); o[..., :3] += k
+        return Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA")
+    if night is None:
+        return lift(a, add)
+    b = np.asarray(night, np.float32)
+    dark = np.clip(1.0 - (b[..., :3].max(-1) - 14.0) / 40.0, 0, 1)
+    return [lift(a, add), lift(b, add * dark[..., None] * np.array([0.40, 0.42, 0.47], np.float32))]
+
+
+def bbox(ims, lim=3):
+    a = np.maximum(*[np.asarray(i.getchannel("A")) for i in ims]) > lim
+    if not a.any():
+        return (0, 0, 1, 1)
+    y, x = np.flatnonzero(a.any(1)), np.flatnonzero(a.any(0))
+    h, w = a.shape
+    return (max(0, x[0] - 1), max(0, y[0] - 1), min(w, x[-1] + 2), min(h, y[-1] + 2))
+
+
+def shelves(items, W=1024):
+    items.sort(key=lambda it: -it[1][0].height)
+    while True:
+        x = y = shelf = 0
+        pos = {}
+        for name, ims, *_ in items:
+            if x + ims[0].width > W:
+                x = 0; y += shelf + PAD; shelf = 0
+            pos[name] = (x, y)
+            x += ims[0].width + PAD
+            shelf = max(shelf, ims[0].height)
+        H = (y + shelf + 3) // 4 * 4
+        if H <= W * 1.15 or W >= 4096:
+            return W, H, pos
+        W += 128
+
+
+def pack(items, out):
+    """items: (ad, [resimler], ox, oy) -> kareler; out: çıkacak dosya adları."""
+    W, H, pos = shelves(items)
+    sheets = [Image.new(items[0][1][0].mode, (W, H)) for _ in out]
+    fr = {}
+    for name, ims, ox, oy in items:
+        for s, im in zip(sheets, ims):
+            s.paste(im, pos[name])
+        fr[name] = [*pos[name], ims[0].width, ims[0].height, int(ox), int(oy)]
+    for s, f in zip(sheets, out):
+        s.save(os.path.join(dst, f + ".png"), optimize=True)
+    print(out[0], len(fr), "kare", W, "x", H, flush=True)
+    return dict(sorted(fr.items()))
+
+
 os.makedirs(dst, exist_ok=True)
-out[0].save(os.path.join(dst, "barricade.png"), optimize=True)
-out[1].save(os.path.join(dst, "barricade_n.png"), optimize=True)
-json.dump(meta, open(os.path.join(dst, "barricade.json"), "w"), indent=1)
-print("packed", len(frames), "frames ->", W, "x", H)
+fn = os.path.join(dst, "barricade.json")
+old = json.load(open(fn)) if os.path.exists(fn) else {}
+frames, shadows = old.get("tier_frames", {}), old.get("tier_shadows", {})
+files = set(os.listdir(src))
+for t in sys.argv[3:] or meta["tiers"]:
+    names = sorted(f[:-6] for f in files if f.startswith(t + "_") and f.endswith("_d.png") and "_s" not in f[len(t):] and f[:-6] + "_n.png" in files)
+    if not names:
+        continue
+    it = []
+    for n in names:
+        ims = close_ends(load(n, "d"), load(n, "n"))
+        bb = bbox(ims)
+        it.append((n[len(t) + 1:], [bleed(i.crop(bb)) for i in ims], bb[0], bb[1]))
+    frames[t] = pack(it, [t, t + "_n"])
+    sh = []
+    for f in sorted(files):
+        if f.startswith(t + "_") and f.endswith("_sd.png"):
+            n = f[:-7]
+            a, b = [Image.open(os.path.join(src, n + e)).convert("RGBA") for e in ("_sd.png", "_sn.png")]
+            bb = bbox([a, b], 6)
+            im = Image.merge("RGB", [a.getchannel("A"), b.getchannel("A"), Image.new("L", a.size)]).crop(bb)
+            sh.append((n[len(t) + 1:], [im], bb[0], bb[1]))
+    if sh:
+        shadows[t] = pack(sh, [t + "_s"])
+it = []
+for f in sorted(files):
+    if (f.startswith("wire_") or f.startswith("bit_")) and f.endswith("_d.png") and f[:-6] + "_n.png" in files:
+        ims = [load(f[:-6], m) for m in "dn"]
+        bb = bbox(ims)
+        it.append((f[:-6], [bleed(i.crop(bb)) for i in ims], bb[0], bb[1]))
+for t in meta["tiers"]:            # menü resimleri: sağlam ve yıkık hâl
+    for st in (0, 2, 5):
+        if "%s_%d_1_d.png" % (t, st) in files:
+            im = close_ends(load("%s_%d_1" % (t, st), "d")); bb = bbox([im, im])
+            im = im.crop(bb); im = im.resize((im.width * 3 // 4, im.height * 3 // 4), Image.LANCZOS)
+            it.append(("%s_%d_0" % (t, st), [bleed(im), bleed(im)], 0, 0))
+if it:
+    old["frames"] = pack(it, ["barricade", "barricade_n"])
+    if os.path.exists(os.path.join(src, "bits.json")):
+        old["bits"] = json.load(open(os.path.join(src, "bits.json")))
+old.update(meta)
+old["tier_frames"], old["tier_shadows"] = frames, shadows
+json.dump(old, open(fn, "w"), separators=(",", ":"))

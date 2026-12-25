@@ -276,7 +276,7 @@ func _add_fx(f: Dictionary, list: Array, parent: Node2D) -> void:
 	var n0 := list.size()
 	match String(f["kind"]):
 		"fire":
-			list.append({"kind": "fire", "node": fx.fire(sp, sz + 20, s * 1.6, parent), "pos": sp, "next": rng.randf_range(1, 4)})
+			list.append({"kind": "fire", "node": fx.fire(sp, sz + 20, s * 0.8, parent), "pos": sp, "next": rng.randf_range(1, 4)})
 		"smoke":
 			list.append({"kind": "smoke", "node": _smoke(sp, sz + 30, s * 1.25, Color(0.66, 0.63, 0.59), 0.5, parent)})
 		"chimney":

@@ -11,6 +11,12 @@
  "one": {
   "armor": 3,
   "attack": 4,
+  "bit_metal": 3,
+  "bit_rubber": 3,
+  "bit_sand": 3,
+  "bit_stone": 3,
+  "bit_tin": 3,
+  "bit_wood": 3,
   "bloat": 2,
   "bolt": 2,
   "build": 2,
@@ -27,7 +33,10 @@
   "climb": 2,
   "coal_hit": 3,
   "coal_throw": 2,
+  "collapse": 2,
+  "crate_hit": 3,
   "crawl": 3,
+  "crumble": 4,
   "die": 5,
   "dismember": 3,
   "dry": 2,
@@ -36,6 +45,7 @@
   "flame": 3,
   "flashlight": 1,
   "furnace_open": 1,
+  "gate": 2,
   "giant_step": 3,
   "glass": 2,
   "growl": 5,
@@ -77,7 +87,9 @@
   "thunder": 3,
   "train_depart": 1,
   "truck_crash": 1,
+  "truck_horn": 1,
   "truck_run": 1,
+  "truck_skid": 1,
   "whistle": 2
  }
 }

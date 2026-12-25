@@ -77,7 +77,7 @@ func crew(strip: HBoxContainer, body: VBoxContainer) -> void:
 	var D = game.data
 	var cr: Array = game.crew()
 	if cr.is_empty():
-		body.add_child(hud._info_line("bed", "Ekipte kimse yok. Her sabah boş yatağa yeni bir sağ kalan gelir."))
+		body.add_child(hud._info_line("bed", "Ekipte kimse yok. Işığımızı gören sağ kalanlar gece gara koşar; geçide varan ekibe katılır."))
 		return
 	var sel: Dictionary = cr[0]
 	for c in cr:
@@ -89,7 +89,7 @@ func crew(strip: HBoxContainer, body: VBoxContainer) -> void:
 	if cr.size() < game.capacity():
 		var e: Control = hud._plate("inset", 6)
 		e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var el: Label = hud._center(hud._label("BOŞ YATAK\nyarın biri gelir", 15, hud.DIM, "bold"))
+		var el: Label = hud._center(hud._label("BOŞ YATAK\nbu gece biri gelebilir" if int(game.state["night"]) > 1 else "BOŞ YATAK\nışığı gören gelir", 15, hud.DIM, "bold"))
 		el.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		e.add_child(el)
 		strip.add_child(e)

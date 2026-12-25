@@ -1,11 +1,12 @@
 ## Oyuncu ayarları: kayıttan bağımsız, telefonda kalır (user://ayar.json). Değişen ayar anında uygulanır.
 extends RefCounted
 
+const Lang = preload("res://scripts/lang.gd")
 const FILE := "user://ayar.json"
 const FX_BUS := "Efekt"
 const MUS_BUS := "Muzik"
 
-var d := {"sfx": 1.0, "mus": 0.8, "light": 1.0, "vib": true, "gfx": 1, "fps": 60, "res_k": 1.0, "show_fps": false, "tips": true, "talk": true, "learn": {}}
+var d := {"sfx": 1.0, "mus": 0.8, "light": 1.0, "vib": true, "gfx": 1, "fps": 60, "res_k": 1.0, "show_fps": false, "tips": true, "talk": true, "lang": "", "learn": {}}
 var game
 
 
@@ -19,8 +20,15 @@ func setup(p_game) -> void:
 					d[k] = j[k]
 				elif j.has(k) and d[k] is int and j[k] is float:
 					d[k] = int(j[k])
+	Lang.setup(String(d["lang"]))
 	d["res_k"] = clampf(float(d["res_k"]) * 1.16, 0.55, 1.0)      # her açılışta bir kademe yukarı denenir
 	apply()
+
+
+## Arayüz kurulmadan önce yalnız dil okunur.
+static func early_lang() -> void:
+	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE)) if FileAccess.file_exists(FILE) else null
+	Lang.setup(String(j.get("lang", "")) if j is Dictionary else "")
 
 
 ## Ses yolları bir kez kurulur (ana menüye dönünce sahne yeniden yüklenir, yollar kalır).

@@ -5,6 +5,7 @@
 extends Node
 
 const Prefs = preload("res://scripts/prefs.gd")
+const Lang = preload("res://scripts/lang.gd")
 const DIR := "res://assets/sfx/"
 var streams := {}
 var last_var := {}
@@ -29,6 +30,7 @@ var rng := RandomNumberGenerator.new()
 var muted := false
 var loops := {}
 var asked: Array = []
+var vox: AudioStreamPlayer                    # telsizdeki konuşma
 
 
 func _ready() -> void:
@@ -126,6 +128,24 @@ func play(n: String, db := 0.0, pitch_var := 0.0, gap_ms := 28) -> void:
 	p.volume_db = db
 	p.pitch_scale = 1.0 + rng.randf_range(-pitch_var, pitch_var)
 	p.play()
+
+
+## Telsiz sesi: assets/voice/<dil>/<ad>.ogg. Uzunluğunu döndürür (dosya yoksa 0); "" verilirse konuşma kesilir.
+func voice(n: String) -> float:
+	if vox == null:
+		vox = AudioStreamPlayer.new()
+		vox.bus = Prefs.FX_BUS
+		vox.volume_db = -5.0
+		add_child(vox)
+	vox.stop()
+	var path := "res://assets/voice/%s/%s.ogg" % [Lang.cur, n]
+	if n == "" or not ResourceLoader.exists(path):
+		return 0.0
+	var st: AudioStream = load(path)
+	if not muted:
+		vox.stream = st
+		vox.play()
+	return st.get_length()
 
 
 ## Dünyada bir noktadan gelen ses: ekrandaki yerine göre stereo, uzaklık (m) ile kısılır ve boğuklaşmaz ama azalır.

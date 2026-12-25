@@ -1,6 +1,8 @@
 ## Oyun verisi: düşman tipleri, gece dalgaları, yükseltmeler ve fiyatlar.
 extends RefCounted
 
+const Lang = preload("res://scripts/lang.gd")
+
 const M := 40.0   # metre başına piksel (sahne json'u ile aynı)
 
 const ZOMBIES := {
@@ -30,7 +32,7 @@ const TIERS := [
 
 const HERO := {"dmg": 24.0, "rate": 5.0, "mag": 30, "reload": 2.2, "hp": 220.0, "range": 26.0, "turn": 420.0}
 const SURVIVOR := {"hp": 100.0}
-const MG := {"dmg": 16.0, "rate": 8.0, "acc": 0.55, "range": 26.0}
+const MG := {"dmg": 16.0, "rate": 8.8, "acc": 0.55, "range": 26.0}
 const AGL := {"dmg": 95.0, "rate": 0.55, "radius": 1.9, "range": 24.0}
 ## Havan: seyrek ama ağır; bomba tepeden iner, uzaktaki kalabalığı seçer, yakına atamaz.
 const MORTAR := {"dmg": 250.0, "rate": 0.19, "radius": 2.7, "range": 31.0, "min": 6.5, "fly": 2.1}
@@ -126,7 +128,7 @@ const UPGRADES := {
 	"wl_glauncher": {"b": "silahhane", "g": "Silah bakımı", "w": "glauncher", "need": "w_glauncher", "name": "Bombaatar: dolu hazne", "desc": "Bomba hasarı +%15, patlama alanı +%8, doldurma %8 hızlı.", "max": 3, "cost": [190, 320, 490]},
 	"wl_flame": {"b": "silahhane", "g": "Silah bakımı", "w": "flame", "need": "w_flame", "name": "Alev: basınçlı tüp", "desc": "Alev hasarı +%15, menzil +0,7 m, doldurma %8 hızlı.", "max": 3, "cost": [170, 290, 450]},
 	# koğuş
-	"kapasite": {"b": "kogus", "g": "Koğuş", "name": "Yatak ve erzak", "desc": "+1 kişi kapasitesi (mevziye bir adam daha).", "max": 6, "cost": [50, 90, 140, 210, 300, 420]},
+	"kapasite": {"b": "kogus", "g": "Koğuş", "name": "Yatak ve erzak", "desc": "+1 yatak: gece sokaktan gara koşan bir kişi daha ekibe katılabilir.", "max": 6, "cost": [50, 90, 140, 210, 300, 420]},
 	"egitim": {"b": "kogus", "g": "Koğuş", "name": "Atış eğitimi", "desc": "Adamların isabeti ve hasarı +%15.", "max": 4, "cost": [70, 130, 220, 340]},
 	"zirh": {"b": "kogus", "g": "Koğuş", "name": "Yelek ve kask", "desc": "Adamların canı +%25.", "max": 3, "cost": [80, 160, 280]},
 	# revir
@@ -197,6 +199,13 @@ const STEPS_PER_PHASE := 4
 ## Gecenin düşman listesi: [tip, gecikme] çiftleri (dalga dalga).
 ## Türkçe büyük harf: i → İ, ı → I (Godot'un to_upper'ı i'yi I yapar).
 static func up(s: String) -> String:
+	if Lang.en():
+		return Lang.t(s).to_upper()
+	return up_key(s)
+
+
+## Bir kez kurulup ekranda kalan yazılar için: hep Türkçe büyük harf yazılır, dil değişince yazı kendiliğinden çevrilir.
+static func up_key(s: String) -> String:
 	return s.replace("i", "İ").replace("ı", "I").to_upper()
 
 

@@ -69,7 +69,7 @@ for f in glob.glob("assets/fx/*.png.import"):
     if re.search(r"/(he|burst|pool|wreck|drum|body|jet)\d+\.png", f):      # büyük kare kitapları ekran kartında sıkışık
         setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
         continue
-    if re.search(r"/(hook|chain|horn)\.png", f):      # çengelcinin zinciri, kopan hoparlör: küçük, kayıpsız
+    if re.search(r"/(hook|chain|horn|spill)\.png", f):      # çengelcinin zinciri, kopan hoparlör, kamyonun yükü: küçük, kayıpsız
         setp(f, **{"compress/mode": 0, "mipmaps/generate": "true", "process/fix_alpha_border": "true"})
         continue
     if re.search(r"/truck(_n)?\.png", f):      # devrilen kamyon (gündüz + gece ışığı)

@@ -28,6 +28,12 @@ func setup(p_hud) -> void:
 	visible = false
 
 
+## Dil değişince açık sayfa yeniden kurulur.
+func redraw() -> void:
+	if not pages.is_empty():
+		_draw_page()
+
+
 func is_open() -> bool:
 	return visible
 
@@ -128,6 +134,7 @@ func settings_page() -> void:
 	var p: Dictionary = game.prefs.d
 	body.add_theme_constant_override("separation", 5)      # on satır ve düğme 720 satıra sığsın
 	_title("AYARLAR")
+	_lang_row()
 	_slider("Efekt sesi", "sfx", 0.0, 1.0, func(): game.sfx.play("click", -4.0))
 	_slider("Müzik", "mus", 0.0, 1.0)
 	_slider("Gece parlaklığı", "light", 0.8, 1.5)
@@ -145,6 +152,25 @@ func settings_page() -> void:
 	var b := _wide("TAMAM", "primary", "check", back)
 	b.custom_minimum_size.y = 56
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+## Dil seçimi başlığın sağında durur: yazılar yanlış dilde olsa da adından bulunur.
+func _lang_row() -> void:
+	var t: Control = body.get_child(0)
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	h.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	h.add_theme_constant_override("separation", 8)
+	var bs: Array = []
+	for i in 2:
+		var b: Button = hud._button(["TÜRKÇE", "ENGLISH"][i], 15, "normal")
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.custom_minimum_size = Vector2(104, 42)
+		bs.append(b)
+		b.pressed.connect(func(): game.set_lang(["tr", "en"][i]))
+		h.add_child(b)
+	_mark(bs, 1 if game.prefs.Lang.en() else 0)
+	t.add_child(h)
 
 
 ## Yeni oyun: zorluk seçimi. Kayıt varsa silineceğini söyler.

@@ -62,6 +62,8 @@ STREET_TEX = [
     "rusty_painted_metal", "green_metal_rust", "rusted_shutter", "concrete_wall_008", "brown_mud_02", "rocky_gravel",
     "metal_grate_rusty", "plastered_stone_wall", "worn_tile_floor", "cobblestone_floor_08", "pavement_03",
     "concrete_pavement_02", "interior_tiles", "volcanic_rock_tiles", "tarred_gravel", "withered_grass",
+    # gar duvarı (stonekit.py): derzsiz yontma taş yüzü ve kırıkta görünen moloz örgü
+    "sandstone_cracks", "byzantine_stone_wall", "old_stone_wall_02", "beige_wall_001",
 ]
 STREET_MODELS = [
     "modular_urban_apartments_facade", "modular_factory_facade", "rollershutter_door", "rollershutter_window_01",

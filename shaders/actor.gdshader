@@ -24,10 +24,15 @@ uniform float min_light = 0.4;        // gecede en az aydınlanma
 uniform float rim = 0.0;              // gece ay ışığı kenar parlaklığı (görünürlük)
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);   // isabet parlaması / yanma rengi
 
+uniform vec4 cell = vec4(0.0);        // döner silah: atlastaki kendi karesi (x, y, en, boy); 0: düz çizim
+uniform vec4 turn = vec4(0.0);        // namlu dönüşü: eksen x, y (çapaya göre doku pikseli), karedeki açı, eklenecek açı
+
 varying vec2 cpos;
 varying vec2 foot;
+varying vec2 lp;
 
 void vertex() {
+	lp = VERTEX;
 	cpos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 }
@@ -44,6 +49,19 @@ float dec(float hi, float lo) {
 
 void fragment() {
 	vec4 col = COLOR;   // Godot 4: COLOR zaten doku rengi × modulate
+	if (cell.z > 0.0) {
+		// sayfadaki yön ile gerçek yön arasındaki fark: kalkanın önündeki namlu eksende döner, mürettebat yerinde kalır
+		vec2 dv = lp - turn.xy;
+		float c = cos(turn.w); float s = sin(turn.w);
+		vec2 r = vec2(c * dv.x + s * dv.y, c * dv.y - s * dv.x);
+		vec2 ax = vec2(cos(turn.z), sin(turn.z));
+		float fw = dot(r, ax);
+		float w = smoothstep(3.0, 24.0, fw) * (1.0 - smoothstep(16.0, 34.0, r.y - ax.y * fw));
+		c = cos(turn.w * w); s = sin(turn.w * w);
+		vec2 q = UV / TEXTURE_PIXEL_SIZE + vec2(c * dv.x + s * dv.y, c * dv.y - s * dv.x) - dv;
+		vec2 e = step(cell.xy, q) * step(q, cell.xy + cell.zw);
+		col = texture(TEXTURE, q * TEXTURE_PIXEL_SIZE) * e.x * e.y;
+	}
 	float ce = iso_params.x;
 	float se = iso_params.y;
 	vec4 d = texelFetch(map_depth, texel(map_depth, cpos), 0);

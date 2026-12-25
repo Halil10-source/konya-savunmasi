@@ -26,6 +26,7 @@ ap.add_argument("--frames", default="", help="önizlemede yalnız bu kareler (ö
 ap.add_argument("--dir", type=int, default=1)
 ap.add_argument("--metaonly", action="store_true", help="render yok: yalnız kare/namlu bilgisi (json)")
 ap.add_argument("--turrets", action="store_true", help="karakter yerine silah yuvası sayfalarını üret")
+ap.add_argument("--cells", default="", help="--turrets: yalnız bu yön:kare hücreleri (0:0,2:1)")
 ap.add_argument("--sheets", action="store_true", help="gece karakterleri: klip tabanlı, sıkı paketli sayfalar (sheets.py, clips.py)")
 ap.add_argument("--wear", action="store_true", help="cephe arkası iş sayfaları (*_work) gece kıyafetleriyle (wear.py)")
 ap.add_argument("--portraits", action="store_true", help="ekip ekranı portreleri (portraits.py)")

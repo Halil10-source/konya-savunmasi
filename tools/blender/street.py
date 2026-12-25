@@ -10,6 +10,24 @@ from common import *
 import common
 import ruins, parts
 from ruinkit import *
+import ruinkit
+import stonekit as SK
+import siperkit
+from siperkit import sandbag, sandbag_wall, sandbag_ring     # yayılan gerçek torbalar
+
+
+def ruined_wall(name, u0, u1, z0, z1, fn, core, face, holes=(), openings=(), seed=1, thick=0.28, top=None, peel=0.5, cell=None, **kw):
+    """Kesme taş yüzlü duvarlar taş taş örülür (stonekit); sıvalı tuğla cepheler eski kurucuda kalır."""
+    if face is not None and face.name.startswith("sk_trim"):
+        w = (1.0, 0.9, 0.55, 0.4)[STAGE]
+        return SK.stone_wall(name, u0, u1, z0, z1, fn, STONE["m"], holes, openings, seed, thick, top, res=0.032 if name == "wing" else 0.02, wear=w, missing=(0.022, 0.012, 0.0, 0.0)[STAGE])
+    return SK.brick_wall(name, u0, u1, z0, z1, fn, core, face, holes, openings, seed, thick, top, peel)
+
+
+broken_slab = SK.broken_slab
+
+
+STAGE, STONE = 0, {}
 
 
 def painted(name, color, wear=0.5, rough=0.45, rust="rusty_metal_03", rtint=(0.42, 0.3, 0.24), chip=1.0, dust=0.35):
@@ -62,7 +80,7 @@ def materials(MAT, m, SPOTS):
     MAT["walk"] = L("st_walk", ("concrete_pavement_02", 2.4, (1.15, 1.1, 1.03)), [
         {"asset": "cracked_concrete_02", "size": 2.6, "tint": (1.0, 0.97, 0.92), "scale": 0.4, "lo": 0.54, "hi": 0.6, "bump": 1.4},
         dust, mud, leaves, debris, rub, burnt], grime=0.55, puddles=(0.5, 0.63, 0.65))
-    MAT["yard"] = L("st_yard", ("cobblestone_floor_08", 2.2, (0.95, 0.91, 0.86)), [
+    MAT["yard"] = L("st_yard", ("cobblestone_floor_08", 1.6, (0.62, 0.58, 0.53)), [
         dict(mud, scale=0.4, lo=0.5, hi=0.64), {"asset": "muddy_tracks", "size": 2.6, "tint": (0.5, 0.45, 0.4), "scale": 0.35, "lo": 0.55, "hi": 0.66},
         dust, leaves, rub, burnt], grime=0.5, puddles=(0.45, 0.6, 0.625))
     MAT["lot"] = L("st_lot", ("brown_mud_rocks_01", 2.4, (0.95, 0.9, 0.84)), [
@@ -81,10 +99,9 @@ def materials(MAT, m, SPOTS):
         MAT[k] = L("st_" + k, (asset, 2.6, tint), [
             {"asset": "worn_cracked_plaster", "size": 2.0, "tint": tuple(c * 0.9 for c in tint), "scale": 0.5, "lo": 0.52, "hi": 0.6, "amount": 0.7},
             {"asset": "worn_mossy_plasterwall", "size": 2.4, "tint": (0.5, 0.5, 0.44), "scale": 0.35, "lo": 0.58, "hi": 0.66, "amount": 0.7}], grime=0.75)
-    MAT["ashlar"] = L("st_ashlar", ("white_sandstone_blocks_02", 2.6, (0.72, 0.66, 0.56)), [
-        {"asset": "large_sandstone_blocks", "size": 2.6, "tint": (0.5, 0.46, 0.4), "scale": 0.35, "lo": 0.52, "hi": 0.6, "bump": 1.4},
-        {"asset": "worn_mossy_plasterwall", "size": 2.0, "tint": (0.42, 0.42, 0.36), "scale": 0.4, "lo": 0.6, "hi": 0.68, "amount": 0.6}], grime=0.75)
-    MAT["ashlar_core"] = L("st_ashlar_core", ("plastered_stone_wall", 2.0, (0.5, 0.46, 0.41)), [], grime=0.6)
+    STONE["m"] = SK.mat_stone()
+    MAT["ashlar"] = SK.mat_stone("sk_trim", (0.56, 0.51, 0.43), wall=False)     # söve, denizlik, silme: tek parça taş
+    MAT["ashlar_core"] = L("st_ashlar_core", ("byzantine_stone_wall", 1.7, (0.5, 0.46, 0.41)), [], grime=0.6)
     MAT["rust2"] = mat_pbr("st_rust2", "rusty_metal_03", 1.0, (0.45, 0.33, 0.27), 0.4, metal=0.35)
     MAT["steel2"] = mat_pbr("st_steel2", "rusty_metal_02", 1.2, (0.42, 0.38, 0.36), 0.4, metal=0.6)
     MAT["tin"] = L("st_tin", ("worn_corrugated_iron", 1.6, (0.5, 0.47, 0.45)), [{"asset": "rusty_metal_03", "size": 1.1, "tint": (0.45, 0.32, 0.26), "scale": 0.8, "lo": 0.5, "hi": 0.6}], grime=0.4, metal=0.3)
@@ -147,7 +164,7 @@ def build(G):
     materials(MAT, m, {"burn": burn, "rubble": rubs})
     K = ruins.Kit(G, 911); K.xmax = 99.0
     K.chunk_mats = [MAT["chunk"], MAT["chunk2"], MAT["conc"], MAT["brick"], MAT["brick"], MAT["brick"]]
-    gm, pile = K.gm, K.rubble_pile
+    gm, pile = K.gm, SK.heap_fn(K)
     BAGS = [MAT["bag1"], MAT["bag2"], MAT["bag3"]]
     carm = lambda body: {"body": MAT[body], "dark": MAT["black"], "metal": MAT["rust2"], "tire": MAT["tire"], "seat": MAT["carcass"], "glass": MAT["shard"]}
 
@@ -308,7 +325,7 @@ def build(G):
     shop(1.6, 5.4, "pl_ochre", "TEKEL BÜFE", "sg_red", "half", 3, "steel_frame_shelves_01")
     shop(5.4, 8.8, "pl_grey", "ECZANE", "sg_green", "boards", 8, top=lambda u: 7.0 - np.clip(u - 6.6, 0, 9) * 1.25)
     # çökmüş bina: 8.8..13.4 arası
-    shop(13.6, 17.2, "pl_blue", "LOKANTA", "sg_blue", "gone", 14, "steel_frame_shelves_01", glow=1400, top=lambda u: 4.6 + np.clip(u - 13.6, 0, 9) * 1.4)
+    shop(13.6, 17.2, "pl_blue", "LOKANTA", "sg_blue", "gone", 14, "steel_frame_shelves_01", top=lambda u: 4.6 + np.clip(u - 13.6, 0, 9) * 1.4)
     shop(17.2, 20.8, "pl_rose", "OTEL GAR", "sg_yel", "glass", 21, "sofa_02")
     shop(20.8, 24.4, "pl_green", "KUAFÖR", "sg_white", "bent", 27, "steel_frame_shelves_01")
     shop(24.4, 28.2, "pl_grey", "ÇAY OCAĞI", "sg_red", "closed", 33)
@@ -435,6 +452,14 @@ def build(G):
 
     # ================================================================== gar: teras, istinat duvarı, dar merdiven
     station(G, K, MAT, BAGS, R, fire, obst, dead_tuft)
+    # taranmış eşya fabrikadan çıkmış gibi durmasın: solgun, tozlu, köşeleri kirli
+    own = {id(q) for q in MAT.values()}
+    for o in bpy.data.objects:
+        for sl in o.material_slots:
+            q = sl.material
+            if q is not None and not q.name.startswith(("st_", "sk_", "pbr_")) and id(q) not in own:
+                siperkit.dusty(q, dust=0.5, sat=0.58, val=0.72)
+    siperkit.dusty(MAT["brick"], dust=0.5, sat=0.7, val=0.8)
 
 
 def low_cover(x, y, z, BAGS, seed):
@@ -445,9 +470,11 @@ def low_cover(x, y, z, BAGS, seed):
 
 
 def station(G, K, MAT, BAGS, R, fire, obst, tuft):
+    global STAGE
     m, OBST, LIGHTS, FXP = G["m"], G["OBST"], G["LIGHTS"], G["FXP"]
     S = 1.0 / m(1.0)
-    gm, pile = K.gm, K.rubble_pile
+    gm, pile = K.gm, SK.heap_fn(K)
+    STAGE = G["STAGE"]
     XT, XS, ZT, XF = G["XT"] * S, G["XS"] * S, G["ZT"] * S, G["XF"] * S
     SY0, SY1 = G["STAIR"][0] * S, G["STAIR"][1] * S
     YS, YN = 8.0, -8.9        # terasın ön (güney) ve arka (kuzey) kenarı
@@ -595,7 +622,7 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
                     raw_box(a + (b - a) * (k + 0.5) / 6, NW + 0.02, c, 0.025, 0.025, d - c, MAT["rust2"])
                 raw_box((a + b) / 2, NW - 0.1, c + 1.25, b - a, 0.06, 0.05, MAT["timber"])
                 LIGHTS.append((m((a + b) / 2), m(NW + 0.6), m(c + 1.2), (1.0, 0.66, 0.34), 130, "lamp"))
-    text("SON DURAK", -3.2, NW + 0.05, 0.25, 0.55, MAT["pr"], "PermanentMarker-Regular.ttf", rot=0.04)
+    text("SON DURAK", -4.6, NW + 0.05, 0.35, 0.5, MAT["pr"], "PermanentMarker-Regular.ttf", rot=0.04)
 
     # ------------------------------------------------------------------ çökmüş gar salonu: cephe kütüğü, kolon artıkları, çelik makas
     dy0, dy1 = G["DOOR"][1] * S - 0.75, G["DOOR"][1] * S + 0.75
@@ -635,7 +662,11 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
         gm(n_, x, y, ZT, ground=False, **kw)
 
     # ------------------------------------------------------------------ avlu kampı: ateş, branda, sedye, sandıklar, tahta yol
-    parts.make_barrel(m(-2.75), m(-0.35), fire=True)
+    # siperdeki tek ateş: ağzı açık, delikli, yanmış varil; alev ağzı ancak bir karış aşar
+    fz = SK.burn_drum(-2.75, -0.35, SK.drum_mats())
+    FXP.append({"kind": "fire", "p": [m(-2.75), m(-0.35), m(fz)], "s": 0.42, "drum": True})
+    LIGHTS.append((m(-2.75), m(-0.35), m(1.22), (1.0, 0.47, 0.15), 420, "fire"))
+    obst(-2.75, -0.35, 0.38)
     # güney köşesi alçak durur: yüksek branda ya da çatı arkasındaki bomba atar çukurunu izleyiciden gizler
     for (n_, x, y, z, kw) in (("wooden_military_crate", -2.95, 7.75, 0.0, dict(rot=0.08)), ("wooden_military_crate", -2.9, 8.45, 0.0, dict(rot=-0.12)), ("ammo_box", -2.9, 7.7, 0.46, dict(rot=0.5)),
                               ("old_military_crate", -5.0, 6.75, 0.0, dict(rot=1.5, part="_a$")), ("metal_jerrycan_green", -4.6, 6.95, 0.0, dict(rot=0.7))):
@@ -677,12 +708,7 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
             FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2] - 0.12)], "s": 0.55})
     for y in (-5.6, 0.6, 5.2):
         raw_box(-7.15, y, ZT, 0.07, 0.07, 2.5, MAT["timber"])
-    # yanan araç ve lokanta içindeki ateş
-    fire(9.8, 8.3, 0.75, 1.15, 2400, 0.9)
-    fire(10.9, 8.15, 0.6, 0.8, 0)
-    fire(15.2, -10.6, 0.1, 0.9, 0)
-    parts.make_barrel(m(20.6), m(7.7), fire=True)
-    fire(12.0, -8.6, 0.55, 0.55, 420, 0.5)
+    # araçlar ve dükkânlar çoktan yanıp sönmüş: yangın yalnız oyunda olunca (molotof, patlama, kamyon) çıkar
     # işaret fişeği: yolun ortasında kırmızı ışık
     LIGHTS.append((m(7.2), m(-3.0), m(0.35), (1.0, 0.07, 0.04), 260, "flare"))
     FXP.append({"kind": "flare", "p": [m(7.2), m(-3.0), m(-0.08)], "s": 1.0})

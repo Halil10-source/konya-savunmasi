@@ -186,6 +186,7 @@ func setup(p_game) -> void:
 	actor_layer.add_child(bar)
 	var blk: Array = L["block"]
 	bar.setup(iso, fx, data, L["barricade_x"], blk[2], blk[3], game.tex["barricade"], game.barricade_meta)
+	bar.snd = _snd
 	props_tex = game.tex["props"]
 	props_meta = game.props_meta
 	turret_tex = game.tex["turrets"]
@@ -417,7 +418,7 @@ func _warm_end() -> void:
 
 
 func _crew_sheets() -> Array:
-	var need: Array = [game.sheet_name("survivor1", "sniper")]
+	var need: Array = [game.sheet_name("survivor1", "sniper")] if game.state.get("perch", true) else []
 	for w in game.hero_guns():
 		need.append(_hero_sheet(w))      # silah değişince diskten yükleme olmasın
 	for c in game.defenders_tonight():
@@ -546,6 +547,8 @@ func sweep() -> void:
 	barrels.clear()
 	for tu in turrets:
 		tu["spr"].queue_free()
+		if tu.has("glow"):
+			tu["glow"].queue_free()
 	turrets.clear()
 	for sh in shells:
 		sh["spr"].queue_free()
@@ -638,52 +641,16 @@ func start_night(n: int) -> void:
 	var posts: Array = L["posts"]
 	var men: Array = game.defenders_tonight()
 	for i in mini(men.size(), posts.size()):
-		var d := Defender.new()
-		var c: Dictionary = men[i]
-		d.member = c
-		d.ws = game.member_stats(c)
-		d.sheet = game.sheet_name(c["body"], d.ws["weapon"])
-		var pp: Array = posts[i]["p"]
-		d.post = Vector2(pp[0], pp[1])
-		d.post_z = pp[2]
-		d.post_i = i
-		d.max_hp = d.ws["hp"]
-		d.hp = d.max_hp
-		d.dmg = d.ws["dmg"]
-		d.acc = d.ws["acc"] * (1.1 if lvl("gar") >= 3 else 1.0) * Events.mod(game, "acc")
-		d.rate = d.ws["rate"]
-		d.rng_px = m(d.ws["range"] + (2.0 if lvl("gar") >= 3 else 0.0)) * (0.72 if weather == "fog" else 1.0)
-		d.ammo = int(d.ws["mag"])
-		_spawn_defender(d, 0.35 + i * 0.35)
-	# pencere nişancısı: burcun içinde, denizliğe dayanmış; zombiler ulaşamaz
-	if L.has("perch"):
-		var pc: Array = L["perch"]["p"]
-		var sn := Defender.new()
+		_spawn_defender(_man(men[i], i), 0.35 + i * 0.35)
+	# pencere nişancısı: burcun içinde, denizliğe dayanmış; zombiler ulaşamaz. Üçüncü geceden sonra gelir (special.gd)
+	if L.has("perch") and game.state.get("perch", true):
+		var sn := _man(game.perch_member(), -1)
 		sn.perch = true
-		sn.member = {"body": "survivor1", "weapon": "sniper", "xp": 400}      # sırt çantasız: çanta pencere kenarına taşıyordu
-		sn.ws = game.member_stats(sn.member)
-		sn.sheet = game.sheet_name("survivor1", "sniper")
-		sn.post_z = pc[2]
-		sn.post = iso.ground(Vector2(-288.0, -162.0), sn.post_z)      # haritadaki pencere açıklığının ortası (ekran)
-		sn.max_hp = 999.0
-		sn.hp = sn.max_hp
-		sn.dmg = sn.ws["dmg"]
-		sn.acc = sn.ws["acc"]
-		sn.rate = sn.ws["rate"] * 0.8
-		sn.rng_px = m(sn.ws["range"]) * (0.72 if weather == "fog" else 1.1)
-		sn.ammo = int(sn.ws["mag"])
-		sn.pos = sn.post
-		sn.z = sn.post_z
-		sn.path = []
+		sn.view = _new_view(sn.sheet)
+		crew.dress(sn)
 		sn.state = "walk"
 		sn.cd = 0.3
-		sn.view = _new_view(sn.sheet)
-		sn.view.param("min_light", 0.62)
-		crew.dress(sn)
-		sn.view.set_shadow(false)
-		# pencerenin haritadaki çizgileri: sol pervaz, eğimli denizlik; tüfek torbanın üstünden dışarı uzanır
-		sn.view.param("sill", Vector4(-307.8, -178.8, -0.407, -287.0))
-		sn.view.visible = false
+		_seat_perch(sn)
 		defenders.append(sn)
 	# otomatik silah yuvaları (yuvalar haritada hazır; satın alınan silah yerine konur)
 	var nmg := lvl("mg")
@@ -695,8 +662,11 @@ func start_night(n: int) -> void:
 			nmg -= 1
 		var p := Vector2(ns["p"][0], ns["p"][1])
 		var tu := {"kind": kind, "pos": p, "z": float(ns["p"][2]), "face": Vector2(1, 0), "cd": rng.randf() * 0.5,
-			"target": null, "retarget": 0.0, "burst": 0, "flash": 0.0, "load": 0.0, "phase": rng.randf() * TAU, "frame": ""}
+			"target": null, "retarget": 0.0, "burst": 0, "flash": 0.0, "load": 0.0, "phase": rng.randf() * TAU, "frame": "",
+			"belt": BELT, "heat": 0.0, "idle": 0.0, "wisp": 0.0, "dip": 0.0, "axis": 0.0}
 		tu["spr"] = _turret_sprite(p, tu["z"])
+		if kind == "mg":
+			tu["glow"] = _barrel_glow(tu)
 		_set_turret_frame(tu)
 		turrets.append(tu)
 	# tuzaklar
@@ -721,6 +691,89 @@ func start_night(n: int) -> void:
 	aim = Vector2(m(6.0), 0)
 	aim_active = true
 	skill_mode = ""
+
+
+## Ekip üyesinden savunmacı; i: mevzi (−1: henüz yeri yok).
+func _man(c: Dictionary, i: int) -> Defender:
+	var d := Defender.new()
+	d.member = c
+	d.ws = game.member_stats(c)
+	d.sheet = game.sheet_name(c["body"], d.ws["weapon"])
+	d.max_hp = d.ws["hp"]
+	d.hp = d.max_hp
+	d.dmg = d.ws["dmg"]
+	d.acc = d.ws["acc"] * (1.1 if lvl("gar") >= 3 else 1.0) * Events.mod(game, "acc")
+	d.rate = d.ws["rate"]
+	d.rng_px = m(d.ws["range"] + (2.0 if lvl("gar") >= 3 else 0.0)) * (0.72 if weather == "fog" else 1.0)
+	d.ammo = int(d.ws["mag"])
+	if i >= 0:
+		_set_post(d, i)
+	return d
+
+
+func _set_post(d, i: int) -> void:
+	var pp: Array = L["posts"][i]["p"]
+	d.post = Vector2(pp[0], pp[1])
+	d.post_z = pp[2]
+	d.post_i = i
+
+
+## Nişancı pencerede: haritadaki açıklığın çizgileri (sol pervaz, eğimli denizlik); tüfek torbanın üstünden uzanır.
+func _seat_perch(d) -> void:
+	d.post_z = L["perch"]["p"][2]
+	d.post = iso.ground(Vector2(-288.0, -162.0), d.post_z)      # haritadaki pencere açıklığının ortası (ekran)
+	d.max_hp = 999.0
+	d.hp = d.max_hp
+	d.rate = d.ws["rate"] * 0.8
+	d.rng_px = m(d.ws["range"]) * (0.72 if weather == "fog" else 1.1)
+	d.pos = d.post
+	d.z = d.post_z
+	d.path = []
+	d.view.param("min_light", 0.62)
+	d.view.param("sill", Vector4(-307.8, -178.8, -0.407, -287.0))
+	d.view.set_shadow(false)
+	d.view.set_fade(1.0)
+	d.view.visible = false
+
+
+## Sokaktan koşan (special.gd): sahada giysisi ve silahıyla görünür, henüz savunmacı değildir.
+func make_man(c: Dictionary):
+	var d := _man(c, -1)
+	d.view = _new_view(d.sheet)
+	d.view.param("min_light", 0.56)
+	d.view.param("rim", 0.4)
+	crew.dress(d)
+	return d
+
+
+## Geçitten giren adam boş mevziye koşar; nişancı gar kapısından camın önüne çıkar.
+func join(d, from: Vector2) -> void:
+	d.pos = from
+	d.z = height_at(from)
+	d.cd = 0.0
+	d.state = "walk"
+	d.view.param("min_light", 0.52)
+	d.view.param("rim", 0.3)
+	var sm := stair_mid()
+	var up := [Vector2(L["stair_x"] + m(0.4), sm), Vector2(L["terrace_x"] - m(0.35), sm)]
+	d.path = []
+	if d.perch:
+		d.path = up + [Vector2(L["door"][0], L["door"][1])]
+	else:
+		var used := {}
+		for o in defenders:
+			if o.alive() and not o.is_hero and not o.perch:
+				used[o.post_i] = true
+		var i := 0
+		while used.has(i) and i < L["posts"].size() - 1:
+			i += 1
+		_set_post(d, i)
+		if d.post_z >= 1.0:
+			d.path = up + [Vector2(hero.post.x - m(0.9), signf(d.post.y) * m(0.9))]
+		else:
+			d.path = [Vector2(d.post.x - m(0.45), clampf(d.post.y, -m(1.2), m(1.2))), Vector2(d.post.x - m(0.45), d.post.y)]
+		d.path.append(d.post)
+	defenders.append(d)
 
 
 func _spawn_defender(d, delay: float) -> void:
@@ -1334,8 +1387,7 @@ func _update_zombie(z, delta: float) -> void:
 			_place(z)
 			return
 		"siege":
-			var s: Dictionary = bar.segs[z.target_seg]
-			if s["stage"] == 3:
+			if bar.breached(z.target_seg) or (z.target_seg == bar.gate and bar.gate_open()):
 				z.state = "walk"
 			else:
 				z.face = Vector2(-1, 0)
@@ -2102,6 +2154,10 @@ func _update_defender(d, delta: float) -> void:
 			d.cd -= delta
 			return
 		d.view.visible = true
+		if d.path.is_empty() and d.perch and d.pos != d.post:      # kapıdan girdi: merdiveni çıkıp pencereye yerleşir
+			_seat_perch(d)
+			d.cd = 3.2
+			return
 		if d.path.is_empty():
 			d.state = "ready"
 			d.pos = d.post
@@ -2121,6 +2177,8 @@ func _update_defender(d, delta: float) -> void:
 				d.face = to.normalized()
 				d.ang = d.face.angle()
 			d.z = height_at(d.pos)
+			if d.perch and d.path.size() <= 1:
+				d.view.set_fade(clampf((d.pos.distance_to(Vector2(L["door"][0], L["door"][1])) - m(0.1)) / m(0.6), 0.0, 1.0))
 			d.anim += step / m(1.875) * 8.0
 			d.view.pose("run", d.anim, rad_to_deg(d.ang), 0.14)
 			d.view.tick(delta)
@@ -2410,6 +2468,9 @@ func next_hero_gun() -> void:
 
 
 func _hero_fire(d, delta: float) -> void:
+	if aim_active:      # gövde, hedef olmasa da hep nişangâha döner
+		var af: Vector2 = aim - d.pos
+		d.face = Vector2(maxf(af.x, absf(af.y) * 0.2 + m(0.5)), af.y).normalized()
 	if swap_t > 0.0:
 		swap_t -= delta
 		return
@@ -2509,7 +2570,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	stats["shots"] += 1
 	var mp := _muzzle_point(d)
 	var mz: int = d.view.z_index + 1
-	var sdir: Vector2 = (iso.screen(z.pos, z.z) - iso.screen(d.pos, d.z)).normalized()
+	var sdir: Vector2 = ((d.view.aim_p - mp) if d.view.aim_k > 0.5 else iso.screen(z.pos, z.z) - iso.screen(d.pos, d.z)).normalized()
 	var snd: String = d.ws.get("sound", "rifle2")
 	fx.muzzle(mp, sdir, mz, snd == "mg" or snd == "sniper", true, is_hero)
 	if is_hero:
@@ -2835,19 +2896,52 @@ func _turret_sprite(p: Vector2, z: float) -> Sprite2D:
 	return s
 
 
-## Namlu yönü (yerel) -> 16 yönlü sayfa karesi; ateş anında geri tepme karesi.
+## Namlu yönü (yerel) -> 16 yönlü sayfa karesi. Ateşte mekanizma gidip gelir, şerit ilerler; boşta nişancı doğrulup
+## meydana bakar; şerit bitince kapak açılır, yardımcı yeni kutuyu oturtur, nişancı kurma kolunu çeker.
 func _set_turret_frame(tu: Dictionary) -> void:
 	var nd: int = int(turret_meta.get("dirs", 16))
 	var w: Vector2 = iso.to_world(tu["face"])
 	var k := posmod(roundi(atan2(w.y, w.x) / (TAU / nd)), nd)
-	var name := "%s%s_%d" % [tu["kind"], "_f" if tu["flash"] > 0.0 else ("_l" if tu["load"] > 0.0 else ""), k]
-	if name == tu["frame"]:
-		return
-	tu["frame"] = name
-	var f: Dictionary = turret_meta["frames"][name]
+	var pose := ""
+	match tu["kind"]:
+		"mortar":
+			pose = "_f" if tu["flash"] > 0.0 else ("_l" if tu["load"] > 0.0 else "")
+		_:
+			if tu["load"] > 0.0:
+				pose = "_r" if tu["load"] > RELOAD_T * 0.42 else "_s"
+			elif tu["flash"] > 0.05:
+				pose = "_f"
+			elif tu["flash"] > 0.0:
+				pose = "_g"
+			elif tu["idle"] > 1.6 and fmod(tu["idle"] + tu["phase"], 7.0) > 3.2:
+				pose = "_i"
+	var name := "%s%s_%d" % [tu["kind"], pose, k]
 	var s: Sprite2D = tu["spr"]
-	s.region_rect = Rect2(f["rect"][0], f["rect"][1], f["rect"][2], f["rect"][3])
-	s.offset = -Vector2(f["anchor"][0], f["anchor"][1])
+	var gun: bool = tu["kind"] != "mortar"
+	if name != tu["frame"]:
+		tu["frame"] = name
+		var f: Dictionary = turret_meta["frames"][name]
+		var pad := 20.0 if gun else 0.0      # dönen namlu karesinin dışına taşabilir
+		s.region_rect = Rect2(f["rect"][0] - pad, f["rect"][1] - pad, f["rect"][2] + pad * 2.0, f["rect"][3] + pad * 2.0)
+		s.offset = -Vector2(f["anchor"][0] + pad, f["anchor"][1] + pad)
+		if gun:
+			(s.material as ShaderMaterial).set_shader_parameter("cell", Vector4(f["rect"][0], f["rect"][1], f["rect"][2], f["rect"][3]))
+	if gun:
+		var up := m(0.93 if tu["kind"] == "mg" else 0.54)
+		var a0: float = iso.screen(iso.to_local(Vector2.from_angle(k * TAU / nd))).angle()
+		var a1: float = iso.screen(tu["face"]).angle()
+		if tu["kind"] == "mg" and tu["load"] <= 0.0:      # makineli hedefe doğru eğilir
+			a1 += tu["dip"]
+		var tw := clampf(angle_difference(a0, a1), -0.32, 0.32)
+		tu["axis"] = a0 + tw
+		var k_: float = turret_meta["scale"]
+		(s.material as ShaderMaterial).set_shader_parameter("turn", Vector4(0.0, -up * iso.ce * k_, a0, tw))
+
+
+## Döner silahın ekseni üstünde, yuvadan r metre ileride bir nokta (tuval): namlu ucu, kızaran namlu, duman.
+func _gun_at(tu: Dictionary, r: float) -> Vector2:
+	var up := m(0.93 if tu["kind"] == "mg" else 0.54)
+	return iso.screen(tu["pos"], tu["z"] + up) + Vector2.from_angle(tu["axis"]) * iso.screen(tu["face"]).length() * m(r)
 
 
 ## Silahı hedefe doğru, nişancının kaide döndürme hızıyla çevir (anında dönmez).
@@ -2859,6 +2953,53 @@ func _turn_turret(tu: Dictionary, want: Vector2, delta: float, speed_deg: float)
 	tu["face"] = Vector2.from_angle(a)
 
 
+const BELT := 110                                      # şeritteki fişek
+const RELOAD_T := 2.7
+
+
+## Kızaran namlu: uzun seriden sonra kılıfın ucundan ağza doğru solgun kor. Kendi üstüne toplanır (additive).
+func _barrel_glow(tu: Dictionary) -> Line2D:
+	var l := Line2D.new()
+	l.width = 2.4
+	l.default_color = Color(1.0, 0.32, 0.08, 0.0)
+	var cv := Curve.new()
+	cv.add_point(Vector2(0.0, 0.25)); cv.add_point(Vector2(0.55, 1.0)); cv.add_point(Vector2(1.0, 0.7))
+	l.width_curve = cv
+	l.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	l.end_cap_mode = Line2D.LINE_CAP_ROUND
+	var mt := CanvasItemMaterial.new()
+	mt.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	l.material = mt
+	l.z_as_relative = false
+	l.z_index = tu["spr"].z_index + 1
+	l.points = PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+	actor_layer.add_child(l)
+	return l
+
+
+## Namlunun ısısı: atışta artar, boşta düşer. Sıcak namludan ince duman tüter.
+func _barrel(tu: Dictionary, delta: float) -> void:
+	tu["heat"] = maxf(0.0, tu["heat"] - delta * (0.10 if tu["flash"] <= 0.0 else 0.0))
+	var l: Line2D = tu["glow"]
+	var h: float = clampf((tu["heat"] - 0.45) / 0.55, 0.0, 1.0)
+	l.visible = h > 0.02
+	if l.visible:
+		l.points = PackedVector2Array([_gun_at(tu, 0.86), _gun_at(tu, 1.18)])
+		l.default_color = Color(1.0, 0.24 + 0.22 * h, 0.06 + 0.08 * h, 0.55 * h)
+	tu["wisp"] -= delta
+	if tu["heat"] > 0.3 and tu["flash"] <= 0.0 and tu["wisp"] <= 0.0:
+		tu["wisp"] = 0.28
+		fx.wisp(_gun_at(tu, rng.randf_range(0.9, 1.3)), l.z_index + 1, 0.4 + 0.6 * float(tu["heat"]))
+
+
+## Şerit bitti ya da ortalık sakin: yardımcı yeni kutuyu yerine oturtur. Sürerken ateş kesilir.
+func _belt_change(tu: Dictionary) -> void:
+	tu["load"] = RELOAD_T
+	tu["burst"] = 0
+	var at: Vector2 = tu["pos"]
+	_snd("reload", at, tu["z"], -7.0, 0.05, 200)
+
+
 func _update_turrets(delta: float) -> void:
 	for tu in turrets:
 		tu["cd"] -= delta
@@ -2868,6 +3009,17 @@ func _update_turrets(delta: float) -> void:
 			_update_mortar(tu, delta)
 			continue
 		var is_mg: bool = tu["kind"] == "mg"
+		if is_mg:
+			_barrel(tu, delta)
+		if tu["load"] > 0.0:
+			var was: float = tu["load"]
+			tu["load"] = maxf(0.0, was - delta)
+			if was > 0.55 and tu["load"] <= 0.55:
+				_snd("reload_done", tu["pos"], tu["z"], -6.0, 0.05, 200)
+			if tu["load"] <= 0.0:
+				tu["belt"] = BELT
+			_set_turret_frame(tu)
+			continue
 		var rng_px := m(data.MG["range"] if is_mg else data.AGL["range"] + 2.0 * lvl("agl_hiz"))
 		if tu["retarget"] <= 0.0 or tu["target"] == null or not tu["target"].alive():
 			tu["retarget"] = 0.5
@@ -2878,20 +3030,35 @@ func _update_turrets(delta: float) -> void:
 			# hedef yok: nişancı meydanı tarar, namlu yavaşça sağa sola gezinir
 			var scan := Vector2.from_angle(sin(t * 0.35 + tu["phase"]) * 0.75)
 			_turn_turret(tu, scan, delta, 28.0)
+			tu["dip"] = move_toward(tu["dip"], 0.0, delta * 0.2)
+			tu["idle"] += delta
+			if is_mg and tu["belt"] < BELT * 0.45 and tu["idle"] > 1.2:
+				_belt_change(tu)
+			_set_turret_frame(tu)
+			continue
+		tu["idle"] = 0.0
+		if is_mg and tu["belt"] <= 0:
+			_belt_change(tu)
 			_set_turret_frame(tu)
 			continue
 		var want: Vector2 = (z.pos - tu["pos"]).normalized()
 		_turn_turret(tu, want, delta, turn)
+		if is_mg:
+			var hub: Vector2 = iso.screen(tu["pos"], tu["z"] + m(0.93))
+			var see: Vector2 = iso.screen(z.pos, z.z + m(1.0)) - hub
+			tu["dip"] = move_toward(tu["dip"], clampf(angle_difference(iso.screen(want).angle(), see.angle()), -0.2, 0.2), delta * 0.7)
 		_set_turret_frame(tu)
 		if tu["face"].dot(want) < 0.97 or tu["cd"] > 0.0:
 			continue
-		var mp: Vector2 = iso.screen(tu["pos"] + tu["face"] * m(1.42 if is_mg else 0.58), tu["z"] + m(0.91 if is_mg else 0.54))
 		var zi: int = tu["spr"].z_index + 1
-		tu["flash"] = 0.06
+		tu["flash"] = 0.105
 		_set_turret_frame(tu)
+		var mp: Vector2 = _gun_at(tu, 1.36 if is_mg else 0.58)
 		if is_mg:
 			# kısa seriler, sonra namlu soğur
 			tu["burst"] += 1
+			tu["belt"] -= 1
+			tu["heat"] = minf(1.0, tu["heat"] + 0.021)
 			tu["cd"] = 1.0 / (data.MG["rate"] * (1.0 + 0.15 * lvl("mg_hiz"))) * rng.randf_range(0.85, 1.15)
 			if tu["burst"] >= 6 + 2 * lvl("mg_hiz"):
 				tu["burst"] = 0

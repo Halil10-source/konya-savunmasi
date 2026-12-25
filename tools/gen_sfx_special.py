@@ -1,5 +1,5 @@
 """Özel gecelerin sesleri: hızla yaklaşan frensiz kamyon, devrilip sürüklenişi, sisteki devin adımı.
-Çevrimdışı sentez -> assets/sfx/. Çalıştır: python3 tools/gen_sfx_special.py"""
+Çevrimdışı sentez -> assets/sfx/. Çalıştır: python3 tools/gen_sfx_special.py [kamyon] [dev]"""
 import os, json
 import numpy as np
 from gen_sfx import (SR, OUT, R, T, lp, hp, bp, add, pad, smooth_noise, env_pts, norm, trim, ir, reverb, modal, click, scrape, thump, STATION)
@@ -81,6 +81,46 @@ def truck_crash(r):
     return norm(np.tanh(norm(trim(y), 1.0) * 1.7))
 
 
+def truck_skid(r):
+    """Kilitlenen lastikler: yükselip alçalan çığlık, altında asfaltın hırıltısı, kasanın gıcırtısı."""
+    d = 1.5
+    n = int(d * SR); t = np.arange(n) / SR; nz = r.standard_normal(n); y = np.zeros(n)
+    for f0, g in ((760, 1.0), (905, 0.7), (1130, 0.45)):
+        f = f0 * (1 + 0.10 * np.sin(np.pi * t / d) - 0.12 * t / d) + 55 * smooth_noise(n, 22, r)
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        y += g * np.tanh(1.6 * np.sin(ph) + 0.5 * np.sin(2.01 * ph)) * np.clip(0.75 + 0.5 * smooth_noise(n, 30, r), 0, 1.3)
+    y = y * 0.35 + bp(nz, 500, 2400) * 1.1 * np.clip(0.8 + 0.5 * smooth_noise(n, 40, r), 0, 1.5)
+    gr = 2 * np.pi * np.cumsum(150 + 40 * smooth_noise(n, 9, r)) / SR
+    y += np.tanh(2 * np.sin(gr)) * 0.22 * np.clip(t / d, 0, 1)
+    y *= env_pts(n, [(0, 0), (0.05, 0.8), (0.5, 1.0), (1.0, 0.8), (d, 0)])
+    return norm(reverb(y, ir(1.4, 1.2, r, STATION[:5], 3600, 1000), 0.25))
+
+
+def truck_horn(r):
+    """Devrilen kamyonun takılı kalan kornası: iki borulu havalı korna; hava bittikçe pesleşir, boğulur, susar."""
+    d = 6.2
+    n = int(d * SR); t = np.arange(n) / SR; nz = r.standard_normal(n)
+    sag = 1 - 0.05 * np.clip(t / 3.0, 0, 1) - 0.30 * np.clip((t - 3.0) / 3.0, 0, 1) ** 1.6 + 0.004 * smooth_noise(n, 11, r)
+    y = np.zeros(n)
+    for f0 in (233.0, 293.0):
+        ph = 2 * np.pi * np.cumsum(f0 * sag) / SR
+        y += np.tanh(sum(np.sin(k * ph) / k ** 0.75 for k in range(1, 12)) * 0.8)
+    air = np.clip(1 - np.clip((t - 2.6) / 3.2, 0, 1) ** 1.4, 0, 1)
+    y = lp(y, 2600) * air * (0.86 + 0.14 * np.clip(smooth_noise(n, 16, r) + 0.6, 0, 1)) + bp(nz, 900, 5000) * 0.10 * (1 - air * 0.5)
+    y *= env_pts(n, [(0, 0), (0.03, 1), (5.2, 0.8), (d, 0)])
+    return norm(reverb(y, ir(1.8, 1.6, r, STATION[:5], 2800, 900), 0.3), 0.7)
+
+
+def crate_hit(r, i):
+    """Asfalta düşen tahta kasa ve sebze: kısa, boş tahta tıkırtısı, ezilen yumuşak yük."""
+    d = 0.5
+    y = np.zeros(int(d * SR))
+    for k in range(r.integers(2, 5)):
+        add(y, modal([r.uniform(240, 420), r.uniform(700, 1100), r.uniform(1500, 2300)], [0.05, 0.03, 0.015], [1, .7, .4], 0.2, r), r.uniform(0, 0.12) * SR, r.uniform(0.4, 1.0))
+    add(y, lp(click(0.12, r, 150, 900, 0.02), 800), 0.01 * SR, 0.6)
+    return norm(trim(reverb(y, ir(1.0, 0.9, r, STATION[:4], 2600, 900), 0.18)))
+
+
 def giant_step(r, i):
     """Sekiz yüz kiloluk ayak: göğüste duyulan pes vuruş, ezilen moloz, titreyen teneke."""
     d = 1.5
@@ -97,8 +137,16 @@ def giant_step(r, i):
 
 
 if __name__ == "__main__":
-    save("truck_run", truck_run(R(901)))
-    save("truck_crash", truck_crash(R(902)))
-    for k in (1, 2, 3):
-        save("giant_step", giant_step(R(910 + k), k), k)
+    import sys
+    want = sys.argv[1:]
+    if not want or "kamyon" in want:
+        save("truck_run", truck_run(R(901)))
+        save("truck_crash", truck_crash(R(902)))
+        save("truck_skid", truck_skid(R(903)))
+        save("truck_horn", truck_horn(R(904)))
+        for k in (1, 2, 3):
+            save("crate_hit", crate_hit(R(920 + k), k), k)
+    if not want or "dev" in want:
+        for k in (1, 2, 3):
+            save("giant_step", giant_step(R(910 + k), k), k)
     print("özel gece sesleri tamam")

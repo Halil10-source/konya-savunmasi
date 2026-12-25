@@ -1,9 +1,11 @@
-## Ekibin sesi: savaşta kısa bağırışlar (konuşanın başının üstünde) ve telsiz (sol altta, harf harf). Aynı anda birkaç
-## kişiden fazlası konuşmaz; önemli söz (dev, düşen adam) sıradan sözün önüne geçer. Herkesin bir huyu vardır.
+## Ekibin sesi: savaşta kısa bağırışlar (konuşanın başının üstünde) ve telsiz (sol altta, harf harf, sesli). Az ve yerinde
+## konuşulur: her sözden sonra uzun bir sessizlik olur, yalnız gerçekten önemli olan (dev, düşen adam, kapıya koşan biri)
+## araya girer. Herkesin bir huyu vardır.
 ## Satır başındaki harf sözün kime yakıştığını söyler: s sert, k kaygılı, m şakacı, b sakin; harfsiz satırı herkes söyler.
 extends Control
 
 const Radio = preload("res://scripts/radio.gd")
+const Lang = preload("res://scripts/lang.gd")
 
 const PAPER := Color(0.93, 0.89, 0.81)
 const AMBER := Color(0.94, 0.70, 0.32)
@@ -83,6 +85,10 @@ const CHAT := [
 	["Kaç şarjörün kaldı?", "Sana verecek kadar yok."], ["Sabah çorba var mı?", "Suyu var."],
 ]
 
+## Sözden sonraki sessizlik (sn, öneme göre) ve sıradan sözlerin seyrelmesi: [aranın katı, olasılığın katı]
+const HUSH := [34.0, 26.0, 13.0, 4.0]
+const THIN := [[3.0, 0.45], [4.0, 0.3], [1.6, 0.7], [1.2, 1.0]]
+
 const RELOAD := {"shotgun": "fisek", "lmg": "serit", "flame": "tup", "glauncher": "bombaci"}
 
 var f                               # front.gd
@@ -104,10 +110,14 @@ var r_from: Label
 var r_txt: Label
 var r_wave: Control
 var r_lines: Array = []
+var r_id := ""
+var r_i := 0
 var r_t := 0.0
 var r_len := 0.0
 var r_hold := 0.0
 var r_said := {}
+var news_t := INF                 # bu gece uzak şehirden haber gelecekse zamanı
+var outside := false               # üste, gündüz (gece sahnesi çalışmıyor)
 var pill: StyleBoxFlat
 
 
@@ -135,8 +145,10 @@ func begin() -> void:
 	if not on:
 		return
 	var g = hud.game
-	radio(Radio.endless(f.night_n) if g.endless.on() else Radio.opening(f.night_n, f.special.kind, bool(g.state.get("final", false))), 2.6)
-	if L.has(f.weather):
+	var id := Radio.endless(f.night_n) if g.endless.on() else Radio.opening(f.night_n, bool(g.state.get("final", false)))
+	radio(id, 2.6)
+	news_t = rng.randf_range(38.0, 70.0) if id == "" and not g.endless.on() and rng.randf() < 0.55 else INF
+	if L.has(f.weather) and rng.randf() < 0.5:
 		later(rng.randf_range(16.0, 24.0), func(): shout(f.weather))
 
 
@@ -150,6 +162,8 @@ func stop() -> void:
 	barks.clear()
 	queue.clear()
 	r_lines.clear()
+	if hud:
+		hud.game.sfx.voice("")
 	if box:
 		box.visible = false
 	queue_redraw()
@@ -207,7 +221,7 @@ func _look() -> void:
 					later(3.0, func(): shout("boss_ek"))
 					if not r_said.has("boss"):
 						r_said["boss"] = true
-						radio(Radio.pick(Radio.BOSS if not Radio.GIANT.has(z.boss) else Radio.GIANT[z.boss], rng), 5.0)
+						radio(z.boss if Radio.CONV.has(z.boss) else Radio.pick(Radio.BOSS, rng), 5.0)
 				else:
 					var k: String = z.kind
 					later(rng.randf_range(0.3, 1.0), func(): shout(k))
@@ -226,15 +240,39 @@ func _look() -> void:
 			best = k
 	if best != "" and best != crowd and shout(best):
 		crowd = best
-	if live <= 2 and quiet <= -3.0 and barks.is_empty() and r_lines.is_empty() and f.t > 9.0:
-		if rng.randf() < 0.45 and _chat():
+	if live > 3 or not barks.is_empty() or not r_lines.is_empty():
+		return
+	if f.t > news_t:          # sokak durulunca uzak bir şehrin sesi duyulur
+		news_t = INF
+		news()
+	elif live <= 2 and quiet <= -4.0 and f.t > 14.0 and rng.randf() < 0.12:
+		if rng.randf() < 0.5 and _chat():
 			return
 		shout("bos")
 
 
+## Uzak bir şehirden haber: son duyulanlar kayıtta durur, aynısı kolay kolay tekrarlanmaz.
+func news(wait := 0.0) -> void:
+	var st: Dictionary = hud.game.state
+	var seen: Array = st.get("news", [])
+	st["news"] = seen
+	radio(Radio.news(seen, rng), wait)
+
+
+## Gara koşan biri görününce (special.gd): ilk gelende ve nişancıda her zaman, sonrakilerde ara sıra.
+func runner(c: Dictionary) -> void:
+	var g = hud.game
+	if not c.has("id"):
+		radio("perch", 0.8)
+	elif g.crew().is_empty():
+		radio("run0", 0.8)
+	elif rng.randf() < 0.4 and r_lines.is_empty():
+		radio(Radio.pick(Radio.RUN, rng), 0.8)
+
+
 func _chat() -> bool:
 	var men := _able(null)
-	if men.size() < 2 or clock - float(last.get("chat", -99.0)) < 26.0:
+	if men.size() < 2 or clock - float(last.get("chat", -999.0)) < 120.0:
 		return false
 	var a = men[rng.randi() % men.size()]
 	var b = null
@@ -249,7 +287,7 @@ func _chat() -> bool:
 	last["chat"] = clock
 	_remember(c[0])
 	_put(a, c[0], 0)
-	quiet = 6.0
+	quiet = HUSH[0]
 	later(1.4 + 0.045 * String(c[0]).length(), func():
 		if b.alive() and b.state == "ready":
 			_put(b, c[1], 0))
@@ -289,9 +327,10 @@ func say(d, key: String, force := false, ad := "") -> bool:
 	var e: Array = L[key]
 	var pri: int = e[0]
 	if not force:
-		if clock - float(last.get(key, -999.0)) < float(e[1]) or rng.randf() > float(e[2]):
+		var near: bool = float(e[1]) <= 4.0      # yaralının başındaki konuşma: olayın kendisi, seyreltilmez
+		if clock - float(last.get(key, -999.0)) < float(e[1]) * (1.0 if near else THIN[pri][0]) or rng.randf() > float(e[2]) * (1.0 if near else THIN[pri][1]):
 			return false
-		if (pri <= 1 and quiet > 0.0) or barks.size() >= pri + 1:
+		if (quiet > 0.0 and pri <= 2 and not near) or barks.size() >= pri + 1:
 			return false
 		if pri <= 1 and clock - d.said < 5.0:
 			return false
@@ -314,8 +353,8 @@ func say(d, key: String, force := false, ad := "") -> bool:
 	var t: String = pool[rng.randi() % pool.size()]
 	_remember(t)
 	last[key] = clock
-	quiet = [9.0, 2.6, 2.0, 1.6][pri]
-	_put(d, t.replace("{a}", ad), pri, GOOD.has(key))
+	quiet = maxf(quiet, HUSH[pri])
+	_put(d, Lang.t(t).replace("{a}", ad), pri, GOOD.has(key))
 	return true
 
 
@@ -423,14 +462,17 @@ func _build_radio() -> void:
 	add_child(box)
 
 
-## Telsiz konuşması: [[kim, söz], ...] sırayla. Yenisi gelince eskisi kesilir.
-func radio(lines: Array, wait := 0.0) -> void:
-	if not on or lines.is_empty():
+## Telsiz konuşması (Radio.CONV anahtarı). Yenisi gelince eskisi kesilir.
+func radio(id: String, wait := 0.0) -> void:
+	if not on or not Radio.CONV.has(id):
 		return
 	if wait > 0.0:
-		later(wait, func(): radio(lines))
+		later(wait, func(): radio(id))
 		return
-	r_lines = lines.duplicate()
+	r_id = id
+	r_i = 0
+	r_lines = Radio.CONV[id].duplicate()
+	quiet = maxf(quiet, 6.0)
 	_radio_next()
 
 
@@ -439,17 +481,21 @@ func _radio_next() -> void:
 		box.visible = false
 		return
 	var e: Array = r_lines[0]
-	r_from.text = e[0]
-	r_txt.text = e[1]
+	var en: int = 1 if Lang.en() else 0
+	var txt: String = e[1 + en]
+	r_from.text = Radio.WHO[e[0]][en]
+	r_txt.text = txt
 	r_txt.visible_characters = 0
 	r_t = 0.0
-	r_len = String(e[1]).length() / 34.0
-	r_hold = 1.5 + 0.022 * String(e[1]).length()
+	hud.game.sfx.play("radio", -19.0, 0.08, 400)
+	var vl: float = hud.game.sfx.voice("%s_%d" % [r_id, r_i])      # ses varsa yazı sesin hızında akar
+	r_len = vl * 0.94 if vl > 0.0 else txt.length() / 34.0
+	r_hold = 0.75 if vl > 0.0 else 1.5 + 0.022 * txt.length()
+	r_i += 1
 	if not box.visible:
 		box.visible = true
 		box.modulate.a = 0.0
 	box.reset_size()
-	hud.game.sfx.play("radio", -19.0, 0.08, 400)
 
 
 func _radio_tick(dt: float) -> void:
@@ -465,7 +511,7 @@ func _radio_tick(dt: float) -> void:
 	var up: float = move_toward(box.offset_bottom, -96.0 if hud.boss_box.visible else -40.0, dt * 220.0)
 	box.offset_bottom = up
 	box.offset_top = up
-	r_txt.visible_characters = int(r_t * 34.0)
+	r_txt.visible_characters = int(r_t / maxf(0.1, r_len) * r_txt.text.length())
 	r_wave.queue_redraw()
 	quiet = maxf(quiet, 0.6)      # telsiz konuşurken sıradan laf edilmez
 	if r_t > r_len + r_hold:

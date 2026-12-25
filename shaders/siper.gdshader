@@ -18,8 +18,10 @@ uniform float gain = 1.0;
 
 varying vec2 cpos;
 varying vec2 foot;
+varying float vmod;
 
 void vertex() {
+	vmod = COLOR.a;
 	cpos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 }
@@ -40,7 +42,8 @@ void fragment() {
 		: -(iso_params.x * foot.y / iso_params.y) - h * iso_params.y;
 	if (scene < mine - bias) { discard; }
 	if (night_amount > 0.001) {
-		vec3 nc = texture(night_tex, UV).rgb;
+		vec4 nt = texture(night_tex, UV);
+		vec3 nc = nt.rgb;
 		// hattın o yerindeki ışık: projektörün düştüğü yer parlak, uçlar loş
 		vec2 fuv = (foot - map_rect.xy) / map_rect.zw;
 		float f = lum(textureLod(map_night, fuv, 5.0).rgb) / max(lum(textureLod(map_day, fuv, 5.0).rgb), 0.04);
@@ -49,7 +52,7 @@ void fragment() {
 		// ışıklı yoldan seken ışık: zombiye bakan gölgeli yüz simsiyah kalmasın, tahta ve sac seçilsin
 		nc += col.rgb * vec3(0.30, 0.315, 0.35) * clamp(f * 1.6, 0.55, 1.1) * (1.0 - smoothstep(0.03, 0.20, lum(nc)));
 		vec3 n = wx_night(nc, col.rgb) + col.rgb * fx_light(cpos);
-		col.rgb = mix(col.rgb, n, night_amount);
+		col = vec4(mix(col.rgb, n, night_amount), mix(col.a, nt.a * vmod, night_amount));
 	}
 	COLOR = col;
 }

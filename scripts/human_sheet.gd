@@ -12,6 +12,7 @@ var tab := PackedInt32Array()      # kare başına 6: x, y, w, h, ox*4, oy*4
 var pts := PackedInt32Array()      # kare başına nokta sayısı * 2 (1/16 oyun pikseli)
 var pt_i := {}
 var pt_n := 0
+var axis := {}                     # nişan klipleri: omuz noktası ve silahın ekran açısı (human_view.gd doldurur)
 
 const DIR := "res://assets/characters/"
 const PARTS := ["", "_a", "_u", "_f"]
