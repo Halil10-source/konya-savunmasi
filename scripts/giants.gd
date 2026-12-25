@@ -158,7 +158,7 @@ func _stoker_look(z, delta: float) -> void:
 	z.view.param("glow", k * (0.95 + 0.9 * g))
 	var d: Vector2 = _pt(z, "fx1", 1.9)
 	var foot: Vector2 = iso.screen(z.pos, z.z)
-	fx.boom.steady.append(Vector4(d.x, foot.y + 8.0, 110.0 + 90.0 * g, -(0.28 + 0.6 * g) * k))
+	fx.boom.steady.append(Vector4(d.x + 14.0, foot.y - 14.0, 110.0 + 90.0 * g, -(0.18 + 0.46 * g) * k))
 	var gl: Sprite2D = z.gd.get("spr")
 	if gl == null:
 		gl = Sprite2D.new()
@@ -339,16 +339,28 @@ func _hook_out(z, s: Dictionary) -> Dictionary:
 	ln.texture = chain_tex
 	ln.texture_mode = Line2D.LINE_TEXTURE_TILE
 	ln.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	ln.width = 5.6
-	ln.default_color = fx._nightc(Color(1.0, 0.94, 0.86)).lerp(Color.WHITE, 0.25)
+	ln.width = 8.0
+	ln.default_color = Color(1.5, 1.42, 1.3) * fx._nightc(Color.WHITE).lerp(Color.WHITE, 0.45)
+	ln.default_color.a = 1.0
+	var dk := Line2D.new()      # baklaların altındaki karanlık: zincir açık ve koyu zeminde aynı ölçüde okunur
+	dk.width = 7.0
+	dk.default_color = Color(0.02, 0.018, 0.016, 0.5)
+	dk.position = Vector2(0, 1.2)
+	n.add_child(dk)
 	n.add_child(ln)
+	var sh := Line2D.new()      # yere düşen gölge
+	sh.width = 6.0
+	sh.default_color = Color(0, 0, 0, 0.3)
+	sh.z_as_relative = false
+	sh.z_index = -4080
+	n.add_child(sh)
 	var hs := Sprite2D.new()
 	hs.texture = hook_tex
 	hs.scale = Vector2.ONE * 0.5
 	hs.offset = Vector2(hook_tex.get_width() * 0.5 - 5.0, 0)      # başlangıç noktası ilk halka, kancanın ağzı HOOK_L ötede
-	hs.modulate = ln.default_color
+	hs.modulate = fx._nightc(Color(1.0, 0.94, 0.86)).lerp(Color.WHITE, 0.4)
 	n.add_child(hs)
-	var h := {"z": z, "node": n, "line": ln, "spr": hs, "t": 0.0, "set": false, "at": Vector2(f.bar.x + f.m(0.25), clampf(z.pos.y + f.m(rng.randf_range(-0.5, 0.5)), maxf(s["y0"], f.L["block"][2]) + f.m(0.35), minf(s["y1"], f.L["block"][3]) - f.m(0.35))),
+	var h := {"z": z, "node": n, "line": ln, "dark": dk, "shade": sh, "spr": hs, "t": 0.0, "set": false, "at": Vector2(f.bar.x + f.m(0.25), clampf(z.pos.y + f.m(rng.randf_range(-0.5, 0.5)), maxf(s["y0"], f.L["block"][2]) + f.m(0.35), minf(s["y1"], f.L["block"][3]) - f.m(0.35))),
 		"h": f.m(0.78 + 0.08 * f.bar.tier), "from": _pt(z, "fx1", 3.0), "jerk": 0.0, "free": 0.0, "seg": z.gd["seg"]}
 	hooks.append(h)
 	f._snd("coal_throw", z.pos, z.z, -4.0, 0.05, 10)
@@ -397,6 +409,8 @@ func _hook_tick(delta: float) -> void:
 				var p: Vector2 = tip.lerp(a, v)
 				pts.append(Vector2(p.x, minf(p.y + 260.0 * u * u * minf(1.0, v * 6.0), lerpf(p.y, gy + 6.0 + sin(v * 40.0) * 3.0, q) if v > 0.12 else p.y + 8.0)))
 			ln.points = pts
+			h["dark"].points = pts
+			h["shade"].visible = false
 			h["node"].modulate.a = clampf(1.0 - (u - 2.2) / 1.0, 0.0, 1.0)
 			if u > 3.2:
 				h["node"].queue_free()
@@ -409,6 +423,7 @@ func _hook_tick(delta: float) -> void:
 			spr.rotation = ang
 			spr.position = p2 - Vector2.from_angle(ang) * HOOK_L
 			ln.points = _sag(a, spr.position, 16.0 * sin(u2 * PI) + 4.0, 0.0)
+			h["dark"].points = ln.points
 			if u2 >= 1.0:
 				h["set"] = true
 				h["t"] = 0.0
@@ -423,6 +438,8 @@ func _hook_tick(delta: float) -> void:
 		spr.rotation = (tip - a).angle() - 0.08
 		spr.position = tip - Vector2.from_angle(spr.rotation) * (HOOK_L - 4.0 + jk * 3.5)
 		ln.points = _sag(a, spr.position, 9.0 * (1.0 - jk) + 2.0, jk * 2.6 * sin(h["t"] * 70.0))
+		h["dark"].points = ln.points
+		h["shade"].points = PackedVector2Array([iso.screen(h["at"] + Vector2(f.m(0.5), 0.0), 0.0), iso.screen(z.pos + Vector2(-f.m(0.5), 0.0), z.z)])
 
 
 func _sag(a: Vector2, b: Vector2, s: float, wob: float) -> PackedVector2Array:
