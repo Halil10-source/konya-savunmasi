@@ -5,6 +5,9 @@ config_version=5
 [application]
 
 config/name="Son Tren: Haydarpaşa"
+config/name_localized={
+"tr": "Son Tren: Haydarpaşa"
+}
 config/description="Haydarpaşa Garı önünde gece siper savunması, gündüz vagon üssünde yükseltme."
 run/main_scene="res://main.tscn"
 config/quit_on_go_back=false
