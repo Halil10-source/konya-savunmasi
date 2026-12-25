@@ -157,7 +157,7 @@ void fragment() {
 		if (c.x < 0.42 && code >= 0.0) { discard; }
 		col.a *= smoothstep(0.42, 0.7, c.x);
 		gore = c.y;
-		if (c.z < 0.0) { col.rgb = mix(col.rgb, vec3(0.085, 0.075, 0.075) * -c.z, min(-c.z * 2.2, 1.0)); }
+		if (c.z < 0.0) { col.rgb = mix(col.rgb, vec3(0.155, 0.128, 0.122) * (0.35 + 0.8 * -c.z) * (0.88 + 0.24 * wn), min(-c.z * 2.2, 1.0)); }
 		else { col.rgb = mix(col.rgb, vec3(0.15, 0.013, 0.011) * (0.5 + c.z), min(c.z * 1.4, 0.9)); }
 	}
 	if (limb < 6.0) {
