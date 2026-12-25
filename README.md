@@ -19,11 +19,16 @@ Sahneler Blender'da modellenip render edilmiş diorama görünümlü haritalard�
   - **Revir:** kahramanın canı, yaralı bakımı.
   - **Depo:** toplanan hurda, cephane.
   - **Lokomotif:** beş onarım (kazan, ocak, biyel, fren, kömür). Bitince son gece başlar; sabaha çıkarsan son tren kalkar.
+- **Sonsuz savunma:** 3. geceyi atlatınca ana menüde açılır. Gündüz yoktur; her dalgadan sonra sandıktan çıkan üç karttan biri
+  bedava alınır, ötekiler ve onarım hurdayla. Kahraman düşünce puan rekor tablosuna yazılır. Kaydı ayrıdır (`user://sonsuz.json`).
+- **Rekorlar ve başarımlar:** silinmeyen sicilde durur (`user://sicil.json`); başarımların hurda ödülü o anki oyuna eklenir.
 
 ## Yapı
 
 - `scripts/game.gd` oyun akışı ve kayıt, `front.gd` gece savaşı, `back.gd` gündüz üssü, `hud.gd` arayüz,
   `barricade.gd` siper, `fx.gd` efektler, `sfx.gd` sentez sesler, `iso.gd` izdüşüm.
+- `endless.gd` sonsuz savunma ve kartlar, `career.gd` sicil ve başarımlar, `boards.gd` bunların ekranları, `store.gd` kayıt dosyaları.
 - `tools/blender/`: `build_front.py` (gece sahnesi), `build_back.py` (üs), `build_barricade.py` (siper atlası),
   `build_props.py`, `build_characters.py`. Blender 5 `bpy` ile çalışır.
 - `tools/build_web.sh`: web sürümünü `build/web` altına çıkarır.
+- APK: Godot içe aktarımı → `tools/astc_rdo.py` (dokuları küçültür) → Android dışa aktarımı → `tools/pack_apk.py` → imza.

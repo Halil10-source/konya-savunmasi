@@ -1145,7 +1145,8 @@ func _spawn_one(kind: String) -> void:
 	z.dmg = z.spec["dmg"] * dmg_k * mercy_k
 	z.dmg_def = z.spec["dmg"] * data.night_dmg(hard_n, 0.3) * mercy_k
 	if kind == "boss":      # devin canı ve vuruşu daha yavaş büyür: gece tek vuruşta bitmesin
-		z.max_hp = z.spec["hp"] * pow(data.night_hp(hard_n), 0.72) * mercy_k * (0.76 if hard_n < 10 else (0.88 if hard_n < 15 else (0.7 if hard_n < 20 else 0.6)))      # ilk dev tanışma niyetine
+		var bn := hard_n - 3 if game.endless.on() else hard_n
+		z.max_hp = z.spec["hp"] * pow(data.night_hp(bn), 0.72) * mercy_k * (0.76 if bn < 10 else (0.88 if bn < 15 else (0.7 if bn < 20 else 0.6)))      # ilk dev tanışma niyetine
 		z.dmg = z.spec["dmg"] * lerpf(1.0, dmg_k, 0.4) * mercy_k
 	if OS.get_environment("ST_KIND").contains(":"):
 		z.max_hp *= float(OS.get_environment("ST_KIND").get_slice(":", 1))

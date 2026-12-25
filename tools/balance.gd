@@ -145,6 +145,12 @@ func _endless(delta: float) -> bool:
 			print("%d;%s;%d;%d;%d;%d;%d;%d/%d;puan %d;cepte %d;%s;%s" % [f.night_n, "tuttu" if g.mode == "cards" else "DÜŞTÜ", int(f.t), f.stats["kills"], f.stats["scrap"], int(f.bar.total_frac() * 100), int(f.stats["wall"]),
 				f.defenders.size() - 1, g.crew().size(), int(g.state["score"]), int(g.state["scrap"]), f.weather + " " + f.special.kind, " ".join(took)])
 			took.clear()
+			if g.mode == "over":
+				var left := {}
+				for z in f.zombies:
+					if z.alive():
+						left[z.kind] = int(left.get(z.kind, 0)) + 1
+				print("  kayıp: saha %s, gelecek %d, kahraman %d, siper %s" % [left, f.plan.size() - f.plan_i, int(f.hero.hp) if f.hero else -1, f.bar.segs.map(func(q): return int(100.0 * q["hp"] / q["max"]))])
 	match g.mode:
 		"over":
 			endless -= 1

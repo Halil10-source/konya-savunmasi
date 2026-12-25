@@ -6,7 +6,7 @@ extends RefCounted
 
 const Store = preload("res://scripts/store.gd")
 const FILE := "user://sonsuz.json"
-const OPEN_NIGHT := 5
+const OPEN_NIGHT := 3
 const SCORE_K := [0.7, 1.0, 1.5]      # zorluğun puan çarpanı
 
 ## Yolculuğa çıkanların bıraktığı takım: orta karar bir başlangıç.
@@ -54,9 +54,10 @@ func saved() -> Dictionary:
 	return Store.read(FILE, "night")
 
 
-## Dalganın zorluğu, asıl oyunun hangi gecesine denk: başlangıç takımı 4. geceye yakışır.
+## Dalganın zorluğu, asıl oyunun hangi gecesine denk: başlangıç takımı 4. geceye yakışır, sekizinci dalgadan sonra
+## hızlanır (kartlar üst üste bindikçe savunma da katlanıyor; hat er geç düşmeli).
 static func hard(w: int) -> int:
-	return w + 3
+	return w + 3 + int(0.7 * maxi(0, w - 8))
 
 
 func wave() -> int:
@@ -64,7 +65,7 @@ func wave() -> int:
 
 
 func plan(w: int, r: RandomNumberGenerator) -> Array:
-	return game.data.night_plan(hard(w), r, {"waves": 2 if w < 8 else 3, "k": 0.6, "boss": 0 if w % 5 != 0 else 1 + w / 15})
+	return game.data.night_plan(mini(w + 3, 26), r, {"waves": 2 if w < 8 else 3, "k": 0.6, "boss": 0 if w % 5 != 0 else 1 + w / 15})
 
 
 # ------------------------------------------------------------------ başlat, sürdür, bitir
@@ -128,7 +129,7 @@ func wave_end(won: bool) -> void:
 	game._heal_morning(lines, fresh)
 	lines = lines.map(func(x): return String(x).replace(" gün ", " dalga "))
 	for i in s["bar_hp"].size():
-		s["bar_hp"][i] = minf(1.0, float(s["bar_hp"][i]) + 0.2)
+		s["bar_hp"][i] = minf(1.0, float(s["bar_hp"][i]) + 0.25)
 	if w % 3 == 0 and game.crew().size() < game.capacity():
 		lines.append("%s sipere katıldı." % _recruit()["name"])
 	s["night"] = w + 1
@@ -235,7 +236,7 @@ func price() -> int:
 	if free_left() > 0:
 		return 0
 	var more := int(game.state.get("picked", 0)) - int(game.state.get("free", 1))
-	return int(round((90 + 16 * wave()) * pow(1.6, more) / 5.0)) * 5
+	return int(round((90 + 22 * wave()) * pow(1.6, more) / 5.0)) * 5
 
 
 func roll_price() -> int:
