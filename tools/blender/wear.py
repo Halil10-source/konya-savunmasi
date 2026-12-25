@@ -941,6 +941,9 @@ for _n, _k in _LOOK.items():
         _up(_n, **_k)
 for _w in ("shotgun", "lmg", "sniper", "glauncher"):
     SPECS["hero_" + _w] = dict(SPECS["hero"], gun=_w)
+# silahsız ekip hareketleri (pansuman, sevinç): clips.act_clips
+for _n in ("survivor1", "survivor2", "survivor3", "civilian", "hero"):
+    _s = dict(SPECS[_n + "_rifle" if _n != "hero" else _n], act=True); _s.pop("gun", None); _s.pop("laser", None); SPECS[_n + "_act"] = _s
 for _n in list(SPECS):
     if _n.endswith(("_noarm", "_work")) or _n in ("survivor1", "survivor2", "survivor3", "civilian", "crawler"):
         del SPECS[_n]

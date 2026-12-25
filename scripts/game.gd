@@ -97,6 +97,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.setup(self)
 	front.setup(self)
+	hud.add_talk(front)
 	back.setup(self)
 	front.finished.connect(_on_night_end)
 	# duraklatınca yalnız sahneler durur; geri tuşu ve menü çalışır
@@ -888,6 +889,10 @@ func _on_night_end(won: bool) -> void:
 			if r1 > r0:
 				extra.append("%s terfi etti: %s." % [c["name"], data.RANKS[r1]["name"]])
 			alive.append(c)
+		elif d.saved:
+			c["injured"] = 2
+			alive.append(c)
+			extra.append("Arkadaşları yetişti: %s 2 gün yatacak." % c["name"])
 		elif randf() < 0.3 * lv("tedavi") + 0.06 * int(state.get("meds", 0)):
 			c["injured"] = 3
 			alive.append(c)

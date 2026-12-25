@@ -5,7 +5,7 @@ const FILE := "user://ayar.json"
 const FX_BUS := "Efekt"
 const MUS_BUS := "Muzik"
 
-var d := {"sfx": 1.0, "mus": 0.8, "light": 1.0, "vib": true, "gfx": 1, "fps": 60, "res_k": 1.0, "show_fps": false, "tips": true, "learn": {}}
+var d := {"sfx": 1.0, "mus": 0.8, "light": 1.0, "vib": true, "gfx": 1, "fps": 60, "res_k": 1.0, "show_fps": false, "tips": true, "talk": true, "learn": {}}
 var game
 
 

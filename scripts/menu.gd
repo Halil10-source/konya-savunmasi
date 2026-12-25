@@ -133,6 +133,7 @@ func settings_page() -> void:
 	_choice("Kare sayacı", ["KAPALI", "AÇIK"], int(p["show_fps"]), func(i): game.prefs.put("show_fps", i == 1))
 	if not game.state.is_empty() and game.mode != "title":
 		_choice("Zorluk", game.data.DIFFS.map(func(q): return game.data.up(q["name"])), game.difficulty(), func(i): game.set_difficulty(i))
+	_choice("Ekip konuşmaları", ["KAPALI", "AÇIK"], int(p.get("talk", true)), func(i): game.prefs.put("talk", i == 1); if game.front.talk: game.front.talk.toggle(i == 1))
 	_choice("İpuçları", ["KAPALI", "AÇIK"], int(p["tips"]), func(i):
 		if i == 1:
 			game.prefs.d["learn"] = {}

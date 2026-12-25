@@ -16,6 +16,7 @@ const HumanView = preload("res://scripts/human_view.gd")
 const HumanLib = preload("res://scripts/human_lib.gd")
 const Gore = preload("res://scripts/gore.gd")
 const Crew = preload("res://scripts/crew.gd")
+const Aid = preload("res://scripts/aid.gd")
 const Zed = preload("res://scripts/zed.gd")
 const Special = preload("res://scripts/special.gd")
 const ACTOR_SHADER = preload("res://shaders/actor.gdshader")
@@ -49,6 +50,8 @@ var t := 0.0
 var night_n := 1
 var running := false
 var ending := false
+var talk                   # ekibin sesi ve telsiz (talk.gd; arayüz kurulunca hud verir)
+var aid                    # yaralıya koşma, zafer sahnesi (aid.gd)
 var aim := Vector2.ZERO
 var aim_active := false
 var cross: Node2D
@@ -159,6 +162,8 @@ func setup(p_game) -> void:
 	hum = HumanLib.new()
 	crew = Crew.new()
 	crew.setup(self)
+	aid = Aid.new()
+	aid.setup(self)
 	zed = Zed.new()
 	zed.setup(self)
 	fx.scar_ok = func(p: Vector2) -> bool:
@@ -409,7 +414,11 @@ func _crew_sheets() -> Array:
 	for w in game.hero_guns():
 		need.append(_hero_sheet(w))      # silah değişince diskten yükleme olmasın
 	for c in game.defenders_tonight():
-		need.append(game.sheet_name(c["body"], game.member_stats(c)["weapon"]))
+		var sn: String = game.sheet_name(c["body"], game.member_stats(c)["weapon"])
+		need.append(sn)
+		if not need.has(Aid.sheet_of(sn)):      # pansuman, sevinç
+			need.append(Aid.sheet_of(sn))
+	need.append("hero_act")
 	return need
 
 
@@ -502,6 +511,10 @@ func _prop(name: String, p: Vector2, z := 0.0, zoff := 0) -> Sprite2D:
 # ------------------------------------------------------------------ gece başlangıcı
 ## Sahada ne varsa kaldırır: yeni gece ya da geceyi yarıda bırakma.
 func sweep() -> void:
+	if talk:
+		talk.stop()
+	if aid:
+		aid.clear()
 	for z in zombies:
 		if z.burn_fx and is_instance_valid(z.burn_fx):
 			z.burn_fx.queue_free()
@@ -686,6 +699,8 @@ func start_night(n: int) -> void:
 	grenades = lvl("el_bombasi") + int(game.state.get("bonus_gren", 0))
 	molotovs = lvl("molotof")
 	special.begin()
+	aid.clear()
+	talk.begin()
 	aim = Vector2(m(6.0), 0)
 	aim_active = true
 	skill_mode = ""
@@ -739,6 +754,10 @@ func on_input(ev: InputEvent) -> void:
 		return
 	var wp: Vector2 = get_canvas_transform().affine_inverse() * pos
 	var g: Vector2 = iso.pick_ground(wp, height_at)
+	if ending:
+		if pressed and aid.win_t > 1.4:
+			end_scene()
+		return
 	if skill_mode != "" and pressed:
 		_throw(skill_mode, g)
 		skill_mode = ""
@@ -769,7 +788,7 @@ func _process(delta: float) -> void:
 	view_r = game.cam.position.x + game.get_viewport_rect().size.x / game.cam.zoom.x * 0.5 - 30.0
 	t += delta
 	# alacakaranlıktan geceye
-	night_amt = minf(1.0, night_amt + delta / 7.0)
+	night_amt = minf(1.0, night_amt + delta / 7.0) if not ending else maxf(0.58, night_amt - delta / 11.0)      # zaferle şafak söker
 	RenderingServer.global_shader_parameter_set("night_amount", night_amt)
 	fx.night = night_amt
 	fx.dark = wx.z
@@ -788,6 +807,8 @@ func _process(delta: float) -> void:
 	_spawn(delta)
 	special.tick(delta)
 	_build_grid()
+	aid.tick(delta)
+	talk.tick(delta)
 	for z in zombies:
 		_update_zombie(z, delta)
 	for d in defenders:
@@ -838,8 +859,18 @@ func _process(delta: float) -> void:
 		return
 	if plan_i >= plan.size() and _alive_count() == 0 and not ending and not special.busy():
 		ending = true
-		running = false
-		finished.emit(true)
+		skill_mode = ""
+		game.hud.set_skill_mode("")
+		aid.victory()
+	if ending and aid.win_over(delta):
+		end_scene()
+
+
+## Zafer sahnesini bitirir (kendiliğinden ya da dokununca).
+func end_scene() -> void:
+	running = false
+	talk.stop()
+	finished.emit(true)
 
 
 var mus_t := 0.0
@@ -1061,6 +1092,7 @@ func _spawn(_delta: float) -> void:
 		if (plan[i] as Array).size() > 2 and t > 4.5 + plan[i][1]:
 			(plan[i] as Array).resize(2)
 			game.hud.toast("SÜRÜ GELİYOR", Color(1.0, 0.45, 0.32), 2.4)
+			talk.shout("suru")
 			game.sfx.play("roar_boss", -13.0, 0.12)
 			game.sfx.play("growl", -8.0, 0.1)
 	while plan_i < plan.size() and t > 6.0 + plan[plan_i][1]:
@@ -1574,6 +1606,8 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 		fx.popup(sp + Vector2(0, -60), "+%d TREN PARÇASI" % pc, Color(0.75, 0.9, 1.0), 16)
 	stats["kills"] += 1
 	stats["scrap"] += gain
+	if z.kind == "boss":
+		talk.later(0.9, func(): talk.shout("devoldu"))
 	if z.spec.get("burst", false):
 		var bp: Vector2 = z.pos
 		var bz: float = z.z
@@ -1600,8 +1634,8 @@ func _blast_victim(z, center: Vector2, radius: float, power: float) -> void:
 
 
 ## Patlama başına bir kez: yakındaki adamlar irkilip siner, yerde yatan cesetler savrulur.
-func _blast_wave(p: Vector2, radius: float, power: float) -> void:
-	crew.scare(p, radius)
+func _blast_wave(p: Vector2, radius: float, power: float, fuel := false) -> void:
+	crew.scare(p, radius, fuel)
 	zed.stir(p, radius, power)
 
 
@@ -1864,6 +1898,7 @@ func _boss_ram(z) -> void:
 	z.atk_cd = 1.5
 	z.stagger = 0.5
 	bar.damage(z.target_seg, z.dmg * 3.4, z.pos.y)
+	talk.shout("sarsinti", z.pos)
 	var sp: Vector2 = iso.screen(z.pos + Vector2(-m(0.7), 0), z.z)
 	fx.shake(8.0)
 	fx.dust(sp, z.view.z_index + 2, Color(0.42, 0.38, 0.33), 2.6, 2.0)
@@ -1990,6 +2025,8 @@ func _hurt_def(d, amount: float, z) -> void:
 	var hd: Vector2 = (d.pos - z.pos).normalized() if z != null else Vector2(0, -1)
 	gore.hit(d.pos, d.z, 34.0, hd, 0.7)
 	crew.hurt(d)
+	if not d.is_hero and d.hp > 0.0:
+		talk.say(d, "agir" if d.hp < d.max_hp * 0.35 else "vuruldum")
 	game.sfx.play("hit_flesh", -8.0, 0.2)
 	if d.is_hero:
 		fx.shake(3.0)
@@ -2003,7 +2040,7 @@ func _hurt_def(d, amount: float, z) -> void:
 			game.prefs.buzz(380, 1.0)
 		else:
 			stats["lost"] += 1
-			game.hud.toast("Bir adamımız düştü!", Color(1, 0.5, 0.4))
+			aid.fallen(d)
 
 
 # ------------------------------------------------------------------ savunmacılar
@@ -2016,6 +2053,11 @@ func _update_defender(d, delta: float) -> void:
 		d.view.set_flash(Color(0.8, 0.12, 0.08, clampf(d.flash * 3.0, 0.0, 0.35)))
 	elif d.view:
 		d.view.set_flash(Color(0, 0, 0, 0))
+	if d.state == "aid":      # aid.gd yürütür
+		return
+	if d.state == "win":
+		aid.win_tick(d, delta)
+		return
 	if d.state == "walk":
 		if d.cd > 0.0:
 			d.cd -= delta
@@ -2135,6 +2177,7 @@ func _crew_shot(d) -> void:
 	if d.ammo <= 0:
 		d.reload_t = float(ws["reload"])
 		d.burst_left = 0
+		talk.reload(d)
 		game.sfx.play("reload", -14.0, 0.1)
 
 
@@ -2486,6 +2529,8 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		combo_t = 1.2
 		best_combo = maxi(best_combo, combo)
 		stats["combo"] = best_combo
+		if combo >= 14 and combo % 7 == 0:
+			talk.shout("helal", d.pos)
 		var stacks := mini(combo, 8 * lvl("seri"))
 		amount *= 1.0 + 0.05 * stacks
 		if lvl("seri") > 0 and combo >= 5 and combo % 5 == 0:
@@ -2515,6 +2560,11 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			_dismember(z, dirw, "arm")
 	if _hurt(z, amount, dirw) and not is_hero:
 		d.kills += 1
+		if not d.perch:
+			if z.kind == "brute" or z.kind == "soldier":
+				talk.say(d, "indirdim")
+			elif headshot:
+				talk.say(d, "kafa")
 	# keskin nişancı mermisi arkadakileri de deler
 	if int(d.ws.get("pierce", 0)) > 0:
 		var left2: int = d.ws["pierce"]
@@ -2633,7 +2683,7 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool, fuel := false) -
 			if _hurt(z, dmg * f, dirv):
 				killed += 1
 			_blast_victim(z, p, radius + z.r, 2.0 if big else 1.0)
-	_blast_wave(p, radius, 2.0 if big else 1.0)
+	_blast_wave(p, radius, 2.0 if big else 1.0, fuel)
 	special.blast(p, radius, dmg)
 	# yakındaki siper de hasar alır
 	if absf(p.x - bar.x) < radius:
@@ -2697,6 +2747,7 @@ func _throw(kind: String, target: Vector2) -> void:
 		molotovs -= 1
 	var s := _shell_sprite("grenade" if kind == "grenade" else "molotov")
 	var tr: Dictionary = fx.boom.new_trail(0.8, 2.3, Color(0.74, 0.72, 0.68, 0.5), 0.5) if kind == "grenade" else fx.boom.new_trail(0.45, 3.2, Color(0.95, 0.42, 0.12, 0.55), 1.0)
+	talk.shout("bomba" if kind == "grenade" else "molotof", hero.pos)
 	var from: Vector2 = hero.pos
 	throws.append({"kind": kind, "from": from, "to": target, "t": 0.0, "dur": 0.85, "spr": s, "tr": tr})
 	game.sfx.play("throw", -10.0)
@@ -2999,7 +3050,7 @@ func _update_shells(delta: float) -> void:
 
 # ------------------------------------------------------------------ nişangâh
 func _draw_cross() -> void:
-	if not running or not aim_active:
+	if not running or not aim_active or ending:
 		return
 	var z := height_at(aim)
 	var pts: PackedVector2Array = iso.ground_circle(aim, m(1.7), z, 40)
@@ -3033,7 +3084,7 @@ func _draw_cross() -> void:
 ## zerreler, hedefte titreyen nokta. Gece belirginleşir, atışta seker, şarjör
 ## değişirken namlu aşağı iner.
 func _draw_laser() -> void:
-	if not running or not aim_active or skill_mode != "" or hero == null or not hero.alive() or hero.state != "ready":
+	if not running or ending or not aim_active or skill_mode != "" or hero == null or not hero.alive() or hero.state != "ready":
 		laser_init = false
 		return
 	var lp = hero.view.gun_point("lz")

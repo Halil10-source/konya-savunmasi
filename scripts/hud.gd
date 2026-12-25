@@ -77,6 +77,7 @@ const DIM := Color(0.66, 0.63, 0.56)
 const RED := Color(0.95, 0.38, 0.3)
 const GREEN := Color(0.62, 0.85, 0.45)
 const STEEL := Color(0.72, 0.8, 0.88)
+const Talk = preload("res://scripts/talk.gd")
 const TABS := ["atolye", "silahhane", "ekip", "sefer", "kogus", "revir", "depo", "lokomotif"]
 const TAB_ICON := {"atolye": "wrench", "silahhane": "gun", "ekip": "crew", "sefer": "target", "kogus": "bed", "revir": "cross", "depo": "box", "lokomotif": "train"}
 const GROUP_ICON := {"Silah": "gun", "Vuruş": "target", "Savunma": "shield", "Tuzak": "skull", "Otomatik": "ammo", "Beceri": "target",
@@ -1486,6 +1487,15 @@ func _fill_train() -> void:
 
 
 # ------------------------------------------------------------------ tam ekranlar
+## Ekibin konuşmaları ve telsiz: gece ekranında, düğmelerin altında.
+func add_talk(front) -> void:
+	var t := Talk.new()
+	front.talk = t
+	night_box.add_child(t)
+	night_box.move_child(t, 0)
+	t.setup(front, self)
+
+
 func _hide_all() -> void:
 	night_box.visible = false
 	day_box.visible = false

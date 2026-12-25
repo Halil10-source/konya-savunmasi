@@ -249,7 +249,39 @@ def guest_clips(ch):
     return out
 
 
+def act_clips(ch):
+    """Silahsız ekip hareketleri: yaralıya diz çöküp pansuman yapma, sevinme, soluklanma (sayfa: <beden>_act)."""
+    N = lambda lst, **kw: dict(poses=[(p,) for p in lst], **kw)
+    ik = {"lh.ik": 1, "lh.free": 1, "rh.ik": 1, "rh.free": 1, "head.look": 1, "fl.x": -0.03, "fr.x": -0.03}
+    H = lambda lx, ly, lz, rx, ry, rz, **k: dict({"lh.x": lx, "lh.y": ly, "lh.z": lz, "rh.x": rx, "rh.y": ry, "rh.z": rz}, **{q.replace("_", ".", 1) if q[:3] in ("lh_", "rh_") else q: v for q, v in k.items()})
+    stand = dict(ik, **H(0.27, 0.02, 0.86, -0.27, 0.02, 0.86), **{"pel.dz": -0.015, "spine_01.x": 3, "spine_02.x": 3, "gaze.p": 14, "curl": 26, "fl.r": 8, "fr.r": 10, "fl.y": -0.06, "fr.y": 0.08})
+    # ---- pansuman: sağ diz yerde, yaralının üstüne eğilmiş; bastırır, sargıyı dolar, sıkar, yüzüne bakıp konuşur
+    kn = dict(ik, **{"pel.dz": -0.47, "pel.dy": 0.06, "pel.x": 20, "pel.z": -8, "spine_01.x": 15, "spine_02.x": 14, "spine_03.x": 9, "neck_01.x": 8, "gaze.p": 48, "gaze.w": 2,
+                     "fl.y": -0.2, "fl.r": 10, "fr.y": 0.48, "fr.p": 62, "fr.z": 0.02, "fr.r": 14, "fl.k": 0.08, "fr.k": 0.12, "curl": 52, "lh.out": 0.15, "rh.out": 0.15})
+    A = lambda d, h: add_pose(dict(kn, **h), d)
+    aid = [A({"spine_02.x": 3}, H(0.06, -0.50, 0.34, -0.05, -0.49, 0.37)), A({"spine_02.x": 6, "pel.dy": -0.03, "gaze.p": 4}, H(0.06, -0.52, 0.30, -0.05, -0.50, 0.33)),
+           A({"spine_03.z": -9, "spine_02.x": -2, "gaze.w": -12, "gaze.p": -4}, H(0.08, -0.50, 0.32, -0.27, -0.36, 0.56)), A({"spine_03.z": 7, "gaze.w": 4}, H(0.10, -0.49, 0.33, 0.10, -0.52, 0.42)),
+           A({"spine_02.x": -5, "spine_03.x": -3, "pel.dy": 0.03}, H(0.24, -0.42, 0.46, -0.23, -0.40, 0.47)), A({"spine_02.x": 1, "gaze.p": -22, "gaze.w": 20, "spine_03.z": 6}, H(0.20, -0.52, 0.50, -0.06, -0.49, 0.35))]
+    D5 = [-90, -45, 0, 45, 90]; D4 = [0, 60, 120, 180]
+    out = {"aid": N(aid, dirs=D5, loop=True), "kneel": N([keys([(0, stand), (0.5, add_pose(lerp_pose(stand, kn, 0.5), {"spine_01.x": 8, "fr.z": 0.02})), (1, aid[0])], t) for t in (0.2, 0.5, 0.8)], dirs=D5)}
+    # ---- sevinç: dizleri yaylanır, iki yumruk havaya; sonra sağ yumruğu sallar
+    up = dict(ik, **H(0.31, -0.08, 2.02, -0.31, -0.08, 2.00, lh_out=0.7, rh_out=0.7, lh_up=0.5, rh_up=0.5), **{"pel.dz": 0.02, "spine_01.x": -5, "spine_02.x": -6, "spine_03.x": -6, "gaze.p": -24, "curl": 88, "fl.y": -0.1, "fr.y": 0.12, "fl.r": 12, "fr.r": 14, "fl.x": 0.03, "fr.x": 0.03, "fr.p": 14, "fl.p": 10})
+    ga = dict(ik, **H(0.25, -0.24, 1.02, -0.25, -0.24, 1.02, lh_out=0.4, rh_out=0.4), **{"pel.dz": -0.13, "pel.x": 12, "spine_01.x": 8, "spine_02.x": 8, "gaze.p": 14, "curl": 88, "fl.y": -0.1, "fr.y": 0.12, "fl.r": 12, "fr.r": 14, "fl.x": 0.03, "fr.x": 0.03})
+    md = add_pose(lerp_pose(ga, up, 0.5), {"lh.y": -0.16, "rh.y": -0.16, "lh.x": 0.05, "rh.x": -0.05})
+    pu = dict(up, **H(0.27, 0.0, 0.95, -0.27, -0.14, 1.98, lh_out=0.2, rh_out=0.6, rh_up=0.4)); pu.update({"pel.dz": -0.02, "fr.p": 0, "fl.p": 0, "spine_03.z": 8, "spine_02.y": -4, "gaze.p": -8})
+    pd = dict(pu, **H(0.27, -0.02, 0.96, -0.32, -0.30, 1.50, rh_out=0.5, rh_up=0.1)); pd.update({"pel.dz": -0.05, "spine_02.x": 3, "spine_03.x": 2, "gaze.p": 2})
+    out["cheer"] = N([ga, md, up, add_pose(up, {"lh.z": -0.06, "rh.z": 0.03, "spine_02.y": 5, "pel.dz": -0.03, "fr.p": -10, "fl.p": -8, "gaze.r": 6}), lerp_pose(up, pu, 0.55), pu, pd, add_pose(pu, {"spine_03.z": 3, "gaze.w": 14})], dirs=D4)
+    # ---- soluklanma: elleri dizinde nefes nefese; doğrulur, kolunun tersiyle alnını siler, göğe bakar
+    hk = dict(ik, **H(0.17, -0.36, 0.56, -0.17, -0.36, 0.56, lh_out=0.5, rh_out=0.5), **{"pel.dz": -0.10, "pel.dy": 0.16, "pel.x": 34, "spine_01.x": 20, "spine_02.x": 14, "spine_03.x": 6, "gaze.p": 52, "curl": 40, "fl.y": -0.07, "fr.y": 0.06, "fl.r": 14, "fr.r": 16, "fl.x": 0.04, "fr.x": 0.04})
+    wp = dict(stand, **H(0.26, 0.0, 0.88, -0.03, -0.17, 1.62, rh_out=0.6, rh_up=0.9)); wp.update({"gaze.p": 6, "gaze.r": 6, "spine_03.x": -3, "curl": 40})
+    sk = add_pose(stand, {"gaze.p": -46, "spine_02.x": -7, "spine_03.x": -7, "lh.x": 0.03, "rh.x": -0.03, "lh.z": 0.02, "rh.z": 0.02})
+    out["relief"] = N([lerp_pose(stand, hk, 0.5), hk, add_pose(hk, {"spine_02.x": -5, "spine_03.x": -4, "pel.dz": 0.012, "gaze.p": -14}), lerp_pose(hk, wp, 0.6), wp, sk], dirs=D4)
+    return out
+
+
 def clips_for(name, ch):
+    if ch.s.get("act"):
+        return act_clips(ch)
     if ch.s.get("guest"):
         return guest_clips(ch)
     if ch.s.get("zombie"):

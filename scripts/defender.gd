@@ -18,7 +18,7 @@ var rng_px := 800.0
 var cd := 0.0
 var face := Vector2(1, 0)
 var view: Sprite2D
-var state := "walk"     # walk, ready, dead
+var state := "walk"     # walk, ready, aid (yaralıya koşuyor), win (gece bitti), dead
 var anim := 0.0
 var shoot_t := 0.0
 var mg := false
@@ -53,6 +53,13 @@ var rl0 := 1.0
 var dead_t := 0.0
 var die_clip := "die"
 var die_deg := 0.0
+# konuşma ve dayanışma (talk.gd, aid.gd)
+var said := -99.0        # son konuştuğu an
+var bleed := 0.0         # düştü: arkadaşının yetişmesi için kalan süre
+var saved_t := 0.0
+var saved := false       # düştü ama kurtarıldı
+var aided := -99.0
+var win := {}            # zafer sahnesindeki hâli
 
 
 func alive() -> bool:

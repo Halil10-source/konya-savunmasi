@@ -155,6 +155,8 @@ func _man(d, dt: float) -> void:
 					_go(d, "calm", rng.randf_range(3.2, 4.6))
 				else:
 					_go(d, "rise")
+		"held":
+			v.pose("wound", 1.5 + 0.5 * sin(_breath(d, dt) * 1.57), a, 0.24)
 		"rise":
 			d.up += dt / ((0.44 if d.hi else 0.36) * (1.25 - 0.3 * d.vet) * (1.3 if weak else 1.0))
 			var n: int = v.sh.clips[_clip(d, "rise")]["n"]
@@ -290,16 +292,32 @@ func _perch(d, dt: float) -> void:
 
 
 # ---------------------------------------------------------------- korku, yara, ölüm
-## Yakına düşen patlama: çevredekiler irkilip siner (kıdemliler daha az).
-func scare(p: Vector2, r: float) -> void:
+## Yakına düşen patlama: çevredekiler irkilip siner (kıdemliler daha az). Yakıt patlamasında bütün siper başını eğer.
+func scare(p: Vector2, r: float, fuel := false) -> void:
+	var low := []
 	for d in f.defenders:
-		if d.state != "ready" or d.perch or d.is_hero or d.reload_t > 0.0 or d.st == "flinch":
+		if d.state != "ready" or d.perch or d.is_hero or d.reload_t > 0.0 or d.st == "flinch" or d.st == "held":
 			continue
-		var q: float = d.pos.distance_to(p) / (r + f.m(3.2))
-		if q < 1.0 and d.fl_cd <= 0.0 and rng.randf() < 1.0 - 0.45 * d.vet:
+		var q: float = d.pos.distance_to(p) / (r + f.m(11.0 if fuel else 3.2))
+		if q < 1.0 and (d.fl_cd <= 0.0 or fuel) and rng.randf() < (1.0 if fuel else 1.0 - 0.45 * d.vet):
 			d.fl_cd = rng.randf_range(2.5, 5.0)
 			d.up = 0.0
-			_go(d, "flinch", rng.randf_range(0.45, 1.0) * (1.2 - 0.5 * d.vet))
+			_go(d, "flinch", rng.randf_range(0.45, 1.0) * (1.2 - 0.5 * d.vet) + (0.25 if fuel else 0.0))
+			low.append(d)
+	if not low.is_empty():
+		f.talk.say(low[rng.randi() % low.size()], "egil")
+
+
+## Pansuman sürerken yaralı siperin dibinde oturur.
+func hold(d) -> void:
+	d.up = 0.0
+	d.burst_left = 0
+	_go(d, "held")
+
+
+func release(d) -> void:
+	if d.state == "ready":
+		_go(d, "duck", rng.randf_range(0.3, 0.7))
 
 
 func hurt(d) -> void:
@@ -326,6 +344,16 @@ func die(d, dirw: Vector2) -> void:
 
 
 func dead_tick(d, dt: float) -> void:
+	if d.saved and d.dead_t > 1.4:      # arkadaşı yetişti: ağır ağır doğrulur, yarasını tutup oturur
+		d.saved_t += dt
+		var n: int = d.view.sh.clips[d.die_clip]["n"]
+		if d.saved_t < 1.5:
+			d.view.pose(d.die_clip, lerpf(n - 1.0, n * 0.45, smoothstep(0.2, 1.5, d.saved_t)), d.die_deg, 0.12)
+		else:
+			d.view.pose("wound", 1.5 + 0.5 * sin(d.saved_t * 1.7), d.die_deg, 0.35)
+		d.view.tick(dt)
+		d.view.place(f.iso, d.pos, d.z)
+		return
 	if d.dead_t > 2.5:
 		return
 	var t0: float = d.dead_t
