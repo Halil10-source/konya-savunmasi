@@ -268,7 +268,9 @@ func _card(id: String) -> Control:
 ## Oyunda ayrı görüntüsü olmayan kartların fotoğrafı: assets/ui/cards/<ad>.webp
 const PHOTO := {"kritik": "kritik", "delici": "delici", "seri": "seri", "yanici": "yanici", "patlayici": "patlayici",
 	"el_bombasi": "el_bombasi", "cephanelik": "el_bombasi", "molotof": "molotof", "can": "can", "cephane": "cephane",
-	"malzeme": "malzeme", "hurda": "malzeme", "hurdaci": "malzeme"}
+	"malzeme": "malzeme", "hurda": "malzeme", "hurdaci": "hurdaci", "zirh": "zirh", "egitim": "egitim", "talim": "egitim",
+	"tedavi": "tedavi", "ilac": "tedavi", "disiplin": "disiplin", "mg_hasar": "mg_hasar", "mg_hiz": "mg_hiz", "agl_hasar": "agl_hasar",
+	"agl_hiz": "agl_hiz", "silah_hasar": "silah_hasar", "silah_hiz": "silah_hiz", "sarjor": "sarjor"}
 
 
 ## Kartın resmi: silahın, mevzinin, siperin oyundaki görüntüsü ya da eşyanın fotoğrafı; karşılığı yoksa simge.
@@ -277,26 +279,17 @@ func _art(id: String, F: Dictionary) -> Control:
 	var u: Dictionary = D.UPGRADES.get(id, {})
 	if u.has("w") or u.has("hw"):
 		return hud._gun_pic(u.get("w", u.get("hw", "rifle")), Vector2(0, 110))
-	if u.get("g", "") == "Silah":
-		return hud._gun_pic("rifle", Vector2(0, 110))
-	if id in ["kapasite", "adam", "talim", "egitim", "zirh", "disiplin", "tedavi", "ilac"]:
+	if id in ["kapasite", "adam"]:
 		var h := _box(6)
 		h.alignment = BoxContainer.ALIGNMENT_CENTER
-		var who: Array = D.BODIES.duplicate()
-		if id == "kapasite" or id == "adam":
-			who.shuffle()
-			who = who.slice(0, 1)
-		elif not game.crew().is_empty():
-			who = game.crew().map(func(c): return c["body"]).slice(0, 3)
-		for x in who.slice(0, 3):
-			var t := TextureRect.new()
-			t.texture = load("res://assets/ui/portraits/%s.png" % x)
-			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-			t.custom_minimum_size = Vector2(112, 110)
-			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			t.material = _soft()
-			h.add_child(t)
+		var t := TextureRect.new()
+		t.texture = load("res://assets/ui/portraits/%s.png" % D.BODIES.pick_random())
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		t.custom_minimum_size = Vector2(112, 110)
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.material = _soft()
+		h.add_child(t)
 		return h
 	if PHOTO.has(id):
 		var ph := TextureRect.new()

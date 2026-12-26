@@ -1030,6 +1030,26 @@ func _effect(uid: String, lv: int) -> String:
 	return "Seviye %d → %d" % [lv, nx]
 
 
+const CARD_PIC := "res://assets/ui/cards/%s.webp"
+
+
+## Yükseltmenin fotoğrafı (assets/ui/cards); henüz açılamıyorsa karanlık.
+func _card_pic(uid: String, locked := false, size := Vector2(206, 78)) -> Control:
+	var p := _plate("inset", 3)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := TextureRect.new()
+	t.texture = load(CARD_PIC % uid)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.custom_minimum_size = size
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if locked:
+		t.modulate = Color(0.32, 0.32, 0.34)
+	p.add_child(t)
+	return p
+
+
 func _upgrade_card(uid: String, u: Dictionary) -> Control:
 	var lv: int = game.lv(uid)
 	var D = game.data
@@ -1054,6 +1074,8 @@ func _upgrade_card(uid: String, u: Dictionary) -> Control:
 	var d := _label(u["desc"], 18, DIM)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD
 	d.custom_minimum_size = Vector2(300, 0)
+	if not locked:
+		d.add_theme_color_override("font_color", Color(0.80, 0.77, 0.70))
 	if u.has("hw"):      # kahramanın eline geçecek silah: resmi açıklamanın yanında
 		var dh := HBoxContainer.new()
 		dh.add_theme_constant_override("separation", 8)
@@ -1061,6 +1083,15 @@ func _upgrade_card(uid: String, u: Dictionary) -> Control:
 		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		dh.add_child(d)
 		dh.add_child(_gun_pic(String(u["hw"]), Vector2(210, 68)))
+		v.add_child(dh)
+	elif ResourceLoader.exists(CARD_PIC % uid):      # eşyanın fotoğrafı, açıklamanın solunda
+		var dh := HBoxContainer.new()
+		dh.add_theme_constant_override("separation", 10)
+		dh.add_child(_card_pic(uid, locked))
+		d.custom_minimum_size = Vector2(220, 0)
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dh.add_child(d)
 		v.add_child(dh)
 	else:
 		v.add_child(d)
