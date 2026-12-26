@@ -912,6 +912,7 @@ func explosion(wpos: Vector2, z: float, radius_px: float, heavy := true, fuel :=
 ## her biri kendi zamanında yanan ayrı alev dilleridir. Bedende yedinci değer alevin tuttuğu yerdir (bel, göğüs, bacak, boyun).
 const FIRES := {
 	"drum": {"reach": 62.0, "power": 0.85, "lift": 24.0, "ember": 5, "r": 105.0, "e": 0.55, "parts": [["drum1", 0, 0, 1.0, 0, 0]]},
+	"dark": {"reach": 150.0, "power": 2.5, "lift": 34.0, "ember": 0, "r": 185.0, "e": 0.5, "parts": []},      # elektrik kesilince varil ateşinin meydana çıkan ışığı
 	"wreck": {"reach": 128.0, "power": 1.8, "lift": 46.0, "ember": 12, "r": 190.0, "e": 0.8, "parts": [["wreck1", 0, 0, 1.0, 0, 0]]},
 	"hull": {"reach": 146.0, "power": 3.6, "lift": 34.0, "ember": 8, "r": 165.0, "e": 0.62, "parts": []},      # sacın kenarlarından çıkan diller; yerleri "parts" ile gelir
 	"pool": {"reach": 150.0, "power": 2.6, "lift": 30.0, "ember": 12, "r": 200.0, "e": 0.95, "parts": []},      # her seferinde _spill dizer
@@ -1049,6 +1050,8 @@ func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> 
 		gl.scale = Vector2(1.9, 1.05) * size * float(d["reach"]) / 62.0
 		root.add_child(gl)
 		root.set_meta("glow", gl)
+	if float(d["ember"]) <= 0.0:
+		return root
 	# havaya savrulan közler: ince, titrek, soğudukça kızaran noktalar
 	var em := CPUParticles2D.new()
 	em.z_index = z + 3

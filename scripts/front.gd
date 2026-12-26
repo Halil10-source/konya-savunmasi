@@ -96,6 +96,7 @@ var view_r := 880.0        # ekranın sağ kenarı (tuval), biraz içeriden
 var hero_ammo := {}
 var swap_t := 0.0
 var amb_fires: Array = []
+var dark_fires: Array = []          # elektrik kesik gecede varil ateşinin çevreyi tutan ışığı
 var flares                     # flares.gd
 var lamp_glows: Array = []
 var night_amt := 0.0
@@ -843,6 +844,9 @@ func _process(delta: float) -> void:
 	position = fx.shake_offset(delta)
 	for f in amb_fires:
 		fx.flicker(f, t)
+	for f in dark_fires:
+		f.set_meta("power", wx.z)
+		fx.flicker(f, t)
 	for i in range(corpse_fires.size() - 1, -1, -1):
 		if is_instance_valid(corpse_fires[i]):
 			fx.flicker(corpse_fires[i], t)
@@ -1058,6 +1062,7 @@ func set_weather(kind: String) -> void:
 	fogm.set_shader_parameter("thick", 0.0)
 	fogm.set_shader_parameter("bank", 0.0)
 	beams.set_fog(kind == "fog")
+	_dark_fires(kind == "blackout")
 	wx_layer.visible = false
 	splash.emitting = false
 	_torch_off()
@@ -1088,6 +1093,19 @@ func set_weather(kind: String) -> void:
 		"blackout":
 			power_t = 0.01
 	RenderingServer.global_shader_parameter_set("weather", wx)
+
+
+## Lambalar sönünce geceyi varillerdeki ateş aydınlatır.
+func _dark_fires(on: bool) -> void:
+	for n in dark_fires:
+		n.queue_free()
+	dark_fires.clear()
+	if not on:
+		return
+	for f in game.front_fx:
+		if f["kind"] == "fire" and f.get("as", "drum") == "drum":
+			var at := Vector3(f["p"][0], f["p"][1], f["p"][2])
+			dark_fires.append(fx.fire(iso.screen(Vector2(at.x, at.y), at.z), 0, float(f.get("s", 1.0)), null, {"as": "dark", "at": at}))
 
 
 ## Karın tutunma ve yağmurun birikme haritaları yalnız o havada bellektedir.
