@@ -94,8 +94,8 @@ void fragment() {
 		vec3 dc = vec3(0.4);
 		vec3 nc;
 		if (decal > 0.5) {
-			dc = textureLod(map_day, fuv, 2.0).rgb;
-			nc = textureLod(map_night, fuv, 2.0).rgb;
+			dc = textureLod(map_day, fuv, 3.5).rgb;
+			nc = textureLod(map_night, fuv, 3.5).rgb;
 		} else {
 			nc = textureLod(map_lit, fuv, 0.0).rgb;
 			nc *= nc * 1.6 * dc;
