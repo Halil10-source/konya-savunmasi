@@ -54,8 +54,11 @@ func _init() -> void:
 	clod_tex = _clod()
 	streak_tex = _streak()
 	casing_tex = _casing()
-	for i in 3:
-		flash_texs.append(_flash(i))
+	for i in 8:      # tools/muzzle_tex.py: sekiz ayrı atış anı, namlu ucu hücrede (52, 80)
+		var at := AtlasTexture.new()
+		at.atlas = load("res://assets/fx/muzzle.png")
+		at.region = Rect2((i % 4) * 224, (i / 4) * 160, 224, 160)
+		flash_texs.append(at)
 	hole_tex = _radial(16, [Color(0.02, 0.02, 0.02, 0.95), Color(0.05, 0.045, 0.04, 0.7), Color(0.1, 0.09, 0.08, 0)], [0.0, 0.35, 1.0])
 	add_mat = CanvasItemMaterial.new()
 	add_mat.blend_mode = ADD
@@ -227,37 +230,6 @@ func shell_tex(kind: String) -> Texture2D:
 	return _shells[kind]
 
 
-func _flash(seed_: int) -> Texture2D:
-	# namlu alevi: ileri uzayan çekirdek + yanlara açılan yıldız dilleri (her atışta farklı biri)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 501 + seed_
-	var w := 64
-	var h := 32
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var petals := []
-	for i in 5:
-		petals.append([rng.randf_range(-1.2, 1.2), rng.randf_range(0.35, 0.8), rng.randf_range(0.05, 0.12)])
-	for y in h:
-		for x in w:
-			var u := float(x) / w          # 0 namlu, 1 uç
-			var v := (float(y) - h / 2.0) / (h / 2.0)
-			# ana koni
-			var core := clampf(1.0 - absf(v) / (0.12 + 0.55 * u * (1.0 - u) * 2.0), 0.0, 1.0) * clampf(1.0 - u * 1.05, 0.0, 1.0)
-			var a := core * core
-			# yan diller
-			for pt in petals:
-				var ang: float = pt[0]
-				var dx := u
-				var dy := v * 0.5
-				var along := dx * cos(ang) + dy * sin(ang)
-				var perp := -dx * sin(ang) + dy * cos(ang)
-				if along > 0.0 and along < pt[1]:
-					a = maxf(a, clampf(1.0 - absf(perp) / (pt[2] * (1.0 - along / pt[1])), 0.0, 1.0) * (1.0 - along / pt[1]) * 0.8)
-			var hot := clampf(a * 1.4, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1.0, 0.75 + 0.25 * hot, 0.35 + 0.6 * hot * hot, clampf(a, 0.0, 1.0)))
-	return ImageTexture.create_from_image(img)
-
-
 # ------------------------------------------------------------------ yardımcılar
 func _sprite(tex: Texture2D, pos: Vector2, z: int, additive: bool, col: Color, scl: Vector2, rot := 0.0) -> Sprite2D:
 	var s := Sprite2D.new()
@@ -386,22 +358,19 @@ func _nightc(c: Color) -> Color:
 func muzzle(pos: Vector2, dir: Vector2, z: int, big := false, eject := true, hero := false, case_from := Vector2.INF, case_drop := 0.0) -> void:
 	var a := dir.angle()
 	var k := 1.2 if big else (0.9 if hero else 0.8)
-	# alev: rastgele yıldız biçimi, ölçeği ve açısı her atışta biraz farklı
+	# alev: sekiz biçimden biri, her atışta ayna, boy ve açı değişir
 	var ft: Texture2D = flash_texs[randi() % flash_texs.size()]
-	var f := _sprite(ft, pos + dir * 10 * k, z + 2, true, Color(1.0, 0.9, 0.7, 1), Vector2(0.5, 0.42 * randf_range(0.8, 1.2)) * k, a + randf_range(-0.12, 0.12))
-	_fade_free(f, 0.05)
-	# yanlara kaçan gaz (namlu freni / alev gizleyici)
-	for sgn in [-1.0, 1.0]:
-		var sd := dir.rotated(sgn * randf_range(1.2, 1.6))
-		var sf := _sprite(streak_tex, pos + sd * 4, z + 2, true, Color(1.0, 0.7, 0.35, 0.7), Vector2(0.35, 0.8) * k, sd.angle())
-		_fade_free(sf, 0.04)
-	var g := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.72, 0.38, 0.8), Vector2(0.5, 0.5) * k)
+	var fs := 0.30 * k * randf_range(0.82, 1.18)
+	var f := _sprite(ft, pos + dir * (60.0 * fs - 1.0), z + 2, true, Color(1.0, 0.95, 0.88, 1), Vector2(fs, fs * randf_range(0.85, 1.15) * (1.0 if randf() < 0.5 else -1.0)), a + randf_range(-0.07, 0.07))
+	_fade_free(f, 0.055)
+	var g := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.66, 0.32, 0.55), Vector2(0.62, 0.62) * k)
 	_fade_free(g, 0.07, Vector2(0.3, 0.3))
-	# zemine ve çevreye düşen ışık (geceleri çok daha belirgin)
-	var lg := _sprite(glow_tex, pos + Vector2(0, 26), -4090, true, Color(1.0, 0.6, 0.3, 0.25 + night * 0.45), Vector2(2.6, 1.3) * k)
-	_fade_free(lg, 0.07)
+	# çevreye düşen ışık: kahramanın ve ağır silahların atışı yüzeyleri gerçekten aydınlatır (boom.add_light); ötekilerde silik bir ışık yeter
 	if big or hero:
-		boom.add_light(pos + dir * 20.0 + Vector2(0, 14), 150.0 * k, 0.75 * night, 0.07)
+		boom.add_light(pos + dir * 20.0 + Vector2(0, 14), 170.0 * k, 0.8 * night, 0.07)
+	else:
+		var lg := _sprite(glow_tex, pos + dir * 12.0 + Vector2(0, 20), -4090, true, Color(1.0, 0.6, 0.3, 0.06 + night * 0.16), Vector2(2.8, 1.5) * k)
+		_fade_free(lg, 0.07)
 	# barut dumanı: namludan ileri çıkıp yavaşça yükselen gri bulut
 	var sc := _nightc(Color(0.62, 0.6, 0.57))
 	_particles(pos + dir * 6, z + 1, 4 if not big else 7, 1.3, soft_tex, _grad([Color(sc.r, sc.g, sc.b, 0.0), Color(sc.r, sc.g, sc.b, 0.32), Color(sc.r, sc.g, sc.b, 0)], [0.0, 0.1, 1.0]),

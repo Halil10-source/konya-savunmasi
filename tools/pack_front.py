@@ -76,19 +76,6 @@ def webp(img, p, lossy):
 MAPS = (("day", True), ("night", True), ("depth", False), ("ground", False))
 
 
-def dead_lamp(im):
-    """Kırık sokak feneri ışık vermiyor ama camı akkor duruyordu (uzaktan beyaz kuş gibi): tozlu, sönük cam olur."""
-    x, y = 1553, 253
-    b = np.s_[y - 32:y + 32, x - 30:x + 30]
-    n = im["night"][b].astype(np.float32)
-    k = np.clip((n.min(-1) - 45) / 60, 0, 1)
-    k = np.maximum(k, ndi.maximum_filter(k, 3) * 0.7)[..., None]
-    for q, mul in (("night", (0.20, 0.175, 0.15)), ("day", (0.62, 0.60, 0.56))):
-        im[q] = im[q].copy()
-        im[q][b] = np.round(im[q][b] * (1 - k + k * np.array(mul, np.float32))).astype(np.uint8)
-    return im
-
-
 def light(st, im):
     """Karakterlerin gece ışığı (light.bin, dörtte bir boy): gece ışıkları altındaki bembeyaz boş zeminin gündüze oranı,
     kök(oran / 1.6) olarak. light.png yoksa zeminin gece/gündüz oranı geniş yumuşatılarak kullanılır."""
@@ -127,7 +114,7 @@ def light(st, im):
 
 def main():
     for st in range(4):
-        im = dead_lamp(dirt({q: load(os.path.join(FR, "s%d" % st, q + ".png")) for q, _ in MAPS}))
+        im = dirt({q: load(os.path.join(FR, "s%d" % st, q + ".png")) for q, _ in MAPS})
         d = os.path.join(OUT, "s%d" % st)
         for q, lossy in MAPS:
             webp(im[q][:ROWS], os.path.join(d, q + (".webp" if lossy else ".bin")), lossy)

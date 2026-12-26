@@ -5,7 +5,8 @@ build(step, camp) o adıma kadar biten işleri ve o günün iş ortamını (krik
 import math, random
 from geo import *
 import geo, stock, camp
-from camp import model, sandbag, corr_sheet, drape, text, anchor, lamp, FXP
+import campkit as CK
+from camp import model, corr_sheet, drape, text, anchor, lamp, FXP
 
 RZ = 0.275                    # ray üstü yüksekliği (m)
 T = {}
@@ -22,13 +23,13 @@ def tmats():
     M = T
     if M:
         return
-    M["crust"] = mat_worn("t_crust", ("rusty_metal_02", 1.2, (0.5, 0.4, 0.35)), ("rust_coarse_01", 1.0, (0.55, 0.42, 0.35)), 0.5, rough=0.95, bump=1.0, dust=0.6)
-    M["scraped"] = mat_worn("t_scraped", (0.115, 0.085, 0.07), ("rusty_metal_02", 1.0, (0.55, 0.43, 0.37)), 0.5, edge=0.2, rough=0.62, metal=0.45, dust=0.2, bump=0.7, scale=3.4, soft=0.17, streak=0.6)
-    M["primer"] = mat_worn("t_primer", (0.2, 0.05, 0.03), amount=0.16, edge=0.35, streak=0.3, rough=0.72, dirt=0.4, dust=0.1)
+    M["crust"] = mat_worn("t_crust", ("rusty_metal_04", 1.2, (0.42, 0.34, 0.29)), ("rust_coarse_01", 1.0, (0.40, 0.30, 0.25)), 0.5, rough=0.95, bump=1.0, dust=0.6)
+    M["scraped"] = mat_worn("t_scraped", (0.105, 0.080, 0.067), ("rusty_metal_04", 1.0, (0.46, 0.37, 0.32)), 0.5, edge=0.2, rough=0.62, metal=0.45, dust=0.2, bump=0.7, scale=3.4, soft=0.17, streak=0.6)
+    M["primer"] = mat_worn("t_primer", (0.128, 0.040, 0.027), amount=0.16, edge=0.35, streak=0.3, rough=0.72, dirt=0.4, dust=0.1)
     M["gprimer"] = mat_worn("t_gprimer", (0.17, 0.18, 0.175), amount=0.16, edge=0.35, rough=0.7, dirt=0.4, dust=0.1)
     M["black"] = mat_worn("t_black", (0.02, 0.02, 0.021), amount=0.2, edge=0.5, streak=0.4, rough=0.36, metal=0.0, dirt=0.35, dust=0.28, coat=0.15)
     M["soot"] = mat_worn("t_soot", (0.013, 0.012, 0.012), amount=0.2, edge=0.3, rough=0.75, dust=0.35)
-    M["red"] = mat_worn("t_red", (0.2, 0.016, 0.011), amount=0.2, edge=0.35, rough=0.45, dirt=0.5, dust=0.1)
+    M["red"] = mat_worn("t_red", (0.150, 0.017, 0.012), amount=0.2, edge=0.35, rough=0.45, dirt=0.5, dust=0.1)
     M["armor"] = mat_worn("t_armor", (0.12, 0.128, 0.122), ("rusty_metal_02", 1.0, (0.55, 0.42, 0.36)), 0.34, edge=0.4, streak=0.6, rough=0.52, metal=0.45, dirt=0.4, dust=0.15)
     M["armor2"] = mat_worn("t_armor2", (0.088, 0.098, 0.07), ("rusty_metal_02", 1.0, (0.55, 0.42, 0.36)), 0.36, edge=0.45, streak=0.6, rough=0.6, metal=0.1, dirt=0.4, dust=0.2)
     M["armor3"] = mat_worn("t_armor3", (0.15, 0.14, 0.13), ("rust_coarse_01", 1.0, (0.45, 0.33, 0.28)), 0.46, edge=0.3, streak=0.7, rough=0.6, metal=0.3, dirt=0.4, dust=0.15)
@@ -37,7 +38,7 @@ def tmats():
     M["brass"] = mat_steel("t_brass", (0.58, 0.38, 0.11), 0.28, 0.12)
     M["copper"] = mat_steel("t_copper", (0.5, 0.2, 0.09), 0.34, 0.2)
     M["weld"] = mat_flat("t_weld", (0.42, 0.4, 0.38), 0.32, 0.9, var=0.45, scale=60)
-    M["brick_f"] = mat_worn("t_brick", (0.42, 0.2, 0.1), ("dirt", 0.8, (0.8, 0.7, 0.6)), 0.3, rough=0.95, under_metal=0.0)
+    M["brick_f"] = mat_worn("t_brick", (0.29, 0.165, 0.110), ("dirt", 0.8, (0.6, 0.52, 0.44)), 0.42, rough=0.95, under_metal=0.0)
     M["white"] = mat_worn("t_white", (0.55, 0.53, 0.48), amount=0.2, rough=0.6)
     M["lens"] = mat_flat("t_lens", (0.35, 0.33, 0.28), 0.08, var=0.05)
     M["lens_on"] = mat_flat("t_lens_on", (1.0, 0.8, 0.5), 0.2, emit=26.0, var=0.0)
@@ -59,38 +60,50 @@ def finish(rust_until, prim_until=None, paint="black", prim="primer"):
 
 
 # ------------------------------------------------------------------ delikli/ezik kabuk
+def torn(x, s, rad, fine):
+    """Delik kenarı: rad = [(hx, hs, r(a), yayılma)]. Döner: (x', s', durum, içe göçme); durum 0 sağlam, 1 kenar (çizgiye oturtuldu), 2 boşluk."""
+    st, off = 0, 0.0
+    for (hx, hs, rf, sp) in rad:
+        dx, ds = x - hx, s - hs; d = math.hypot(dx, ds)
+        if d > sp * 3 + 0.6:
+            continue
+        a = math.atan2(ds, dx); r = rf(a)
+        if d < r:
+            if r - d > fine * 1.75:
+                return x, s, 2, 0.0
+            x, s, st, d = hx + r * math.cos(a), hs + r * math.sin(a), 1, r
+        t = max(0.0, 1 - (d - r) / sp)
+        off += t ** 2 * (0.050 + 0.026 * math.sin(9 * a + hx) + 0.016 * math.sin(23 * a + hs))         # dudak içe kıvrık
+    return x, s, st, off
+
+
 def shell(g, x0, x1, prof, plen, holes=(), dents=(), nv=None, nu=None, seed=1, inner=None):
     """prof(s) -> (y, z, ny, nz), s = çevre uzunluğu (0..plen). holes: (x, s, yarıçap); dents: (x, s, yarıçap, derinlik)."""
     rs = random.Random(seed)
-    nu = nu or max(6, int((x1 - x0) / 0.045)); nv = nv or max(12, int(plen / 0.05))
-    ph = [[rs.uniform(0, 6.3) for _ in range(3)] for _ in holes]
-    vs, dead = [], []
+    fine = 0.022 if holes else 0.045
+    nu = max(nu or 6, int((x1 - x0) / fine)); nv = max(nv or 12, int(plen / fine))
+    rad = []
+    for (hx, hs, hr) in holes:
+        p = [rs.uniform(0, 6.3) for _ in range(4)]
+        rad.append((hx, hs, lambda a, hr=hr, p=p: hr * (1 + 0.24 * math.sin(3 * a + p[0]) + 0.17 * math.sin(7 * a + p[1]) + 0.10 * math.sin(13 * a + p[2]) + 0.05 * math.sin(31 * a + p[3])), hr * 0.8 + 0.04))
+    vs, st = [], []
     for j in range(nv + 1):
-        s = plen * j / nv
-        y, z, ny, nz = prof(s)
+        s0 = plen * j / nv
         for i in range(nu + 1):
-            x = x0 + (x1 - x0) * i / nu
-            off = 0.0; rm = False
-            for k, (hx, hs, hr) in enumerate(holes):
-                dx, ds = x - hx, s - hs; d = math.hypot(dx, ds)
-                if d > hr * 2.4:
-                    continue
-                a = math.atan2(ds, dx); r = hr * (1 + 0.24 * math.sin(3 * a + ph[k][0]) + 0.17 * math.sin(7 * a + ph[k][1]) + 0.1 * math.sin(13 * a + ph[k][2]))
-                if d < r:
-                    rm = True
-                t = max(0.0, 1 - (d - r) / (hr * 0.8 + 0.04))
-                off -= min(1.0, t) ** 2 * (0.055 + 0.03 * math.sin(9 * a + ph[k][0]))
+            x, s, k, o = torn(x0 + (x1 - x0) * i / nu, s0, rad, fine) if rad else (x0 + (x1 - x0) * i / nu, s0, 0, 0.0)
+            y, z, ny, nz = prof(min(plen, max(0.0, s))); off = -o
             for (dx_, ds_, r_, dp) in dents:
                 d = math.hypot(x - dx_, s - ds_) / r_
                 if d < 1:
                     off -= dp * (1 - d * d) ** 1.5
-            vs.append((x, y + ny * off, z + nz * off)); dead.append(rm)
+            vs.append((x, y + ny * off, z + nz * off)); st.append(k)
     fs = []
     w = nu + 1
     for j in range(nv):
         for i in range(nu):
             q = (j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i)
-            if sum(dead[k] for k in q) >= 2:
+            e = [st[k] for k in q]
+            if 2 in e or min(e) == 1:
                 continue
             fs.append(q)
     g.add(vs, fs)
@@ -660,17 +673,19 @@ def cab(B):
         y = s * (w + 0.03)
         # pencere boşluğu X 0.72-1.62, z 2.5-3.08
         for (x0, x1, z0, z1) in ((0.0, 2.27, 1.42, 2.5), (0.0, 0.72, 2.5, 3.08), (1.62, 2.27, 2.5, 3.08), (0.0, 2.27, 3.08, zt + 0.02)):
-            nu, nv = max(2, int((x1 - x0) / 0.05)), max(2, int((z1 - z0) / 0.05)); vs, dead = [], []
+            fine = 0.024 if holes else 0.05
+            rad = [(hx, hz, lambda a, hx=hx, hz=hz, hr=hr: hr * (1 + 0.25 * math.sin(3 * a + hx) + 0.18 * math.sin(7 * a + hz) + 0.09 * math.sin(15 * a + hx * 5) + 0.05 * math.sin(29 * a + hz * 3)), 0.16) for (hx, hz, hr) in holes]
+            nu, nv = max(2, int((x1 - x0) / fine)), max(2, int((z1 - z0) / fine)); vs, st = [], []
             for j in range(nv + 1):
                 for i in range(nu + 1):
-                    x, z = x0 + (x1 - x0) * i / nu, z0 + (z1 - z0) * j / nv
-                    off, rm = 0.0, False
-                    for (hx, hz, hr) in holes:
-                        d = math.hypot(x - hx, z - hz); a = math.atan2(z - hz, x - hx); r = hr * (1 + 0.25 * math.sin(3 * a + hx) + 0.18 * math.sin(7 * a + hz))
-                        rm = rm or d < r; off -= max(0.0, 1 - max(0, d - r) / 0.15) ** 2 * 0.06
-                    vs.append((x, y + s * off, z)); dead.append(rm)
-            fs = [(j * (nu + 1) + i, j * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i) for j in range(nv) for i in range(nu)
-                  if not (dead[j * (nu + 1) + i] and dead[(j + 1) * (nu + 1) + i + 1])]
+                    x, z, k, off = torn(x0 + (x1 - x0) * i / nu, z0 + (z1 - z0) * j / nv, rad, fine)
+                    vs.append((x, y - s * off, z)); st.append(k)
+            fs = []
+            for j in range(nv):
+                for i in range(nu):
+                    q = (j * (nu + 1) + i, j * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i); e = [st[k] for k in q]
+                    if not (2 in e or min(e) == 1):
+                        fs.append(q)
             g.add(vs, fs)
         g.flush(solid=0.012)
         g = Geo("cab_riv", mat, parent=B)
@@ -947,7 +962,7 @@ def tender(TN):
         r3 = random.Random(61)
         for k in range(230 if S < 15 else 40):
             x, y = -0.65 - abs(r3.gauss(0, 1.3)) % 3.2, r3.uniform(-1, 1) * (w - 0.12); vs, fs = camp._rock(r3); s_ = r3.uniform(0.03, 0.13); R = Euler((r3.uniform(0, 6), r3.uniform(0, 6), r3.uniform(0, 6))).to_matrix()
-            g.use(r3.choice([T["coal"], T["coal"], T["rust_dk"], camp.MAT["brick"], camp.MAT["pebble"]]) if S < 15 else T["coal"]); c = Vector((x, y, sl(x) + s_ * 0.3)); g.add([tuple(c + R @ (Vector(q) * s_)) for q in vs], fs)
+            g.use(r3.choice([T["coal"], T["coal"], T["rust_dk"], camp.MAT["chunk2"], camp.MAT["pebble"]]) if S < 15 else T["coal"]); c = Vector((x, y, sl(x) + s_ * 0.3)); g.add([tuple(c + R @ (Vector(q) * s_)) for q in vs], fs)
         g.flush()
     # uçlar, üst sac, kömürlük tahta/sac yükseltmesi
     g = Geo("t_top", m_, parent=TN, bevel=0.008)
@@ -1022,16 +1037,7 @@ def turret(TN, zt):
     for k in range(24):
         a = k * PI / 12; g.rivet((cx + math.cos(a) * 0.9, cy + math.sin(a) * 0.9, zt + 0.1), (0, 0, 1), 0.02)
     g.flush()
-    rs = random.Random(5)
-    g = Geo("tur_bags", T["sand"], parent=TN, sharp=70)
-    for row in range(4):
-        n = 10
-        for k in range(n):
-            a = 2 * PI * (k + 0.5 * (row % 2)) / n
-            if row >= 2 and abs(math.atan2(math.sin(a), math.cos(a)) - 0.55) < 0.32:        # namlu boşluğu (sağ-ön)
-                continue
-            g.use(T["sand"] if rs.random() < 0.7 else T["sand2"]); sandbag(g, cx + math.cos(a) * 0.86, cy + math.sin(a) * 0.86, z0 + row * 0.145, a + PI / 2, rs, 0.6, 0.33)
-    g.flush()
+    CK.bag_ring(cx, cy, z0, 0.86, 4, (0.55, 0.34), 2, 5, None, TN)
     g = Geo("mg", T["iron"], parent=TN, bevel=0.004)
     c = Vector((cx + 0.1, cy + 0.06, z0 + 0.72)); d = Vector((math.cos(0.55), math.sin(0.55), 0.04)).normalized(); q = Vector((-d.y, d.x, 0))
     for a in (0.55 + PI, 0.55 + 0.9, 0.55 - 0.9):
@@ -1221,14 +1227,16 @@ def props(S):
         g.use(M["crust"] if S < 1 else M["scraped"]).lathe((9.5, 6.95, 0.06), (0.1, 0.15, 1), [(0, 0.33), (0.03, 0.325), (0.05, 0.22), (0.09, 0.2), (0.1, 0.001)], 28)
     if S == 0:
         # moloz: gövdenin çevresi ve üstü; çökmüş sundurma makası
-        K.rubble_pile(5.6, 6.95, 1.5, 0.75, 101, n=95, squash=(1.5, 0.75), planks=6, rebar=6); K.rubble_pile(1.0, 6.9, 1.1, 0.6, 102, n=60, squash=(1.3, 0.8))
-        K.rubble_pile(9.4, 6.4, 1.2, 0.85, 103, n=70, squash=(1.0, 0.9)); K.rubble_pile(-2.6, 6.85, 1.1, 0.5, 104, n=50, squash=(1.4, 0.7)); K.rubble_pile(4.5, 3.6, 1.3, 1.1, 105, n=50, squash=(2.2, 0.7))
+        CK.pile(5.6, 6.95, 1.5, 0.75, 101, squash=(1.5, 0.75), planks=6, rebar=6); CK.pile(1.0, 6.9, 1.1, 0.6, 102, squash=(1.3, 0.8))
+        CK.pile(9.4, 6.4, 1.2, 0.85, 103, squash=(1.0, 0.9)); CK.pile(-2.6, 6.85, 1.1, 0.5, 104, squash=(1.4, 0.7)); CK.pile(4.5, 3.6, 1.3, 1.1, 105, squash=(2.2, 0.7))
         zt = 2.84; tb = ty - 0.22
-        for k in range(38):       # gövde üstünde kalan taş ve tuğlalar
-            x = rs.uniform(2.4, 9.0); y = tb + rs.uniform(-0.34, 0.4); s_ = rs.uniform(0.09, 0.32)
-            K.chunk(x, y, zt - 1.0 * (y - tb) ** 2 + 0.02, s_, s_ * 0.7, s_ * 0.45, rs.choice(K.chunk_mats), rs, props_coll)
-        for k in range(16):
-            x = rs.uniform(-3.8, -0.9); K.chunk(x, ty + rs.uniform(-0.8, 0.8), 2.35, rs.uniform(0.12, 0.4), rs.uniform(0.12, 0.3), 0.16, rs.choice(K.chunk_mats), rs, props_coll)
+        db = []
+        for k in range(64):       # gövde üstünde kalan taş ve tuğlalar
+            x = rs.uniform(2.4, 9.0); y = tb + rs.uniform(-0.34, 0.4)
+            db.append((x, y, zt - 1.0 * (y - tb) ** 2, rs.uniform(0.05, 0.30)))
+        for k in range(26):
+            db.append((rs.uniform(-3.8, -0.9), ty + rs.uniform(-0.8, 0.8), 2.35, rs.uniform(0.08, 0.36)))
+        CK.debris(db, 31)
         g.use(M["rust_dk"])
         a, b_ = Vector((3.0, ty - 1.5, 3.25)), Vector((8.6, ty + 1.75, 0.55))
         for q in (0.0, 0.36):
@@ -1240,7 +1248,7 @@ def props(S):
         for k in range(26):      # gövdeyi sarmış ot
             K.tuft(rs.uniform(-5, 10), ty + rs.choice((1.6, 1.9, 2.2)) + rs.gauss(0, 0.15), 0.1, 1.1)
     if S == 1:
-        K.rubble_pile(-1.9, 7.55, 0.95, 0.5, 111, n=55, squash=(1.4, 0.75)); K.rubble_pile(9.9, 7.6, 0.8, 0.4, 112, n=40)
+        CK.pile(-1.9, 7.55, 0.95, 0.5, 111, squash=(1.4, 0.75)); CK.pile(9.9, 7.6, 0.8, 0.4, 112)
         for (n, x, y, z, a, t) in (("picke_dirty_01", 3.4, 7.05, 0.3, 0.4, (0.35, 0.1)), ("rusted_spade_01", 4.1, 7.0, 0.42, 0.9, (0.3, 0.0)), ("sledgehammer_01", 5.2, 7.5, 0.06, 0.9, (PI / 2, 0))):
             model(n, x, y, z, a, 1.05, tilt=t)
         g.use(M["crust"])      # sökülen pas kabuğu ve sac parçaları
@@ -1398,10 +1406,8 @@ def props(S):
         model("portable_generator", 8.2, 7.6, 0.0, 0.1, 1.0); ladder(9.0, ty + 0.98, 2.9, a=0.0, lean=0.95); model("metal_toolbox", 5.6, 7.3, 0.0, 0.2)
         trestle(g.use(M["wood"]), 2.6, 7.4); g.use(M["armor3"]).box(2.6, 7.4, 0.69, 0.6, 0.75, 0.02, 0.2)
     if S in (19, 20):      # tarete gidecek kum torbaları
-        bg = Geo("bags_wait", M["sand"], sharp=70); r3 = random.Random(3)
-        for k in range(18 if S == 19 else 7):
-            sandbag(bg, -4.4 + (k % 5) * 0.6 + r3.gauss(0, 0.03), 7.25 + 0.3 * ((k // 5) % 2), 0.02 + (k // 10) * 0.15, r3.gauss(0, 0.12), r3)
-        bg.flush()
+        r3 = random.Random(3)
+        CK.bag_pile([(-4.4 + (k % 5) * 0.5 + r3.gauss(0, 0.03), 7.25 + 0.31 * ((k // 5) % 2), r3.gauss(0, 0.10)) for k in range(18 if S == 19 else 7)], 3)
     if S == 20:
         ladder(-5.3, ty + 1.45, 2.8, a=0.0, lean=0.85); model("ammo_box", -2.6, 7.3, 0.0, 0.3); model("ammo_box", -2.3, 7.4, 0.0, 1.2); model("wooden_military_crate", -1.5, 7.4, 0.0, 0.1, 0.9)
         for a_ in (-0.35, 0.35):

@@ -14,6 +14,101 @@ CUTS = {
 R_FR = 12
 
 
+# ------------------------------------------------------------------ kesit: deri kenarı, yağ, kas demetleri, kırık kemik
+def cut_mat():
+    """Kopuk yüz: "kr" özniteliği merkezden kenara 0..1. Ortada koyu, lifli kas; kenarda ince sarımsı yağ ve deri; üstü pıhtı ve ıslak kan."""
+    m = bpy.data.materials.get("cut_g")
+    if m:
+        return m
+    m, nb, b = new_mat("cut_g")
+    tc = nb.node("ShaderNodeTexCoord"); v = tc.outputs["Object"]
+    at = nb.node("ShaderNodeAttribute"); at.attribute_name = "kr"; kr = at.outputs["Fac"]
+    vo = nb.node("ShaderNodeTexVoronoi", i_Scale=62.0); vo.feature = "DISTANCE_TO_EDGE"; nb.link(v, vo.inputs["Vector"])
+    vc = nb.node("ShaderNodeTexVoronoi", i_Scale=62.0); nb.link(v, vc.inputs["Vector"])
+    n1 = nb.noise(v, 38.0, 6.0, 0.7, 0.6); n2 = nb.noise(v, 130.0, 4.0, 0.65)
+    ton = nb.node("ShaderNodeSeparateColor"); nb.link(vc.outputs["Color"], ton.inputs[0])
+    kas = nb.mix(ton.outputs[0], (0.050, 0.0045, 0.0045), (0.135, 0.015, 0.012))              # demet demet ayrı ton
+    kas = nb.mix(nb.math("MULTIPLY", n2, 0.55), kas, (0.026, 0.003, 0.003))
+    ara = nb.math("SUBTRACT", 1.0, nb.math("MULTIPLY", vo.outputs["Distance"], 14.0, None, True), clamp=True)
+    kas = nb.mix(nb.math("MULTIPLY", ara, 0.65), kas, (0.012, 0.002, 0.002))                    # demet arası koyu
+    ph = nb.math("MULTIPLY", nb.math("SUBTRACT", n1, 0.52, clamp=True), 7.0, None, True)
+    kas = nb.mix(nb.math("MULTIPLY", ph, 0.8), kas, (0.010, 0.0016, 0.0016))                    # pıhtı
+    yg = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.math("ADD", kr, nb.math("MULTIPLY", nb.math("SUBTRACT", n1, 0.5), 0.55)), 0.84, clamp=True), 9.0, None, True)
+    yag = nb.mix(n2, (0.110, 0.030, 0.018), (0.235, 0.125, 0.065))
+    c = nb.mix(nb.math("MULTIPLY", yg, 0.8), kas, yag)
+    nb.link(c, b.inputs["Base Color"])
+    nb.link(nb.math("ADD", 0.16, nb.math("MULTIPLY", n2, 0.42)), b.inputs["Roughness"])
+    h = nb.math("ADD", nb.math("MULTIPLY", vo.outputs["Distance"], 5.0, None, True), nb.math("MULTIPLY", n2, 0.5))
+    bump = nb.node("ShaderNodeBump", i_Strength=0.9, i_Distance=0.006); nb.link(h, bump.inputs["Height"]); nb.link(bump.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def gut_g():
+    """Islak, kana bulanmış bağırsak: morumsu, damarlı."""
+    m = bpy.data.materials.get("gut_g2")
+    if m:
+        return m
+    m, nb, b = new_mat("gut_g2"); tc = nb.node("ShaderNodeTexCoord"); v = tc.outputs["Object"]
+    n1 = nb.noise(v, 24.0, 5.0, 0.65, 0.8); n2 = nb.noise(v, 70.0, 4.0, 0.7)
+    c = nb.mix(n1, (0.050, 0.006, 0.007), (0.200, 0.070, 0.060)); c = nb.mix(nb.math("MULTIPLY", nb.math("SUBTRACT", n2, 0.5, clamp=True), 5.0, None, True), c, (0.022, 0.003, 0.003))
+    nb.link(c, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.2
+    return m
+
+
+def cut_face(r, seed, hollow=0.0):
+    """Yerel +Z parçanın içine bakar; yırtık yüz -Z'ye taşar. hollow: ortası çukur (gövde boşluğu)."""
+    rs = random.Random(seed); nr, na = 13, 44
+    ph = [rs.uniform(0, 6.283) for _ in range(5)]
+    vs, kr = [Vector((0, 0, 0))], [0.0]
+    lob = [(rs.uniform(0, 6.283), rs.uniform(0.15, 0.7), rs.uniform(0.16, 0.34), rs.uniform(-0.55, 0.75)) for _ in range(9)]      # kas demetleri: kimi uzun kopmuş, kimi geri çekilmiş
+
+    def hz(u, a):
+        x, y = u * math.cos(a), u * math.sin(a); z = 0.0
+        for (la, lr, lw, lh) in lob:
+            d = math.hypot(x - lr * math.cos(la), y - lr * math.sin(la)) / lw
+            if d < 1:
+                z -= lh * 0.34 * (1 - d * d) ** 2
+        z += 0.10 * noise.noise(Vector((x * 5 + seed, y * 5, 0))) + 0.05 * noise.noise(Vector((x * 13, y * 13 + seed, 3)))
+        z += hollow * (1 - u * u) + 0.22 * u ** 6                                         # kenar geri kıvrılır, derinin altına girer
+        return z * r
+    vs[0].z = hz(0, 0)
+    for i in range(1, nr + 1):
+        u = i / nr
+        for j in range(na):
+            a = 2 * math.pi * j / na
+            w = 1 + u ** 3 * (0.06 * math.sin(3 * a + ph[0]) + 0.05 * math.sin(7 * a + ph[1]) + 0.045 * math.sin(13 * a + ph[2]))
+            rr = r * u * w; vs.append(Vector((rr * math.cos(a), rr * math.sin(a), hz(u, a)))); kr.append(u)
+    fs = [(0, 1 + (j + 1) % na, 1 + j) for j in range(na)]
+    for i in range(1, nr):
+        o0, o1 = 1 + (i - 1) * na, 1 + i * na
+        fs += [(o0 + j, o0 + (j + 1) % na, o1 + (j + 1) % na, o1 + j) for j in range(na)]
+    me = bpy.data.meshes.new("cap"); me.from_pydata([tuple(q) for q in vs], [], fs)
+    at = me.attributes.new("kr", "FLOAT", "POINT"); at.data.foreach_set("value", kr)
+    for p in me.polygons:
+        p.use_smooth = True
+    me.materials.append(cut_mat()); ob = bpy.data.objects.new("cap", me); sc.collection.objects.link(ob)
+    return ob
+
+
+def bone_end(r, seed, two=False):
+    """Kırık kemik ucu: içi iliklik halka, kenarı kıymık kıymık. İki kemik: ön kol ve baldır."""
+    rs = random.Random(seed); obs = []
+    for k in range(2 if two else 1):
+        R0 = r * ((0.17, 0.12)[k] if two else 0.21); off = Vector((r * (0.24 if k == 0 else -0.26), r * 0.05, 0)) if two else Vector((r * 0.05, -r * 0.03, 0))
+        n = 14; pr = [rs.uniform(0.0, 0.5) ** 1.2 for _ in range(n)]; L = r * rs.uniform(0.18, 0.42)
+        vs, fs = [], []
+        for (rk, zf) in ((1.0, lambda j: r * 0.7), (1.0, lambda j: -L * 0.5), (0.94, lambda j: -L - r * pr[j]), (0.58, lambda j: -L * 0.9 - r * pr[j] * 0.8), (0.52, lambda j: L * 0.2), (0.0, lambda j: L * 0.35)):
+            for j in range(n):
+                a = 2 * math.pi * j / n; vs.append(tuple(off + Vector((R0 * rk * math.cos(a), R0 * rk * math.sin(a), zf(j)))))
+        for i in range(5):
+            fs += [(i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n) for j in range(n)]
+        me = bpy.data.meshes.new("bone"); me.from_pydata(vs, [], fs); me.materials.append(bone_mat("bone_g2", 0.95, (0.40, 0.31, 0.21))); me.materials.append(cut_mat())
+        for p in me.polygons:
+            p.use_smooth = True; p.material_index = 1 if p.index >= 3 * n else 0
+        ob = bpy.data.objects.new("bone", me); sc.collection.objects.link(ob); obs.append(ob)
+    return obs
+
+
 def cut_piece(B, spec, out):
     """Pozlanmış mesh'lerden uzuv koduna göre parça ayır; gövde kabuğunun açık kenarını et ile kapat."""
     ranges, cuts = spec
@@ -47,7 +142,7 @@ def cut_piece(B, spec, out):
             bm.free(); bpy.data.meshes.remove(me); continue
         bm.to_mesh(me); bm.free()
         ob = bpy.data.objects.new("gib", me); out.objects.link(ob); obs.append(ob)
-    fl, bn = flesh_mat("flesh_g", (0.15, 0.009, 0.008), 0.22), bone_mat("bone_g", 0.85)
+    fl, bn = flesh_mat("flesh_g2", (0.058, 0.0050, 0.0045), 0.26), bone_mat("bone_g2", 0.95, (0.40, 0.31, 0.21))
     for (li, tc), L_ in centers.items():
         use = [e for e in L_ if e[0] == 0 and len(e[1]) > 8] or [e for e in L_ if len(e[1]) > 8]
         if not use:
@@ -64,16 +159,23 @@ def cut_piece(B, spec, out):
         if not keep_hi:
             nrm = -nrm      # nrm: kesikten parçanın içine
         q = nrm.to_track_quat("Z", "Y").to_matrix().to_4x4()
-        o = blob("cap", r_ * 1.0, (1.0, 1.0, 0.42), fl, li * 3 + tc * 9, 0.4); o.matrix_world = Matrix.Translation(Vector(c)) @ q
+        body = li == 5
+        o = cut_face(r_ * (0.97 if not body else 0.99), int(li * 31 + tc * 97), 0.35 if body else 0.0); M_ = Matrix.Translation(Vector(c)) @ q; o.matrix_world = M_
         mv_link(o, out); obs.append(o)
-        if li != 0:
-            side = 1 if li != 5 else 1
-            b_ = tube_mesh("bone", [Vector(c) - nrm * r_ * 0.85, Vector(c), Vector(c) + nrm * r_ * 0.6], [r_ * 0.2, r_ * 0.24, r_ * 0.3], bn, 8, wob=0.2, seed=li); mv_link(b_, out); obs.append(b_)
-        for k_ in range(2):     # sarkan lif ve deri şeritleri
-            d_ = Vector((rs.uniform(-1, 1), rs.uniform(-1, 1), rs.uniform(-1, 1))).normalized()
-            p0 = Vector(c) + d_ * r_ * 0.6
-            s_ = tube_mesh("str", [p0, p0 + d_ * r_ * 0.5 + nrm * r_ * rs.uniform(-0.6, 0.6), p0 + d_ * r_ * 0.7 + nrm * r_ * rs.uniform(-1.2, 1.2) + Vector((0, 0, -0.02))], [r_ * 0.16, r_ * 0.11, 0.002], fl, 5, wob=0.3, seed=k_)
-            mv_link(s_, out); obs.append(s_)
+        for b_ in bone_end(r_ * (1.0 if not body else 0.62), int(li * 17 + tc * 53), li in (1, 2, 3, 4) and tc > 0.5):
+            b_.matrix_world = M_; mv_link(b_, out); obs.append(b_)
+        ex, ey = q.to_3x3() @ Vector((1, 0, 0)), q.to_3x3() @ Vector((0, 1, 0))
+        for k_ in range(rs.randint(4, 6)):     # sarkan ince lif, damar ve deri şeritleri
+            a_ = rs.uniform(0, 6.283); d_ = ex * math.cos(a_) + ey * math.sin(a_); p0 = Vector(c) + d_ * r_ * rs.uniform(0.25, 0.92); ln = r_ * rs.uniform(0.35, 0.95); th = r_ * rs.uniform(0.035, 0.075)
+            P_ = [p0 + nrm * r_ * 0.15, p0 - nrm * ln * 0.35 + d_ * ln * 0.10, p0 - nrm * ln * 0.75 + d_ * ln * rs.uniform(-0.1, 0.4), p0 - nrm * ln * rs.uniform(0.85, 1.1) + d_ * ln * rs.uniform(0.0, 0.6) + Vector((0, 0, -0.012))]
+            s_ = tube_mesh("str", P_, [th * 1.3, th, th * 0.8, th * 0.25], fl, 5, wob=0.35, seed=k_); mv_link(s_, out); obs.append(s_)
+        if body:                               # gövde ikiye ayrılınca bağırsak sarkar
+            for k_ in range(3):
+                h_ = rs.uniform(0, 6.28); p_ = Vector(c) + (ex * math.cos(h_) + ey * math.sin(h_)) * r_ * 0.35 + nrm * r_ * 0.2; P_ = []
+                for i_ in range(rs.randint(9, 13)):
+                    P_.append(p_.copy()); h_ += rs.uniform(-1.2, 1.2)
+                    p_ = p_ + (ex * math.cos(h_) + ey * math.sin(h_)) * 0.024 - nrm * rs.uniform(0.002, 0.020) - (p_ - Vector(c)) * 0.08
+                s_ = tube_mesh("gu", P_, [0.0125 + 0.003 * math.sin(i_ * 1.7 + k_) for i_ in range(len(P_))], gut_g(), 8); mv_link(s_, out); obs.append(s_)
     return obs
 
 
@@ -84,7 +186,7 @@ def mv_link(o, coll):
 
 
 def common_pieces():
-    fl, bn, gt = flesh_mat("flesh_g", (0.15, 0.009, 0.008), 0.22), bone_mat("bone_g", 0.85), gut_mat()
+    fl, bn, gt = flesh_mat("flesh_g3", (0.080, 0.0065, 0.0055), 0.24), bone_mat("bone_g3", 0.85, (0.50, 0.40, 0.28)), gut_g()
     P = {}
 
     def coll(n):
@@ -165,10 +267,12 @@ def render_gib(name, coll, px, cuts=()):
     g_ = np.zeros(msk.shape, np.float32)
     for li, tc in cuts:
         dd_ = np.abs(t_ - tc) * (0.55 if li != 5 else 0.8)
-        g_ = np.maximum(g_, np.where((lim_ == li) & (code >= 0), np.clip(1.15 - dd_ / 0.075 + (nz - 0.5) * 2.2, 0, 1), 0))
-    g_ = np.maximum(g_, np.where(code >= 0, np.clip((nz - 0.7) * 9, 0, 0.8), 0) if cuts else 0)[..., None] * 0.9
+        g_ = np.maximum(g_, np.where((lim_ == li) & (code >= 0), np.clip(1.15 - dd_ / 0.075 + (nz - 0.5) * 1.5, 0, 1), 0))
+    g_ = np.maximum(g_, np.where(code >= 0, np.clip((nz - 0.72) * 5, 0, 0.6), 0) if cuts else 0)[..., None] * 0.95
     rgb = np.clip(res["color"][..., :3], 0, 1); lum = rgb.mean(-1, keepdims=True)
-    res["color"][..., :3] = rgb * (1 - g_) + g_ * (np.array([0.27, 0.022, 0.02]) * (0.3 + 1.3 * lum))
+    # kan kumaşa işler: dokusu altından görünür, rengi koyulur (düz kırmızı boya gibi durmaz)
+    kan = np.minimum(rgb * np.array([0.58, 0.17, 0.15]) + np.array([0.040, 0.004, 0.004]), np.array([0.25, 0.062, 0.054]) * (0.40 + 1.4 * lum))
+    res["color"][..., :3] = rgb * (1 - g_) + g_ * kan
     aux = np.stack([np.where(msk, n_[..., 0] / 1023 * 255, 128), np.where(msk, n_[..., 1] / 1023 * 255, 128), msk * 255.0], -1).round().astype(np.uint8)
     np.savez_compressed(os.path.join(RAW, "gibs__%s.npz" % name), color=(np.clip(res["color"], 0, 1) * 255 + .5).astype(np.uint8), aux=aux, C=C, ss=px / PX, r=r_)
     print("GIB", name, C, "%.2f" % r_, flush=True)

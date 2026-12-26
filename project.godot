@@ -67,6 +67,14 @@ night_amount={
 "type": "float",
 "value": 0.0
 }
+torch_p={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+torch_d={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
 fx_l0={
 "type": "vec4",
 "value": Vector4(0, 0, 1, 0)

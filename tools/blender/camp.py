@@ -12,6 +12,8 @@ from geo import *
 from geo import _rng, _tex
 import ruins
 import stock
+import campkit as CK
+import carkit
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "ui", "fonts")
 T1 = 5.3            # tren hattı (y)
@@ -53,31 +55,32 @@ RR = random.Random(77)
 # ------------------------------------------------------------------ malzeme takımı
 def materials():
     M = MAT
-    M["rust"] = mat_worn("c_rust", ("rusty_metal_02", 1.4, (0.72, 0.56, 0.46)), ("rust_coarse_01", 1.1, (0.7, 0.52, 0.42)), 0.45, rough=0.85, bump=0.7)
-    M["rust_dk"] = mat_worn("c_rust_dk", ("rusty_metal_02", 1.1, (0.4, 0.31, 0.27)), ("rust_coarse_01", 0.9, (0.42, 0.3, 0.25)), 0.4, rough=0.85, bump=0.7, dust=0.35)
+    M["rust"] = CK.mat_rusty("c_rust", 1.12)
+    M["rust_dk"] = CK.mat_rusty("c_rust_dk", 0.72)
     M["iron"] = mat_worn("c_iron", (0.035, 0.036, 0.038), amount=0.42, rough=0.55, metal=0.4, dust=0.25)
     M["steel"] = mat_steel("c_steel", stain=0.7)
-    M["corr_a"] = mat_worn("c_corr_a", (0.34, 0.35, 0.35), ("rusty_corrugated_iron", 1.3, (0.75, 0.6, 0.5)), 0.42, streak=0.7, rough=0.55, metal=0.5, dust=0.3)
-    M["corr_b"] = mat_worn("c_corr_b", ("rusty_metal_02", 1.2, (0.62, 0.46, 0.37)), ("rust_coarse_01", 1.2, (0.55, 0.38, 0.3)), 0.4, streak=0.6, rough=0.85, dust=0.3)
-    M["corr_c"] = mat_worn("c_corr_c", (0.10, 0.17, 0.17), ("rusty_metal_02", 1.2, (0.7, 0.52, 0.42)), 0.48, streak=0.7, rough=0.6, metal=0.2, dust=0.3)
-    M["green"] = mat_worn("c_green", (0.075, 0.105, 0.06), amount=0.38, streak=0.6, rough=0.6, dust=0.25)
-    M["blue"] = mat_worn("c_blue", (0.045, 0.11, 0.17), ("rusty_metal_02", 1.2, (0.7, 0.5, 0.4)), 0.42, streak=0.8, rough=0.55, dust=0.3)
-    M["redp"] = mat_worn("c_redp", (0.26, 0.035, 0.025), amount=0.35, rough=0.55, dust=0.2)
-    M["white"] = mat_worn("c_white", (0.5, 0.49, 0.45), amount=0.3, streak=0.6, rough=0.6, dust=0.1)
-    M["yellow"] = mat_worn("c_yellow", (0.45, 0.28, 0.03), amount=0.4, rough=0.6, dust=0.2)
+    M["buffer"] = mat_worn("c_buffer", (0.095, 0.090, 0.085), ("rusty_metal_04", 1.0, (0.50, 0.40, 0.33)), 0.45, rough=0.45, metal=0.5, dust=0.3)
+    M["corr_a"] = mat_worn("c_corr_a", (0.34, 0.35, 0.35), ("rusty_corrugated_iron", 1.3, (0.50, 0.40, 0.34)), 0.46, streak=0.7, rough=0.55, metal=0.5, dust=0.3)
+    M["corr_b"] = mat_worn("c_corr_b", ("rusty_metal_04", 1.2, (0.52, 0.42, 0.36)), ("rust_coarse_01", 1.2, (0.40, 0.29, 0.23)), 0.4, streak=0.6, rough=0.85, dust=0.3)
+    M["corr_c"] = mat_worn("c_corr_c", (0.10, 0.17, 0.17), ("rusty_metal_04", 1.2, (0.55, 0.43, 0.36)), 0.50, streak=0.7, rough=0.6, metal=0.2, dust=0.3)
+    M["green"] = CK.mat_paint("c_green", (0.085, 0.118, 0.075), 0.58)
+    M["blue"] = CK.mat_paint("c_blue", (0.050, 0.098, 0.140), 0.62)
+    M["redp"] = CK.mat_paint("c_redp", (0.185, 0.034, 0.024), 0.5)
+    M["white"] = CK.mat_paint("c_white", (0.42, 0.41, 0.37), 0.45)
+    M["yellow"] = CK.mat_paint("c_yellow", (0.34, 0.215, 0.04), 0.6)
     M["wood"] = mat_wood("c_wood", "weathered_planks", 1.4, (0.8, 0.74, 0.68), dirt=0.5)
     M["wood_dk"] = mat_wood("c_wood_dk", "old_planks_02", 1.2, (0.42, 0.36, 0.31), dirt=0.5, moss=0.35)
     M["plank"] = mat_wood("c_plank", "old_planks_02", 1.3, (0.8, 0.73, 0.65), dirt=0.45)
     M["wood_new"] = mat_wood("c_wood_new", "rough_wood", 1.1, (0.95, 0.78, 0.55), dirt=0.3)
     M["osb"] = mat_wood("c_osb", "oriented_strand_board", 1.2, (0.75, 0.66, 0.52), dirt=0.5, bump=0.3)
     M["sleeper"] = mat_wood("c_sleeper", "rough_wood", 1.0, (0.33, 0.26, 0.21), dirt=0.6, moss=0.4)
-    M["wood_green"] = mat_wood("c_wgreen", "weathered_plank_siding", 1.6, (0.62, 0.55, 0.48), dirt=0.55, paint=(0.085, 0.135, 0.085), paint_amt=0.62)
-    M["wood_cream"] = mat_wood("c_wcream", "weathered_plank_siding", 1.6, (0.6, 0.52, 0.44), dirt=0.6, paint=(0.42, 0.37, 0.27), paint_amt=0.62)
-    M["wood_red"] = mat_wood("c_wred", "weathered_planks", 1.5, (0.62, 0.53, 0.46), dirt=0.55, paint=(0.22, 0.06, 0.035), paint_amt=0.6)
-    M["canvas"] = mat_cloth("c_canvas", (0.125, 0.125, 0.075), dirt=0.6, folds=0.6)
-    M["canvas2"] = mat_cloth("c_canvas2", (0.19, 0.165, 0.11), dirt=0.6, folds=0.6)
-    M["tarp_blue"] = mat_cloth("c_tarp_b", (0.05, 0.088, 0.125), "rough_linen", 0.5, dirt=0.95, rough=0.6, folds=0.8)
-    M["tarp_green"] = mat_cloth("c_tarp_g", (0.06, 0.085, 0.045), "rough_linen", 0.5, dirt=0.55, rough=0.65, folds=0.8)
+    M["wood_green"] = mat_wood("c_wgreen", "weathered_plank_siding", 1.6, (0.62, 0.55, 0.48), dirt=0.55, paint=(0.080, 0.120, 0.080), paint_amt=0.56, rand=0.4)
+    M["wood_cream"] = mat_wood("c_wcream", "weathered_plank_siding", 1.6, (0.6, 0.52, 0.44), dirt=0.6, paint=(0.38, 0.335, 0.245), paint_amt=0.55, rand=0.35)
+    M["wood_red"] = mat_wood("c_wred", "weathered_planks", 1.5, (0.62, 0.53, 0.46), dirt=0.55, paint=(0.118, 0.040, 0.027), paint_amt=0.47, rand=0.5)
+    M["canvas"] = CK.mat_tarp("c_canvas", (0.118, 0.120, 0.072), "canvas", 0.75)
+    M["canvas2"] = CK.mat_tarp("c_canvas2", (0.180, 0.158, 0.108), "canvas", 0.75)
+    M["tarp_blue"] = CK.mat_tarp("c_tarp_b", (0.042, 0.088, 0.140), "pe", 0.8)
+    M["tarp_green"] = CK.mat_tarp("c_tarp_g", (0.050, 0.078, 0.042), "pe", 0.8)
     M["blanket_r"] = mat_cloth("c_blr", (0.22, 0.05, 0.04), "knitted_fleece", 0.5, folds=0.5)
     M["blanket_g"] = mat_cloth("c_blg", (0.12, 0.13, 0.125), "caban", 0.5, folds=0.5)
     M["cloth_w"] = mat_cloth("c_clw", (0.52, 0.5, 0.45), "rough_linen", 0.5, dirt=0.45, folds=0.5)
@@ -102,7 +105,7 @@ def materials():
     M["rope"] = mat_flat("c_rope", (0.2, 0.16, 0.1), 0.95, scale=40)
     M["coal"] = mat_coal()
     M["warm"] = mat_flat("c_warm", (1.0, 0.52, 0.18), 0.5, emit=7.0, var=0.1)
-    M["bulb"] = mat_flat("c_bulb", (1.0, 0.68, 0.34), 0.5, emit=30.0, var=0.0)
+    M["bulb"] = mat_flat("c_bulb", (1.0, 0.46, 0.14), 0.4, emit=3.2, var=0.0)
     M["ember"] = mat_fire()
     M["soil"] = mat_pbr("c_soil", "brown_mud_leaves_01", 1.6, (0.5, 0.44, 0.38), 0.4)
     M["paint_w"] = mat_paint("c_paint_w", (0.62, 0.6, 0.54))
@@ -564,21 +567,6 @@ def tracks(H):
     g.flush()
 
 
-def mat_rail():
-    b = MB("c_rail")
-    vec = b.node("ShaderNodeTexCoord").outputs["Object"]
-    L = _tex(b, vec, "rusty_metal_02", 0.8, (0.34, 0.27, 0.24))
-    gn = b.node("ShaderNodeNewGeometry"); sp = b.node("ShaderNodeSeparateXYZ"); b.link(gn.outputs["Normal"], sp.inputs[0])
-    sx = b.node("ShaderNodeSeparateXYZ"); b.link(vec, sx.inputs[0])
-    top = b.math("MULTIPLY", _r(b, sp.outputs[2], 0.8, 0.95), _r(b, sx.outputs[2], 0.255, 0.265))
-    n = b.noise(vec, 1.2, 5)
-    shine = b.math("MULTIPLY", top, _r(b, n, 0.3, 0.55))
-    b.set("Base Color", b.mix(shine, L["col"], (0.32, 0.29, 0.27))); b.set("Metallic", b.math("MULTIPLY", shine, 0.9))
-    b.set("Roughness", b.math("SUBTRACT", 0.88, b.math("MULTIPLY", shine, 0.5)))
-    b.bump(L["h"], 0.4, 0.006)
-    return b.mat
-
-
 from geo import _tex
 
 
@@ -590,10 +578,17 @@ def anchor(name, x, y, z=0.0, rz=0.0, rx=0.0, ry=0.0, parent=None):
     return e
 
 
+CLEAN = {"stone_fire_pit", "dead_tree_trunk", "dead_tree_trunk_02", "bolt_action_rifle_7_62", "covered_car"}
+GRIME = {"plastic_monobloc_chair_01": {"dust": 0.8, "val": 0.62}, "portable_generator": {"dust": 0.75, "sat": 0.5, "val": 0.6}, "plastic_crate_02": {"dust": 0.75, "sat": 0.5, "val": 0.55},
+         "metal_jerrycan": {"dust": 0.7, "sat": 0.55, "val": 0.6}, "medical_box": {"sat": 0.75}, "wheelchair_01": {"dust": 0.7}}
+
+
 def model(name, x, y, z=0.0, rot=0.0, scale=1.0, tilt=(0.0, 0.0), part=None, sink=0.0, ground=False, parent=None):
     if not has_model(name):
         print("MODEL YOK", name); return None
     o = place_model(name, x * PX, y * PX, z * PX, rot, scale, ground_coll if ground else props_coll, tilt, sink, part)
+    if name not in CLEAN:
+        CK.grime_models([o], **GRIME.get(name, {}))
     if parent is not None:
         o.parent = parent
     return o
@@ -619,50 +614,8 @@ def hang_lamp(x, y, z, drop=0.35, power=60.0, kind="shade", fx=True):
         FXP.append({"kind": "lamp", "p": [x, y, z], "s": 1.0})
 
 
-def sandbag(g, x, y, z, a, rs, L=0.62, W=0.34, H=0.17):
-    """Yassı, iki ucu büzülmüş kum torbası."""
-    old = g.T
-    g.T = (old or Matrix.Identity(4)) @ Matrix.Translation((x, y, z)) @ Euler((rs.gauss(0, 0.05), rs.gauss(0, 0.05), a + rs.gauss(0, 0.06))).to_matrix().to_4x4()
-    n, m_ = 10, 9
-    vs = []
-    k1, k2 = rs.uniform(0, 6), rs.uniform(0.85, 1.12)
-    for j in range(m_ + 1):
-        t = -1 + 2 * j / m_
-        env = (1 - abs(t) ** 4.0) ** 0.5 * 0.9 + 0.1
-        for i in range(n):
-            an = 2 * PI * i / n
-            cy, cz = math.cos(an), math.sin(an)
-            sy = math.copysign(abs(cy) ** 0.75, cy); sz = math.copysign(abs(cz) ** 0.85, cz)
-            wob = 1 + 0.06 * math.sin(3 * an + k1 + t * 4)
-            vs.append((t * L / 2 * k2, sy * W / 2 * env * wob, H / 2 + sz * H / 2 * (env * 0.9 + 0.1) * wob - 0.02 * (1 - abs(t)) * (cz > 0)))
-    fs = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(m_) for i in range(n)]
-    fs += [tuple(reversed(range(n))), tuple(m_ * n + i for i in range(n))]
-    g.add(vs, fs)
-    g.T = old
-
-
 def sandbag_wall(pts, rows, seed=1, z=0.0, top_gap=0.0, coll=None, parent=None):
-    rs = random.Random(seed)
-    g = Geo("sandbags", MAT["sand"], sharp=70, coll=coll, parent=parent)
-    path = []
-    for (a, b_) in zip(pts[:-1], pts[1:]):
-        L = math.hypot(b_[0] - a[0], b_[1] - a[1]); path.append((a, b_, L))
-    tot = sum(p[2] for p in path)
-    for r in range(rows):
-        d = 0.3 + (0.29 if r % 2 else 0.0)
-        while d < tot - 0.2:
-            q = d
-            for (a, b_, L) in path:
-                if q <= L:
-                    break
-                q -= L
-            x, y = a[0] + (b_[0] - a[0]) * q / L, a[1] + (b_[1] - a[1]) * q / L
-            an = math.atan2(b_[1] - a[1], b_[0] - a[0])
-            if not (r == rows - 1 and rs.random() < 0.3 + top_gap):
-                g.use(MAT["sand"] if rs.random() < 0.7 else MAT["sand2"])
-                sandbag(g, x + rs.gauss(0, 0.015), y + rs.gauss(0, 0.03), z + r * 0.145, an, rs)
-            d += 0.57
-    g.flush()
+    CK.bag_wall(pts, rows, seed, z, coll, parent, 0.3 + top_gap)
 
 
 def corr_sheet(g, org, ux, uy, w, h, amp=0.022, wave=0.085, bend=0.0, rs=None, torn=0.0):
@@ -728,27 +681,12 @@ def crate(g, x, y, z, sx, sy, sz, a, rs):
 
 
 def barrel(x, y, z=0.0, mat="rust", fire=False, tipped=None, lid=True, coll=None):
-    g = Geo("drum", MAT[mat], coll=coll)
-    prof = [(0, 0.27), (0.0, 0.285), (0.02, 0.292), (0.035, 0.285), (0.28, 0.285), (0.295, 0.298), (0.31, 0.285), (0.57, 0.285), (0.585, 0.298), (0.6, 0.285), (0.845, 0.285), (0.86, 0.292), (0.88, 0.285)]
-    if tipped is not None:
-        g.T = Matrix.Translation((x, y, z + 0.29)) @ Matrix.Rotation(tipped, 4, "Z") @ Matrix.Rotation(PI / 2, 4, "Y") @ Matrix.Translation((0, 0, -0.44))
-    else:
-        g.T = Matrix.Translation((x, y, z))
-    g.lathe((0, 0, 0), (0, 0, 1), prof, 28, close=False)
-    g.lathe((0, 0, 0.02), (0, 0, 1), [(0, 0.27), (0.001, 0.0)], 28, close=False)
     if fire:
-        g.lathe((0, 0, 0.878), (0, 0, 1), [(0, 0.285), (0.0, 0.262), (-0.3, 0.262)], 28, close=False)
-        g.use(MAT["ember"]).lathe((0, 0, 0.62), (0, 0, 1), [(0, 0.26), (0.05, 0.12), (0.07, 0.001)], 14, close=False)
-        g.use(MAT["dark"])
-        for k in range(9):
-            a = k * 0.7 + 0.3; g.box(math.cos(a) * 0.285, math.sin(a) * 0.285, 0.18 + 0.12 * (k % 3), 0.05, 0.05, 0.07, a)
-    elif lid:
-        g.lathe((0, 0, 0.862), (0, 0, 1), [(0, 0.28), (0.001, 0.0)], 28, close=False)
-        g.cyl((0.16, 0.05, 0.862), (0.16, 0.05, 0.885), 0.035, n=10)
-    g.flush()
-    if fire:
-        FXP.append({"kind": "fire", "p": [x, y, z + 0.84], "s": 0.62})
-        lamp(x, y, z + 1.15, (1.0, 0.42, 0.12), 160, 0.15)
+        top = CK.burn_drum(x, y, int(abs(x * 13 + y * 7)) % 50 + 3, z)
+        FXP.append({"kind": "fire", "p": [x, y, top], "s": 0.55})
+        lamp(x, y, z + 1.24, (1.0, 0.36, 0.09), 42, 0.16)
+        return
+    CK.drum(x, y, z, mat, tipped, lid, int(abs(x * 17 + y * 5)) % 60 + 1, coll)
 
 
 def log(g, p0, p1, r, rs):
@@ -817,8 +755,10 @@ def kogus(H):
     inf = stock.coach(MAT, L, parent=e, seed=3, win="mixed")
     fn = stock.roof(MAT, L, inf["W"], inf["zt"], inf["rise"], MAT["felt"], parent=e, seed=2, holes=[(1.2, 0.3, 0.5, 0.05)])
     # çatıda yama: branda, lastik, tahta, oluklu sac
-    g = Geo("k_tarp", MAT["tarp_blue"], parent=e, sharp=60)
-    g.grid(lambda u, v: fn(0.52 + 0.3 * u, 0.16 + 0.95 * v) + Vector((0, 0, 0.035 + 0.012 * math.sin(u * 14 + v * 6) * math.sin(v * 9) - (0.35 * max(0, v - 0.86) / 0.14 if v > 0.86 else 0))), 22, 22)
+    RF = CK.surf(fn, 40, 34)
+    P0 = CK.surf(lambda u, v: fn(0.52 + 0.30 * u, 0.14 + 0.98 * v if v < 0.877 else 1.0) + Vector((0, 0.0 if v < 0.877 else 0.05, 0.07 if v < 0.877 else 0.05 - (v - 0.877) * 3.2)), 44, 56)
+    CK.lay("k_tarp", P0, ((0.02, 0.02), (0.98, 0.02), (0.27, 0.49), (0.70, 0.27), (0.5, 0.02), (0.02, 0.55), (0.98, 0.6)), [CK.col_grid(RF)], MAT["tarp_blue"], 5, 60, 0.035, tatter=0.05, parent=e, wr=0.008)
+    g = Geo("k_sheet", MAT["corr_b"], parent=e, sharp=60)
     g.use(MAT["corr_b"])
     g.grid(lambda u, v: fn(0.17 + 0.16 * u, 0.34 + 0.62 * v) + Vector((0, 0, 0.04 + 0.014 * math.sin(u * 72))), 60, 8)
     g.flush()
@@ -890,9 +830,7 @@ def campfire(H):
     model("stone_fire_pit", x, y, 0.0, 0.3, 0.62, ground=False)
     rs = random.Random(3)
     g = Geo("firewood", MAT["dark"], sharp=60)
-    for k in range(7):
-        a = k * 0.9; log(g, (x + math.cos(a) * 0.3, y + math.sin(a) * 0.3, 0.1), (x + math.cos(a + 2.7) * 0.12, y + math.sin(a + 2.7) * 0.12, 0.28), 0.035, rs)
-    g.use(MAT["ember"]).lathe((x, y, 0.06), (0, 0, 1), [(0, 0.27), (0.05, 0.15), (0.07, 0.001)], 14, close=False)
+    CK.ember_bed(x, y, 0.04, 0.30, 0.06, 4, 7, (0.030, 0.048), (0.30, 0.46), 0.06)
     # sacayak + tencere
     g.use(MAT["iron"])
     ap_ = Vector((x, y, 1.12))
@@ -903,7 +841,7 @@ def campfire(H):
     g.tube([(x - 0.17, y, 0.7), (x - 0.1, y, 0.8), (x + 0.1, y, 0.8), (x + 0.17, y, 0.7)], 0.007, 5)
     g.flush()
     FXP.append({"kind": "fire", "p": [x, y, 0.2], "s": 0.85, "id": "kamp"})
-    lamp(x, y, 0.62, (1.0, 0.42, 0.12), 260, 0.2)
+    lamp(x, y, 0.42, (1.0, 0.36, 0.09), 30, 0.2)
     # oturaklar: kütükler, kasa, plastik sandalye, tabure
     g = Geo("seat_logs", MAT["wood_dk"], sharp=60)
     log(g, (x - 1.75, y - 0.55, 0.17), (x - 1.35, y + 0.95, 0.17), 0.17, rs)
@@ -936,22 +874,28 @@ def revir(H):
             return Vector((x + 0.02 * math.sin(v * 8), y, z))
         return fn
     fr, bk = slope(yr + 1.55, 1), slope(y0, -1)
-    g.grid(fr, 48, 20); g.grid(bk, 48, 16)
+    def roof_panel(nm, fn_, sd):
+        P0 = CK.surf(fn_, 78, 34); m_ = np.zeros(P0.shape[:2], bool); m_[:, 0] = True; m_[::11, -1] = True; m_[0, ::6] = True; m_[-1, ::6] = True
+        Q = CK.drape_sim(nm, P0, m_, (), 55, bend=0.9, grow=0.022)
+        CK.cloth_mesh(nm, Q, MAT["canvas"], sd, up=3, wr=0.007, tatter=0.0, thick=0.006)
+        return CK.sampler(Q)
+    fr = roof_panel("tent_f", fr, 6); bk = roof_panel("tent_b", bk, 7)
     # yan duvarlar (üçgen + dik) ve arka duvar
     for (x, op) in ((x0, 0), (x1, 1)):
         def side(u, v, x=x):
             y = y0 + (yr + 1.55 - y0) * u
             zt = zr + (ze - zr) * ((yr - y) / (yr - y0) if y < yr else (y - yr) / 1.55) - 0.09 * math.sin(PI * min(1, abs(y - yr) / 1.6))
             return Vector((x + 0.05 * math.sin(u * 9) * (1 - v) + 0.03 * math.sin(u * 21 + v * 4), y, zt * v + 0.02))
-        g.grid(side, 26, 12)
-    g.grid(lambda u, v: Vector((x0 + (x1 - x0) * u, y0 + 0.04 * math.sin(u * 30), 0.02 + ze * v)), 40, 6)
+        g.grid(side, 60, 24)
+    g.grid(lambda u, v: Vector((x0 + (x1 - x0) * u, y0 + 0.04 * math.sin(u * 30), 0.02 + ze * v)), 90, 12)
     # etek ve ön perdeler (kenara toplanmış)
     for (a, w) in ((x0 + 0.05, 0.55), (x1 - 0.6, 0.55)):
-        g.grid(lambda u, v, a=a, w=w: Vector((a + w * u, yr + 1.55 + 0.07 * math.sin(u * 26) * (0.4 + 0.6 * v) - 0.02, 0.04 + (ze - 0.06) * v)), 30, 8)
+        g.grid(lambda u, v, a=a, w=w: Vector((a + w * u, yr + 1.55 + 0.07 * math.sin(u * 26) * (0.4 + 0.6 * v) - 0.02, 0.04 + (ze - 0.06) * v)), 60, 12)
     # saçak: öne gerilmiş tente
     g.use(MAT["canvas2"])
     ya = y1 + 0.02
-    aw = drape(g, [(x0 + 0.35, ya, 2.02), (x1 - 0.5, ya, 2.02), (x1 - 0.1, yr + 1.52, ze + 0.02), (x0 + 0.1, yr + 1.52, ze + 0.02)], 0.13, 0.012, 34, 12, 4)
+    CK.hang("tent_aw", [(x0 + 0.35, ya, 2.02), (x1 - 0.5, ya, 2.02), (x1 - 0.1, yr + 1.52, ze + 0.02), (x0 + 0.1, yr + 1.52, ze + 0.02)], MAT["canvas2"], 4, 64, 22, 0.035,
+            tuple((q / 8, 1.0) for q in range(1, 8)) + ((0.5, 0.0),), 50, tatter=0.03, wr=0.006)
     # yamalar
     g.use(MAT["canvas2"])
     for (u, v, su, sv) in ((0.13, 0.35, 0.09, 0.22), (0.86, 0.62, 0.08, 0.2)):
@@ -964,13 +908,23 @@ def revir(H):
 
     def on(px, py, lift):
         return fr(uc + px / Lu, vc - py / Lv) + Vector((0, 0.012 + lift * 0.4, 0.016 + lift))
-    n = 28
-    ring = [[on(0.56 * r * math.cos(2 * PI * i / n), 0.56 * r * math.sin(2 * PI * i / n), 0.0) for i in range(n)] for r in (0.02, 0.35, 0.7, 1.0)]
-    for a, b_ in zip(ring[:-1], ring[1:]):
-        k = len(g.v); g.add(a + b_, [(i, n + i, n + (i + 1) % n, (i + 1) % n) for i in range(n)])
-    g.use(MAT["paint_r"])
-    for (w, h) in ((0.86, 0.27), (0.27, 0.86)):
-        g.grid(lambda u, v, w=w, h=h: on((u - 0.5) * w, (0.5 - v) * h, 0.008), 10, 10)
+    # tek ağ: şablonla püskürtülmüş boya; haçın kenarı beze göre hafif dalgalı
+    n, Rk = 92, 0.56; st = 2 * Rk / n; ids = {}
+    for i in range(n):
+        for j in range(n):
+            px, py = -Rk + (i + 0.5) * st, -Rk + (j + 0.5) * st
+            if math.hypot(px, py) > Rk * (1 + 0.008 * math.sin(9 * math.atan2(py, px))):
+                continue
+            wb = 0.006 * math.sin(px * 31 + py * 17); red = (abs(px) < 0.43 and abs(py) < 0.135 + wb) or (abs(py) < 0.43 and abs(px) < 0.135 + wb)
+            ids.setdefault(red, []).append((i, j))
+    for red, cells in ids.items():
+        vid, vs = {}, []
+        def vv(i, j):
+            if (i, j) not in vid:
+                vid[(i, j)] = len(vs); vs.append(on(-Rk + i * st, -Rk + j * st, 0.0))
+            return vid[(i, j)]
+        fs = [(vv(i, j), vv(i, j + 1), vv(i + 1, j + 1), vv(i + 1, j)) for (i, j) in cells]
+        g.use(MAT["paint_r" if red else "paint_w"]); g.add(vs, fs)
     g.flush()
     # direkler, gergi ipleri, kazıklar
     g = Geo("tent_poles", MAT["wood_dk"], bevel=0.006)
@@ -1052,11 +1006,11 @@ def atolye(H):
         else:
             corr_sheet(g, (x, y0 - 0.3 + rs.uniform(-0.08, 0.08), zz), (1, 0, 0), uy, w + 0.05, L, bend=rs.uniform(-0.05, 0.05), rs=rs)
         g.flush(solid=0.003)
-    g = Geo("shed_tarp", MAT["tarp_green"], sharp=60)
     zr_ = lambda y: zb + (zf - zb) * (y - y0) / (y1 - y0)
-    drape(g, [(x0 - 0.35, y1 + 0.5, zr_(y1 + 0.5) + 0.06), (x0 + 1.15, y1 + 0.46, zr_(y1 + 0.46) + 0.07), (x0 + 1.2, y0 + 1.1, zr_(y0 + 1.1) + 0.1), (x0 - 0.3, y0 + 1.0, zr_(y0 + 1.0) + 0.1)], -0.03, 0.02, 24, 24, 9)
-    g.grid(lambda u, v: Vector((x0 - 0.35 + 1.5 * u, y1 + 0.5 + 0.04 * math.sin(u * 12), zr_(y1 + 0.5) + 0.06 - 0.38 * v - 0.05 * math.sin(u * 7) * v)), 20, 5)
-    g.flush(solid=0.006)
+    yf = y1 + 0.52
+    P0 = CK.surf(lambda u, v: Vector((x0 - 0.35 + 1.55 * u, y0 + 1.0 + (yf - y0 - 1.0) * min(1, v / 0.84) + (0.03 if v > 0.84 else 0), (zr_(y0 + 1.0 + (yf - y0 - 1.0) * min(1, v / 0.84)) + 0.10) - max(0, v - 0.84) * 3.0)), 40, 56)
+    CR = CK.surf(lambda u, v: Vector((x0 - 0.6 + 2.4 * u, y0 + (y1 + 0.46 - y0) * v, zr_(y0 + (y1 + 0.46 - y0) * v) + 0.035)), 4, 8)
+    CK.lay("shed_tarp", P0, ((0.02, 0.02), (0.98, 0.02), (0.42, 0.50), (0.5, 0.02), (0.02, 0.8), (0.98, 0.8)), [CK.col_grid(CR)], MAT["tarp_green"], 9, 60, 0.035, tatter=0.06, wr=0.010)
     for (tx, ty) in ((x0 + 0.35, y1 - 0.6), (x0 + 1.9, y0 + 1.0), (x1 - 0.2, y0 + 1.6)):
         model("old_tyre", tx, ty, zr_(ty) + 0.17, rs.uniform(0, 6), 0.95, tilt=(PI / 2 + 0.2, 0.0))
     # arka duvar: karışık tahta, kapı kanadı, sac
@@ -1257,10 +1211,11 @@ def silahhane(H):
     hang_lamp(xc + 0.1, yc + 0.5, 2.0, 0.45, 42)
     # çatıda: kum torbaları, branda, uzun anten
     sandbag_wall([(x0 + 0.15, y1 - 0.3), (x1 - 0.15, y1 - 0.3)], 2, 21, z=c["h"] + 0.05)
-    g = Geo("s_tarp", MAT["canvas"], sharp=60)
-    drape(g, [(x0 - 0.12, y1 - 0.55, c["h"] + 0.09), (x1 - 0.5, y1 - 0.62, c["h"] + 0.1), (x1 - 0.35, y0 + 0.2, c["h"] + 0.09), (x0 - 0.12, y0 + 0.1, c["h"] + 0.09)], 0.0, 0.02, 26, 26, 12)
-    g.grid(lambda u, v: Vector((x0 - 0.12 - 0.02 * v, y0 + 0.1 + (y1 - y0 - 0.65) * u, c["h"] + 0.09 - 0.55 * v - 0.12 * v * math.sin(u * 8))), 20, 6)
-    g.flush(solid=0.006)
+    hc = c["h"] + 0.05
+    P0 = CK.quad([(x0 - 0.42, y1 - 0.42, hc + 0.05), (x1 - 0.32, y1 - 0.46, hc + 0.05), (x1 - 0.22, y0 - 0.55, hc + 0.05), (x0 - 0.40, y0 - 0.5, hc + 0.05)], 50, 62)
+    CB = CK.quad([(x0, y1, hc), (x1, y1, hc), (x1, y0, hc), (x0, y0, hc)], 12, 14)
+    SL = CK.quad([(x0, y1, hc), (x0, y0, hc), (x0, y0, 0.2), (x0, y1, 0.2)], 12, 6); SB = CK.quad([(x0, y0, hc), (x1, y0, hc), (x1, y0, 0.2), (x0, y0, 0.2)], 12, 6)
+    CK.lay("s_tarp", P0, ((0.3, 0.05), (0.5, 0.05), (0.7, 0.05), (0.9, 0.05), (0.97, 0.5), (0.95, 0.85), (0.55, 0.45)), [CK.col_grid(CB), CK.col_grid(SL), CK.col_grid(SB)], MAT["canvas"], 12, 70, 0.03, tatter=0.04, wr=0.010)
     # önünde L kum torbası siper, cephane kutuları, tabela
     sandbag_wall([(x1 + 0.35, y1 - 1.3), (x1 + 0.4, y1 + 0.55)], 5, 33)
     model("old_military_crate", x0 - 0.75, y1 - 0.4, 0.0, 1.35, 0.95, part="_a$"); model("ammo_box", x0 - 0.75, y1 - 0.45, 0.3, 0.4)
@@ -1301,8 +1256,7 @@ def depo(H):
     g.flush()
     # sağda branda sundurma: raf, sandık, varil
     tx0, tx1 = c["x0"] - 2.55, c["x0"] - 0.35
-    g = Geo("d_tarp", MAT["tarp_blue"], sharp=60)
-    drape(g, [(tx0, f + 0.35, 2.0), (tx1, f + 0.4, 2.1), (tx1 + 0.1, f - 1.7, 2.75), (tx0 + 0.1, f - 1.75, 2.55)], 0.16, 0.02, 26, 20, 8); g.flush(solid=0.006)
+    CK.hang("d_tarp", [(tx0, f + 0.35, 2.0), (tx1, f + 0.4, 2.1), (tx1 + 0.1, f - 1.7, 2.75), (tx0 + 0.1, f - 1.75, 2.55)], MAT["tarp_blue"], 8, 46, 42, 0.045, ((0.5, 1.0), (1.0, 0.5)), 60, tatter=0.05, holes=((0.3, 0.55, 0.10),), wr=0.008)
     g = Geo("d_poles", MAT["wood_dk"], bevel=0.008)
     for (px, py, pz) in ((tx0, f + 0.35, 2.02), (tx1, f + 0.4, 2.12), (tx1 + 0.1, f - 1.7, 2.77), (tx0 + 0.1, f - 1.75, 2.57)):
         g.beam((px, py, -0.1), (px, py, pz), 0.07, 0.07)
@@ -1367,9 +1321,8 @@ def water_tank(H):
     # yağmur toplayıcı: branda huni + varil
     bx, by = x + 2.1, y + 0.4
     barrel(bx, by, 0.0, "blue", lid=False)
-    g = Geo("rain_funnel", MAT["tarp_blue"], sharp=70)
-    g.grid(lambda u, v: Vector((bx - 0.9 + 1.8 * u, by - 0.8 + 1.6 * v, 0.98 + 0.75 * max(abs(u - 0.5), abs(v - 0.5)) * 2 - 0.12 * math.sin(PI * u * 2) ** 2 + 0.02 * math.sin(u * 20 + v * 13))), 20, 20)
-    g.flush(solid=0.005)
+    P0 = CK.surf(lambda u, v: Vector((bx - 0.9 + 1.8 * u, by - 0.8 + 1.6 * v, 1.78 - 0.62 * (16 * u * (1 - u) * v * (1 - v)) ** 0.9 - 0.10 * (1 - 16 * u * (1 - u) * v * (1 - v)) * math.sin(PI * u) - 0.10 * math.sin(PI * v))), 40, 38)
+    CK.lay("rain_funnel", P0, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.5, 0.5)), [], MAT["tarp_blue"], 3, 50, 0.05, tatter=0.03, wr=0.006)
     g = Geo("rain_poles", MAT["wood_dk"], bevel=0.006)
     for (sx, sy) in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         g.beam((bx + sx * 0.92, by + sy * 0.82, -0.1), (bx + sx * 0.9, by + sy * 0.8, 1.8), 0.05, 0.05)
@@ -1381,7 +1334,7 @@ def graves(H):
     rs = random.Random(41)
     for k, (x, y, a) in enumerate(((-5.9, 12.3, 0.05), (-4.75, 12.45, -0.06), (-3.55, 12.55, 0.03), (-2.3, 12.85, 0.1))):
         fresh = k >= 2
-        mound(x, y + 0.1, 0.95, 0.24 if fresh else 0.16, MAT["grave"], 60 + k, squash=(0.44, 0.95), rough=0.22, n=0)
+        CK.earth_mound(x, y + 0.1, 0.42, 0.90, 0.24 if fresh else 0.15, MAT["grave"], 60 + k, H(x, y) - 0.01, ground_coll, 320 if fresh else 180)
         z = H(x, y - 0.95)
         g = Geo("cross", MAT["wood"] if not fresh else MAT["wood_new"], bevel=0.008)
         ln = rs.uniform(-0.1, 0.1)
@@ -1393,11 +1346,8 @@ def graves(H):
         g.flush()
         nm = ["ALİ", "HASAN", "ZEYNEP", "?"][k]
         text(nm, (x, y - 0.98 + 0.05, z + (0.84 if k in (0, 2) else 0.55)), (1, 0, 0), (0, 0, 1), 0.1, MAT["paint_b"] if k in (2, 1) else MAT["paint_w"], "Oswald-Bold.ttf", 0.4, k)
-        g = Geo("grave_stones", MAT["pebble"], sharp=20, coll=ground_coll)
-        for j in range(14):
-            t = 2 * PI * j / 14; vs, fs = _rock(rs); s = rs.uniform(0.1, 0.17); c = Vector((x + math.cos(t) * 0.5, y + 0.1 + math.sin(t) * 1.0, H(x, y) + 0.03))
-            R = Euler((0, 0, rs.uniform(0, 6))).to_matrix(); g.add([tuple(c + R @ (Vector(v) * s)) for v in vs], fs)
-        g.flush()
+        for j in range(17):
+            t = 2 * PI * j / 17 + rs.gauss(0, 0.06); CK.rock(rs, (x + math.cos(t) * 0.5, y + 0.1 + math.sin(t) * 1.0, H(x, y) + 0.03), rs.uniform(0.055, 0.10), ground_coll)
     model("rusted_spade_01", -1.55, 12.5, 0.25, 0.4, 1.05, tilt=(-0.18, 0.1))
     model("rubber_boots", -4.75, 13.3, 0.06, 0.4, 0.55, tilt=(0, 0))
     g = Geo("wreath", MAT["wood_new"], sharp=60); g.flush()
@@ -1440,82 +1390,50 @@ def station(H):
     rs = random.Random(19)
     X0, X1 = -6.2, 27.0
     zb, zt = -0.2, 9.0
-    # duvar: kemerli boşluklar + bomba delikleri boolean ile oyulur; kesit tuğla
-    g = Geo("wall", MAT["stone"], sharp=30); g.box((X0 + X1) / 2, WALL_Y - 0.35, (zb + zt) / 2, X1 - X0, 0.7, zt - zb); w = g.flush()
-    cut = Geo("cut", MAT["brickcore"], sharp=20)
+    # duvar: garın ön yüzüyle aynı kesme taş; taş taş örülü, köşeleri kopuk, boşluklar düz söveli
     bays = [X0 + 2.0 + i * 3.1 for i in range(11)]
-    for i, bx in enumerate(bays):
-        for (z0, hw, hs) in ((PLAT_Z, 0.78, 2.3), (PLAT_Z + 4.3, 0.62, 2.0)):
-            n = 12
-            pts = [(bx - hw, WALL_Y + 0.5, z0), (bx + hw, WALL_Y + 0.5, z0)] + [(bx + hw * math.cos(PI * k / n), WALL_Y + 0.5, z0 + hs + hw * math.sin(PI * k / n)) for k in range(n + 1)]
-            cut.poly(pts, (0, -1.6, 0))
-    c1 = cut.flush()
-    md = w.modifiers.new("b", "BOOLEAN"); md.use_self = True; md.object = c1; md.operation = "DIFFERENCE"; md.solver = "EXACT"; c1.hide_render = True; c1.hide_viewport = True
-    # yıkık üst kenar ve delikler
-    hol = Geo("holes", MAT["brickcore"], sharp=20)
-    def blob(x, z, rx, rz):
-        n, m_ = 18, 10
-        ph = [rs.uniform(0, 6) for _ in range(4)]
-        vs = []
-        for j in range(m_ + 1):
-            y = WALL_Y + 0.6 - 1.9 * j / m_
-            for i in range(n):
-                a = 2 * PI * i / n
-                r = 1 + 0.2 * math.sin(3 * a + ph[0] + j * 0.5) + 0.16 * math.sin(7 * a + ph[1] + j) + 0.08 * math.sin(13 * a + ph[2])
-                vs.append((x + math.cos(a) * rx * r, y, z + math.sin(a) * rz * r))
-        fs = [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(m_) for i in range(n)]
-        fs += [tuple(range(n)), tuple(m_ * n + i for i in reversed(range(n)))]
-        hol.add(vs, fs)
-    for (x, z, rx, rz) in ((-6.4, 5.2, 2.2, 4.4), (-2.2, 8.4, 3.0, 2.9), (3.6, 9.2, 2.4, 2.2), (9.4, 4.7, 0.9, 1.0), (14.1, 3.6, 0.55, 0.65), (12.2, 9.4, 2.8, 2.2), (18.8, 5.6, 1.7, 2.1), (6.2, 2.9, 0.42, 0.36), (23.5, 8, 3.5, 3.5)):
-        blob(x, z, rx, rz)
-    c2 = hol.flush()
-    md = w.modifiers.new("b2", "BOOLEAN"); md.use_self = True; md.object = c2; md.operation = "DIFFERENCE"; md.solver = "EXACT"; c2.hide_render = True; c2.hide_viewport = True
-    # bombe silme taşları: kaide, kat silmesi, kemer taşları
-    g = Geo("trim", MAT["stone"], bevel=0.02)
-    for x in np.arange(X0 + 2.6, X1, 0.92):
-        if rs.random() < 0.9:
-            g.box(x, WALL_Y + 0.05, PLAT_Z + 0.3, 0.9, 0.12, 0.6)
-        if rs.random() < 0.8 and x > 0:
-            g.box(x, WALL_Y + 0.09, PLAT_Z + 3.75, 0.9, 0.2, 0.17); g.box(x, WALL_Y + 0.05, PLAT_Z + 3.6, 0.9, 0.12, 0.13)
-    for bx in bays[1:]:
-        for k in range(11):
-            a = PI * (k + 0.5) / 11
-            if rs.random() < 0.92:
-                R = Matrix.Rotation(-(a - PI / 2), 3, "Y")
-                g.box(bx + math.cos(a) * 0.93, WALL_Y + 0.05, PLAT_Z + 2.3 + math.sin(a) * 0.93, 0.255, 0.12, 0.32 if k != 5 else 0.42, R)
-        for s in (-1, 1):
-            for k in range(5):
-                if rs.random() < 0.88:
-                    g.box(bx + s * 0.92, WALL_Y + 0.045, PLAT_Z + 0.24 + k * 0.45, 0.3 if k % 2 else 0.22, 0.1, 0.42)
-    g.flush()
-    # boşluklarda: kırık doğrama, tahta kapama, iç karanlık
-    d = Geo("st_dark", MAT["dark"]); d.box((X0 + X1) / 2, WALL_Y - 2.2, 4, X1 - X0, 0.1, 9); d.flush()
+    RB_ = CK.raw_box
+    ops = [(bx - 0.72, bx + 0.72, PLAT_Z, PLAT_Z + 2.45) for bx in bays] + [(bx - 0.58, bx + 0.58, PLAT_Z + 4.2, PLAT_Z + 6.0) for bx in bays[1:]]
+    hol = [(9.4, 4.7, 0.62), (14.1, 3.6, 0.40), (6.3, 2.7, 0.34), (18.8, 5.4, 1.1), (2.9, 2.2, 0.22), (12.7, 2.0, 0.26), (-1.0, 3.4, 0.55)]
+    hol += [(rs.uniform(-3, 26), rs.uniform(1.2, 5.6), rs.uniform(0.04, 0.09)) for _ in range(64)]
+    hol = [q for q in hol if all(not (a - q[2] * 0.6 < q[0] < b_ + q[2] * 0.6 and c - 0.2 < q[1] < d + q[2] * 0.5) for (a, b_, c, d) in ops)]
+    STN, TRM = CK.SK.mat_stone("ck_stone", (0.50, 0.445, 0.365)), CK.SK.mat_stone("ck_trim", (0.46, 0.415, 0.345), wall=False)
+    CK.SK.stone_wall("backwall", X0, X1, zb, 7.4, CK.wall_x(WALL_Y), STN, hol, ops, 77, 0.5, lambda u: 7.2 - 5.6 * np.exp(-np.clip(u - X0, 0, 99) / 2.6) - 1.3 * np.exp(-((u - 12.2) / 1.5) ** 2) + 0.35 * np.sin(u * 2.3), res=0.03, wear=1.0,
+                     soot=[(bays[q], PLAT_Z + 2.45, 0.8) for q in (3, 4, 6, 8)], missing=0.02)
+    for (a, b_, c, d) in ops:
+        if a < -3.4:
+            continue
+        RB_((a + b_) / 2, WALL_Y + 0.04, d, b_ - a + 0.5, 0.30, 0.27, TRM, bev=0.022)
+        for xx in (a - 0.08, b_ + 0.08):
+            z0 = c
+            while z0 < d - 0.05:                                           # söve taşları: birkaçı kopmuş
+                hh = min(rs.uniform(0.55, 0.95), d - z0)
+                if rs.random() < 0.9:
+                    RB_(xx + rs.gauss(0, 0.006), WALL_Y + 0.03 + rs.gauss(0, 0.008), z0, 0.19, 0.26, hh - 0.008, TRM, bev=0.018)
+                z0 += hh
+        if c > PLAT_Z + 1:
+            RB_((a + b_) / 2, WALL_Y + 0.06, c - 0.14, b_ - a + 0.42, 0.40, 0.14, TRM, bev=0.02)
+    # boşluklarda: iç karanlık, kırık doğrama, çakılmış tahta
+    d = Geo("st_dark", MAT["dark"]); d.box((X0 + X1) / 2, WALL_Y - 2.0, 4, X1 - X0, 0.1, 9); d.flush()
     g = Geo("st_frames", MAT["wood_green"], bevel=0.008)
     for i, bx in enumerate(bays):
-        for (z0, hw, hs) in ((PLAT_Z, 0.78, 2.3), (PLAT_Z + 4.3, 0.62, 2.0)):
+        for (z0, hw, hs) in ((PLAT_Z, 0.72, 2.45), (PLAT_Z + 4.2, 0.58, 1.8)):
             y = WALL_Y - 0.3
-            r = rs.random()
-            if r < 0.75:
+            if rs.random() < 0.75:
                 g.use(MAT["wood_green"])
                 for s in (-1, 1):
-                    g.box(bx + s * (hw - 0.04), y, z0 + hs / 2, 0.08, 0.08, hs)
-                g.box(bx, y, z0 + hs, hw * 2, 0.08, 0.08)
+                    if rs.random() < 0.85:
+                        g.box(bx + s * (hw - 0.04), y, z0 + hs / 2, 0.08, 0.08, hs)
+                g.box(bx, y, z0 + hs - 0.04, hw * 2, 0.08, 0.08)
                 if rs.random() < 0.6:
                     g.box(bx, y, z0 + hs / 2, 0.06, 0.07, hs, Matrix.Rotation(rs.choice((0, 0, 0.2)), 3, "Y"))
-                for k in range(5):
-                    a = PI * (k + 1) / 6
-                    if rs.random() < 0.7:
-                        g.beam((bx, y, z0 + hs), (bx + math.cos(a) * hw, y, z0 + hs + math.sin(a) * hw), 0.04, 0.04)
-            if z0 < 1.5 and rs.random() < 0.65:
+                if rs.random() < 0.6:
+                    g.box(bx, y, z0 + hs * 0.72, hw * 2, 0.05, 0.05, Matrix.Rotation(rs.gauss(0, 0.04), 3, "Y"))
+            if z0 < 1.5 and rs.random() < 0.72:
                 g.use(MAT["plank"])
                 for k in range(rs.randint(4, 7)):
-                    g.box(bx + rs.gauss(0, 0.05), WALL_Y - 0.1 + rs.uniform(-0.02, 0.05), z0 + 0.25 + k * 0.33 + rs.gauss(0, 0.04), 1.75, 0.03, rs.uniform(0.14, 0.24), Matrix.Rotation(rs.gauss(0, 0.1), 3, "Y"))
+                    g.box(bx + rs.gauss(0, 0.05), WALL_Y + 0.06 + rs.uniform(-0.02, 0.05), z0 + 0.22 + k * 0.36 + rs.gauss(0, 0.05), 1.62 + rs.uniform(-0.15, 0.15), 0.03, rs.uniform(0.14, 0.24), Matrix.Rotation(rs.gauss(0, 0.09), 3, "Y"))
     g.flush()
-    # kurum: yanmış boşlukların üstünde
-    for bx in (bays[3], bays[4], bays[6], bays[8]):
-        for (z0, h, w_) in ((PLAT_Z + 2.2, 2.2, 2.3),):
-            vs = [P(bx - w_ / 2, WALL_Y + 0.012, z0), P(bx + w_ / 2, WALL_Y + 0.012, z0), P(bx + w_ / 2, WALL_Y + 0.012, z0 + h), P(bx - w_ / 2, WALL_Y + 0.012, z0 + h)]
-            ruins.soot_quad(vs, MAT["soot"])
     text("HAYDARPAŞA", (bays[5] + 1.5, WALL_Y + 0.03, PLAT_Z + 3.32), (1, 0, 0), (0, 0, 1), 0.42, MAT["paint_b"], "Oswald-Bold.ttf", 0.0, 2)
     # peron: kırık kenar taşlı döşeme
     g = Geo("platform", MAT["concrete"], bevel=0.025, coll=ground_coll)
@@ -1629,7 +1547,7 @@ def dress(H, K):
     for a in ((-0.4, -11.9, 1.5, 0.75, 11, 70, (1.2, 0.8)), (4.0, -12.0, 1.1, 0.55, 12, 45, (1.2, 0.8)), (-4.6, -11.6, 2.0, 1.15, 13, 90, (1.3, 0.8)), (17.6, -10.0, 1.6, 0.8, 14, 60, (1.2, 0.8)),
               (-15.4, -5.6, 1.1, 0.5, 15, 40, (1.0, 1.0)), (15.6, -5.4, 1.2, 0.5, 16, 40, (1.1, 0.8)), (18.4, 9.4, 1.6, 0.6, 17, 50, (1.2, 0.8)), (-15.8, 12.0, 1.5, 0.6, 18, 45, (1.1, 0.9)),
               (0.8, 14.8, 1.7, 0.5, 19, 50, (1.4, 0.7)), (8.8, 13.6, 1.5, 0.45, 20, 45, (1.4, 0.7))):
-        K.rubble_pile(a[0], a[1], a[2], a[3], a[4], n=a[5], squash=a[6], planks=5, rebar=4)
+        CK.pile(a[0], a[1], a[2], a[3], a[4], H(a[0], a[1]) - 0.02, a[6], 5, 4)
     # kömür yığını, tomruk/kalas istifi, hurda kümeleri
     mound(15.2, -0.4, 1.35, 0.72, MAT["coal"], 5, squash=(1.1, 0.8), rough=0.8, n=170, chunk=lumps(MAT["coal"], 0.1, 0.24))
     model("rusted_spade_01", 14.2, 0.55, 0.35, 0.9, 1.05, tilt=(0.5, 0.2))
@@ -1673,15 +1591,14 @@ def dress(H, K):
 
     def pdist(x, y):
         return min(min(math.hypot(x - q[0], y - q[1]) for q in p[::2]) for p in paths)
-    g = Geo("debris", MAT["chunk"], sharp=20, coll=ground_coll)
-    for k in range(700):
+    db = []
+    for k in range(760):
         x, y = rs.uniform(-20, 21), rs.uniform(-12, 17)
         if not in_view(np.float64(x), np.float64(y), 0.5) or not clear(x, y):
             continue
-        vs, fs = _rock(rs); s = rs.choice((0.05, 0.06, 0.08, 0.1, 0.14, 0.2)) * (0.7 if pdist(x, y) < 0.8 else 1.0)
-        c = Vector((x, y, H(x, y) + s * 0.12)); R = Euler((rs.uniform(0, 6), rs.uniform(0, 6), rs.uniform(0, 6))).to_matrix()
-        g.use(MAT[rs.choice(["chunk", "chunk2", "brick", "brick", "stone"])]); g.add([tuple(c + R @ (Vector(v) * s * (1.2 if j % 2 else 0.9))) for j, v in enumerate(vs)], fs)
-    g.flush()
+        s = rs.choice((0.04, 0.05, 0.06, 0.07, 0.09, 0.12, 0.17)) * (0.7 if pdist(x, y) < 0.8 else 1.0)
+        db.append((x, y, H(x, y), s * 1.35))
+    CK.debris(db, 7, ground_coll)
     g = Geo("litter", MAT["paper"], sharp=80, coll=ground_coll)
     for k in range(85):
         x, y = rs.uniform(-18, 19), rs.uniform(-11, 15)
@@ -1761,7 +1678,7 @@ def dead_tree(x, y, h, seed):
 # ------------------------------------------------------------------
 def build(parts="all"):
     """Durağan kampı kurar. parts: 'all' ya da virgüllü bölüm adları (hızlı önizleme)."""
-    materials(); MAT["rail"] = mat_rail()
+    materials(); MAT["rail"] = CK.mat_rail_steel()
     kit_G = {"m": lambda v: v * PX, "MAT": MAT, "OBST": []}
     global KIT
     K = KIT = ruins.Kit(kit_G, 2024); K.xmax = 99.0

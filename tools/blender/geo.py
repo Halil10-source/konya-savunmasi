@@ -379,12 +379,16 @@ def mat_wood(name, asset, size=1.2, tint=(1, 1, 1), dirt=0.4, moss=0.0, rand=0.2
     vec = b.node("ShaderNodeTexCoord").outputs["Object"]
     L = _tex(b, vec, asset, size, tint)
     n = b.noise(vec, 1.7, 7.0, 0.65)
-    c = L["col"]
+    isl = b.node("ShaderNodeNewGeometry").outputs["Random Per Island"]          # her tahta ayrı yaşlanmış
+    k_ = b.math("ADD", 1.0 - rand * 0.62, b.math("MULTIPLY", isl, rand * 1.24))
+    c = b.mix(1.0, L["col"], k_); c.node.blend_type = "MULTIPLY"
     if paint:
+        paint = b.mix(b.math("FRACT", b.math("MULTIPLY", isl, 7.31)), tuple(x * (1 - rand * 0.55) for x in paint), tuple(x * (1 + rand * 0.30) + 0.03 * rand for x in paint))
+        n = b.math("ADD", n, b.math("MULTIPLY", b.math("SUBTRACT", b.math("FRACT", b.math("MULTIPLY", isl, 13.7)), 0.5), rand * 0.22))
         m = b.math("ADD", n, b.math("MULTIPLY", b.math("SUBTRACT", L["h"], 0.5), 0.35))
         m = b.math("SUBTRACT", m, b.math("MULTIPLY", edge_mask(b, 0.02), 0.3))
         th = 0.25 + 0.5 * (1 - paint_amt)
-        c = b.mix(_rng(b, m, th - 0.03, th + 0.03), c, b.mix(_rng(b, n, 0.3, 0.7), tuple(x * 0.75 for x in paint), paint))
+        c = b.mix(_rng(b, m, th - 0.03, th + 0.03), c, b.mix(_rng(b, b.noise(vec, 3.1, 6.0, 0.66), 0.35, 0.68), b.mix(0.42, paint, (0.05, 0.04, 0.032)), paint))
     c = b.mix(b.math("MULTIPLY", _rng(b, streak_noise(b, vec, 2.0, 0.2), 0.5, 0.75), dirt), c, (0.05, 0.04, 0.03))
     c = b.mix(b.math("MULTIPLY", ao_mask(b, 0.15), 0.7), c, (0.015, 0.012, 0.01))
     if moss:

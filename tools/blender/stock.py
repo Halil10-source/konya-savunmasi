@@ -131,7 +131,7 @@ def underframe(MAT, L, parent=None, coll=None, wheel_mats=None, base=1.7, rnd=No
     for xw in (-base, base):
         wheelset(w, xw, R_W, R_W, spokes=10, mats=wm, ang=rnd.uniform(0, 1), hub=0.09)
     for d in (-1, 1):
-        buffers(w, d * (L / 2 + 0.04), 0.94, d, MAT["rust"], MAT["rust_dk"])
+        buffers(w, d * (L / 2 + 0.04), 0.94, d, MAT.get("buffer", MAT["rust"]), MAT["rust_dk"])
         coupling(w, d * (L / 2 + 0.04), 0.94, d, MAT["rust_dk"])
     w.flush()
 

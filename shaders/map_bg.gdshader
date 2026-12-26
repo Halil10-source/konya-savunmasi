@@ -19,7 +19,8 @@ void fragment() {
 	if (weather.y > 0.001) {
 		float f = texture(snow_map, UV).r;
 		float th = 1.02 - weather.y;
-		float s = smoothstep(th - 0.08, th + 0.13, f);
+		float w = max(0.21, fwidth(f) * 2.2);      // dik kenarda en az iki piksellik geçiş: basamak görünmez
+		float s = smoothstep(th + 0.025 - w * 0.5, th + 0.025 + w * 0.5, f);
 		if (s > 0.002) {
 			// örtünün aldığı ışık: çevrenin gece/gündüz oranı; karın kendi rengi soğuk beyaz
 			const vec3 LW = vec3(0.3, 0.59, 0.11);
@@ -30,8 +31,9 @@ void fragment() {
 			dl = max(dl, vec3(0.16));
 			vec3 nl = wx_night(textureLod(map_night, UV, 4.0).rgb, dl);
 			vec3 fl = fx_light_map(map_rect.xy + UV * map_rect.zw);
-			vec3 e = nl / (dot(dl, LW) + 0.06);
-			e = mix(vec3(dot(e, LW)), e, 0.7);
+			// ışığın rengi: zeminin kendi rengi bölünüp atılır (sarı taşın, kan lekesinin rengi kara bulaşmasın)
+			vec3 e = mix(nl / (dot(dl, LW) + 0.06), nl / (dl + 0.06), 0.8);
+			e = mix(vec3(dot(e, LW)), e, 0.62);
 			e = min(e, vec3(0.46) + e * 0.22) + fl;
 			vec3 sn = vec3(0.80, 0.85, 0.94) * mix(vec3(0.82), e, night_amount) + vec3(0.010, 0.013, 0.020);
 			// örtünün kendi kabartısı: kalınlaşan yere doğru aydınlık, kenarı ince ve kirli

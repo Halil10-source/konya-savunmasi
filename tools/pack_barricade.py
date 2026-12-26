@@ -140,6 +140,19 @@ def pack(items, out):
 os.makedirs(dst, exist_ok=True)
 fn = os.path.join(dst, "barricade.json")
 old = json.load(open(fn)) if os.path.exists(fn) else {}
+def soften(c, end=False):
+    """Uzun gece gölgesi hücrenin sağ ve üst kenarında dümdüz kesiliyordu: kenara doğru sönsün.
+    end: hattın alt ucundaki parça; gölge altta da düz kesilmesin, moloz gibi düzensiz bitsin."""
+    h, w = c.shape[:2]
+    f = lambda d, n: (lambda t: t * t * (3 - 2 * t))(np.clip(d / n, 0, 1))
+    k = f(w - 1 - np.arange(w), 64.0)[None, :] * f(np.arange(h), 40.0)[:, None] * f(np.arange(w), 8.0)[None, :]
+    if end:
+        x = np.arange(w)
+        edge = h - 26 + 7 * np.sin(x * 0.11 + 1.0) + 5 * np.sin(x * 0.27) + 3 * np.sin(x * 0.63 + 2.0)      # düzensiz sınır
+        k = k * f(edge[None, :] + 14 - np.arange(h)[:, None], 34.0)
+    return np.round(c * k[..., None]).astype(np.uint8)
+
+
 frames, shadows = old.get("tier_frames", {}), old.get("tier_shadows", {})
 files = set(os.listdir(src))
 for t in sys.argv[3:] or meta["tiers"]:
@@ -159,6 +172,7 @@ for t in sys.argv[3:] or meta["tiers"]:
             a, b = [Image.open(os.path.join(src, n + e)).convert("RGBA") for e in ("_sd.png", "_sn.png")]
             bb = bbox([a, b], 6)
             im = Image.merge("RGB", [a.getchannel("A"), b.getchannel("A"), Image.new("L", a.size)]).crop(bb)
+            im = Image.fromarray(soften(np.asarray(im), n.endswith("_6")))
             sh.append((n[len(t) + 1:], [im], bb[0], bb[1]))
     if sh:
         shadows[t] = pack(sh, [t + "_s"])

@@ -122,7 +122,8 @@ var wx := Vector4.ZERO
 var wx_layer: CanvasLayer
 var precip: ColorRect
 var splash: CPUParticles2D
-var torch: Sprite2D
+var torch: Polygon2D
+var torch_dir := Vector3.ZERO
 var thunder_t := 0.0
 var flash_t := -1.0
 var power_t := 0.0
@@ -998,32 +999,49 @@ func _setup_weather() -> void:
 	splash.z_index = -4090
 	splash.z_as_relative = false
 	top_layer.add_child(splash)
-	torch = Sprite2D.new()
-	torch.texture = _cone_tex()
-	torch.centered = false
-	torch.offset = Vector2(0, -64)
-	torch.material = fx.add_mat
+	torch = Beams.hand(Color(1.0, 0.94, 0.8), 0.15)
 	torch.z_index = 3985
 	torch.z_as_relative = false
 	torch.visible = false
 	top_layer.add_child(torch)
 
 
-func _cone_tex() -> Texture2D:
-	var w := 320
-	var h := 128
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for y in h:
-		for x in w:
-			var dx := float(x) + 6.0
-			var dy := float(y) - h * 0.5
-			var ang := absf(atan2(dy, dx))
-			var edge := clampf((0.3 - ang) / 0.1, 0.0, 1.0)
-			var fall := pow(clampf(1.0 - float(x) / w, 0.0, 1.0), 1.3) * minf(1.0, dx / 30.0)
-			var hot := clampf((0.12 - ang) / 0.12, 0.0, 1.0) * 0.35
-			var a := clampf(edge * fall * (0.65 + hot), 0.0, 1.0)
-			img.set_pixel(x, y, Color(1.0, 0.95, 0.82, a))
-	return ImageTexture.create_from_image(img)
+func _torch_off() -> void:
+	torch_dir = Vector3.ZERO
+	if torch:
+		torch.visible = false
+	RenderingServer.global_shader_parameter_set("torch_p", Vector4.ZERO)
+
+
+## El feneri: havadaki huzme (Beams.hand) ve sahneye gerçekten düşen koni ışık (fxlight: fx_torch).
+func _aim_torch(delta: float) -> void:
+	var lp = hero.view.gun_point("lz")
+	var mp: Vector2 = lp if lp != null else _muzzle_point(hero)
+	var tpos := aim
+	var tz := height_at(aim) + m(0.4)
+	if hero_target != null and hero_target.alive():
+		tpos = hero_target.pos
+		tz = hero_target.z + m(1.3)
+	if reload_t > 0.0:      # şarjör değişirken namlu, fenerle birlikte yere bakar
+		var r: float = clampf(reload_t / maxf(0.01, hero_stats.get("reload", 1.0)), 0.0, 1.0)
+		var w := clampf(sin(r * PI) * 1.6, 0.0, 1.0)
+		tpos = tpos.lerp(hero.pos + hero.face * m(4.5), w)
+		tz = lerpf(tz, 0.0, w)
+	var foot: Vector2 = iso.screen(hero.pos + hero.face * m(0.5), 0.0)
+	var from := Vector3(mp.x, foot.y / iso.se, maxf((foot.y - mp.y) / iso.ce, 10.0))
+	var g: Vector2 = iso.screen(tpos, 0.0)
+	var dir := (Vector3(g.x, g.y / iso.se, tz) - from).normalized()
+	torch_dir = torch_dir.slerp(dir, clampf(delta * 12.0, 0.0, 1.0)) if torch_dir != Vector3.ZERO else dir
+	var amp := night_amt * (0.97 + 0.03 * sin(t * 37.0))
+	RenderingServer.global_shader_parameter_set("torch_p", Vector4(from.x, from.y, from.z, 2.6 * amp))
+	RenderingServer.global_shader_parameter_set("torch_d", Vector4(torch_dir.x, torch_dir.y, torch_dir.z, 0.0))
+	# huzme ekranda aynı doğrultuda uzar, ucunda dağılıp kaybolur
+	var far := from + torch_dir * m(11.0)
+	var tip := Vector2(far.x, far.y * iso.se - far.z * iso.ce)
+	torch.position = mp
+	torch.rotation = ((laser_end if laser_init else tip) - mp).angle()
+	torch.scale = Vector2((tip - mp).length(), m(1.55))
+	torch.modulate.a = 1.0
 
 
 func set_weather(kind: String) -> void:
@@ -1038,7 +1056,7 @@ func set_weather(kind: String) -> void:
 	beams.set_fog(kind == "fog")
 	wx_layer.visible = false
 	splash.emitting = false
-	torch.visible = false
+	_torch_off()
 	game.sfx.weather("")
 	match kind:
 		"rain", "storm":
@@ -1136,13 +1154,9 @@ func _update_weather(delta: float) -> void:
 			game.sfx.play("flashlight", -12.0)
 		torch.visible = on
 		if on:
-			var mp := _muzzle_point(hero)
-			var tg: Vector2 = iso.screen(aim, height_at(aim)) if hero_target == null or not hero_target.alive() else iso.screen(hero_target.pos, hero_target.z)
-			torch.position = mp
-			torch.rotation = lerp_angle(torch.rotation, (tg - mp).angle(), clampf(delta * 10.0, 0.0, 1.0))
-			torch.modulate = Color(1, 1, 1, 0.55 * night_amt * (0.95 + 0.05 * sin(t * 37.0)))
-			var dist: float = (tg - mp).length()
-			torch.scale = Vector2(clampf(dist / 260.0, 1.2, 2.6), 1.4)
+			_aim_torch(delta)
+		else:
+			_torch_off()
 	RenderingServer.global_shader_parameter_set("weather", wx)
 
 

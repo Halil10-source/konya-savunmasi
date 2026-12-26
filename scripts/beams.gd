@@ -16,6 +16,25 @@ func setup(iso, layout: Dictionary) -> void:
 	_beam(iso, Vector3(-6.9, 5.6, 5.0) * pm, Vector3(7.5, 3.6, 0) * pm, 3.2 * pm, Color(0.86, 0.93, 1.0), 0.13)
 
 
+## Elde taşınan fenerin huzmesi: birim uzunlukta, kökü dar, ucu 1 birim yarıçaplı; döndürülüp ölçeklenir.
+static func hand(tone: Color, power: float) -> Polygon2D:
+	var p := Polygon2D.new()
+	const W0 := 0.05
+	p.polygon = PackedVector2Array([Vector2(0, -W0), Vector2(0, W0), Vector2(1, 1), Vector2(1, -1)])
+	p.vertex_colors = PackedColorArray([Color(W0, 0, 0), Color(W0, 0, 0), Color(1, 0, 0), Color(1, 0, 0)])
+	p.uv = PackedVector2Array([Vector2(0, -W0), Vector2(0, W0), Vector2(1, 1), Vector2(1, -1)])
+	var tx := PlaceholderTexture2D.new()
+	tx.size = Vector2.ONE
+	p.texture = tx
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("tone", Vector3(tone.r, tone.g, tone.b))
+	m.set_shader_parameter("power", power)
+	m.set_shader_parameter("hand", 1.0)
+	p.material = m
+	return p
+
+
 func _beam(iso, from: Vector3, at: Vector3, half: float, tone: Color, power: float) -> void:
 	var a: Vector2 = iso.screen(Vector2(from.x, from.y), from.z)
 	var b: Vector2 = iso.screen(Vector2(at.x, at.y), at.z)

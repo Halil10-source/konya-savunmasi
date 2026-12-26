@@ -265,6 +265,7 @@ func apply_globals() -> void:
 	RenderingServer.global_shader_parameter_set("map_rect", Vector4(iso.sx0, iso.sy0, iso.width, iso.height))
 	RenderingServer.global_shader_parameter_set("iso_params", Vector4(iso.ce, iso.se, iso.dmin, iso.dmax - iso.dmin))
 	RenderingServer.global_shader_parameter_set("night_amount", 0.0)
+	RenderingServer.global_shader_parameter_set("torch_p", Vector4.ZERO)
 
 
 # ------------------------------------------------------------------ duman, ateş, lamba, toz

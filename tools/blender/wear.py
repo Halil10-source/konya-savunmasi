@@ -513,8 +513,11 @@ class Char2(Char):
                 c[:, 2] = np.where(c[:, 2] < 0.028, 0.0, c[:, 2])
                 return c
             self._boot_ob = self.shell("boots", fb, mat, lambda p: 0.02 + (0.004 if p.z > ank + 0.05 else 0.0), smooth=150, fold=0.004, thick=0.008, src="body", shape=shoe, sub=0)
+            # yumuşatma botun ağzını aşağı çeker: deri, botun GERÇEK ağzının biraz altından başlasın (yoksa bilek boş kalır, ayak kopuk yürür)
+            zb = min(max((v.co.z for v in self._boot_ob.data.vertices if v.co.x * sx > 0), default=bt) for sx in (1, -1))
             self._shoes(mat)
-            regions.append((self.face_in(FOOT | CALF, -1, bt - 0.02, need=0.5), "del"))
+            print("BOT", self.name, "ayak bileği %.3f istenen %.3f gerçek %.3f" % (ank, bt, zb), flush=True)
+            regions.append((self.face_in(FOOT | CALF, -1, min(bt - 0.02, zb - 0.025), need=0.5), "del"))
         if s.get("gloves"):
             mat = plain_mat(self.name + "_glove", s["gloves"], 0.65, nz=0.5)
             self.shell("gloves", self.face_in(HAND | LA, -9, wrist.z + 0.06, need=0.5), mat, 0.006, smooth=1, fold=0.002, thick=0.003, src="body", sub=0)

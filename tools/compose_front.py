@@ -1,73 +1,90 @@
-"""Cephe haritalarını birleştirir. Tam sokak bir kez render edilir; değişen yerler (gar kesiti, tek tek yamalar)
-ayrı kesitlerle yenilenir. Kesitler haritanın kenarına değmeyen her yanında yumuşak geçişle oturur; derinlik
-görüntüleri geçişsiz, keskin birleşir.
+"""Cephe haritalarını birleştirir: sokak iki kesit hâlinde (s0a sol, s0b sağ), garın değişen yüzü ise aşama başına bir
+kesit (s1, s2, s3) hâlinde çizilir (tools/blender/build_front.py). Işık ve renk kesitlerde bir olduğu için geçiş dardır;
+derinlik görüntüleri geçişsiz, keskin birleşir.
 
-  python tools/compose_front.py RENDER_DIR [BASE_DIR]
+  python tools/compose_front.py KESİTLER [ÇIKTI]
 
-BASE_DIR/s0: tam day, night (isteğe bağlı BASE_DIR/s3n/night.png: kalenin projektörleriyle tam gece).
-RENDER_DIR/s0..s3: crops.json + day_cN, night_cN kesitleri (0. kesit gar), depth.png, ground.png, front.json.
-BASE_DIR verilmezse tam görüntüler de RENDER_DIR'den okunur.
+KESİTLER/{s0a,s0b,s1,s2,s3}: crops.json, day_c0.png, night_c0.png, depth.png, ground.png, front.json
+KESİTLER/{s0L,s1,s2,s3}/light.png: ışıldağın payı. Ardından: tools/pack_front.py, tools/snow_map.py
 """
 import json, os, shutil, sys
 import numpy as np
 from PIL import Image
+from scipy import ndimage as ndi
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import front_windows as FW
 
-SRC = sys.argv[1]
-BASE = sys.argv[2] if len(sys.argv) > 2 else SRC
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src_art", "front")      # ardından: pack_front.py
-SCALE, FEATHER = 1.8, 60.0
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCALE, FEATHER = 1.8, 8.0
+SX0, SY0 = -480, -400      # haritanın sol üst köşesi (oyun pikseli)
+SIZE = (1397, 2592)
+# alttaki bombaatar çukuru: siperdeki lambalardan uzak kalıyor, içindeki adam seçilsin
+PIT = (-172, 92, 74, 0.34)
+# ateş varilinin avluya vuran sıcak ışığı (alev küçük, ışık yine de taşları ve torbaları aydınlatır)
+DRUM = (-92, -14, 150, 0.2)
 
 
 def load(p):
-    return np.asarray(Image.open(p).convert("RGB"))
+    return np.array(Image.open(p).convert("RGB"))
 
 
-def ragged(img, x0=865, y0=1117, y1=1184):
-    """Sahil tarafındaki yıkık duvarın dümdüz kesik sol ucu: tuğla sıraları basamak basamak kırılır, açılan yere
-    hemen solundaki zemin yansıtılır (piksel, tam ölçek)."""
-    rng = np.random.default_rng(4)
-    out = img.copy()
-    y = y0
-    while y < y1:
-        h = 7
-        t = (y - y0) / float(y1 - y0)
-        n = int(max(3, 44 * (1 - t) ** 1.3 + rng.integers(-5, 9)))
-        for yy in range(y, min(y + h, y1)):
-            src = img[yy, x0 - 2 - n:x0 - 2][::-1]
-            out[yy, x0 - 2:x0 - 2 + n] = src
-            e = x0 - 2 + n      # kırık tuğlanın yan yüzü: koyu ince kenar
-            out[yy, e:e + 3] = (img[yy, e:e + 3] * (0.55 if yy < y + h - 1 else 0.35)).astype(np.uint8)
-        y += h
-    return out
+def path(src, d, k):
+    return os.path.join(src, d, "%s_c0.png" % k if k in ("day", "night") else k + ".png")
 
 
-SX0, SY0 = -480, -400      # haritanın sol üst köşesi (oyun pikseli)
+def put(full, src, d, k):
+    """Kesiti tam görüntüye oturtur (yanlarda birkaç piksellik geçiş)."""
+    c = json.load(open(os.path.join(src, d, "crops.json")))[0]
+    a = load(path(src, d, k))
+    x, y = int(round((c[0] - SX0) * SCALE)), int(round((c[1] - SY0) * SCALE))
+    h, w = min(a.shape[0], full.shape[0] - y), min(a.shape[1], full.shape[1] - x)
+    a = a[:h, :w]
+    if k in ("depth", "ground"):
+        full[y:y + h, x:x + w] = a
+        return full
+    ax = np.ones(w)
+    if x > 0: ax = np.minimum(ax, (np.arange(w) + 0.5) / FEATHER)
+    if x + w < full.shape[1]: ax = np.minimum(ax, (w - np.arange(w) - 0.5) / FEATHER)
+    m = np.clip(ax, 0, 1)[None, :, None]
+    full[y:y + h, x:x + w] = np.round(full[y:y + h, x:x + w].astype(np.float32) * (1 - m) + a * m).astype(np.uint8)
+    return full
 
 
-def paste(img, d, k, only=None):
-    """d klasöründeki kesitleri görüntüye oturtur."""
-    cj = os.path.join(d, "crops.json")
-    if not os.path.exists(cj):
-        return img
-    img = img.astype(np.float32)
-    H, W = img.shape[:2]
-    for i, c in enumerate(json.load(open(cj))):
-        p = os.path.join(d, "%s_c%d.png" % (k, i))
-        if (only is not None and i not in only) or not os.path.exists(p):
-            continue
-        q = load(p).astype(np.float32)
-        x0, y0 = int(round((c[0] - SX0) * SCALE)), int(round((c[1] - SY0) * SCALE))
-        h, w = min(q.shape[0], H - y0), min(q.shape[1], W - x0)
-        fe = FEATHER * SCALE if i == 0 else 16 * SCALE
-        ax, ay = np.ones(w), np.ones(h)
-        if x0 > 0: ax = np.minimum(ax, (np.arange(w) + 0.5) / fe)
-        if x0 + w < W: ax = np.minimum(ax, (w - np.arange(w) - 0.5) / fe)
-        if y0 > 0: ay = np.minimum(ay, (np.arange(h) + 0.5) / fe)
-        if y0 + h < H: ay = np.minimum(ay, (h - np.arange(h) - 0.5) / fe)
-        a = ax[None, :] * ay[:, None]
-        a = (a * a * (3 - 2 * a))[..., None]
-        img[y0:y0 + h, x0:x0 + w] = q[:h, :w] * a + img[y0:y0 + h, x0:x0 + w] * (1 - a)
-    return np.round(img).astype(np.uint8)
+def spread(full, crop, reach=420):
+    """Kesitin sağ kenarındaki ışık farkını (pencerelerden vuran ışık) komşu alana azalarak taşır: ek yeri kalmaz."""
+    w, old = crop.shape[1], full.astype(np.float32)
+    f = old.copy()
+    a = ndi.gaussian_filter1d(crop.astype(np.float32)[:, w - 34:w - 6].mean(1), 16, axis=0)
+    b = ndi.gaussian_filter1d(old[:, w - 34:w - 6].mean(1), 16, axis=0)
+    r = np.clip((a + 2) / (b + 2), 0.8, 2.2)
+    t = np.clip(1 - np.arange(full.shape[1] - w) / reach, 0, 1)
+    k = t * t * (3 - 2 * t)
+    f[:, w:] = np.minimum(f[:, w:] * (1 + (r[:, None, :] - 1) * k[None, :, None]), np.maximum(f[:, w:], 250))
+    f[:, w - 20:w] = np.minimum(f[:, w - 20:w] * r[:, None, :], 255)
+    return np.round(np.clip(f, 0, 255)).astype(np.uint8)
+
+
+def setts(day):
+    """Tramvay rayları arasındaki parkenin maskesi (gündüz görüntüsündeki sarı tondan)."""
+    f = day.astype(np.float32) / 255
+    mx = f.max(2)
+    s, g = (mx - f[..., 2]) / np.maximum(mx, .02), (f[..., 0] - f[..., 1]) / np.maximum(mx, .02)
+    m = ((s > .22) & (g < .24) & (mx > .10)).astype(np.float32)
+    m[:640] = 0; m[840:] = 0; m[:, :960] = 0
+    lab = ndi.gaussian_filter(m, 2.2) > .45
+    lab = ndi.binary_opening(ndi.binary_closing(lab, iterations=5), iterations=7)
+    l, n = ndi.label(lab)
+    if n:
+        lab = np.isin(l, 1 + np.where(ndi.sum(lab, l, range(1, n + 1)) > 6000)[0])
+    return ndi.gaussian_filter(lab.astype(np.float32), 2.0)
+
+
+def tone(im, m, v, sat):
+    f = im.astype(np.float32)
+    L = (f @ np.array([.3, .59, .11], np.float32))[..., None]
+    g = (L + (f - L) * sat) * v * np.array([1.0, .985, .97], np.float32)
+    m = m[..., None]
+    return np.clip(np.round(f * (1 - m) + g * m), 0, 255).astype(np.uint8)
 
 
 def lantern(night, day, u, v, r, k):
@@ -80,44 +97,42 @@ def lantern(night, day, u, v, r, k):
     return np.clip(np.round(out), 0, 255).astype(np.uint8)
 
 
-# alttaki bombaatar çukuru: siperdeki lambalardan uzak kalıyor, içindeki adam seçilsin
-PIT = (-172, 92, 74, 0.34)
-# ateş varilinin avluya vuran sıcak ışığı (alev küçük, ışık yine de taşları ve torbaları aydınlatır)
-DRUM = (-92, -14, 150, 0.2)
-
-
 def main():
-    s0 = os.path.join(SRC, "s0")
-    base = {k: paste(load(os.path.join(BASE, "s0", k + ".png")), s0, k) for k in ("day", "night")}
-    deep = {k: load(os.path.join(s0, k + ".png")) for k in ("depth", "ground")}
+    src = sys.argv[1]
+    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "..", "src_art", "front")
+    base = {}
+    for k in ("day", "night", "depth", "ground"):
+        if all(os.path.exists(path(src, d, k)) for d in ("s0a", "s0b")):
+            base[k] = put(put(np.zeros(SIZE + (3,), np.uint8), src, "s0b", k), src, "s0a", k)
+        else:
+            print("eksik", k)
+    m = setts(base["day"])                # parke caddeden sarı bir şerit gibi ayrılmasın
+    for k, v in (("day", .70), ("night", .66)):
+        if k in base: base[k] = tone(base[k], m, v, .50)
     for st in range(4):
-        d = os.path.join(SRC, "s%d" % st)
-        if not os.path.exists(os.path.join(d, "front.json")):
-            print("yok", d); continue
-        o = os.path.join(OUT, "s%d" % st)
+        o = os.path.join(out, "s%d" % st)
         os.makedirs(o, exist_ok=True)
-        shutil.copy(os.path.join(d, "front.json"), os.path.join(OUT, "..", "..", "assets", "scenes", "front", "s%d" % st, "front.json"))
-        for k in ("day", "night", "depth", "ground"):
-            if k in base:
-                full = os.path.join(BASE, "s%dn" % st, k + ".png")
-                img = base[k]
-                if st and os.path.exists(full):
-                    img = paste(load(full), d, k)
-                elif st:
-                    img = paste(img, d, k, (0,))
-                img = ragged(img)
-                if k == "day":
-                    lit = img
-                else:
-                    img = lantern(lantern(img, lit, *PIT), lit, *DRUM)
-            else:
-                img = deep[k].copy()
-                if st:
-                    c = load(os.path.join(d, k + ".png"))
-                    q = int((json.load(open(os.path.join(d, "crops.json")))[0][2] - SX0 - FEATHER * 0.5) * SCALE)
-                    img[:, :q] = c[:, :q]
-            Image.fromarray(img).save(os.path.join(o, k + ".png"), optimize=True)
-        print("kademe", st, base["day"].shape, flush=True)
+        im = {k: a.copy() for k, a in base.items()}
+        for k in im if st else ():
+            p = path(src, "s%d" % st, k)
+            if not os.path.exists(p):
+                print("eksik", st, k); continue
+            if k == "night" and st == 3: im[k] = spread(im[k], load(p))
+            im[k] = put(im[k], src, "s%d" % st, k)
+        if st == 3 and "night" in im:     # onarılmış garın ışıklı pencereleri
+            ref = im["night"].copy()
+            im["night"], im["day"] = FW.windows(ref, ref, True), FW.windows(im["day"], ref, False)
+        if "night" in im:
+            for q in (PIT, DRUM): im["night"] = lantern(im["night"], im["day"], *q)
+        for k, a in im.items():
+            Image.fromarray(a).save(os.path.join(o, k + ".png"), compress_level=9)
+        p = os.path.join(src, "s%d" % st if st else "s0L", "light.png")
+        if os.path.exists(p): shutil.copy(p, os.path.join(o, "light.png"))
+        # lambaların, telin ve ateşin yerleri çizimle birlikte değişir
+        a, b = os.path.join(src, "s%d" % st if st else "s0a", "front.json"), os.path.join(HERE, "..", "assets", "scenes", "front", "s%d" % st, "front.json")
+        if len(sys.argv) < 3:
+            j = json.load(open(b)); j["fx"] = json.load(open(a))["fx"]; json.dump(j, open(b, "w"))
+        print("kademe", st, flush=True)
 
 
 if __name__ == "__main__":

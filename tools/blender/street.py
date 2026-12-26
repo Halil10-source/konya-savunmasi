@@ -455,10 +455,9 @@ def build(G):
     gm("dead_tree_trunk", 20.4, 12.0, 0.0, rot=0.3, ground=False)
     gm("dead_tree_trunk_02", 7.6, 12.6, 0.0, rot=1.2, ground=False)
 
-    # tek ayakta sokak lambası (kaldırım, kuzey) ve devrik olanı
+    # tek ayakta sokak lambası (kaldırım, kuzey) ve devrik olanı. Şehirde elektrik yok: oyunda parlamaz, çevresindeki ışık uzak yangının
     MAT["lampiron"] = painted("st_lampiron", (0.030, 0.042, 0.036), 0.42, 0.62)
     for (lx, ly, lz) in SX.street_lantern(8.9, -6.55, MAT["lampiron"], MAT["lamp_glow"], MAT["shard"]):
-        FXP.append({"kind": "lamp", "p": [m(lx), m(ly), m(lz)], "s": 1.0, "cold": False})
         LIGHTS.append((m(lx), m(ly), m(lz) - m(0.02), (1.0, 0.66, 0.34), 480, "lamp"))
     obst(8.9, -6.55, 0.35)
     gm("street_lamp_02", 15.6, 7.9, 0.1, rot=1.2, tilt=(1.45, 0.0), ground=False)

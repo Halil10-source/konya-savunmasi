@@ -4,7 +4,7 @@ kullanım: python3 tools/snow_map.py [assets/scenes/front/s0 ...]   -> snow.bin 
 import json, os, sys, glob, io
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter, map_coordinates, label
+from scipy.ndimage import gaussian_filter, map_coordinates, label, distance_transform_edt, uniform_filter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
@@ -21,6 +21,13 @@ def fbm(x, y, f, r, oct=4):
         o += s * map_coordinates(g, [(y * f) % 128, (x * f) % 128], order=1, mode="grid-wrap"); w += s; f *= 2.1
     o /= w
     return (o - o.mean()) / o.std()
+
+
+def guided(I, p, r, eps):
+    """Kenarı fotoğraftan alan yumuşatma: derinlik görüntüsünün basamaklı kenarı, çizimin yumuşak kenarına oturur."""
+    m = lambda a: uniform_filter(a, 2 * r + 1)
+    mI, mp = m(I), m(p); a = (m(I * p) - mI * mp) / (m(I * I) - mI * mI + eps); b = mp - a * mI
+    return m(a) * I + m(b)
 
 
 def one(d):
@@ -51,7 +58,8 @@ def one(d):
     X = np.broadcast_to(sx, D.shape).astype(np.float32); V = v.astype(np.float32)
     lo, hi = fbm(X, V, 0.011, r), fbm(X, V, 0.11, r, 3)
     h2 = gaussian_filter(h, 2.5); hollow = np.clip((gaussian_filter(h, 8) - h2) / 3.0, -1, 1)      # ince çatlak sayılmaz
-    flat = gaussian_filter(ss(0.60, 0.93, up), 0.8)
+    crest = ss(0.6, 4.0, gaussian_filter(h, 7) * -1 + h2)      # çevresinden yüksek taş, kiriş, kum torbası sırtı
+    flat = ss(0.60, 0.93, up); flat = gaussian_filter(np.maximum(flat, crest * ss(0.38, 0.72, up)), 0.8)
     # içeride kalan yerler: bina pencerelerinden görünen döşemeler ve tramvayın içi
     rot = np.radians(I["rot_deg"]); A = 0.70710678
     wxx, wyy = (X + V) * A, (V - X) * A
@@ -59,21 +67,29 @@ def one(d):
     far = (flat > 0.3) & (ly < -335)
     lab, k = label(far); area = np.bincount(lab.ravel())
     flat = np.where(far & (area[lab] < 9000), 0, flat)
+    if J.get("perch"):                                           # nişancının odası
+        px, py, pz = J["perch"]["p"]
+        flat = np.where((np.hypot(lx - px, ly - py) < 95) & (np.abs(h - pz) < 16), 0, flat)
     tram = [o["c"] for o in J["obstacles"] if o["kind"] == "circle" and abs(o["c"][1] + 268) < 6]
     if tram:
         x0, x1 = min(c[0] for c in tram) - 60, max(c[0] for c in tram) + 60
-        flat = np.where((lx > x0) & (lx < x1) & (np.abs(ly + 268) < 48) & (h > 6) & (h < 118), 0, flat)
+        flat = np.where((lx > x0) & (lx < x1) & (np.abs(ly + 268) < 48) & (h > 16) & (h < 118), 0, flat)
     drift = np.clip(gaussian_filter(1 - flat, 9) * 1.4, 0, 0.8) * flat
-    F = 0.57 + 0.13 * lo + 0.055 * hi + 0.12 * hollow + 0.20 * drift
-    F *= flat * (1 - ss(0.15, 0.6, cov))
+    F = 0.57 + 0.13 * lo + 0.055 * hi + np.where(hollow > 0, 0.12, 0.05) * hollow + 0.20 * drift + 0.10 * crest
+    # saçak altı: rüzgâr karı içeri savurur, sınır cetvelle çizilmiş gibi durmaz
+    F *= flat * (1 - ss(0.30, 0.92, gaussian_filter(cov, 7) + 0.13 * hi + 0.12 * lo) * (0.35 + 0.65 * gaussian_filter(cov, 3)))
     # ateş varilinin çevresi ve kahramanla ekibin gezindiği yer erir, çiğnenir
     for (gx, gy, z, rad, k) in [(-110, -14, 0, 62, 1.0)] + [(p["p"][0], p["p"][1], p["p"][2], 26, 0.55) for p in J["posts"]] + [(*J["hero"], 34, 0.7)] + [(*q["p"], 64, 0.9) for q in J["nests"]]:
         u0, v0 = [t for t in iso(gx, gy, rot)]
         dd = np.hypot(X - u0, V - v0) / rad
         F -= k * (1 - ss(0.55, 1.15, dd + 0.10 * hi)) * (np.abs(h - z) < 40)
-    F = gaussian_filter(np.clip(F, 0, 1), 0.7)
+    # örtü kenara doğru incelir; kenar derinlik görüntüsünün basamağını değil, çizimin kendi çizgisini izler
+    day = np.asarray(Image.open(d + "/day.webp").convert("L")).astype(np.float32) / 255
+    core = np.clip(guided(day, gaussian_filter((F > 0.12).astype(np.float32), 0.9), 3, 0.002), 0, 1)
+    F = np.minimum(gaussian_filter(np.clip(F, 0, 1), 1.0), 1.12 * ss(0.10, 1.0, gaussian_filter(core, 0.8)))
+    F = gaussian_filter(F, 0.75)
     out = Image.fromarray((F * 255 + 0.5).astype(np.uint8))
-    b = io.BytesIO(); out.convert("RGB").save(b, "WEBP", quality=82, method=6)
+    b = io.BytesIO(); out.convert("RGB").save(b, "WEBP", quality=88, method=6)
     open(d + "/snow.bin", "wb").write(b.getvalue())
     print(os.path.basename(d), "yukarı bakan %.0f%%" % (100 * flat.mean()), "kapalı %.1f%%" % (100 * (cov > 0.5).mean()), len(b.getvalue()) // 1024, "KB")
     return F
