@@ -108,6 +108,7 @@ void fragment() {
 	L *= 0.62 + 0.76 * n2.z;
 	L = max(0.0, L * mix(0.35, 1.0, fuel) - (1.0 - fuel) * (0.25 + 2.2 * n1.z + 1.4 * up)) * smoothstep(0.0, 0.12, fuel);
 	if (jet > 0.5) { L *= 1.15 + 1.1 * L + 0.9 * (1.0 - smoothstep(0.02, 0.40, q0.x)); }      // basınçlı yakıt: özü sarı beyaz, kıyıları turuncu
+	else { L *= 0.90 + (0.35 + 1.25 * L) * (1.0 - smoothstep(0.06, 0.62, up + n1.z * 0.25)); }      // yakıtın buharlaştığı göbek en sıcak yer: sarı-beyaz; diller yükseldikçe turuncudan kızıla döner
 	L *= expo * fade;
 	float bd = body * (spread > 0.0 ? smoothstep(0.12, 0.62, up) : 1.0);      // yere yayılan ateşte is tepede toplanır, öndeki dil arkadakini kirletmez
 	float sb = min(1.0, bd * 1.3);      // seyrelen duman ışığı da o kadar az geri verir (yoksa alevin içi gri-yeşil olur)

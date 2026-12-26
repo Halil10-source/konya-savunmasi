@@ -165,7 +165,7 @@ func _casing() -> Texture2D:
 var _shells := {}
 
 
-const SHELL_K := {"he": 0.25, "grenade": 0.24, "molotov": 0.27}      # doku payından oyun boyuna
+const SHELL_K := {"he": 0.25, "grenade": 0.19, "molotov": 0.21}      # doku payından oyun boyuna
 
 
 func shell_tex(kind: String) -> Texture2D:
@@ -244,11 +244,11 @@ func shell_tex(kind: String) -> Texture2D:
 				elif u < 0.68:
 					rad = lerpf(0.94, 0.36, smoothstep(0.52, 0.68, u))
 				else:
-					rad = 0.36 if u < 0.84 else 0.36 + 0.22 * sin((u - 0.84) * 34.0)
-				c = Color(0.17, 0.095, 0.03) if u < 0.84 else Color(1.0, 0.72, 0.30)
+					rad = 0.36 if u < 0.80 else 0.30 + 0.30 * sin((u - 0.80) * 13.0) + 0.10 * sin(u * 61.0 + v * 3.0)      # bezin ucu dağınık
+				c = Color(0.095, 0.058, 0.022) if u < 0.80 else Color(0.30, 0.22, 0.14).lerp(Color(1.0, 0.66, 0.24), smoothstep(0.84, 0.94, u + 0.03 * sin(v * 5.0)))      # koyu cam, kararan bez, yanan ucu
 				if u > 0.08 and u < 0.44:      # içindeki benzin: camdan sızan sarı
-					c = Color(0.27, 0.15, 0.04)
-				gl = 0.8 if u < 0.84 else 0.0
+					c = Color(0.145, 0.085, 0.026)
+				gl = 0.42 if u < 0.80 else 0.0
 			var al := clampf((rad - absf(v)) * h * 0.5 + 0.5, 0.0, 1.0)
 			if al <= 0.0:
 				continue
