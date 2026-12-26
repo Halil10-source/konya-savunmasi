@@ -765,6 +765,14 @@ func steam(pos: Vector2, z: int, amount := 1.0) -> void:
 		Vector2(50, 120) * (0.5 + 0.5 * amount), Vector2(-0.25, -1).normalized(), 24, Vector2(14, -10), Vector2(0.16, 0.62), false, 40.0)
 
 
+## Yanmış enkazdan ince ince tüten is: ağır yükselir, rüzgârla sola yatar, dağılır.
+func wreck_smoke(pos: Vector2, z: int, amount := 1.0) -> void:
+	var c := _nightc(Color(0.4, 0.385, 0.375))
+	_particles(pos + Vector2(randf_range(-9, 9), randf_range(-4, 4)), z, 1, 3.4, dust_texs[randi() % dust_texs.size()],
+		_grad([Color(c.r, c.g, c.b, 0.0), Color(c.r, c.g, c.b, 0.6 * amount), Color(c.r, c.g, c.b, 0.3 * amount), Color(c.r, c.g, c.b, 0)], [0.0, 0.16, 0.55, 1.0]),
+		Vector2(20, 38), Vector2(-0.12, -1).normalized(), 12, Vector2(-7, -5), Vector2(0.16, 0.5), false, 22.0)
+
+
 ## Fren izi (diş oluklu lastik) ve asfalt çiziği dokusu: boyuna kesintili, kenarları dağınık.
 var _skid_t := {}
 func skid_tex(tyre: bool) -> Texture2D:
@@ -863,6 +871,7 @@ func explosion(wpos: Vector2, z: float, radius_px: float, heavy := true, fuel :=
 const FIRES := {
 	"drum": {"reach": 62.0, "power": 0.85, "lift": 24.0, "ember": 5, "r": 105.0, "e": 0.55, "parts": [["drum1", 0, 0, 1.0, 0, 0]]},
 	"wreck": {"reach": 118.0, "power": 1.15, "lift": 46.0, "ember": 12, "r": 190.0, "e": 0.8, "parts": [["wreck1", 0, 0, 1.0, 0, 0]]},
+	"hull": {"reach": 104.0, "power": 1.0, "lift": 34.0, "ember": 8, "r": 165.0, "e": 0.62, "parts": []},      # sacın kenarlarından çıkan diller; yerleri "parts" ile gelir
 	"pool": {"reach": 128.0, "power": 1.2, "lift": 26.0, "ember": 12, "r": 200.0, "e": 0.95, "parts": []},      # her seferinde _spill dizer
 	"body": {"reach": 58.0, "power": 0.6, "lift": 40.0, "ember": 3, "r": 95.0, "e": 0.5, "parts": [
 		["drum1", 1, -20, 0.7, 14, -2, "waist"], ["drum1", -3, -33, 0.52, 12, 1, "chest"], ["drum1", 3, -11, 0.44, 12, 1, "lr"], ["drum1", 1, -46, 0.38, 9, 1, "neck"]]},
@@ -916,7 +925,7 @@ func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> 
 	(parent if parent else top_layer).add_child(root)
 	var kind := String(opt.get("as", "drum"))
 	var d: Dictionary = FIRES[kind]
-	var plan: Array = d["parts"] if kind != "pool" else _spill(opt.get("dir", Vector2.ZERO))
+	var plan: Array = opt["parts"] if opt.has("parts") else (d["parts"] if kind != "pool" else _spill(opt.get("dir", Vector2.ZERO)))
 	var many: bool = plan.size() > 1
 	var mats: Array = []
 	var parts: Array = []

@@ -627,6 +627,8 @@ func _toss(what: String, at: Vector2, z: float, v: Vector2, vz: float, wait: flo
 	s.visible = false
 	f.actor_layer.add_child(s)
 	tk["nodes"].append(s)
+	if what == "cabbage":      # gece ışığında yeşil sönük kalır
+		s.modulate = s.modulate * Color(0.74, 0.62, 0.66)
 	tk["items"].append({"s": s, "p": at, "z": z, "v": v, "vz": vz, "wait": wait, "r": f.rng.randf() * 7.0, "roll": what in ["cabbage", "hubcap"], "n": 0, "k": what})
 
 
@@ -724,19 +726,47 @@ func _under(p: Vector2) -> bool:
 	return Geometry2D.get_closest_point_to_segment(p, tk["a"], tk["b"]).distance_to(p) < f.m(1.3)
 
 
-func _truck_fires(_dt: float) -> void:
+## Yangın yakıtı kadar sürer: önce depo, sonra motor, en son kasanın tahtaları söner; ardından ince duman kalır.
+func _truck_fires(dt: float) -> void:
 	var fires: Array = tk["fires"]
-	if fires.is_empty() and st_t > 4.2:      # buhar kesilirken motor tutuşur
-		_truck_fire("engine", 0.36, "wreck", 34.0)
-	for n in fires:
-		if is_instance_valid(n):
-			f.fx.flicker(n, f.t)
+	if fires.is_empty() and st_t > 4.2 and not tk["burnt"]:      # buhar kesilirken motor tutuşur
+		_truck_fire("engine", ENGINE_FIRE, 34.0, INF)
+	var hot := 0
+	for e in fires:
+		if not is_instance_valid(e["n"]):
+			continue
+		hot += 1
+		f.fx.flicker(e["n"], f.t)
+		e["left"] -= dt
+		if e["left"] <= 0.0:
+			f.fx.fire_out(e["n"], 5.0)
+	if tk["burnt"]:
+		tk["steam"] -= dt
+		if tk["steam"] <= 0.0:
+			tk["steam"] = f.rng.randf_range(0.16, 0.3) if hot > 0 else f.rng.randf_range(0.3, 0.6)
+			var w: String = ["tank", "engine", "mouth"][f.rng.randi() % 3]
+			var p: Vector2 = tk[w]
+			f.fx.wreck_smoke(f.iso.screen(p, 78.0 if w == "mouth" else 58.0), f.iso.sort_z(tk["a"], 0.0) + 7, 1.0 if hot > 0 else 0.6)
 
 
-func _truck_fire(where: String, size: float, as_: String, z: float) -> void:
+## Tek dev alev değil, sacın kenarlarından ve tahtalardan çıkan ayrı diller: [kare kitabı, kamyon boyunca, ekranda dikey, boy, dibinin eridiği yükseklik].
+const ENGINE_FIRE := [["wreck1", -4, 2, 0.24, 9], ["drum1", 12, -4, 0.42, 8], ["drum1", -17, 5, 0.3, 7]]
+const TANK_FIRE := [["wreck1", -6, -4, 0.36, 12], ["wreck1", 20, 4, 0.27, 10], ["wreck1", -27, 6, 0.23, 9], ["drum1", 40, -3, 0.42, 9], ["drum1", 6, 13, 0.5, 9], ["drum1", -45, 3, 0.3, 7]]
+const CARGO_FIRE := [["wreck1", -22, 2, 0.24, 10], ["drum1", 2, -5, 0.46, 9], ["drum1", -46, 6, 0.4, 9], ["drum1", 18, 6, 0.3, 7]]
+
+
+func _truck_fire(where: String, tongues: Array, z: float, last: float) -> void:
 	var p: Vector2 = tk[where]
-	var n: Node2D = f.fx.fire(f.iso.screen(p, z), f.iso.sort_z(p if where == "mouth" else tk["a"], 0.0) + 4, size, null, {"as": as_, "at": Vector3(p.x, p.y, z), "free": true})
-	tk["fires"].append(n)
+	var ax: Vector2 = (f.iso.screen(tk["b"], 0.0) - f.iso.screen(tk["a"], 0.0)).normalized()
+	if ax.x < 0.0:
+		ax = -ax
+	var plan: Array = []
+	for q in tongues:
+		var o: Vector2 = ax * float(q[1]) + Vector2(0, q[2])
+		plan.append([q[0], o.x, o.y, q[3], q[4], 0])
+	var n: Node2D = f.fx.fire(f.iso.screen(p, z), f.iso.sort_z(tk["a"], 0.0) + 4, 1.0, null,
+		{"as": "hull", "parts": plan, "at": Vector3(p.x, p.y, z), "free": true})
+	tk["fires"].append({"n": n, "left": last})
 	tk["nodes"].append(n)
 
 
@@ -767,8 +797,10 @@ func _truck_boom() -> void:
 			it["v"] = away * f.m(f.rng.randf_range(2.0, 5.0))
 			it["vz"] = f.m(f.rng.randf_range(2.0, 4.6))
 			it["n"] = 0
-	_truck_fire("tank", 0.62, "wreck", 26.0)
-	_truck_fire("mouth", 0.7, "drum", 14.0)
+	for e in tk["fires"]:
+		e["left"] = 20.0
+	_truck_fire("tank", TANK_FIRE, 46.0, 13.0)
+	_truck_fire("mouth", CARGO_FIRE, 64.0, 27.0)
 
 
 ## Kahramanın nişanı yatan kamyonun deposunda mı? (front._hero_fire: varil gibi vurulur)
