@@ -1,6 +1,6 @@
 // Yerdeki kan lekeleri (MultiMesh, tek çizim): kalınlık alanına göre loblar hâlinde yayılır, haritanın ışığıyla
 // aydınlanır, ıslakken parlar, zamanla koyulaşıp matlaşır.
-// Örnek verisi — x ekseni: (boy px, açı), y ekseni: (doğuş anı, yayılma süresi), COLOR: ton + kuvvet, CUSTOM: (hücre, en oranı (eksi: aynalı), sürtünme izi mi, ömür)
+// Örnek verisi — x ekseni: (boy px, açı), y ekseni: (doğuş anı, yayılma süresi), COLOR: ton + kuvvet, CUSTOM: (hücre, en oranı (eksi: aynalı), 0 leke / 1 sürtünme izi / 2 göl, ömür)
 shader_type canvas_item;
 render_mode skip_vertex_transform;
 
@@ -70,7 +70,8 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(atlas, uv0);
 	float thr = (1.0 - grow) * 0.92;
-	float a = t.a * smoothstep(thr, thr + 0.10, t.b + 0.04) * tint.a;
+	bool lake = rubbed > 1.5;
+	float a = t.a * smoothstep(thr, thr + 0.10, t.b + (lake ? 0.18 : 0.04)) * tint.a;
 	if (a < 0.02) { discard; }
 	float sc = dec(texelFetch(map_depth, texel(map_depth, cpos), 0));
 	float gr = dec(texelFetch(map_ground, texel(map_ground, cpos), 0));
@@ -87,7 +88,15 @@ void fragment() {
 	vec3 dc = textureLod(map_day, uv, 1.0).rgb;
 	vec3 g0 = textureLod(map_day, uv, 0.0).rgb;       // altındaki yolun kendi dokusu
 	float rel = dot(g0 - textureLod(map_day, uv, 3.5).rgb, vec3(0.33));
-	if (rubbed > 0.5) {       // sürtünen beden taşın başına kan bırakır, çatlağa ve oyuğa değmez
+	float deep = 0.0;
+	if (lake) {       // göl: yolun çukuruna ve çatlağına önce dolar, kabarık yerin çevresinden dolanır; kıyısı keskindir
+		float f = t.b + 0.05 + (tl_fbm4(cpos * 0.17) - 0.47) * 0.42 - clamp(rel * 2.2, -0.16, 0.12);
+		a = t.a * tint.a * smoothstep(thr, thr + 0.035, f);
+		if (a < 0.02) { discard; }
+		deep = smoothstep(thr + 0.01, thr + 0.17, f);
+		th = mix(0.22, 1.0, deep);
+		n = n * (1.0 - deep) * 0.8 + (vec2(tl_noise(cpos * 0.21 + 3.0), tl_noise(cpos.yx * 0.19)) - 0.5) * 0.20;
+	} else if (rubbed > 0.5) {       // sürtünen beden taşın başına kan bırakır, çatlağa ve oyuğa değmez
 		a *= clamp(1.12 + rel * 8.0 - 0.2 * (1.0 - t.b), 0.0, 1.0);
 		if (a < 0.02) { discard; }
 	}
@@ -110,6 +119,7 @@ void fragment() {
 	alb = mix(film, alb * (1.0 + clamp(rel * 2.0, -0.4, 0.5)), smoothstep(0.08, 0.55, th));
 	alb *= tint.rgb;
 	float gl = pow(clamp(length(n) * 0.9 + 0.12, 0.0, 1.0), 2.0) * mix(0.95, 0.22, dry) * smoothstep(0.05, 0.3, th + 0.1);
+	if (lake) { gl = mix(gl, mix(0.20, 0.05, dry) + 0.5 * pow(clamp(-n.y * 5.0, 0.0, 1.0), 3.0) * (1.0 - dry), deep); }
 	vec3 col = alb * lt * (0.75 + 0.5 * clamp(-n.y * 0.8 + 0.4, 0.0, 1.0)) + refl * gl * 0.55;
 	COLOR = vec4(col, a * mix(0.80, 0.97, smoothstep(0.0, 0.35, th)));
 }

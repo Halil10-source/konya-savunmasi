@@ -108,6 +108,9 @@ void fragment() {
 		float f = clamp(f0, mix(min_light, min(min_light, 0.46), weather.z), 1.35);
 		vec3 tint = mix(vec3(0.62, 0.72, 1.0), vec3(1.0, 0.82, 0.62), clamp(min(f, max(f0, 0.4)) * 1.4 - 0.15, 0.0, 1.0));
 		vec3 alb = col.rgb;
+		if (decal > 0.5) {      // yerdeki iz yolun aldığı ışığı aynen alır: rengi ve koyuluğu çevresinden ayrılmaz
+			tint = clamp(nc / max(dc, vec3(0.10)), vec3(0.03), vec3(1.7)); f = 1.0;
+		}
 		col.rgb *= mix(vec3(1.0), tint * f, night_amount);
 		col.rgb += alb * fx_light(decal > 0.5 ? cpos : foot) * night_amount;
 		if (rim > 0.0 && decal < 0.5) {

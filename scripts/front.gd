@@ -3459,21 +3459,17 @@ func _draw_laser() -> void:
 		var ph := fposmod(float(i) * 0.6180339 + t * (0.025 + 0.01 * (i % 3)), 1.0)
 		var flick := 0.5 + 0.5 * sin(t * (3.0 + i) + float(i) * 2.1)
 		var q := mp + beam * ph + nrm * sin(float(i) * 12.9898 + t * 0.7) * 1.2
-		laser.draw_circle(q, 0.9 + flick * 0.8, Color(1.0, 0.25, 0.15, 0.35 * flick * vis * night_amt))
+		_laser_dot(q, 2.2 + flick * 1.6, 1.0, Color(1.0, 0.25, 0.15, 0.7 * flick * vis * night_amt))
 	# hedef noktası
 	var pul := 0.85 + 0.15 * sin(t * 17.0) + 0.05 * sin(t * 41.0)
 	var sq := 1.0 if on_body else sin(deg_to_rad(35.0))
-	for g in [[15.0, 0.07], [8.0, 0.18], [4.2, 0.5]]:
+	for g in [[30.0, 0.24], [11.0, 0.85]]:
 		_laser_dot(e, g[0] * pul, sq, Color(1.0, 0.1, 0.05, g[1] * (0.6 + 0.4 * vis)))
-	_laser_dot(e, 2.1, sq, Color(1.0, 0.8, 0.65, 1.0))
+	_laser_dot(e, 4.6, sq, Color(1.0, 0.78, 0.62, 1.0))
+	_laser_dot(e, 3.0, sq, Color(1.0, 0.85, 0.72, 1.0))
 	# namlu ağzındaki lazer modülünün küçük parıltısı
-	laser.draw_circle(mp, 2.2, Color(1.0, 0.12, 0.06, 0.35 * vis))
+	_laser_dot(mp, 4.5, 1.0, Color(1.0, 0.12, 0.06, 0.7 * vis))
 
 
 func _laser_dot(c: Vector2, r: float, sq: float, col: Color) -> void:
-	if sq >= 0.99:
-		laser.draw_circle(c, r, col)
-		return
-	laser.draw_set_transform(c, 0.0, Vector2(1.0, sq))
-	laser.draw_circle(Vector2.ZERO, r, col)
-	laser.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	laser.draw_texture_rect(fx.glow_tex, Rect2(c.x - r, c.y - r * sq, r * 2.0, r * 2.0 * sq), false, col)

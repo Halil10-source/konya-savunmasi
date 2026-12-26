@@ -59,7 +59,7 @@ func _init() -> void:
 		at.atlas = load("res://assets/fx/muzzle.png")
 		at.region = Rect2((i % 4) * 224, (i / 4) * 160, 224, 160)
 		flash_texs.append(at)
-	hole_tex = _radial(16, [Color(0.02, 0.02, 0.02, 0.95), Color(0.05, 0.045, 0.04, 0.7), Color(0.1, 0.09, 0.08, 0)], [0.0, 0.35, 1.0])
+	hole_tex = load("res://assets/fx/pits.png")
 	add_mat = CanvasItemMaterial.new()
 	add_mat.blend_mode = ADD
 
@@ -569,8 +569,12 @@ func ricochet(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0
 	if wpos != Vector2.INF:
 		var s := Sprite2D.new()
 		s.texture = hole_tex
+		s.region_enabled = true
+		s.region_rect = Rect2(72 * (randi() % 8), 0, 72, 72)
+		s.flip_h = randf() < 0.5
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		s.position = iso.screen(wpos, gz)
-		s.scale = Vector2(0.55, 0.34) * randf_range(0.8, 1.2)
+		s.scale = Vector2(1.0, iso.se) * float(iso.px_per_m) / 200.0 * randf_range(0.8, 1.25)
 		s.material = decal_mat
 		decal_layer.add_child(s)
 		decals.append(s)

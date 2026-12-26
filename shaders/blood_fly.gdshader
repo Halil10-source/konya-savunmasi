@@ -74,7 +74,7 @@ void vertex() {
 	lt = vec3(1.0);
 	if (t >= 0.0 && t <= life && night_amount > 0.001) {
 		vec3 sn = vec3(0.0);
-		lt = mix(vec3(1.0), max(ml_ratio(gp, sn), vec3(0.62, 0.55, 0.55)), night_amount);
+		lt = mix(vec3(1.0), max(ml_ratio(gp, sn), vec3(0.36, 0.34, 0.35)), night_amount);
 	}
 	lt += fx_light(gp) * 1.3;
 	VERTEX = gp - vec2(0.0, h * ce) + q;
@@ -112,7 +112,7 @@ void fragment() {
 	else if (kind == 2.0) { alb = mix(vec3(0.30, 0.045, 0.035), vec3(0.10, 0.010, 0.010), smoothstep(0.1, 0.8, t.b)); }
 	else if (kind == 4.0) { alb = vec3(0.62, 0.52, 0.42) * t.b; }
 	vec3 col = alb * lt * nl;
-	if (kind == 0.0 || kind == 3.0) { col = col * 1.6 + vec3(0.085, 0.004, 0.004) * min(lt.r, 1.0); }      // ışıksız yerde kara piksel gibi durmasın
-	if (kind != 1.0) { col += lt * pow(clamp(-n.y * 0.7 + 0.35, 0.0, 1.0), 6.0) * 0.35; }
+	if (kind == 0.0 || kind == 3.0) { col = col * 1.3 + vec3(0.045, 0.002, 0.002) * min(lt.r, 1.0); }      // ışıksız yerde kara piksel gibi durmasın
+	if (kind != 1.0) { col += lt * pow(clamp(-n.y * 0.7 + 0.35, 0.0, 1.0), 6.0) * (kind == 0.0 ? 0.16 : 0.28); }
 	COLOR = vec4(col, a);
 }

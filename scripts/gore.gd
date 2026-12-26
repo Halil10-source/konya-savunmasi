@@ -180,7 +180,7 @@ func stain_scr(kind: String, s: Vector2, size: float, ang := INF, grow := 0.0, a
 	dec_mm.set_instance_transform_2d(i, Transform2D(Vector2(size, ang), Vector2(now + delay, maxf(grow, 0.12)), s))
 	dec_mm.set_instance_color(i, Color(tint.r, tint.g, tint.b, a))
 	var rub := kind == "drag" or kind == "crawl"
-	dec_mm.set_instance_custom_data(i, Color(_cell(kind), aspect * (-1.0 if rub and randf() < 0.5 else 1.0), 1.0 if rub else 0.0, life))
+	dec_mm.set_instance_custom_data(i, Color(_cell(kind), aspect * (-1.0 if rub and randf() < 0.5 else 1.0), 1.0 if rub else (2.0 if kind == "pool" else 0.0), life))
 
 
 ## Cesedin altında yavaşça büyüyen göl.
