@@ -177,7 +177,7 @@ func _stoker_look(z, delta: float) -> void:
 		z.gd["sm"] = 0.24 if g < 0.5 else 0.12
 		var c: Vector2 = _pt(z, "fx2", 4.4)
 		var s := 0.5 if z.weak > 0.0 else 0.8
-		fx._particles(c, z.view.z_index + 3, 2, 1.9, fx.soft_tex, fx._grad([Color(0.075, 0.07, 0.068, 0.0), Color(0.075, 0.07, 0.068, 0.5), Color(0.11, 0.105, 0.10, 0.0)], [0.0, 0.18, 1.0]),
+		fx._particles(c, z.view.z_index + 3, 2, 1.9, fx.smoke_tex, fx._grad([Color(0.075, 0.07, 0.068, 0.0), Color(0.075, 0.07, 0.068, 0.5), Color(0.11, 0.105, 0.10, 0.0)], [0.0, 0.18, 1.0]),
 			Vector2(16, 34), Vector2(0.25, -1), 16, Vector2(16, -12), Vector2(0.22, 0.6) * s, false, 5.0)
 		if rng.randf() < 0.3 + g * 0.5:
 			fx._particles(c, z.view.z_index + 4, 2, 0.9, fx.glow_tex, fx._grad([Color(1, 0.7, 0.3, 1), Color(0.9, 0.22, 0.04, 0)]), Vector2(30, 70), Vector2(0.2, -1), 24, Vector2(10, -20), Vector2(0.02, 0.04), true)
@@ -187,7 +187,7 @@ func _stoker_look(z, delta: float) -> void:
 
 func _steam(p: Vector2, zi: int, k: float) -> void:
 	var c: Color = fx._nightc(Color(0.72, 0.74, 0.76))
-	fx._particles(p, zi, 3 + int(5.0 * k), 0.8, fx.soft_tex, fx._grad([Color(c.r, c.g, c.b, 0.55), Color(c.r, c.g, c.b, 0.0)]), Vector2(40, 110) * k, Vector2(1, -0.5).rotated(rng.randf_range(-0.6, 0.4)), 14, Vector2(0, -30), Vector2(0.14, 0.5) * k, false, 2.0)
+	fx._particles(p, zi, 3 + int(5.0 * k), 0.8, fx.smoke_tex, fx._grad([Color(c.r, c.g, c.b, 0.55), Color(c.r, c.g, c.b, 0.0)]), Vector2(40, 110) * k, Vector2(1, -0.5).rotated(rng.randf_range(-0.6, 0.4)), 14, Vector2(0, -30), Vector2(0.14, 0.5) * k, false, 2.0)
 
 
 func _throwing(z, delta: float) -> float:

@@ -229,6 +229,7 @@ func act_tick(z, dt: float) -> bool:
 				_slide(z, z.vel * dt * sp)
 			v.pose(z.air_clip, 5.0 + _tab(LAND_T, z.act_t) + (1.0 if z.act_t > LAND_T[0] else z.act_t / LAND_T[0]), z.air_deg, 0.05)
 			if z.state == "dead":
+				v.param("dim", lerpf(1.0, 0.70, clampf(z.act_t / 1.2, 0.0, 1.0)))
 				if z.act_t > 1.2:
 					z.act = "still"
 					_corpse(z)
@@ -461,6 +462,7 @@ func dead_tick(z, dt: float) -> void:
 		if t0 < hit and z.dead_t >= hit:
 			f._snd("thump", z.pos, z.z, -19.0 if z.spec["mass"] < 2.0 else -9.0, 0.2, 60)
 			thud(v, 0.6 if z.spec["mass"] < 2.0 else 1.5)
+		v.param("dim", lerpf(1.0, 0.70, clampf(z.dead_t / maxf(0.1, z.die_ts[7]), 0.0, 1.0)))
 		if z.dead_t > z.die_ts[7] + 0.05:
 			z.act = "still"
 			_corpse(z)

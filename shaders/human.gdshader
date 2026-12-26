@@ -30,6 +30,7 @@ uniform vec4 sill = vec4(0.0, 0.0, 0.0, 1e9);
 uniform float min_light = 0.34;
 uniform float rim = 0.0;              // kenar ışığı (kahraman): karanlıkta gövdenin sınırı seçilir
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);      // isabet anı / üstündeki alev: gövdeyi boyamaz, kendi dokusunu bir an aydınlatır
+uniform float dim = 1.0;      // yerde yatan ceset: toza kana bulanır, koyulaşır
 uniform float sat = 1.22;             // renk doygunluğu: ölülerin giysisi solmuş, kir tutmuştur
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
 uniform vec4 cloth = vec4(1.0, 1.0, 1.0, 0.0);   // kıyafet farkı: boya rengi (parlaklığı 1), boya payı; yüz, eller ve silah değişmez
@@ -281,6 +282,7 @@ void fragment() {
 		// haritayla aynı renk düzeni: beyaz bezler kir pas içinde (parlak tonlar bastırılır), renkler biraz doygun
 		float al = dot(alb, vec3(0.3, 0.59, 0.11));
 		alb = mix(vec3(al), alb, sat) * mix(1.0, 0.60, smoothstep(0.28, 0.8, al));
+		alb *= dim;
 		alb += alb * flash.rgb * (flash.a * 2.4);
 		if (weather.y > 0.001) {      // kar: başta, omuzda, sırtta tutunur
 			float sk = smoothstep(0.50, 0.92, n.y) * smoothstep(0.30, 0.62, tl_fbm4(lp * 0.22)) * weather.y;

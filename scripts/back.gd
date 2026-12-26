@@ -277,7 +277,7 @@ func _add_fx(f: Dictionary, list: Array, parent: Node2D) -> void:
 	var n0 := list.size()
 	match String(f["kind"]):
 		"fire":
-			list.append({"kind": "fire", "node": fx.fire(sp, sz + 20, s * 0.8, parent), "pos": sp, "next": rng.randf_range(1, 4)})
+			list.append({"kind": "fire", "node": fx.fire(sp, sz + 20, s * 0.8, parent, {"hide": Vector3(p.x, p.y, z)}), "pos": sp, "next": rng.randf_range(1, 4)})
 		"smoke":
 			list.append({"kind": "smoke", "node": _smoke(sp, sz + 30, s * 1.25, Color(0.66, 0.63, 0.59), 0.5, parent)})
 		"chimney":
@@ -309,7 +309,11 @@ func _smoke(pos: Vector2, z: int, s: float, col: Color, a: float, parent: Node2D
 	sm.amount = 20
 	sm.lifetime = 5.0
 	sm.preprocess = 5.0
-	sm.texture = fx.soft_tex
+	sm.texture = fx.smoke_tex
+	sm.material = fx.smoke_mat
+	sm.anim_offset_max = 0.999
+	sm.angle_min = -30.0
+	sm.angle_max = 30.0
 	sm.direction = Vector2(0.35, -1)
 	sm.spread = 9
 	sm.initial_velocity_min = 13.0
@@ -317,8 +321,8 @@ func _smoke(pos: Vector2, z: int, s: float, col: Color, a: float, parent: Node2D
 	sm.gravity = Vector2(4.5, -2.0)
 	sm.angular_velocity_min = -14.0
 	sm.angular_velocity_max = 14.0
-	sm.scale_amount_min = 0.42 * s
-	sm.scale_amount_max = 0.68 * s
+	sm.scale_amount_min = 0.42 * s * fx.SMOKE_K
+	sm.scale_amount_max = 0.68 * s * fx.SMOKE_K
 	var c := Curve.new()
 	c.max_value = 3.0
 	c.add_point(Vector2(0, 0.28)); c.add_point(Vector2(0.3, 0.9)); c.add_point(Vector2(1, 2.5))
@@ -1277,8 +1281,8 @@ func play_departure(done: Callable) -> void:
 	steam.local_coords = false
 	steam.initial_velocity_min = 34.0 * float(iso.img_scale)
 	steam.initial_velocity_max = 52.0 * float(iso.img_scale)
-	steam.scale_amount_min = 1.0
-	steam.scale_amount_max = 1.9
+	steam.scale_amount_min = 1.0 * fx.SMOKE_K
+	steam.scale_amount_max = 1.9 * fx.SMOKE_K
 	var cocks := _smoke((_loco_pt(J["cocks"]) - base) * float(iso.img_scale), 3001, 1.6 * float(iso.img_scale), Color(0.93, 0.92, 0.9), 0.5, spr)
 	cocks.direction = Vector2(0.5, 0.35)
 	cocks.spread = 38
@@ -1287,8 +1291,8 @@ func play_departure(done: Callable) -> void:
 	cocks.amount = 26
 	cocks.initial_velocity_min = 50.0
 	cocks.initial_velocity_max = 110.0
-	cocks.scale_amount_min = 0.7
-	cocks.scale_amount_max = 1.3
+	cocks.scale_amount_min = 0.7 * fx.SMOKE_K
+	cocks.scale_amount_max = 1.3 * fx.SMOKE_K
 	cocks.emitting = false
 	game.sfx.weather("train_idle", -17.0)
 	var tw := create_tween()

@@ -700,7 +700,7 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
         for k in range(nb):
             t = (k + 0.7) / (nb + 0.4)
             q = [a[i] + (b[i] - a[i]) * t for i in range(3)]; q[2] -= sag * 4 * t * (1 - t) + 0.12
-            cyl_obj("bulb", q[0], q[1], q[2], 0.035, 0.08, MAT["bulb"])
+            light_bulb(MAT, q[0], q[1], q[2])
             LIGHTS.append((m(q[0]), m(q[1]), m(q[2] - 0.12), (1.0, 0.68, 0.38), 85, "lamp"))
             FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2])], "s": 0.5})
     raw_box(-5.4, -1.3, ZT, 0.09, 0.09, 2.65, MAT["timber"])
@@ -710,7 +710,7 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
         tube("wire", [P(t) for t in np.linspace(0, 1, 14)], 0.009, MAT["cable"])
         for k in range(nb):
             q = P((k + 0.5) / nb)
-            cyl_obj("bulb", q[0], q[1], q[2] - 0.12, 0.035, 0.08, MAT["bulb"])
+            light_bulb(MAT, q[0], q[1], q[2] - 0.12)
             cyl_obj("shade", q[0], q[1], q[2] - 0.05, 0.11, 0.05, MAT["rust2"])
             LIGHTS.append((m(q[0]), m(q[1]), m(q[2] - 0.2), (1.0, 0.72, 0.44), 150, "lamp"))
             FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2] - 0.12)], "s": 0.55})
@@ -799,7 +799,7 @@ def repairs(G, K, MAT, BAGS, R, ST, gm, pile, fire):
         tube("wire", [P(t) for t in np.linspace(0, 1, 14)], 0.009, MAT["cable"])
         for k in range(nb):
             q = P((k + 0.7) / (nb + 0.4)); q[2] -= 0.12
-            cyl_obj("bulb", q[0], q[1], q[2], 0.035, 0.08, MAT["bulb"])
+            light_bulb(MAT, q[0], q[1], q[2])
             LIGHTS.append((m(q[0]), m(q[1]), m(q[2] - 0.12), (1.0, 0.68, 0.38), e, "lamp"))
             FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2])], "s": 0.5})
 

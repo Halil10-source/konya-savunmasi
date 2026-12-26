@@ -519,6 +519,9 @@ func sweep() -> void:
 		talk.stop()
 	if aid:
 		aid.clear()
+	for b in bodies:
+		b["v"].queue_free()
+	bodies.clear()
 	for z in zombies:
 		if z.burn_fx and is_instance_valid(z.burn_fx):
 			z.burn_fx.queue_free()
@@ -898,15 +901,13 @@ func _process(delta: float) -> void:
 				z.view.queue_free()
 				zombies.remove_at(i)
 				continue
-			if not z.gone and (z.dead_t > 40.0 or (lying > 24 and z.dead_t > 5.0 and i < zombies.size() / 2)):
+			# eskiyen ceset hesaptan çıkar ama yattığı yerde kalır: sabaha kadar kimse gözün önünde kaybolmaz
+			if (z.act == "still" or z.dead_t > 60.0) and (z.dead_t > 45.0 or (lying > 26 and z.dead_t > 6.0 and i < zombies.size() / 2)):
 				z.gone = true
 				lying -= 1
-				z.dead_t = 100.0
-			if z.gone:
-				z.view.set_fade(maxf(0.0, 1.0 - (z.dead_t - 100.0) / 2.0))
-				if z.dead_t > 102.0:
-					z.view.queue_free()
-					zombies.remove_at(i)
+				bodies.append({"v": z.view, "x": z.pos.x, "out": -1.0})
+				zombies.remove_at(i)
+	_update_bodies(delta)
 	frame_n += 1
 	if frame_n % 30 == 1:
 		fx.px = game.world_px() / maxf(0.1, get_canvas_transform().get_scale().y)
@@ -2717,6 +2718,35 @@ func _hero_shot_at_point(d, p: Vector2, rad: float) -> void:
 	game.sfx.play("rifle", -6.0, 0.1)
 	if ammo <= 0:
 		reload_t = hero_stats["reload"]
+
+
+var bodies: Array = []           # yatan cesetler: yalnız çizilir
+
+
+## Sayı sınırı aşılınca önce caddenin karanlık ucundaki en eski ceset, yoksa en eskisi ağır ağır silinir.
+func _update_bodies(dt: float) -> void:
+	var cap: int = [34, 60, 90][clampi(int(game.prefs.d["gfx"]), 0, 2)]
+	var n := 0
+	for i in range(bodies.size() - 1, -1, -1):
+		var b: Dictionary = bodies[i]
+		if b["out"] < 0.0:
+			n += 1
+			continue
+		b["out"] += dt
+		b["v"].set_fade(maxf(0.0, 1.0 - b["out"] / 6.0))
+		if b["out"] >= 6.0:
+			b["v"].queue_free()
+			bodies.remove_at(i)
+	if n > cap:
+		var pick = null
+		for b in bodies:
+			if b["out"] < 0.0:
+				if pick == null:
+					pick = b
+				if b["x"] > m(16.0):
+					pick = b
+					break
+		pick["out"] = 0.0
 
 
 var corpse_fires: Array = []

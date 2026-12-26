@@ -431,6 +431,19 @@ def raw_box(cx, cy, z0, sx, sy, sz, mat, rz=0.0, ry=0.0, bev=0.0, coll=None):
     return o
 
 
+def light_bulb(MAT, cx, cy, cz):
+    """Kablodan sarkan ampul: koyu duy, armut biçimli sıcak cam (haritadaki 0.24 rötuşuyla aynı biçim)."""
+    cyl_obj("bulb_socket", cx, cy, cz + 0.045, 0.016, 0.045, MAT["iron"] if "iron" in MAT else MAT["bulb"])
+    cyl_obj("bulb_neck", cx, cy, cz + 0.012, 0.027, 0.026, MAT["bulb"], r2=0.015)
+    me = bpy.data.meshes.new("bulb"); bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=9, radius=0.03)
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(me); bm.free(); me.materials.append(MAT["bulb"])
+    o = new_obj("bulb", me, props_coll); o.location = (cx, -cy, cz - 0.012)
+    return o
+
+
 def cyl_obj(name, cx, cy, cz, r, h, mat, axis="z", seg=18, bev=0.0, coll=None, r2=None):
     """Eksenli silindir (ortası cx, cy, cz)."""
     me = bpy.data.meshes.new(name)

@@ -1709,7 +1709,7 @@ func show_win(n: int, kills: int) -> void:
 	var v := _screen_box(0.82)
 	v.add_child(_center(_label("SON TREN KALKTI", 56, AMBER, "logo")))
 	v.add_child(_hazard(8))
-	var ep := _label("Lokomotif düdük çaldı; zırhlı vagonlar sarsılarak Haydarpaşa'dan ayrıldı.\nArkada yanan bir gar, önde Anadolu'nun karanlık ovası. Raylar hâlâ sağlam.\n\n%d gece · %d leş · trende %d kişi" % [n, kills, game.crew().size() + 1], 20, PAPER)
+	var ep := _label("Lokomotif düdük çaldı; zırhlı vagonlar sarsılarak Haydarpaşa'dan ayrıldı.\nArkada sessiz bir gar, önde günün yeni ağardığı Anadolu ovası. Raylar hâlâ sağlam.\n\n%d gece · %d leş · trende %d kişi" % [n, kills, game.crew().size() + 1], 20, PAPER)
 	ep.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ep.custom_minimum_size = Vector2(820, 0)
 	ep.autowrap_mode = TextServer.AUTOWRAP_WORD

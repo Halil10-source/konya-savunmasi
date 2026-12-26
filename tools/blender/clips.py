@@ -567,6 +567,10 @@ def zombie_clips(ch):
 COVER_BOX = {"low": (0.45, 0.35, 0.80), "high": (0.42, 0.3, 1.20), "sill": (0.30, 0.26, 1.00)}
 
 
+# uzağa savrulan gövdelere daha geniş hücre (kare kenarında kesilmesin): (karakter, klip) -> çarpan
+CELL_X = {("brute", "blast_f"): 2.3, ("climber", "blast_f"): 2.1, ("climber2", "blast_f"): 2.0, ("boss", "blast_f"): 2.2}
+
+
 def run_sheets(only):
     want = [c for c in args.clips.split(",") if c]
     dsel = [float(x) for x in args.dirs.split(",") if x]
@@ -594,7 +598,7 @@ def run_sheets(only):
             if dsel:
                 clip["dirs"] = [d for d in clip["dirs"] if d in dsel] or [min(clip["dirs"], key=lambda d: abs(d - dsel[0]))]
             t1 = time.time()
-            d = render_clip(ch, cn, clip, int(round(C * clip.get("cell", 1.0) / 8)) * 8, px)
+            d = render_clip(ch, cn, clip, int(round(C * CELL_X.get((name, cn), clip.get("cell", 1.0)) / 8)) * 8, px)
             np.savez_compressed(f + ".tmp.npz", **d); os.replace(f + ".tmp.npz", f)
             print("CLIP", name, cn, d["n"], "x", d["nd"], "%.1fs" % (time.time() - t1), flush=True)
         if not want and not dsel and not os.environ.get("STILL"):

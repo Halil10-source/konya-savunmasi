@@ -8,6 +8,9 @@ const BoomScript = preload("res://scripts/boom.gd")
 var iso
 var glow_tex: Texture2D
 var soft_tex: Texture2D
+var smoke_tex: Texture2D          # 4x4 kabarık duman öbeği (tools/gen_smoke.py), üstten sol ışıklı
+var smoke_mat: CanvasItemMaterial
+const SMOKE_K := 0.55             # yumuşak lekeyle aynı boyda görünmesi için ölçek çarpanı
 var dust_texs: Array = []
 var chip_tex: Texture2D
 var clod_tex: Texture2D
@@ -38,6 +41,12 @@ func _init() -> void:
 		q = 0.55
 		MAX_DECALS = 110
 	glow_tex = _radial(64, [Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)], [0.0, 0.25, 1.0])
+	smoke_tex = load("res://assets/fx/smoke.png")
+	smoke_mat = CanvasItemMaterial.new()
+	smoke_mat.particles_animation = true
+	smoke_mat.particles_anim_h_frames = 4
+	smoke_mat.particles_anim_v_frames = 4
+	smoke_mat.particles_anim_loop = false
 	soft_tex = load("res://assets/fx/puff.png") if ResourceLoader.exists("res://assets/fx/puff.png") else _soft_blob(64)
 	for i in 3:
 		dust_texs.append(load("res://assets/fx/dust%d.png" % i) if ResourceLoader.exists("res://assets/fx/dust%d.png" % i) else soft_tex)
@@ -287,10 +296,6 @@ func _particles(pos: Vector2, z: int, amount: int, life: float, tex: Texture2D, 
 		p.explosiveness = 0.95
 		p.amount = n
 		p.z_as_relative = false
-		p.angle_min = 0
-		p.angle_max = 360
-		if additive:
-			p.material = add_mat
 		top_layer.add_child(p)
 		p.finished.connect(_park.bind(p, key))
 	else:
@@ -299,6 +304,13 @@ func _particles(pos: Vector2, z: int, amount: int, life: float, tex: Texture2D, 
 	p.z_index = z
 	p.lifetime = life
 	p.texture = tex
+	var smk: bool = tex == smoke_tex
+	p.material = add_mat if additive else (smoke_mat if smk else null)
+	p.angle_min = -35.0 if smk else 0.0
+	p.angle_max = 35.0 if smk else 360.0
+	p.anim_offset_max = 0.999 if smk else 0.0
+	if smk:
+		scl *= SMOKE_K
 	p.direction = dir
 	p.spread = spread
 	p.initial_velocity_min = vel.x
@@ -972,6 +984,9 @@ func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> 
 			var at: Vector3 = opt["at"]
 			var gp: Vector2 = Vector2(at.x, at.y) if off == Vector2.ZERO else iso.ground(pos + off, at.z)
 			mt.set_shader_parameter("base", Vector4(iso.depth(gp, at.z), pos.y + off.y, 0.0, 1.0))
+		if opt.has("hide"):       # yalnız örtülme: önündeki saçak, direk ve varil ağzı alevi gizler (üs)
+			var hd: Vector3 = opt["hide"]
+			mt.set_shader_parameter("base", Vector4(iso.depth(Vector2(hd.x, hd.y), hd.z), pos.y + off.y, 0.0, 1.0))
 		if opt.get("ign", false):
 			mt.set_shader_parameter("fuel", 0.0)
 			var ti := fl.create_tween()
@@ -1170,17 +1185,19 @@ func flare(pos: Vector2, z: int, size := 1.0) -> Node2D:
 	sm.z_as_relative = false
 	sm.amount = maxi(5, int(13 * q))
 	sm.lifetime = 3.2
-	sm.texture = soft_tex
+	sm.texture = smoke_tex
+	sm.material = smoke_mat
+	sm.anim_offset_max = 0.999
 	sm.position = Vector2(2, -4) * size
 	sm.direction = Vector2(0.25, -1)
 	sm.spread = 9
 	sm.initial_velocity_min = 13 * size
 	sm.initial_velocity_max = 22 * size
 	sm.gravity = Vector2(5, -3)
-	sm.angle_min = 0
-	sm.angle_max = 360
-	sm.scale_amount_min = 0.30 * size
-	sm.scale_amount_max = 0.55 * size
+	sm.angle_min = -35
+	sm.angle_max = 35
+	sm.scale_amount_min = 0.30 * size * SMOKE_K
+	sm.scale_amount_max = 0.55 * size * SMOKE_K
 	var ss := Curve.new()
 	ss.add_point(Vector2(0, 0.3)); ss.add_point(Vector2(1, 1.9))
 	sm.scale_amount_curve = ss
