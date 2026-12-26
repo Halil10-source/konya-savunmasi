@@ -419,9 +419,12 @@ func _build_night() -> void:
 	r3.add_theme_constant_override("separation", 10)
 	r3.add_child(_icon("ammo", 26, AMBER))
 	lbl_ammo = _label("30 / 30", 28, PAPER, "head")
+	lbl_ammo.custom_minimum_size.y = ceilf(lbl_ammo.get_theme_font("font").get_height(28))      # yazı küçülünce satır, dolayısıyla panel oynamaz
+	lbl_ammo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	r3.add_child(lbl_ammo)
-	reload_bar = _bar(AMBER, 90, 6)
+	reload_bar = _bar(AMBER, 40, 6)
 	reload_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	reload_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r3.add_child(reload_bar)
 	v.add_child(r3)
 	night_box.add_child(bl)
@@ -516,13 +519,14 @@ func update_night(f) -> void:
 	if f.hero:
 		hp_bar.value = clampf(f.hero.hp / f.hero.max_hp, 0.0, 1.0)
 	bar_bar.value = f.bar.total_frac()
+	if reload_bar.visible != (f.reload_t > 0.0):
+		reload_bar.visible = f.reload_t > 0.0
+		lbl_ammo.add_theme_font_size_override("font_size", 20 if reload_bar.visible else 28)
 	if f.reload_t > 0.0:
 		lbl_ammo.text = "DOLDURUYOR"
-		reload_bar.visible = true
 		reload_bar.value = 1.0 - f.reload_t / f.hero_stats["reload"]
 	else:
 		lbl_ammo.text = "%d / %d" % [f.ammo, f.hero_stats["mag"]]
-		reload_bar.visible = false
 	lbl_left.text = "Kalan %d" % f.remaining()
 	if not f.goal.is_empty():
 		var cur: int = int(f.stats[f.goal["key"]])
