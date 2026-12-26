@@ -18,6 +18,7 @@ var fade_t := 0.0
 var fade_from := -1
 var cur_z := -99999.0
 var shadow_spr: Sprite2D
+var over_spr: Sprite2D       # siperdeki adamın duvarın üstünde kalan yanı: baş, kollar, tüfek (over)
 var mat: ShaderMaterial
 var _ra := -2
 var _rb := -2
@@ -70,6 +71,8 @@ func use_sheet(sheet) -> void:
 	mat.set_shader_parameter("flow_tex", sh.flow)
 	if shadow_spr:
 		shadow_spr.texture = sh.tex
+	if over_spr:
+		over_spr.texture = sh.tex
 	set_size_k(size_k)
 	fade = 0.0
 	fade_from = -1
@@ -88,6 +91,8 @@ func set_size_k(s: float) -> void:
 	scale = Vector2(q, q)
 	if shadow_spr:
 		shadow_spr.scale = Vector2(q, q * 1.01)
+	if over_spr:
+		over_spr.scale = Vector2(q, q * 0.99)
 
 
 func has(c: String) -> bool:
@@ -198,6 +203,9 @@ func _push() -> void:
 		if shadow_spr:
 			shadow_spr.offset = offset
 			shadow_spr.region_rect = region_rect
+		if over_spr:
+			over_spr.offset = offset
+			over_spr.region_rect = region_rect
 	if kk != _k:
 		_k = kk
 		mat.set_shader_parameter("k", kk)
@@ -294,6 +302,33 @@ func place(iso, wpos: Vector2, z: float) -> void:
 	if absf(z - cur_z) > 0.25:
 		cur_z = z
 		mat.set_shader_parameter("foot_z", z)
+
+
+## Siperin arkasındaki adam: duvarın üst yüzünden yüksekte kalan parçası (baş, kollar, tüfek) duvarın önünde bir kez daha
+## çizilir; gövdesi ve bacakları arkada kalır. h: duvarın yüksekliği (ekran px), s: tüfeğin yatay yönünün ekrandaki eğimi.
+func over(wz: int, h: float, s: float) -> void:
+	if over_spr == null:
+		over_spr = Sprite2D.new()
+		over_spr.centered = false
+		over_spr.region_enabled = true
+		over_spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		over_spr.material = mat      # aynı malzeme: y ölçeği %1 küçük olan düğüm duvar üstü parçasıdır (gölge düğümü gibi)
+		over_spr.top_level = true
+		over_spr.z_as_relative = false
+		over_spr.texture = sh.tex
+		over_spr.offset = offset
+		over_spr.region_rect = region_rect
+		over_spr.scale = Vector2(scale.x, scale.y * 0.99)
+		add_child(over_spr)
+	over_spr.visible = true
+	over_spr.position = position
+	over_spr.z_index = wz
+	mat.set_shader_parameter("over_l", Vector2(h, s))
+
+
+func over_off() -> void:
+	if over_spr:
+		over_spr.visible = false
 
 
 func set_shadow(on: bool) -> void:

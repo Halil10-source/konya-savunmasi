@@ -1168,7 +1168,13 @@ func _drop_bubble(p: Dictionary) -> void:
 func _follow_bubble(p: Dictionary) -> void:
 	if p["bubble"] != null and is_instance_valid(p["bubble"]):
 		var b: Control = p["bubble"]
-		b.position = iso.screen(p["pos"], p["z"]) + Vector2(-b.size.x / 2.0, -96)
+		var at: Vector2 = iso.screen(p["pos"], p["z"])
+		b.position = at + Vector2(-b.size.x / 2.0, -96)
+		# yazı ekranın kenarında kesilmez; konuşan görünmüyorsa yazısı da görünmez
+		var vr: Rect2 = b.get_canvas_transform().affine_inverse() * b.get_viewport_rect()
+		b.visible = vr.has_point(at + Vector2(0, -40))
+		if vr.size.x > b.size.x + 16.0:
+			b.position.x = clampf(b.position.x, vr.position.x + 8.0, vr.end.x - b.size.x - 8.0)
 
 
 func _say(p: Dictionary, kind: String) -> void:

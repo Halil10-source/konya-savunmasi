@@ -23,6 +23,7 @@ uniform float seed = 0.0;
 uniform float sway = 1.0;       // döngü tekrarını bozan esinti (kare yüksekliğine göre)
 uniform vec4 base = vec4(0.0, 0.0, 0.0, 0.0);   // x: ocağın derinliği, y: tuvaldeki dikey yeri, w: 1 ise derinlik sınaması
 uniform float cut = 0.0;        // alevin dibi bu kadar piksel içinde belirir (camdan dışarı vuran diller)
+uniform float jet = 0.0;         // 1: alev makinesinin huzmesi (soldaki namludan sağa akar, dikey alev biçimi uygulanmaz)
 uniform float spread = 0.0;     // yere yayılan alevin dibi genişler (damla gibi sarkmaz)
 uniform sampler2D noise_tex : repeat_enable, filter_linear;
 
@@ -70,8 +71,14 @@ void fragment() {
 	float puffs = 1.0 - smoothstep(0.35, 0.95, ql + n1.y * 0.95 + (n2.x - 0.5) * 0.36);
 	float hi = smoothstep(0.22, 0.75, 1.0 - q0.y);      // alev yükseldikçe daralır
 	float tongue = 1.0 - smoothstep(0.80 - 0.42 * hi, 1.0 - 0.16 * hi, qx + n1.z * 0.40 + (n2.y - 0.5) * 0.16);
-	c *= e.x * e.y * e0.x * e0.y;
-	c *= vec4(tongue, sqrt(puffs), sqrt(puffs), puffs);
+	if (jet > 0.5) {
+		// kutunun yalnız üstü, altı ve uzak ucu erir; namlu tarafı ince ve keskin başlar
+		float far = 1.0 - smoothstep(0.70, 0.98, q0.x + n1.z * 0.22 + (n2.x - 0.5) * 0.10);
+		c *= smoothstep(0.012, 0.022, q0.x) * far * smoothstep(0.0, 0.16, q0.y + n1.x * 0.10) * smoothstep(0.0, 0.08, 1.0 - q0.y);
+	} else {
+		c *= e.x * e.y * e0.x * e0.y;
+		c *= vec4(tongue, sqrt(puffs), sqrt(puffs), puffs);
+	}
 	bool none = c.a + c.r + c.b < 0.012;        // boş yer: gerisi hesaplanmaz
 	if (base.w > 0.5 && !none) {
 		// ocağın dik düzlemi; ayak çizgisinin altında yerde öne yayılan alev
@@ -100,6 +107,7 @@ void fragment() {
 	float sky = c.b * c.b;
 	L *= 0.62 + 0.76 * n2.z;
 	L = max(0.0, L * mix(0.35, 1.0, fuel) - (1.0 - fuel) * (0.25 + 2.2 * n1.z + 1.4 * up)) * smoothstep(0.0, 0.12, fuel);
+	if (jet > 0.5) { L *= 1.15 + 1.1 * L + 0.9 * (1.0 - smoothstep(0.02, 0.40, q0.x)); }      // basınçlı yakıt: özü sarı beyaz, kıyıları turuncu
 	L *= expo * fade;
 	float bd = body * (spread > 0.0 ? smoothstep(0.12, 0.62, up) : 1.0);      // yere yayılan ateşte is tepede toplanır, öndeki dil arkadakini kirletmez
 	float sb = min(1.0, bd * 1.3);      // seyrelen duman ışığı da o kadar az geri verir (yoksa alevin içi gri-yeşil olur)

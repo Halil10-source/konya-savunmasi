@@ -12,6 +12,8 @@ global uniform float night_amount;
 #include "res://shaders/maplight.gdshaderinc"
 
 uniform sampler2D night_tex : filter_linear_mipmap;
+uniform sampler2D up_tex : filter_linear;      // kar maskesi: göğe açık, yukarı bakan yüz
+uniform float has_up = 0.0;
 uniform float bias = 30.0;
 uniform float gain = 1.0;
 uniform float loose = 0.0;      // kopup düşen parça: hattın değil, durduğu yerin ışığını alır
@@ -56,7 +58,8 @@ void fragment() {
 		nc *= clamp(0.62 + f * 0.75, 0.7, 1.25) * gain;
 		nc /= 1.0 + max(0.0, lum(nc) - 0.36) * 1.3;      // projektör altındaki açık renk kapaklar parlamasın
 		// ışıklı yoldan seken ışık: zombiye bakan gölgeli yüz simsiyah kalmasın, tahta ve sac seçilsin
-		nc += col.rgb * vec3(0.30, 0.315, 0.35) * clamp(f * 1.6, 0.55, 1.1) * (1.0 - smoothstep(0.03, 0.20, lum(nc)));
+		// (az ve yumuşak: fazlası gölgeyi aydınlık yerle eşitliyor, torbalar düz kâğıt gibi kalıyordu)
+		nc += col.rgb * vec3(0.150, 0.157, 0.175) * clamp(f * 1.6, 0.55, 1.1) * exp(-lum(nc) * 6.0);
 		vec3 n = wx_night(nc, col.rgb);
 		// kopan parça: gece çiziminin biçimi, bulunduğu yerin parlaklığı
 		if (loose > 0.5) { n = mix(col.rgb, nt.rgb * lum(col.rgb) / max(lum(nt.rgb), 0.05), 0.35) * v_lit * 0.8; }
@@ -69,8 +72,15 @@ void fragment() {
 		float edge = (1.0 - texture(TEXTURE, UV - vec2(0.0, px.y * 3.0)).a) * 0.75 + (1.0 - texture(TEXTURE, UV - vec2(0.0, px.y * 8.0)).a) * 0.45;
 		float back = smoothstep(0.03, 0.15, lum(base) - lum(textureLod(TEXTURE, UV, 3.5).rgb));
 		float s = smoothstep(0.95 - weather.y * 0.8, 1.15 - weather.y * 0.6, edge + back * 0.55 + 0.35 * tl_fbm4(cpos * 0.12));
+		float puff = 1.0;
+		if (has_up > 0.5) {
+			float up = texture(up_tex, UV).r;
+			float th = mix(0.72, 0.22, weather.y);      // gece ilerledikçe eğimli yüzlere de tutar
+			s = smoothstep(th - 0.10, th + 0.14, up * (0.62 + 0.76 * tl_fbm4(cpos * 0.16)));
+			puff = 0.80 + 0.20 * smoothstep(th, th + 0.45, up);      // kenara doğru incelip gölgelenir
+		}
 		float e = clamp(lum(col.rgb) / max(lum(base), 0.05), 0.12, 0.75);
-		col.rgb = mix(col.rgb, vec3(0.80, 0.85, 0.94) * e, s * 0.9);
+		col.rgb = mix(col.rgb, vec3(0.80, 0.85, 0.94) * e * puff, s * 0.92);
 	}
 	COLOR = col;
 }

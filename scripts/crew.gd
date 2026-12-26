@@ -3,6 +3,7 @@
 ## Atış gücü sabit kalsın diye siperde geçen süre "banka"ya yazılır ve kalkınca hızlı atışla geri ödenir.
 extends RefCounted
 
+const WALL_H := 1.08         # torbaların üst yüzü (m): bunun üstünde kalan kol ve tüfek duvarın önünde çizilir
 const DIE_T := [0.05, 0.14, 0.24, 0.35, 0.48, 0.64, 0.85, 1.5]
 
 var f                      # front.gd
@@ -41,11 +42,7 @@ func dress(d) -> void:
 
 ## Mevziye vardı.
 func begin(d) -> void:
-	var kind := ""
-	if d.post_i >= 0:
-		var ps: Dictionary = f.L["posts"][d.post_i]
-		kind = String(ps.get("cover", "high" if ps.get("kind", "") == "terrace" else "low"))
-	d.hi = kind == "high" and d.view.has("aim_hi")
+	_cover(d)
 	d.vet = clampf(float(d.ws.get("rank", 0)) / 4.0, 0.0, 1.0)
 	d.tempo = rng.randf_range(0.82, 1.22)
 	d.breath = rng.randf()
@@ -53,6 +50,17 @@ func begin(d) -> void:
 	_go(d, "duck", rng.randf_range(0.2, 0.7))
 	if d.is_hero:
 		_go(d, "rise", 0.3)
+
+
+## Siperin yüksekliği duruşu belirler: korkuluk ve sağlam duvar göğüs hizasındadır, tüfek üstüne dayanır; duvar ufalanınca adam çöker.
+func _cover(d) -> void:
+	var kind := ""
+	d.wall = false
+	if d.post_i >= 0:
+		var ps: Dictionary = f.L["posts"][d.post_i]
+		d.wall = ps.get("kind", "") == "line"
+		kind = String(ps.get("cover", "high" if ps.get("kind", "") == "terrace" or (d.wall and f.bar.stage_at(d.pos.y) < 4) else "low"))
+	d.hi = kind == "high" and d.view.has("aim_hi")
 
 
 func _go(d, st: String, dur := 0.0) -> void:
@@ -122,6 +130,11 @@ func update(d, dt: float) -> void:
 	# dipçik omuza vurur: gövde bir an geri itilir
 	var kick: float = exp(-d.fire_t * 16.0) * (1.5 if d.ws.get("weapon", "") in ["shotgun", "sniper", "glauncher"] else 0.8) if d.fire_t < 0.35 else 0.0
 	d.view.place(f.iso, d.pos - Vector2.from_angle(d.ang) * kick, d.z)
+	if d.wall and d.hi and d.up > 0.0:      # kolları ve tüfeği torbaların üstünde görünür
+		var g: Vector2 = f.iso.screen(Vector2.from_angle(d.ang + d.va))
+		d.view.over(f.bar.over_z(d.pos.y), f.m(WALL_H) * f.iso.ce, clampf(g.y / maxf(g.x, 0.2), -1.2, 1.2))
+	else:
+		d.view.over_off()
 
 
 ## Namlu hedefin kendisine bakar: gövde yönü sayfadan gelir, aradaki fark ve aşağı eğim omuzdan döndürülür.
@@ -164,6 +177,8 @@ func _man(d, dt: float) -> void:
 		d.bank -= dt * 0.6
 	match d.st:
 		"duck":
+			if d.wall:
+				_cover(d)
 			if weak:
 				v.pose("wound", 1.0 + 0.5 + 0.5 * sin(_breath(d, dt) * 1.57), a, 0.22)
 			else:
@@ -388,6 +403,7 @@ func die(d, dirw: Vector2) -> void:
 	d.die_clip = clip
 	d.die_deg = rad_to_deg((-dirw).angle()) if dirw != Vector2.ZERO else _deg(d)
 	d.view.set_flash(Color(0, 0, 0, 0))
+	d.view.over_off()
 	d.view.pose(clip, 0.0, d.die_deg, 0.1)
 	d.view.z_index -= 12
 

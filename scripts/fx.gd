@@ -1338,26 +1338,73 @@ func flame_jet(who, from: Vector2, dir: Vector2, z: int) -> void:
 				Vector2(420, 620), dir.normalized(), 7, Vector2(0, -60), Vector2(0.3, 0.9), true, 200.0)
 			boom.add_light(from + dir * 0.5, 240.0, 0.9, 0.2)
 			return
-		j = {"spr": s, "k0": s.scale.x}
+		j = {"spr": s, "k0": boom._book_scale("jet1", 1.0)}
 		s.modulate.a = 0.0
+		s.material.set_shader_parameter("flip", 0.0)
+		s.material.set_shader_parameter("jet", 1.0)
+		s.material.set_shader_parameter("sway", 0.25)
+		if white_tex == null:
+			var im := Image.create(4, 4, false, Image.FORMAT_L8)
+			im.fill(Color.WHITE)
+			white_tex = ImageTexture.create_from_image(im)
+		var ls := Sprite2D.new()      # huzmenin altındaki yol aydınlanır
+		var lm := ShaderMaterial.new()
+		lm.shader = FIRELIT
+		lm.set_shader_parameter("power", 0.0)
+		ls.texture = white_tex
+		ls.material = lm
+		ls.z_index = -4095
+		ls.z_as_relative = false
+		top_layer.add_child(ls)
+		s.tree_exiting.connect(ls.queue_free)
+		j["ls"] = ls
 		_jets[who] = j
 	var sp: Sprite2D = j["spr"]
 	var me: Dictionary = boom.books["jet1"]["meta"]
-	var full := float(me["span_m"]) * 0.60 * float(iso.px_per_m)
-	sp.offset = -Vector2(float(me["x0"]) / float(me["span_m"]) * float(me["px"]), float(me["foot"][1]) - float(me["z0"]) * 0.819 / float(me["span_m"]) * float(me["px"])) + sp.region_rect.position
+	var full := float(me.get("throw", 5.04)) * float(iso.px_per_m)      # benzetimde huzmenin yere vardığı uzaklık
+	# yakıt tutuşup görünür olunca başlar: ilk alev kutunun 10. sütunundadır, namlunun tam ucuna o oturur
+	sp.offset = -Vector2(10.0, float(me["foot"][1]) - float(me["z0"]) * 0.819 / float(me["span_m"]) * float(me["px"])) + sp.region_rect.position
 	sp.position = from
 	sp.z_index = z
-	sp.rotation = dir.angle()
-	sp.scale = Vector2(j["k0"] * dir.length() / full, j["k0"] * clampf(dir.length() / full, 0.75, 1.25))
-	sp.material.set_shader_parameter("flip", 0.0)
+	# huzme hedefe uzanır, alevi yana değil hep göğe doğru kıvrılır: dikey eksen huzmeyle birlikte tam dönmez
+	var ku: float = j["k0"]
+	var xa := dir * (ku / full)
+	var ya := dir.orthogonal().normalized() if dir.x >= 0.0 else -dir.orthogonal().normalized()
+	if ya.y < 0.0:
+		ya = -ya
+	ya = ya.lerp(Vector2.DOWN, 0.7).normalized() * ku * clampf(dir.length() / full, 0.8, 1.15)
+	sp.transform = Transform2D(xa, ya, from)
+	var ls: Sprite2D = j["ls"]
+	ls.position = from + dir * 0.62 + Vector2(0, 34)
+	ls.scale = Vector2(maxf(absf(dir.x) * 1.5, 230.0), maxf(absf(dir.y) * 1.3, 190.0)) / 4.0
+	ls.material.set_shader_parameter("power", 1.5 * night * randf_range(0.8, 1.05))
 	if j.has("tw") and j["tw"].is_valid():
 		j["tw"].kill()
 	var tw := sp.create_tween()
 	tw.tween_property(sp, "modulate:a", 1.0, 0.06)
 	tw.tween_interval(0.16)
 	tw.tween_property(sp, "modulate:a", 0.0, 0.2)
+	tw.parallel().tween_property(ls.material, "shader_parameter/power", 0.0, 0.24)
 	j["tw"] = tw
-	boom.add_light(from + dir * 0.6 + Vector2(0, 26), 250.0, 0.42 + 0.14 * randf(), 0.22)
+	j["from"] = from
+	j["dir"] = dir
+
+
+## Yanan huzmelerin ışığı (her karede): biri uçta yuvarlanan alevden, biri namlunun önünden; torbalar ve adam da aydınlanır.
+func _process(_delta: float) -> void:
+	for w in _jets:
+		var j: Dictionary = _jets[w]
+		if not is_instance_valid(j["spr"]) or not j.has("dir"):
+			continue
+		var a: float = j["spr"].modulate.a
+		if a < 0.02:
+			continue
+		var t := Time.get_ticks_msec() * 0.001
+		var fl: float = a * (0.88 + 0.12 * sin(t * 23.0 + j["from"].y) * sin(t * 13.7))
+		var fr: Vector2 = j["from"]
+		var dr: Vector2 = j["dir"]
+		boom.steady.append(Vector4(fr.x + dr.x * 0.62, fr.y + dr.y * 0.62 + 26.0, 260.0, 0.50 * fl))
+		boom.steady.append(Vector4(fr.x + dr.x * 0.12, fr.y + dr.y * 0.12 + 8.0, 130.0, 0.72 * fl))
 
 
 func clear_jets() -> void:

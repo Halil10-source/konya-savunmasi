@@ -43,8 +43,8 @@ C = {
                  flux=3.0, h=5.0, buoy=11.0, soot=1.0, sburn=6.5, cool=2.0, tau=0.026, vort=0.26, wind=0.12, ek=170.0, sig=2.5),
     "body": dict(L=2.2, W=2.2, H=4.0, dx=0.025, pre=46, ign=0, loop=32, mix=8, span=3.2, look=1.45, px=144, sub=2,
                  flux=2.6, h=5.0, buoy=11.0, soot=1.0, sburn=6.0, cool=2.0, tau=0.026, vort=0.24, wind=0.15, ek=150.0, sig=2.5),
-    "jet": dict(L=8.6, W=3.4, H=3.8, dx=0.044, pre=62, ign=0, loop=32, mix=8, span=8.4, look=1.3, px=192, sub=3,
-                flux=0.0, h=5.4, buoy=9.0, soot=1.6, sburn=3.4, cool=1.6, tau=0.040, vort=0.32, wind=0.0, ek=40.0, sig=5.0),
+    "jet": dict(L=11.4, W=3.2, H=3.6, dx=0.040, pre=54, ign=0, loop=32, mix=8, span=10.6, look=1.20, px=432, py=184, sub=3, sp=15.0,
+                flux=0.34, h=5.2, buoy=8.0, soot=2.0, sburn=6.0, cool=3.9, tau=0.030, vort=0.34, wind=0.0, ek=95.0, sig=6.0),
     "burst": dict(L=8.4, W=8.4, H=9.0, dx=0.050, pre=0, ign=84, loop=0, mix=0, span=7.6, look=2.9, px=288, sub=2,
                   flux=0.0, h=5.0, buoy=11.0, soot=2.8, sburn=2.2, cool=1.9, tau=0.050, vort=0.45, wind=0.25, ek=34.0, sig=8.5),
 }[args.kind]
@@ -53,6 +53,7 @@ for q in filter(None, args.set.split(",")):
 DX = C["dx"] / args.scale
 NX, NY, NZ = (int(round(C[k] / DX)) for k in "LWH")
 PX = args.px or C["px"]
+PY = PX * C.get("py", C["px"]) // C["px"]      # huzme enine uzundur, ötekiler kare
 
 
 @nb.njit(fastmath=True, inline="always")
@@ -247,6 +248,55 @@ elif args.kind == "body":    # ayakta duran beden: üst gövde, omuz ve kafa yan
 GX = noise3(FU.shape, 1.1, args.seed + 60, 2)
 
 
+# ------------------------------------------------------------------ alev makinesi: sıvı yakıt huzmesi
+# Yakıt gaz değil, 15 m/s ile uçan damlalardır: ince huzme uçta dağılır, yol boyunca buharlaşıp yanar, havayı da sürükler;
+# yere çarpınca yayılır ve orada yanmayı sürdürür. Her damla: x y z | hız | yaş, yarıçap, kütle.
+DROPS = np.zeros((0, 9), np.float64)
+rj = np.random.RandomState(args.seed + 11)
+
+
+def spray(t, dt):
+    global DROPS
+    n = int(9000 * dt)
+    sp = C["sp"] + 1.1 * math.sin(t * 19.0) * math.sin(t * 7.3)      # basınç atımı
+    ay = 0.020 * math.sin(t * 5.1) + 0.012 * math.sin(t * 13.7); az = 0.035 + 0.014 * math.sin(t * 9.3 + 1.0)
+    d = np.zeros((n, 9)); a = rj.uniform(0, 2 * math.pi, n); c = np.abs(rj.normal(0, 0.030, n)); v_ = sp * rj.uniform(0.86, 1.05, n)
+    d[:, 0] = 0.35 + v_ * dt * rj.rand(n); d[:, 1] = rj.normal(0, 0.012, n); d[:, 2] = 1.05 + rj.normal(0, 0.012, n)
+    d[:, 3] = v_; d[:, 4] = v_ * (ay + c * np.cos(a)); d[:, 5] = v_ * (az + c * np.sin(a)); d[:, 7] = rj.uniform(0.7, 1.3, n); d[:, 8] = 1.0
+    DROPS = np.concatenate([DROPS, d])
+    q = DROPS; q[:, 6] += dt
+    drag = np.exp(-dt * 1.1 * q[:, 7])[:, None]; q[:, 3:6] *= drag; q[:, 5] -= 9.81 * dt; q[:, 0:3] += q[:, 3:6] * dt
+    g = q[:, 2] < 0.04
+    if g.any():
+        k = int(g.sum()); q[g, 2] = 0.045; q[g, 3] = q[g, 3] * rj.uniform(0.15, 0.6, k); q[g, 4] = q[g, 4] * 0.5 + rj.normal(0, 1.1, k); q[g, 5] = np.abs(q[g, 5]) * rj.uniform(0, 0.25, k)
+        q[g, 8] *= 0.80
+    q[:, 8] *= math.exp(-dt * 1.9)
+    DROPS = q[(q[:, 8] > 0.12) & (q[:, 6] < 1.3) & (q[:, 0] < C["L"] - 0.25) & (np.abs(q[:, 1]) < C["W"] / 2 - 0.2)]
+    splat(FU, T, u, v, w, DROPS, DX, C["W"] * 0.5, dt, C["flux"])
+
+
+@nb.njit(fastmath=True)
+def splat(FU, T, u, v, w, P, dx, w2, dt, flux):
+    nx, ny, nz = FU.shape
+    for q in range(P.shape[0]):
+        x, y, z = P[q, 0] / dx, (P[q, 1] + w2) / dx, P[q, 2] / dx
+        i0, j0, k0 = int(x), int(y), int(z)
+        for i in range(i0 - 1, i0 + 2):
+            for j in range(j0 - 1, j0 + 2):
+                for k in range(max(k0 - 1, 0), k0 + 2):
+                    if i < 1 or j < 1 or i > nx - 2 or j > ny - 2 or k > nz - 2:
+                        continue
+                    r2 = (i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2 + (k + 0.5 - z) ** 2
+                    g = math.exp(-r2 * 1.1) * P[q, 8]
+                    FU[i, j, k] = min(1.5, FU[i, j, k] + g * dt * 7.0 * flux)
+                    if P[q, 6] < 0.10:
+                        T[i, j, k] = max(T[i, j, k], 0.42 * min(1.0, g * 2.0))
+                    c = min(0.5, g * dt * 16.0)
+                    u[i, j, k] += (P[q, 3] / dx - u[i, j, k]) * c
+                    v[i, j, k] += (P[q, 4] / dx - v[i, j, k]) * c
+                    w[i, j, k] += (P[q, 5] / dx - w[i, j, k]) * c
+
+
 def ignite():
     """Tutuşma: buhar bulutunun bir anda alması (şişe) ya da varilin yırtılıp içindekini havaya savurması."""
     global FU, T, S
@@ -281,13 +331,10 @@ def ignite():
 def step(t, dt):
     global u, v, w, FU, PR, T, S
     if args.kind == "jet":
-        n = noise3(FU.shape, 3.0, int(t * 45) % 13 + 31, 2)
-        rr = np.sqrt(Y ** 2 + (Z - 1.05) ** 2); at = X + NX * DX / 2 - 0.35
-        q = np.clip(1.25 - rr / (0.12 + 0.10 * (n - 0.5)), 0, 1) * (np.abs(at) < 0.15)
-        np.maximum(FU, q * 1.25, out=FU); np.maximum(T, q * 0.55, out=T)
-        m = q > 0.05; sp = (20.0 + 3.0 * math.sin(t * 23) * math.sin(t * 9.1)) / DX
-        push(np.where(m, sp - 0.5 * (u[1:] + u[:-1]), 0).astype(F), (n - 0.5) * m * 2.6 / DX, np.where(m, (n - 0.42) * 5.0 / DX - 0.5 * (w[:, :, 1:] + w[:, :, :-1]), 0).astype(F))
-        gust(t, dt, 38.0, 1.2, np.clip(at / 3.0, 0, 1) * np.clip((T + FU) * 3, 0, 1))
+        spray(t, dt)
+        far = np.clip((X + NX * DX / 2 - 7.0) / 3.0, 0, 1)      # huzmenin hızı yere varınca tükenir
+        push(-far * 3.0 * dt * 0.5 * (u[1:] + u[:-1]), 0 * Z, 0 * Z)
+        gust(t, dt, 16.0, 1.6, np.clip((X + NX * DX / 2 - 1.2) / 4.0, 0, 1) * np.clip((T + S) * 2.5, 0, 1))
     elif args.kind != "burst":
         # ocaklar ayrı ayrı harlanıp söner
         pul = 0.55 + 0.75 * np.sin(t * 7.0 + GX * 16.0 + X * 2.0) * np.sin(t * 4.3 + GX * 9.0 + Y * 2.4)
@@ -328,12 +375,12 @@ CE, SE = math.cos(EL), math.sin(EL)
 
 
 @nb.njit(parallel=True, fastmath=True)
-def march(E, ext, gl, am, solid, dx, px, span, look, ce, se, sig):
+def march(E, ext, gl, am, solid, dx, px, py, span, look, ce, se, sig):
     nx, ny, nz = E.shape; L, W = nx * dx, ny * dx
-    out = np.zeros((px, px, 4), np.float32); ds = dx * 0.75; far = 0.75 * (W + nz * dx); n = int(2 * far / ds)
-    for j in nb.prange(px):
+    out = np.zeros((py, px, 4), np.float32); ds = dx * 0.75; far = 0.75 * (W + nz * dx); n = int(2 * far / ds)
+    for j in nb.prange(py):
         for i in range(px):
-            sx = ((i + 0.5) / px - 0.5) * span; sy = -((j + 0.5) / px - 0.5) * span
+            sx = ((i + 0.5) / px - 0.5) * span; sy = -((j + 0.5) / py - 0.5) * span * py / px
             jit = ((i * 12.9898 + j * 78.233) * 43.7585) % 1.0
             tr = 1.0; a0 = 0.0; a1 = 0.0; a2 = 0.0
             for s in range(n):
@@ -377,8 +424,8 @@ def shoot():
     ext = (S * (1.15 - 0.75 * np.clip(hot * 1.4, 0, 1))).astype(F)
     gl = 0.5 * gaussian_filter(E, 0.10 / DX) + 0.9 * gaussian_filter(E, 0.28 / DX) + 1.8 * gaussian_filter(E, 0.7 / DX)
     am = np.exp(-sky(ext, -0.5, 0.4) * C["sig"] * DX * 0.8)
-    r = march(E, ext, gl.astype(F), am.astype(F), 0, DX, PX * 2, C["span"], C["look"], CE, SE, C["sig"])
-    return r.reshape(PX, 2, PX, 2, 4).mean((1, 3))
+    r = march(E, ext, gl.astype(F), am.astype(F), 0, DX, PX * 2, PY * 2, C["span"], C["look"], CE, SE, C["sig"])
+    return r.reshape(PY, 2, PX, 2, 4).mean((1, 3))
 
 
 def film(a, bg=0.05, expo=1.0):
@@ -410,9 +457,9 @@ name = "%s%d" % (args.kind, args.seed)
 if not args.prev:
     np.savez_compressed(os.path.join(args.out, name + "_ham.npz"), A=A.astype(np.float16))
 show = A if args.prev else A[::6]
-cols = 6; rows = int(math.ceil(len(show) / cols)); sheet = np.zeros((rows * PX, cols * PX, 3), F)
+cols = 6 if PX == PY else 2; rows = int(math.ceil(len(show) / cols)); sheet = np.zeros((rows * PY, cols * PX, 3), F)
 for i, a in enumerate(show):
-    r, c = divmod(i, cols); sheet[r * PX:(r + 1) * PX, c * PX:(c + 1) * PX] = film(a)
+    r, c = divmod(i, cols); sheet[r * PY:(r + 1) * PY, c * PX:(c + 1) * PX] = film(a)
 Image.fromarray((sheet * 255).astype(np.uint8)).save(os.path.join(args.out, name + "_prev.png"))
 if not args.prev:
     k, g = C["mix"], C["ign"]
@@ -425,10 +472,10 @@ if not args.prev:
         idx = [q for q in idx if q < 20 or (q < 44 and q % 2 == 0) or q % 4 == 0][:42]
         A = A[idx]
     E8 = np.concatenate([np.sqrt(np.clip(A[..., :1] / 8.0, 0, 1)), np.sqrt(np.clip(A[..., 1:2] / 8.0, 0, 1)), np.sqrt(np.clip(A[..., 2:3], 0, 1)), np.clip(A[..., 3:4], 0, 1)], -1)
-    cols = int(math.ceil(math.sqrt(len(A)))); rows = int(math.ceil(len(A) / cols)); sheet = np.zeros((rows * PX, cols * PX, 4), F)
+    cols = int(math.ceil(math.sqrt(len(A)))) if PX == PY else 4; rows = int(math.ceil(len(A) / cols)); sheet = np.zeros((rows * PY, cols * PX, 4), F)
     for i, a in enumerate(E8):
-        r, c = divmod(i, cols); sheet[r * PX:(r + 1) * PX, c * PX:(c + 1) * PX] = a
+        r, c = divmod(i, cols); sheet[r * PY:(r + 1) * PY, c * PX:(c + 1) * PX] = a
     Image.fromarray((sheet * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(args.out, name + ".png"))
-    json.dump({"n": len(A), "cols": cols, "rows": rows, "px": PX, "span_m": C["span"], "foot": [PX / 2, round(PX / 2 + C["look"] * CE / C["span"] * PX, 2)], "loop0": g,
-               "frames": idx, "fps": FPS, "x0": 0.35 if args.kind == "jet" else None, "z0": 1.05 if args.kind == "jet" else 0.0}, open(os.path.join(args.out, name + ".json"), "w"))
+    json.dump({"n": len(A), "cols": cols, "rows": rows, "px": PX, "span_m": C["span"], "box": [0, 0, PX, PY], "foot": [PX / 2, round(PY / 2 + C["look"] * CE / C["span"] * PX, 2)], "loop0": g,
+               "frames": idx, "fps": FPS, "x0": 0.35 + (C["span"] - C["L"]) / 2 if args.kind == "jet" else None, "z0": 1.05 if args.kind == "jet" else 0.0, **({"throw": 8.6} if args.kind == "jet" else {})}, open(os.path.join(args.out, name + ".json"), "w"))
 print("BİTTİ", name, A.shape, round(time.time() - t0, 1), "s", flush=True)

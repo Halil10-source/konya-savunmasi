@@ -2371,7 +2371,7 @@ func _lob(d, to: Vector2, dmg: float, radius: float) -> void:
 	d.shoot_t = 0.12
 	stats["shots"] += 1
 	var mp := _muzzle_point(d)
-	fx.muzzle(mp, (iso.screen(to, m(2.0)) - mp).normalized(), d.view.z_index + 1, false, false, d.is_hero)
+	fx.muzzle(mp, (iso.screen(to, m(2.0)) - mp).normalized(), _muzzle_z(d), false, false, d.is_hero)
 	_snd("thump", d.pos, d.z, -5.0, 0.1, 60)
 	_launch_shell(d.pos + d.face * m(0.7), d.z + m(1.2), to, m(18.0), radius, dmg, d)
 
@@ -2382,7 +2382,7 @@ func _flame(d) -> void:
 	var mp := _muzzle_point(d)
 	var reach := m(float(d.ws["range"]))
 	var sd: Vector2 = iso.screen(d.pos + d.face * reach, d.z * 0.4) - iso.screen(d.pos, d.z)
-	fx.flame_jet(d, mp, sd, d.view.z_index + 1)
+	fx.flame_jet(d, mp, sd, _muzzle_z(d))
 	_snd("flame", d.pos, d.z, -9.0, 0.06, 240)
 	stats["shots"] += 1
 	var cone := deg_to_rad(float(d.ws["spread"]))
@@ -2409,14 +2409,14 @@ func _shotgun(d, steady: float) -> void:
 	d.shoot_t = 0.12
 	stats["shots"] += 1
 	var mp := _muzzle_point(d)
-	var mz: int = d.view.z_index + 1
+	var mz := _muzzle_z(d)
 	var base: float = (d.target.pos - d.pos).angle()
 	var rng_m := m(float(d.ws["range"]))
 	var sgd: Vector2 = (iso.screen(d.target.pos, d.target.z) - iso.screen(d.pos, d.z)).normalized()
 	fx.muzzle(mp, sgd, mz, true, false)
 	game.sfx.play("shotgun", -8.0, 0.1)
 	# pompa çekilince kırmızı fişek kovanı atılır
-	get_tree().create_timer(0.4).timeout.connect(func(): fx.casing(mp - sgd * 6, sgd, mz, "shell"))
+	get_tree().create_timer(0.4).timeout.connect(func(): fx.casing(mp - sgd * 6, sgd, d.view.z_index + 1, "shell"))
 	var spread := deg_to_rad(float(d.ws["spread"])) * (2.0 - steady)
 	var any_hit := false
 	for i in int(d.ws["pellets"]):
@@ -2644,6 +2644,14 @@ func _hero_fire(d, delta: float) -> void:
 			game.sfx.play("reload", -8.0)
 
 
+## Namlu alevinin katmanı: siperdeki adamın namlusu torbaların üstünden uzanır, alevi duvarın arkasında kalmaz.
+func _muzzle_z(d) -> int:
+	var z: int = d.view.z_index + 1
+	if d.pos.x < bar.x and bar.x - d.pos.x < m(2.2) and d.z < m(1.6):
+		z = maxi(z, bar.over_z(d.pos.y))
+	return z
+
+
 func _muzzle_point(d) -> Vector2:
 	# sayfada ölçülmüş namlu ucu: atış karesi, şu anki yön
 	if d.view:
@@ -2659,10 +2667,11 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	d.shoot_t = 0.12
 	stats["shots"] += 1
 	var mp := _muzzle_point(d)
-	var mz: int = d.view.z_index + 1
+	var mz := _muzzle_z(d)
 	var sdir: Vector2 = ((d.view.aim_p - mp) if d.view.aim_k > 0.5 else iso.screen(z.pos, z.z) - iso.screen(d.pos, d.z)).normalized()
 	var snd: String = d.ws.get("sound", "rifle2")
-	fx.muzzle(mp, sdir, mz, snd == "mg" or snd == "sniper", true, is_hero)
+	fx.muzzle(mp, sdir, mz, snd == "mg" or snd == "sniper", false, is_hero)
+	fx.casing(mp - sdir * 17 + Vector2(0, 1), sdir, d.view.z_index + 1)      # kovan adamın yanına düşer
 	if is_hero:
 		game.sfx.play(snd, -6.0, 0.06, 20)
 	else:

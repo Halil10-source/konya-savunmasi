@@ -27,6 +27,7 @@ uniform float bias = 12.0;
 // penceredeki adam: x sol pervazın kenarı, y denizliğin oradaki ekran yüksekliği, z denizliğin eğimi, w tüfeğin torbaya
 // dayandığı yer. Gövde ve bacak denizliğin ardında kalır, kollar üstüne uzanır, tüfek dışarı çıkar; w >= 1e8: kapalı
 uniform vec4 sill = vec4(0.0, 0.0, 0.0, 1e9);
+uniform vec2 over_l = vec2(0.0);      // duvar üstü parçası: duvarın yüksekliği (px), tüfek boyunca eğimi
 uniform float min_light = 0.34;
 uniform float rim = 0.0;              // kenar ışığı (kahraman): karanlıkta gövdenin sınırı seçilir
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);      // isabet anı / üstündeki alev: gövdeyi boyamaz, kendi dokusunu bir an aydınlatır
@@ -55,6 +56,7 @@ varying flat vec3 v_haze;
 varying flat vec3 v_fx;
 varying flat vec3 v_fxd;
 varying flat float v_shadow;
+varying flat float v_over;
 varying flat float v_cut;
 varying flat float v_wnd;
 
@@ -62,6 +64,8 @@ void vertex() {
 	lp = VERTEX;
 	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 	v_shadow = MODEL_MATRIX[1].y > MODEL_MATRIX[0].x * 1.005 ? 1.0 : 0.0;
+	v_over = MODEL_MATRIX[1].y < MODEL_MATRIX[0].x * 0.995 ? 1.0 : 0.0;
+	if (v_over > 0.5) { VERTEX.y /= 0.99; }
 	v_cut = min(min(min(cut.x, cut.y), min(cut.z, cut.w)), min(cut2.x, prop_cut)) < 1.5 || cut2.y > 0.0 ? 1.0 : 0.0;
 	v_wnd = max(wnd.x, wnd.z) > -0.5 ? 1.0 : 0.0;
 	float ce = iso_params.x; float se = iso_params.y;
@@ -252,6 +256,12 @@ void fragment() {
 		COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.2, 0.8, col.a) * mix(0.42, 0.16 + 0.4 * v_dk, night_amount) * (1.0 - 0.75 * h) / (1.0 + air * 0.02) * fade);
 	} else {
 		float occ = 1.0;
+		if (v_over > 0.5) {
+			// torbanın üstüne dayanan kollar ve tüfek: duvarın üst yüzünden aşağısı torbaların ardında kalır
+			float hv = foot.y - cpos.y - over_l.x + max(cpos.x - foot.x, 0.0) * over_l.y;
+			if (hv < -1.4) { discard; }
+			col.a *= smoothstep(-1.4, 1.0, hv);
+		}
 		if (sill.w < 1e8) {
 			float sl = sill.y + (cpos.x - sill.x) * sill.z;
 			// kolun ve tüfeğin sınırı dört komşudan yumuşatılır: dirsek kare kare kesilmez

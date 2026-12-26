@@ -25,6 +25,7 @@ var x := 0.0             # hat konumu (yerel x, px)
 var wire_x := 0.0
 var segs: Array = []     # {cy, y0, y1, hp, max, stage, spr, shd, shake, vx, off, leak}
 var wires: Array = []    # {cy, hp, max, stage, spr, var}
+var tail: Array = []     # hattın güney ucundan harita kenarına uzanan bölümler: zombi oraya varmaz, hasar almaz {i, spr, shd, wire, var}
 var tier := -1
 var wire_level := 0
 var seg_px := 92.0
@@ -69,9 +70,29 @@ func setup(p_iso, p_fx, p_data, line_x: float, y0: float, y1: float, tex: Textur
 		var w := {"cy": cy, "hp": 0.0, "max": 1.0, "stage": 3, "var": wv, "i": i}
 		w["spr"] = _make_sprite(Vector2(wire_x, cy), false)
 		wires.append(w)
+	for i in range(n, n + int(m.get("tail", 0))):
+		var cy := start + (i + 0.5) * seg_px
+		tail.append({"i": i, "spr": _make_sprite(Vector2(x, cy), true), "shd": _make_shadow(Vector2(x, cy)), "wire": _make_sprite(Vector2(wire_x, cy), false), "var": (i + 1) % nwv})
 	# hattın iki ucu blok kenarına kadar kapalı sayılır
 	segs[0]["y0"] = -100000.0
 	segs[-1]["y1"] = 100000.0
+
+
+## Duvarın üstünden geçen şeyin (alev huzmesi, namlu alevi) katmanı: y hizasındaki ve komşu parçaların önü.
+func over_z(y: float) -> int:
+	var z := -4000
+	for s in segs:
+		if absf(float(s["cy"]) - y) < seg_px * 1.1:
+			z = maxi(z, s["spr"].z_index)
+	return z + 1
+
+
+## y hizasındaki duvar parçasının yıkım aşaması (0 sağlam).
+func stage_at(y: float) -> int:
+	for s in segs:
+		if y >= float(s["y0"]) and y < float(s["y1"]):
+			return int(s["stage"])
+	return 0
 
 
 func _make_sprite(p: Vector2, wall: bool) -> Sprite2D:
@@ -117,18 +138,24 @@ func _make_shadow(p: Vector2) -> Sprite2D:
 func _load_tier(tid: String) -> Dictionary:
 	if not _set.has(tid):
 		_set.clear()             # yalnız kullanılan kademe bellekte durur
-		_set[tid] = {"tex": load(DIR + tid + ".png"), "night": load(DIR + tid + "_n.png"), "shadow": load(DIR + tid + "_s.png")}
+		_set[tid] = {"tex": load(DIR + tid + ".png"), "night": load(DIR + tid + "_n.png"), "shadow": load(DIR + tid + "_s.png"),
+			"up": load(DIR + tid + "_k.png")}
 	return _set[tid]
 
 
 func _apply_tier() -> void:
 	var t := _load_tier(tid())
-	for s in segs:
+	for s in segs + tail:
 		var spr: Sprite2D = s["spr"]
 		spr.texture = t["tex"]
 		(spr.material as ShaderMaterial).set_shader_parameter("night_tex", t["night"])
+		(spr.material as ShaderMaterial).set_shader_parameter("up_tex", t["up"])
+		(spr.material as ShaderMaterial).set_shader_parameter("has_up", 1.0)
 		(s["shd"] as Sprite2D).texture = t["shadow"]
 		s["frame"] = ""
+	for s in tail:
+		_set_frame(s["spr"], meta["tier_frames"][tid()], "0_%d" % s["i"])
+		_set_frame(s["shd"], meta["tier_shadows"][tid()], "0_%d" % s["i"], Vector2(meta["anchor"][0], meta["anchor"][1]) * 0.5)
 
 
 func tid() -> String:
@@ -164,6 +191,9 @@ func set_state(p_tier: int, p_wire: int, hps: Array = [], wire_hps: Array = []) 
 		w["max"] = 120.0 * wire_level
 		w["hp"] = w["max"] * (wire_hps[i] if i < wire_hps.size() else 1.0) if wire_level > 0 else 0.0
 		_update_wire(w)
+	for s in tail:
+		s["wire"].visible = wire_level > 0
+		_set_frame(s["wire"], meta["frames"], "wire_0_%d" % s["var"])
 
 
 ## Yerdeki dökülen parçalar toplanır (yeni gece, yeniden kurulum).
@@ -288,7 +318,7 @@ func _bit(kind: String, p: Vector2, h: float, v: Vector2, vz: float, small := fa
 	s.scale = Vector2(sc * (-1.0 if randf() < 0.5 else 1.0), sc)
 	(s.material as ShaderMaterial).set_shader_parameter("bias", 60.0)
 	(s.material as ShaderMaterial).set_shader_parameter("loose", 1.0)
-	var b := {"spr": s, "kind": kind, "p": p, "h": h, "v": v, "vz": vz, "a": randf() * 8.0, "w": randf_range(5.0, 13.0) * (1.0 if randf() < 0.5 else -1.0), "rest": false, "t": 0.0, "hop": 0, "small": small}
+	var b := {"spr": s, "kind": kind, "p": p, "h": h, "v": v, "vz": vz, "a": randf() * 8.0, "w": randf_range(5.0, 13.0) * (1.0 if randf() < 0.5 else -1.0), "rest": false, "t": 0.0, "hop": 0, "small": small, "lie": 8 + randi() % maxi(1, int(B["frames"]) - 8)}
 	bits.append(b)
 	_place_bit(b)
 
@@ -296,7 +326,7 @@ func _bit(kind: String, p: Vector2, h: float, v: Vector2, vz: float, small := fa
 func _place_bit(b: Dictionary) -> void:
 	var s: Sprite2D = b["spr"]
 	var A: Array = meta["bits"]["anchor"]
-	var k: int = 8 if b["rest"] else int(fposmod(b["a"], 8.0))
+	var k: int = b["lie"] if b["rest"] else int(fposmod(b["a"], 8.0))
 	_set_frame(s, meta["frames"], "bit_%s_%d" % [b["kind"], k], Vector2(A[0], A[1]))
 	s.position = iso.screen(b["p"], b["h"])
 	s.z_index = iso.sort_z(b["p"], 0.0) - (12 if b["rest"] else 0)

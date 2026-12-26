@@ -42,6 +42,7 @@ var st_t := 0.0          # durumun kalan süresi
 var st_n := 0.0
 var up := 0.0            # 0 sinmiş, 1 nişanda
 var hi := false          # yüksek siper (teras): ayakta
+var wall := false        # siper duvarının arkasında: kolları ve tüfeği duvarın üstünde ayrıca çizilir
 var vet := 0.0           # kıdem 0..1: sakinlik
 var tempo := 1.0
 var breath := 0.0

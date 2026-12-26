@@ -42,7 +42,7 @@ func load_table(d: Dictionary) -> void:
 		var kinds: Array = []
 		var out: Array = vp[0].duplicate()
 		if pre:
-			re += "(.+?)"
+			re += "(.*?)"      # öndeki parça boş olabilir: " EVRE 1" tek başına da yazılır
 			kinds.append("s")
 			out.push_front("")
 		var lit := 0
@@ -131,6 +131,9 @@ func look(s: String) -> String:
 		return exact[s]
 	if not _letters(s):
 		return s
+	if s.begins_with("•"):      # madde işareti cümleye karışmaz: "• Kemal düştü" → "• We lost Kemal"
+		var b := s.trim_prefix("•").strip_edges(true, false)
+		return s.left(s.length() - b.length()) + look(b)
 	var r := _try(s, 0)
 	if log_on and r == s and not misses.has(s):
 		misses[s] = true
