@@ -79,38 +79,41 @@ vec3 wet_street(vec3 c, vec2 uv, vec2 cpos, float t) {
 }
 
 void fragment() {
-	vec4 d = texture(TEXTURE, UV);
-	vec4 n = texture(map_night, UV);
+	// (kademe yarım basamak keskine çekilir: telefonda harita bulanıklaşmaz)
+	vec4 d = texture(TEXTURE, UV, -0.7);
+	vec4 n = texture(map_night, UV, -0.7);
 	n.rgb = wx_night(n.rgb, d.rgb);
 	// patlamalar sokağı gerçekten aydınlatır: gündüz rengi × ışık
 	n.rgb += (d.rgb * 1.15 + 0.03) * fx_light_map(map_rect.xy + UV * map_rect.zw);
 	COLOR = mix(d, n, night_amount);
 	if (weather.x > 0.001) { COLOR.rgb = wet_street(COLOR.rgb, UV, map_rect.xy + UV * map_rect.zw, TIME); }
 	if (weather.y > 0.001) {
-		float f = texture(snow_map, UV).r;
+		vec2 sm = vec2(texture(snow_map, vec2(UV.x, min(UV.y, 0.999) * 0.5)).r, texture(snow_map, vec2(UV.x, max(UV.y, 0.001) * 0.5 + 0.5)).r);      // üst yarı sıra, alt yarı kabartı
+		float f = sm.r;
+		const vec3 LW = vec3(0.3, 0.59, 0.11);
 		float th = 1.02 - weather.y;
-		float w = max(0.21, fwidth(f) * 2.2);      // dik kenarda en az iki piksellik geçiş: basamak görünmez
-		float s = smoothstep(th + 0.025 - w * 0.5, th + 0.025 + w * 0.5, f);
-		if (s > 0.002) {
+		if (f > th - 0.28) {
+			vec3 dl = textureLod(map_day, UV, 4.0).rgb;      // çevrenin ortalaması: çatlaklar, kalaslar örtünün ışığına geçmesin
+			// örtünün kenarı: kar taş aralarında, çatlakta kalır, taşın sırtı önce açılır; tane tane seyrelir
+			float gr = wx_hash(floor(UV * vec2(2592.0, 1396.0)));
+			f += clamp(dot(dl - d.rgb, LW) * 0.55, -0.07, 0.12) * smoothstep(0.02, 0.10, f) + (gr - 0.5) * 0.04;
+			float w = max(0.26, fwidth(sm.r) * 2.2);      // dik kenarda en az iki piksellik geçiş: basamak görünmez
+			float s = smoothstep(th + 0.025 - w * 0.5, th + 0.025 + w * 0.5, f);
 			// örtünün aldığı ışık: çevrenin gece/gündüz oranı; karın kendi rengi soğuk beyaz
-			const vec3 LW = vec3(0.3, 0.59, 0.11);
-			// (gündüz dokusu bu çizimde kademesiz okunur: ortalama elle alınır, çatlaklar örtüde parlamasın)
-			vec2 q = TEXTURE_PIXEL_SIZE * 11.0;
-			vec3 dl = (texture(TEXTURE, UV + q * vec2(1.0, 0.3)).rgb + texture(TEXTURE, UV + q * vec2(-0.9, 0.5)).rgb + texture(TEXTURE, UV + q * vec2(0.2, -1.0)).rgb
-				+ texture(TEXTURE, UV + q * vec2(-0.5, -0.7)).rgb + texture(TEXTURE, UV + q * vec2(0.5, 1.1)).rgb) * 0.2;
 			dl = max(dl, vec3(0.16));
 			vec3 nl = wx_night(textureLod(map_night, UV, 4.0).rgb, dl);
 			vec3 fl = fx_light_map(map_rect.xy + UV * map_rect.zw);
 			// ışığın rengi: zeminin kendi rengi bölünüp atılır (sarı taşın, kan lekesinin rengi kara bulaşmasın)
 			vec3 e = mix(nl / (dot(dl, LW) + 0.06), nl / (dl + 0.06), 0.8);
-			e = mix(vec3(dot(e, LW)), e, 0.62);
-			e = min(e, vec3(0.46) + e * 0.22) + fl;
+			float el = dot(e, LW);
+			e = mix(vec3(el), e, 0.60);
+			e = e * min(1.0, (0.46 + el * 0.22) / max(el, 0.01)) + fl;      // parlaklık birlikte kısılır: ılık lambanın altındaki kar ılık kalır
+			// kabartı: altındaki taşların tümseği, rüzgâr sırtları; kalın örtüde belirgin
+			float rl = (sm.g - 0.502) * 2.0;
 			vec3 sn = vec3(0.80, 0.85, 0.94) * mix(vec3(0.82), e, night_amount) + vec3(0.010, 0.013, 0.020);
-			// örtünün kendi kabartısı: kalınlaşan yere doğru aydınlık, kenarı ince ve kirli
-			vec2 px = 1.6 / vec2(textureSize(snow_map, 0));
-			float r = f - texture(snow_map, UV + vec2(px.x, -px.y) * 1.5).r;
-			sn *= clamp(1.0 + r * 1.3, 0.80, 1.10) * (0.95 + 0.10 * wx_hash(floor(UV * vec2(2592.0, 1396.0) * 0.5)));
-			vec3 slush = COLOR.rgb * 0.72 + sn * 0.18;
+			sn *= clamp(1.0 + rl * 0.62, 0.55, 1.22) * (0.94 + 0.10 * gr);
+			sn = mix(sn, sn * vec3(0.90, 0.95, 1.05), clamp(-rl * 1.6, 0.0, 0.8));      // gölgede kalan yüz göğün mavisini alır
+			vec3 slush = COLOR.rgb * 0.84 + sn * 0.20;
 			COLOR.rgb = mix(COLOR.rgb, mix(slush, sn, smoothstep(0.35, 0.9, s)), s);
 		}
 	}

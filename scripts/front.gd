@@ -143,6 +143,8 @@ func setup(p_game) -> void:
 	# katmanlar
 	map_spr = Sprite2D.new()
 	map_spr.texture = game.tex["front_day"]
+	# gündüz dokusu shader'da map_day olarak da okunur; süzgeç dokuya bağlıdır, kademesiz kalırsa yansıma ve kar ışığı pürüzlenir
+	map_spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	map_spr.centered = false
 	map_spr.position = Vector2(iso.sx0, iso.sy0)
 	map_spr.scale = Vector2.ONE / iso.img_scale

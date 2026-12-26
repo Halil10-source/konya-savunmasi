@@ -77,7 +77,10 @@ void fragment() {
 			float up = texture(up_tex, UV).r;
 			float th = mix(0.72, 0.22, weather.y);      // gece ilerledikçe eğimli yüzlere de tutar
 			s = smoothstep(th - 0.10, th + 0.14, up * (0.62 + 0.76 * tl_fbm4(cpos * 0.16)));
-			puff = 0.80 + 0.20 * smoothstep(th, th + 0.45, up);      // kenara doğru incelip gölgelenir
+			puff = 0.74 + 0.24 * smoothstep(th, th + 0.45, up);      // kenara doğru incelip gölgelenir
+			// kabarıklık: soldan gelen ışığa dönük yüz aydınlık, öte yüz gölgede; yüzeyi pütürlü
+			float rise = up - texture(up_tex, UV - vec2(px.x * 5.0, px.y * 2.0)).r;
+			puff *= clamp(1.0 + rise * 0.55 + (tl_fbm3(cpos * vec2(0.10, 0.16)) - 0.44) * 0.75, 0.62, 1.22) * (0.94 + 0.12 * tl_hash(floor(UV / px)));
 		}
 		float e = clamp(lum(col.rgb) / max(lum(base), 0.05), 0.12, 0.75);
 		col.rgb = mix(col.rgb, vec3(0.80, 0.85, 0.94) * e * puff, s * 0.92);

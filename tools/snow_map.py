@@ -1,10 +1,11 @@
 """Kar haritası: derinlik görüntüsünden yukarı bakan, üstü açık yüzeyleri bulur ve karın oraya hangi sırayla tutunacağını
 0..255 yazar (yüksek değer önce örtülür). Shader (map_bg, weather.y) bu değeri kar kalınlığıyla eşikler.
-kullanım: python3 tools/snow_map.py [assets/scenes/front/s0 ...]   -> snow.bin (kayıplı webp, tek kanal)"""
+Alt yarısı örtünün kabartısıdır (128 düz): altında kalan taşların tümsekleri, rüzgârın yığdığı sırtlar.
+kullanım: python3 tools/snow_map.py [assets/scenes/front/s0 ...]   -> snow.bin (kayıplı gri webp; üst yarısı sıra, alt yarısı kabartı)"""
 import json, os, sys, glob, io
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter, map_coordinates, label, distance_transform_edt, uniform_filter
+from scipy.ndimage import minimum_filter, gaussian_filter, map_coordinates, label, distance_transform_edt, uniform_filter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
@@ -14,11 +15,11 @@ def ss(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def fbm(x, y, f, r, oct=4):
+def fbm(x, y, f, r, oct=4, order=1):
     o = np.zeros_like(x); w = 0
     for k in range(oct):
         g = r.random((128, 128)).astype(np.float32); s = 0.55 ** k
-        o += s * map_coordinates(g, [(y * f) % 128, (x * f) % 128], order=1, mode="grid-wrap"); w += s; f *= 2.1
+        o += s * map_coordinates(g, [(y * f) % 128, (x * f) % 128], order=order, mode="grid-wrap"); w += s; f *= 2.1
     o /= w
     return (o - o.mean()) / o.std()
 
@@ -35,6 +36,8 @@ def one(d):
     im = np.asarray(Image.open(d + "/depth.bin").convert("RGB")).astype(np.float32)
     D = (im[..., 0] * 256 + im[..., 1]) / 65535 * (I["dmax"] - I["dmin"]) + I["dmin"]
     H, W = D.shape; sc = I["scale"]
+    gm = np.asarray(Image.open(d + "/ground.bin").convert("RGB")).astype(np.float32)
+    DG = (gm[..., 0] * 256 + gm[..., 1]) / 65535 * (I["dmax"] - I["dmin"]) + I["dmin"]
     ce, se = np.cos(np.radians(I["elev_deg"])), np.sin(np.radians(I["elev_deg"]))
     sx = I["sx0"] + (np.arange(W, dtype=np.float32) + 0.5) / sc
     sy = (I["sy0"] + (np.arange(H, dtype=np.float32) + 0.5) / sc)[:, None]
@@ -60,6 +63,14 @@ def one(d):
     h2 = gaussian_filter(h, 2.5); hollow = np.clip((gaussian_filter(h, 8) - h2) / 3.0, -1, 1)      # ince çatlak sayılmaz
     crest = ss(0.6, 4.0, gaussian_filter(h, 7) * -1 + h2)      # çevresinden yüksek taş, kiriş, kum torbası sırtı
     flat = ss(0.60, 0.93, up); flat = gaussian_filter(np.maximum(flat, crest * ss(0.38, 0.72, up)), 0.8)
+    # yerdeki ufak taş, kırık, çatlak: birkaç santimlik kar yan yüzlerini de kapatır, altında tümsek olarak kalır; iri molozun
+    # yan yüzü açıkta durur. Yükseklik o yerdeki geniş zemine göre ölçülür.
+    hg = -(ce * sy + se * DG)
+    base = np.minimum(minimum_filter(gaussian_filter(h, 1.0), 41), hg)
+    base = gaussian_filter(base, 9)
+    low = (1 - ss(6.0, 15.0, h - base)) * ss(-40.0, -14.0, h - gaussian_filter(h, 25)) * (np.abs(h - hg) < 26)
+    low = gaussian_filter(low.astype(np.float32), 0.8)
+    flat = np.maximum(flat, low * (0.93 - 0.05 * np.clip(hi, -1, 1)))
     # içeride kalan yerler: bina pencerelerinden görünen döşemeler ve tramvayın içi
     rot = np.radians(I["rot_deg"]); A = 0.70710678
     wxx, wyy = (X + V) * A, (V - X) * A
@@ -88,8 +99,14 @@ def one(d):
     core = np.clip(guided(day, gaussian_filter((F > 0.12).astype(np.float32), 0.9), 3, 0.002), 0, 1)
     F = np.minimum(gaussian_filter(np.clip(F, 0, 1), 1.0), 1.12 * ss(0.10, 1.0, gaussian_filter(core, 0.8)))
     F = gaussian_filter(F, 0.75)
-    out = Image.fromarray((F * 255 + 0.5).astype(np.uint8))
-    b = io.BytesIO(); out.convert("RGB").save(b, "WEBP", quality=88, method=6)
+    # kabartı: kar yüzeyinin soldan (terastaki ışıldaklardan) gelen ışığa dönüklüğü (taşların tümseği + rüzgâr sırtları)
+    hs = np.clip(gaussian_filter(np.where(low > 0.3, h, gaussian_filter(h, 4)), 2.2) - gaussian_filter(h, 14), -7, 7)
+    hs = hs * 0.8 + 1.5 * fbm(X, V * 1.6, 0.017, r, 2, 3) + 0.16 * fbm(X, V * 1.6, 0.11, r, 2, 3)
+    hs = gaussian_filter(hs, 1.6)
+    rel = (hs - np.roll(np.roll(hs, 3, 1), 1, 0)) * 0.5 + (hs - gaussian_filter(hs, 9)) * 0.10
+    G = np.clip(0.5 + 0.34 * np.tanh(rel * 0.9) / np.tanh(1.0), 0, 1)
+    out = Image.fromarray((np.concatenate([F, G]) * 255 + 0.5).astype(np.uint8)).convert("RGB")
+    b = io.BytesIO(); out.save(b, "WEBP", quality=90, method=6)
     open(d + "/snow.bin", "wb").write(b.getvalue())
     print(os.path.basename(d), "yukarı bakan %.0f%%" % (100 * flat.mean()), "kapalı %.1f%%" % (100 * (cov > 0.5).mean()), len(b.getvalue()) // 1024, "KB")
     return F
