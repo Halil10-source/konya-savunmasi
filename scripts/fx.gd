@@ -1072,7 +1072,7 @@ func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> 
 		ls.material = lm
 		ls.scale = Vector2(reach * 3.9, reach * 2.75) / 4.0
 		ls.position = Vector2(0, -up * 0.4)
-		ls.z_index = -4090
+		ls.z_index = -4095      # haritanın üstünde, lekelerin altında: kan, is ve mazot yolun parlaklığıyla ağarmaz
 		ls.z_as_relative = false
 		root.add_child(ls)
 		root.set_meta("light", lm)
@@ -1285,7 +1285,7 @@ func flare_rest(root: Node2D, z: int, at: Vector3) -> void:
 	ls.texture = white_tex
 	ls.material = lm
 	ls.scale = Vector2(74.0 * 3.9, 74.0 * 2.75) / 4.0
-	ls.z_index = -4090
+	ls.z_index = -4095
 	ls.z_as_relative = false
 	root.add_child(ls)
 	root.set_meta("bake", ls)

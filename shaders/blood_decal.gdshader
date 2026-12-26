@@ -1,6 +1,6 @@
 // Yerdeki kan lekeleri (MultiMesh, tek çizim): kalınlık alanına göre loblar hâlinde yayılır, haritanın ışığıyla
 // aydınlanır, ıslakken parlar, zamanla koyulaşıp matlaşır.
-// Örnek verisi — x ekseni: (boy px, açı), y ekseni: (doğuş anı, yayılma süresi), COLOR: ton + kuvvet, CUSTOM: (hücre, en oranı (eksi: aynalı), 0 leke / 1 sürtünme izi / 2 göl, ömür)
+// Örnek verisi — x ekseni: (boy px, açı), y ekseni: (doğuş anı, yayılma süresi), COLOR: ton + kuvvet, CUSTOM: (hücre, en oranı (eksi: aynalı), 0 püskürme / 0,25 leke / 1 sürtünme izi / 2 göl, ömür)
 shader_type canvas_item;
 render_mode skip_vertex_transform;
 
@@ -27,6 +27,8 @@ varying flat vec4 tint;
 varying flat float rubbed;
 varying flat float side;
 varying flat float h0;
+varying vec2 luv;
+varying flat float seed;
 
 ivec2 texel(sampler2D tex, vec2 p) {
 	ivec2 sz = textureSize(tex, 0);
@@ -60,6 +62,8 @@ void vertex() {
 	v = vec2(v.x * rot.x - v.y * rot.y, v.x * rot.y + v.y * rot.x);
 	v.y *= iso_params.y;
 	if (age < 0.0 || age > life) { v = vec2(0.0); }
+	luv = UV - 0.5;
+	seed = fract(a0.x * 0.371 + a0.y * 1.93 + a1.x * 7.13) * 71.0;
 	vec4 c = cells[int(INSTANCE_CUSTOM.x + 0.5)];
 	uv0 = (c.xy + 1.0 + UV * (c.zw - 2.0)) / vec2(1024.0, 1280.0);
 	VERTEX = org + v;
@@ -73,6 +77,16 @@ void fragment() {
 	bool lake = rubbed > 1.5;
 	float a = t.a * smoothstep(thr, thr + 0.10, t.b + (lake ? 0.18 : 0.04)) * tint.a;
 	if (a < 0.02) { discard; }
+	if (rubbed > 0.1 && rubbed < 0.5) {
+		// sıçrama her yöne eşit gitmez: kimi yönde uzun, kimi yönde hiç yok; gövdesi de düz bir yuvarlak değil, tırtıklı
+		float lr = length(luv);
+		float sect = tl_noise(luv / max(lr, 0.001) * 1.6 + seed);
+		float reach = mix(0.13, 0.56, smoothstep(0.34, 0.66, sect));
+		float rag = tl_fbm4(cpos * 0.23 + seed) - 0.47;
+		a *= 1.0 - smoothstep(reach - 0.02, reach + 0.05, lr + rag * 0.20);
+		a *= smoothstep(-0.10, 0.10, rag + 0.16 + (t.b - 0.35) * 0.55);
+		if (a < 0.02) { discard; }
+	}
 	float sc = dec(texelFetch(map_depth, texel(map_depth, cpos), 0));
 	float gr = dec(texelFetch(map_ground, texel(map_ground, cpos), 0));
 	if (sc < gr - 12.0 / iso_params.w * 65535.0) { discard; }

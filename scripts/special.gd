@@ -45,6 +45,7 @@ var tk := {}                                  # kamyon
 var spill_meta: Dictionary = {}
 var tk_meta := {}
 var result: Array = []                        # sonuç ekranına satırlar
+var tram                                      # tramvayın camları ve içeridekiler (tram.gd)
 
 
 class Guest:
@@ -75,6 +76,9 @@ class Guest:
 
 func setup(front) -> void:
 	f = front
+	tram = preload("res://scripts/tram.gd").new()
+	tram.setup(f)
+	f.fx.boom.over = over_truck
 	bars = Node2D.new()
 	bars.z_index = 4050
 	bars.z_as_relative = false
@@ -174,6 +178,7 @@ func boss_sheet() -> String:
 
 ## Saha kurulduktan sonra.
 func begin() -> void:
+	tram.show(f.game.state, f.night_n)
 	if kind == "kamyon":
 		_truck_load()
 	if kind == "sisdev":
@@ -181,6 +186,7 @@ func begin() -> void:
 
 
 func clear() -> void:
+	tram.drop()
 	for g in guests:
 		if g.view and is_instance_valid(g.view):
 			g.view.queue_free()
@@ -260,12 +266,14 @@ func _tram(dt: float) -> void:
 			if _due():
 				_next(1)
 				_say("TRAMVAYIN İÇİNDE BİR ŞEY KIPIRDIYOR. Çıkmadan önce ateşe ver!")
+				tram.gather(kinds)
 				f._snd("growl", TRAM_A.lerp(TRAM_B, 0.4), 40.0, 2.0, 0.05, 10)
 		1:      # içeriden vururlar: sac inler, camlardan toz dökülür
 			knock -= dt
+			tram.tick(dt, inside)
 			if knock <= 0.0:
 				knock = lerpf(0.62, 0.16, clampf(st_t / 7.5, 0.0, 1.0)) * f.rng.randf_range(0.7, 1.4)
-				var q: Vector2 = TRAM_OUT[f.rng.randi() % 5]
+				var q: Vector2 = tram.front_of(tram.knock(clampf(st_t / 7.5, 0.0, 1.0)))
 				var sp: Vector2 = f.iso.screen(q, f.m(f.rng.randf_range(1.0, 1.7)))
 				f._snd("impact_hurda" if f.rng.randf() < 0.6 else "thump", q, 40.0, -4.0, 0.18, 60)
 				f.fx.dust(sp, f.iso.sort_z(q, 0.0) + 3, Color(0.42, 0.38, 0.33), 0.7, 0.55)
@@ -276,12 +284,14 @@ func _tram(dt: float) -> void:
 			elif st_t > 8.0:
 				_next(2)
 				out_cd = 0.0
-				_say("CAMLAR KIRILDI: SÜRÜ BOŞALIYOR", Color(1.0, 0.45, 0.32), 2.8)
+				_say("CAMLAR KIRILDI: SÜRÜ BOŞALIYOR" if tram.mask != 0 else "SÜRÜ TRAMVAYDAN BOŞALIYOR", Color(1.0, 0.45, 0.32), 2.8)
 				f.game.sfx.play("roar_boss", -15.0, 0.15)
-				for q in TRAM_OUT:
-					_glass(q)
+				for i in tram.N:
+					if tram.smash(i):
+						_glass(tram.front_of(i, 0.15))
 		2:      # camlardan dökülürler
 			out_cd -= dt
+			tram.tick(dt, inside)
 			if out_cd <= 0.0 and inside > 0:
 				out_cd = f.rng.randf_range(0.12, 0.5)
 				var q: Vector2 = TRAM_OUT[f.rng.randi() % TRAM_OUT.size()] + Vector2(f.rng.randf_range(-9, 9), 0)
@@ -293,11 +303,10 @@ func _tram(dt: float) -> void:
 				z.lie_t = f.rng.randf_range(0.25, 1.2)
 				if f.rng.randf() < 0.5:
 					f._snd("scream" if f.rng.randf() < 0.3 else "attack", q, 40.0, -8.0, 0.1, 120)
-				if f.rng.randf() < 0.35:
-					_glass(q)
 			if inside <= 0 and st_t > 1.0:
 				_next(3)
 		3:
+			tram.tick(dt, 0)
 			done = true
 
 
@@ -337,6 +346,8 @@ func _cull(k: int, p: Vector2) -> void:
 
 ## front._explode her patlamada çağırır.
 func blast(p: Vector2, r: float, dmg: float) -> void:
+	for i in tram.blast(p, r):
+		_glass(tram.front_of(i, 0.15))
 	if kind == "" or dmg < 60.0 and kind != "kamyon":
 		return
 	if _inside_at(p, r * 0.4):
@@ -650,7 +661,7 @@ func _grain(at: Vector2) -> void:
 	var s := Sprite2D.new()
 	s.texture = tk["spill"]
 	s.region_enabled = true
-	s.region_rect = Rect2((f.rng.randi() % 8) * cell, spill_meta["rows"].find("grain") * cell, cell, cell)
+	s.region_rect = Rect2((f.rng.randi() % int(spill_meta["cols"])) * cell, spill_meta["rows"].find("grain") * cell, cell, cell)
 	s.scale = Vector2.ONE / float(spill_meta["scale"]) * f.rng.randf_range(0.8, 1.15)
 	s.material = _item_mat()
 	s.set_instance_shader_parameter("inst", Vector4.ZERO)
@@ -693,7 +704,7 @@ func _items(dt: float) -> void:
 		var col := int(it["r"]) % 7
 		if it["z"] <= 0.0 and sp < f.m(0.12):
 			it["n"] = -1
-			col = 7
+			col = 7 + f.rng.randi() % maxi(int(spill_meta["cols"]) - 7, 1)      # yan, ters, ezik: yerdeki her parça ayrı yatar
 			if it["k"] == "sack" and f.rng.randf() < 0.65:
 				_grain(it["p"] + Vector2.from_angle(f.rng.randf() * TAU) * f.m(0.34))
 		s.region_rect.position.x = col * cell
@@ -798,11 +809,33 @@ func _truck_fire(where: String, tongues: Array, z: float, last: float) -> void:
 		plan.append([q[0], o.x, o.y, q[3], q[4], 0])
 	var n: Node2D = f.fx.fire(f.iso.screen(p, z), f.iso.sort_z(tk["a"], 0.0) + 4, 1.0, null,
 		{"as": "hull", "parts": plan, "at": Vector3(p.x, p.y, z), "free": true})
+	over_truck(n.get_meta("parts").map(func(q): return q[0]), n.position)
 	var big: float = {"tank": 1.25, "mouth": 0.85}.get(where, 0.6)
 	var sm: CPUParticles2D = f.fx.plume(f.iso.screen(p, z + 30.0 * big), f.iso.sort_z(tk["a"], 0.0) + 7, big, 0.85)
 	tk["fires"].append({"n": n, "left": last, "smoke": sm})
 	tk["nodes"].append(n)
 	tk["nodes"].append(sm)
+
+
+## Kamyon dikey dilimler hâlinde çizilir, kabin tarafındaki dilimler kameraya daha yakındır. Alev dili altına girdiği
+## dilimlerin hepsinin önünde durmalı; yoksa bir dilimin kenarında bıçakla kesilmiş gibi düz biter.
+## Patlama ve yerdeki benzin (p verilir) kamyonun arkasındaysa yerinde kalır, gövde onu örter.
+func over_truck(sprites: Array, at: Vector2, p := Vector2.INF) -> void:
+	if tk.is_empty() or tk["cols"].is_empty():
+		return
+	if p != Vector2.INF:
+		var g: Vector2 = Geometry2D.get_closest_point_to_segment(p, tk["a"], tk["b"])
+		if g.distance_to(p) > f.m(1.2) and f.iso.sort_z(p) < f.iso.sort_z(g):
+			return
+	for s: Sprite2D in sprites:
+		var w: float = s.region_rect.size.x * absf(s.scale.x) * 0.5
+		var x: float = at.x + s.position.x
+		for c in tk["cols"]:
+			if not c.visible:
+				continue
+			var x0: float = c.position.x + c.offset.x * c.scale.x
+			if x0 < x + w and x0 + c.region_rect.size.x * c.scale.x > x - w:
+				s.z_index = maxi(s.z_index, c.z_index + 3)
 
 
 func _hit_tank(d: float) -> void:
@@ -822,9 +855,9 @@ func _truck_boom() -> void:
 	_cull(int(ceil(inside * 0.75)), tk["mouth"])
 	f._explode(p, f.m(3.8), 260.0, true, true)
 	f.game.sfx.play("explosion", 0.0, 0.05)
-	f._fire_area(p + Vector2(f.m(0.6), f.m(1.7)), f.m(1.8), 9.0, 30.0)
 	var bk := int(tk_meta["burnt"])
 	_truck_show(bk, Vector2(tk_meta["path"][bk][0], tk_meta["path"][bk][1]))
+	f._fire_area(p + Vector2(f.m(0.6), f.m(1.7)), f.m(1.8), 9.0, 30.0)
 	for it in tk["items"]:      # yakındaki yük kömürleşir, savrulur
 		if (it["p"] as Vector2).distance_to(p) < f.m(4.2):
 			it["burn"] = 1.0

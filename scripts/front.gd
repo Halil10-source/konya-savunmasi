@@ -279,6 +279,7 @@ var g_obs := PackedVector3Array()      # engeller: x, y, yarıçap
 func show_wall(d: Dictionary) -> void:
 	var l: Dictionary = d.get("lv", {})
 	bar.set_state(clampi(int(l.get("siper", 0)), 0, data.TIERS.size() - 1), int(l.get("tel", 0)), d.get("bar_hp", []), d.get("wire_hp", []))
+	special.tram.show(d, int(d.get("night", 1)))
 
 
 func _cache_layout() -> void:
@@ -2923,6 +2924,7 @@ func _explode(p: Vector2, radius: float, dmg: float, big: bool, fuel := false) -
 func _fire_area(p: Vector2, r: float, dur: float, dps: float, ign := false, dir := Vector2.ZERO) -> void:
 	var z0 := height_at(p)
 	var n: Node2D = fx.fire(iso.screen(p, z0), iso.sort_z(p, z0) + 10, r / m(1.9), null, {"as": "pool", "at": Vector3(p.x, p.y, z0), "ign": ign, "dur": dur, "dir": dir})
+	special.over_truck(n.get_meta("parts").map(func(q): return q[0]), n.position, p)
 	fx.boom.burn_mark(p, z0, r / m(2.2))
 	fx.scar("b", p, z0, r / m(2.2))
 	fire_areas.append({"p": p, "r": r, "t": dur, "dps": dps, "nodes": [n]})

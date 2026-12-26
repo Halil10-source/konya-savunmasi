@@ -1557,6 +1557,11 @@ func show_title(has_save: bool) -> void:
 		b.pressed.connect(func(): menu.open(q[2]))
 		h2.add_child(b)
 	v.add_child(h2)
+	# menü sayfası açıkken başlık yazıları panelin yanlarından taşmasın
+	var hush := func(): v.visible = not menu.visible
+	menu.visibility_changed.connect(hush)
+	v.tree_exiting.connect(func(): menu.visibility_changed.disconnect(hush))
+	hush.call()
 
 
 func show_results(n: int, st: Dictionary, extra: Array) -> void:

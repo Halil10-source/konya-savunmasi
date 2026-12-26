@@ -41,6 +41,7 @@ vec2 cell(vec2 uv, float f, vec2 px) {
 
 void fragment() {
 	vec2 uv = fract(UV * grid * 0.99999);
+	vec2 q0 = uv;
 	if (flip > 0.5) { uv.x = 1.0 - uv.x; }
 	vec2 px = TEXTURE_PIXEL_SIZE * grid * 0.6;
 	float age = f0 + k;
@@ -48,7 +49,7 @@ void fragment() {
 	float grow = smoothstep(1.0, 14.0, age);
 	uv += (n.xy - 0.5) * 0.035 * grow;
 	vec4 c = mix(texture(TEXTURE, cell(uv, f0, px)), texture(TEXTURE, cell(uv, f1, px)), k);
-	vec2 e = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(0.0), vec2(0.06), vec2(1.0) - uv);
+	vec2 e = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(0.0), vec2(0.06), vec2(1.0) - uv) * smoothstep(vec2(0.0), vec2(0.03), q0) * smoothstep(vec2(0.0), vec2(0.03), vec2(1.0) - q0);
 	c *= e.x * e.y;
 	float a = c.a;
 	vec3 col = c.rgb / max(a, 0.02);                       // önçarpımı aç: renk ve örtücülük ayrı işlenir

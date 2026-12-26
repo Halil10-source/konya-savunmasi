@@ -2,7 +2,7 @@
 //  baked  firelight.gdshader'ın bir kez hesaplanmış resmi (fx._bake_light); burada yalnız titremesi verilir
 //  değilse yürüyen alev (yanan zombi, ceset): düz zeminde uzaklığa göre sönen ışık, haritanın kendi rengiyle
 shader_type canvas_item;
-render_mode blend_add, unshaded;
+render_mode blend_premul_alpha, unshaded;
 
 global uniform sampler2D map_day;
 global uniform vec4 map_rect;
@@ -29,5 +29,6 @@ void fragment() {
 		alb = alb / (1.0 + 0.9 * max(alb.r, max(alb.g, alb.b)));
 		c = (alb * 1.45 + 0.012) * vec3(1.0, 0.46, 0.14) * att;
 	}
-	COLOR = vec4(c * power * mix(0.35, 1.0, night_amount), 1.0);
+	c *= power * mix(0.35, 1.0, night_amount);
+	COLOR = vec4(c, clamp(max(c.r, c.g) * 0.94, 0.0, 0.94));      // firelight.gdshader ile aynı: toplanmaz, örter
 }

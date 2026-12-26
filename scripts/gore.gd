@@ -3,7 +3,9 @@
 ## seker, kayar, kan izi bırakır ve yerde kalır. Hepsinin saniyelik bütçesi vardır.
 extends Node2D
 
-const MAX_DEC := 420
+# yerdeki lekeler üç ayrı halkada döner: saniyede onlarca minik damla, büyük kan göllerinin ve sürüklenme izlerinin yerini kapmasın
+const RING := [230, 210, 220]      # göl ve büyük leke, uzun iz, damla
+const MAX_DEC := 660
 const MAX_FLY := 800
 const MAX_GIB := 52
 const G := 430.0            # px/s2 (40 px = 1 m, oyun hissi için biraz ağır)
@@ -20,7 +22,7 @@ var dec_mm: MultiMesh
 var fly_mm: MultiMesh
 var dec_mat: ShaderMaterial
 var fly_mat: ShaderMaterial
-var dec_i := 0
+var dec_i := [0, 0, 0]
 var fly_i := 0
 var ex := Vector2.ZERO
 var ey := Vector2.ZERO
@@ -173,14 +175,15 @@ func stain(kind: String, p: Vector2, z: float, size: float, ang := INF, grow := 
 
 
 func stain_scr(kind: String, s: Vector2, size: float, ang := INF, grow := 0.0, a := 1.0, delay := 0.0, aspect := 1.0, tint := Color(1, 1, 1), life := 150.0) -> void:
-	var i := dec_i
-	dec_i = (dec_i + 1) % MAX_DEC
+	var rn := 1 if kind in ["cast", "crawl"] else (0 if kind in ["pool", "drag"] or size >= 26.0 else 2)
+	var i: int = dec_i[rn] + (0 if rn == 0 else (RING[0] if rn == 1 else RING[0] + RING[1]))
+	dec_i[rn] = (dec_i[rn] + 1) % RING[rn]
 	if ang == INF:
 		ang = randf() * TAU
 	dec_mm.set_instance_transform_2d(i, Transform2D(Vector2(size, ang), Vector2(now + delay, maxf(grow, 0.12)), s))
 	dec_mm.set_instance_color(i, Color(tint.r, tint.g, tint.b, a))
 	var rub := kind == "drag" or kind == "crawl"
-	dec_mm.set_instance_custom_data(i, Color(_cell(kind), aspect * (-1.0 if rub and randf() < 0.5 else 1.0), 1.0 if rub else (2.0 if kind == "pool" else 0.0), life))
+	dec_mm.set_instance_custom_data(i, Color(_cell(kind), aspect * (-1.0 if rub and randf() < 0.5 else 1.0), 1.0 if rub else (2.0 if kind == "pool" else (0.25 if kind != "cast" else 0.0)), life))
 
 
 ## Cesedin altında yavaşça büyüyen göl.

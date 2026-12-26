@@ -1,9 +1,9 @@
 """Devrilen kamyondan saçılan yük (build_truck.py --spill, onun ad alanında): kıyamet sonrası erzak. Konserveli tahta kasa, kırık kasa,
-paslı teneke, un ve bulgur çuvalı, ezik karton koli; jant kapağı, kaporta parçası, ayna. Her parça 8 duruşta çizilir; havada dönerken
-duruşlar art arda gösterilir, son duruş (7) yerde yatan hâlidir. "grain" satırı patlayan çuvaldan dökülen bulgurun sekiz ayrı yayılışıdır.
+paslı teneke, un ve bulgur çuvalı, ezik karton koli; jant kapağı, kaporta parçası, ayna. Her parça 7 duruşta çizilir; havada dönerken
+duruşlar art arda gösterilir, son dört sütun (7-10) yerde yatan ayrı hâlleridir (yan, ters, ezik). "grain" satırı dökülen bulgurun ayrı yayılışlarıdır.
 Çıktı: <out>/spill.png + spill.json (satır = parça, sütun = duruş)."""
 import siperkit
-CELL, NP_ = 64, 8
+CELL, NP_, NT_ = 64, 11, 7      # hücre, sütun, havadaki duruş sayısı
 WD = mat_pbr("sp_wood", "weathered_planks", 0.7, (0.62, 0.52, 0.40), 0.5)
 SACK = mat_pbr("sp_sack", "hessian_230", 0.32, (0.74, 0.62, 0.46), 0.8); siperkit.dusty(SACK, dust=0.45)
 TIN = [P("sp_tin%d" % i, c, 0.42, chip=ch, dust=0.7) for i, (c, ch) in enumerate([((0.30, 0.26, 0.18), 2.2), ((0.21, 0.055, 0.035), 2.4), ((0.10, 0.125, 0.07), 2.2), ((0.30, 0.29, 0.27), 3.2)])]
@@ -135,12 +135,29 @@ for nm, L in rows:
         o.parent = g; o.hide_render = True
     groups.append((nm, g, L))
 buf = np.zeros((W_ * len(rows), W_ * NP_, 4), np.float32); rs = random.Random(12); REST_ROT = {"crate": (0, 0, 0.5), "crateb": (1.5, 0.2, 0.8), "tin": (1.5708, 0.0, 0.8), "sack": (0.05, 0.03, 0.6), "carton": (0.0, 0.06, 0.45), "hubcap": (0.04, 0.0, 0), "panel": (0.12, 0.08, 0.7), "mirror": (1.5, 0.0, 0.4)}
+REST_MORE = {"crate": [(0, 0, 2.05), (1.5708, 0, -0.5), (3.1416, 0, 1.35)], "crateb": [(0, 0.05, 2.6), (3.0, 0.1, 0.2), (0.1, 1.35, 1.7)], "tin": [(1.5708, 0, 2.2), (0, 0, 0.3), (1.5708, 0, -0.35)],
+    "sack": [(0.02, -0.04, 1.75), (3.10, 0.05, -0.35), (0.06, 0.02, 2.55, 0.62)], "carton": [(1.5708, 0, -0.45), (0.04, 0, 2.2, 0.36), (3.1416, 0, 1.1, 0.7)], "hubcap": [(3.05, 0.05, 0), (0.05, -0.12, 0.6), (0.22, 0.05, 1.4)],
+    "panel": [(3.0, 0.1, 1.9), (0.1, -0.1, 2.4), (2.95, -0.1, -0.3)], "mirror": [(1.45, 0.1, 2.1), (-1.5, 0.0, 1.2), (1.5, 0.0, -0.9)]}
+
+
+def lay(g, L, r):
+    """Yerde yatan ek duruş: parça döndürülür (dördüncü sayı eziklik), en alt noktası yere, ortası hücrenin ortasına gelir."""
+    g.rotation_euler = r[:3]; g.scale = (1, 1, 1); g.location = (0, 0, 0)
+    if len(r) > 3:
+        g.scale = (1.06, 1.06, r[3])
+    bpy.context.view_layer.update(); q = np.array([(o.matrix_world @ Vector(v))[:] for o in L for v in o.bound_box]); lo, hi = q.min(0), q.max(0)
+    d = Vector((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])); g.location = g.parent.matrix_world.to_3x3().inverted() @ d
+
+
 for ri, (nm, g, L) in enumerate(groups):
     for o in L:
         o.hide_render = False
     ax = (rs.uniform(0.4, 1), rs.uniform(-0.6, 0.6), rs.uniform(-0.5, 0.5))
     for c in range(NP_):
-        g.rotation_euler = REST_ROT[nm] if c == NP_ - 1 else Matrix.Rotation(c * 2 * math.pi / (NP_ - 1), 3, Vector(ax).normalized()).to_euler()
+        if c > NT_:
+            lay(g, L, REST_MORE[nm][c - NT_ - 1])
+        else:
+            g.rotation_euler = REST_ROT[nm] if c == NT_ else Matrix.Rotation(c * 2 * math.pi / NT_, 3, Vector(ax).normalized()).to_euler()
         fn = os.path.join(TMP, "sp_%s_%d.png" % (nm, c)); render(fn, 24)
         im_ = bpy.data.images.load(fn); a = np.empty(im_.size[0] * im_.size[1] * 4, np.float32); im_.pixels.foreach_get(a); buf[ri * W_:(ri + 1) * W_, c * W_:(c + 1) * W_] = a.reshape(W_, W_, 4)[::-1]
     for o in L:
@@ -151,6 +168,11 @@ for c in range(NP_):
     im_ = bpy.data.images.load(fn); a = np.empty(im_.size[0] * im_.size[1] * 4, np.float32); im_.pixels.foreach_get(a); buf[gi * W_:(gi + 1) * W_, c * W_:(c + 1) * W_] = a.reshape(W_, W_, 4)[::-1]
     for o in L:
         bpy.data.objects.remove(o, do_unlink=True)
+# gölgede kalan yüz gök mavisine dönmesin: karton ve tahta gölgede de kahverengidir
+for ri in range(5):
+    a = buf[ri * W_:(ri + 1) * W_]; lum = a[..., :3] @ np.array([0.3, 0.59, 0.11], np.float32); k = np.clip((a[..., 2] - a[..., 0]) / np.maximum(lum, 1e-3) * 2.2 + 0.35, 0, 1) * (0.8 if ri != 2 else 0.4)
+    warm = lum[..., None] * np.array([1.10, 0.99, 0.80], np.float32); a[..., :3] = a[..., :3] * (1 - k[..., None]) + warm * k[..., None]
+buf[4 * W_:5 * W_, :, :3] *= np.array([1.16, 0.97, 0.80], np.float32)      # karton: yeşile değil kahverengiye çalar
 o_ = bpy.data.images.new("spill", buf.shape[1], buf.shape[0], alpha=True); o_.pixels.foreach_set(buf[::-1].ravel()); o_.filepath_raw = os.path.join(args.out, "spill.png"); o_.file_format = "PNG"; o_.save()
 json.dump({"scale": args.scale, "cell": W_, "cols": NP_, "rows": [r[0] for r in rows]}, open(os.path.join(args.out, "spill.json"), "w"))
 print("SPILL", W_, flush=True)

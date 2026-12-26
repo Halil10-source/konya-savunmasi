@@ -1,7 +1,7 @@
 // Ateşin çevresine vurduğu gerçek ışık: haritanın derinliğinden her noktanın yeri ve yüzünün yönü bulunur,
 // gündüz rengi ateşin uzaklığına ve açısına göre aydınlanır. Yalnız ateşin çevresindeki küçük bir alanda çizilir.
 shader_type canvas_item;
-render_mode blend_add, unshaded;
+render_mode blend_premul_alpha, unshaded;
 
 global uniform sampler2D map_depth;
 global uniform sampler2D map_day;
@@ -47,5 +47,6 @@ void fragment() {
 	alb = alb / (1.0 + 0.9 * max(alb.r, max(alb.g, alb.b)));      // açık renkli yüzler patlamasın
 	vec3 c = (alb * 1.45 + 0.012) * tint * power * att;
 	c = c / (1.0 + 0.55 * c.r);
-	COLOR = vec4(c, 1.0);
+	// ışıklar toplanmaz, birbirini örter: üst üste binen üç ateş kırmızıyı doyurup yeri sarı-yeşile çevirmez
+	COLOR = vec4(c, clamp(max(c.r, c.g) * 0.94, 0.0, 0.94));
 }

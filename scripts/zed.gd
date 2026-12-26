@@ -625,7 +625,9 @@ func burst(z, p: Vector2, pz: float) -> void:
 	var bile := Color(1.25, 3.2, 0.7)
 	g.stain("splat", p, pz, 118.0, INF, 0.16, 0.9, 0.0, 1.0, bile)
 	g.stain("pool", p, pz, 84.0, INF, 4.0, 0.85, 0.1, 1.0, bile)
+	# gövde bir yanından yarılır: çoğu bir yöne, azı iki yana saçılır
+	var way := rng.randf() * TAU
 	for i in 9:
-		var a := Vector2.from_angle(rng.randf() * TAU)
-		var q: Vector2 = p + a * rng.randf_range(30, 90)
+		var a := Vector2.from_angle(way + (rng.randfn(0.0, 0.45) if i < 5 else rng.randfn(2.3 if i % 2 == 0 else -1.9, 0.5)))
+		var q: Vector2 = p + a * rng.randf_range(30, 105 if i < 5 else 60)
 		g.stain("spot" if i % 2 == 0 else "cast", q, f.height_at(q), rng.randf_range(24, 52), g.ang_of(a), 0.12, 0.9, 0.25, 0.8, bile if i % 3 != 0 else Color(1, 1, 1))

@@ -26,6 +26,7 @@ var ring_tex: Texture2D
 var noise_tex: Texture2D
 var trail_mat: ShaderMaterial
 var warmed := 0
+var over := Callable()          # yatan kamyon: önündeki patlama gövdenin dilimlerine bölünmez (special.over_truck)
 
 
 func setup(p_fx) -> void:
@@ -115,6 +116,8 @@ func blast(wpos: Vector2, z: float, size: float, heavy: bool, fuel := false) -> 
 		s.position = p
 		s.scale = Vector2(k * randf_range(0.92, 1.05), k * randf_range(0.92, 1.12))
 		s.z_index = zz
+		if over.is_valid():
+			over.call([s], Vector2.ZERO, wpos)
 		s.visible = true
 		pick["on"] = true
 		pick["t"] = 0.0

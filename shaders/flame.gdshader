@@ -46,6 +46,7 @@ vec2 cell(vec2 uv, float f, vec2 px) {
 
 void fragment() {
 	vec2 uv = fract(UV * grid * 0.99999);
+	vec2 q0 = uv;
 	if (flip > 0.5) { uv.x = 1.0 - uv.x; }
 	vec2 px = TEXTURE_PIXEL_SIZE * grid * 0.6;
 	// ateşle birlikte yükselen ince kıvrımlar ve ağır esinti
@@ -61,7 +62,16 @@ void fragment() {
 	}
 	vec4 c = mix(texture(TEXTURE, cell(uv, f0, px)), texture(TEXTURE, cell(uv, f1, px)), k);
 	vec2 e = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.05), vec2(1.0) - uv);
-	c *= e.x * e.y;
+	// karenin kendi kenarı hiçbir zaman düz çizgi gibi görünmez: esinti alevi kaydırsa da sınır yerinde kalır; duman
+	// benzetim kutusunun duvarında kesilmez, ortadan uzaklaştıkça öbek öbek dağılır
+	vec2 e0 = smoothstep(vec2(0.0), vec2(0.07, 0.05), q0) * smoothstep(vec2(0.0), vec2(0.07, 0.02), vec2(1.0) - q0);
+	float qx = abs(q0.x - 0.5) * 2.0;
+	float ql = length(vec2(max(qx - 0.12, 0.0) / 0.72, max(0.50 - q0.y, 0.0) / 0.46));
+	float puffs = 1.0 - smoothstep(0.35, 0.95, ql + n1.y * 0.95 + (n2.x - 0.5) * 0.36);
+	float hi = smoothstep(0.22, 0.75, 1.0 - q0.y);      // alev yükseldikçe daralır
+	float tongue = 1.0 - smoothstep(0.80 - 0.42 * hi, 1.0 - 0.16 * hi, qx + n1.z * 0.40 + (n2.y - 0.5) * 0.16);
+	c *= e.x * e.y * e0.x * e0.y;
+	c *= vec4(tongue, sqrt(puffs), sqrt(puffs), puffs);
 	bool none = c.a + c.r + c.b < 0.012;        // boş yer: gerisi hesaplanmaz
 	if (base.w > 0.5 && !none) {
 		// ocağın dik düzlemi; ayak çizgisinin altında yerde öne yayılan alev
