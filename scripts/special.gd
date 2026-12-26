@@ -604,13 +604,16 @@ func _truck_hit(c: Vector2, yaw: float) -> void:
 	var rt := Vector2(-hd.y, hd.x)
 	# kapılar vuruşla açılır: kasalar arkadan ve üstten döküle döküle gelir
 	for j in 20:
-		var kind_: String = ["crate", "cabbage", "cabbage", "crateb", "cabbage", "sack", "crateb", "crate"][j % 8]
+		var kind_: String = ["crate", "tin", "sack", "crateb", "tin", "carton", "sack", "crate", "tin", "carton"][j % 10]
 		var at := _tk_at(c, yaw, f.rng.randf_range(-4.0, -3.3), f.rng.randf_range(1.0, 2.9))
 		var v: Vector2 = hd * f.m(f.rng.randf_range(-1.6, 5.2)) + rt * f.m(f.rng.randf_range(-3.6, 1.6))
 		_toss(kind_, at, f.m(f.rng.randf_range(0.4, 1.9)), v, f.m(f.rng.randf_range(0.6, 3.2)), f.rng.randf_range(0.0, 0.5))
 	_toss("hubcap", _tk_at(c, yaw, 2.3, 0.2), f.m(1.2), hd * f.m(5.5) - rt * f.m(3.4), f.m(2.6), 0.0)
 	_toss("mirror", _tk_at(c, yaw, 3.3, 2.0), f.m(0.5), hd * f.m(4.0) + rt * f.m(1.5), f.m(2.8), 0.0)
 	_toss("panel", _tk_at(c, yaw, 3.4, 1.2), f.m(0.6), hd * f.m(3.2) - rt * f.m(1.8), f.m(3.4), 0.0)
+
+
+const ITEM_SH := {"crate": 0.23, "crateb": 0.23, "tin": 0.12, "sack": 0.27, "carton": 0.21, "hubcap": 0.13, "panel": 0.24, "mirror": 0.12}
 
 
 ## Saçılan parça: yerçekimiyle düşer, seker, yuvarlanıp durur.
@@ -622,14 +625,43 @@ func _toss(what: String, at: Vector2, z: float, v: Vector2, vz: float, wait: flo
 	s.region_rect = Rect2(0, spill_meta["rows"].find(what) * cell, cell, cell)
 	s.scale = Vector2.ONE / float(spill_meta["scale"])
 	s.flip_h = f.rng.randf() < 0.5
-	s.modulate = f.fx._nightc(Color(1.25, 1.2, 1.12))
+	s.material = _item_mat()
+	s.set_instance_shader_parameter("inst", Vector4(z * f.iso.ce, 0.0, ITEM_SH.get(what, 0.0), 0.0))
 	s.z_as_relative = false
 	s.visible = false
 	f.actor_layer.add_child(s)
 	tk["nodes"].append(s)
-	if what == "cabbage":      # gece ışığında yeşil sönük kalır
-		s.modulate = s.modulate * Color(0.74, 0.62, 0.66)
-	tk["items"].append({"s": s, "p": at, "z": z, "v": v, "vz": vz, "wait": wait, "r": f.rng.randf() * 7.0, "roll": what in ["cabbage", "hubcap"], "n": 0, "k": what})
+	tk["items"].append({"s": s, "p": at, "z": z, "v": v, "vz": vz, "wait": wait, "r": f.rng.randf() * 7.0, "roll": what in ["tin", "hubcap"], "n": 0, "k": what})
+
+
+## Saçılan yük durduğu yerin ışığını alır (lit_item.gdshader).
+func _item_mat() -> ShaderMaterial:
+	if not tk.has("item_mat"):
+		var mt := ShaderMaterial.new()
+		mt.shader = load("res://shaders/lit_item.gdshader")
+		mt.set_shader_parameter("cells", Vector2(spill_meta["cols"], spill_meta["rows"].size()))
+		tk["item_mat"] = mt
+	return tk["item_mat"]
+
+
+## Patlayan çuvaldan dökülen bulgur: çuvalın yanına serpilir.
+func _grain(at: Vector2) -> void:
+	var cell: float = spill_meta["cell"]
+	var s := Sprite2D.new()
+	s.texture = tk["spill"]
+	s.region_enabled = true
+	s.region_rect = Rect2((f.rng.randi() % 8) * cell, spill_meta["rows"].find("grain") * cell, cell, cell)
+	s.scale = Vector2.ONE / float(spill_meta["scale"]) * f.rng.randf_range(0.8, 1.15)
+	s.material = _item_mat()
+	s.set_instance_shader_parameter("inst", Vector4.ZERO)
+	s.position = f.iso.screen(at, f.height_at(at))
+	s.z_as_relative = false
+	s.z_index = f.iso.sort_z(at, 0.0) - 3
+	f.actor_layer.add_child(s)
+	tk["nodes"].append(s)
+	var full: Vector2 = s.scale
+	s.scale = full * 0.35
+	s.create_tween().tween_property(s, "scale", full, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _items(dt: float) -> void:
@@ -661,10 +693,12 @@ func _items(dt: float) -> void:
 		var col := int(it["r"]) % 7
 		if it["z"] <= 0.0 and sp < f.m(0.12):
 			it["n"] = -1
-			if not (it["k"] in ["cabbage"]):
-				col = 7
+			col = 7
+			if it["k"] == "sack" and f.rng.randf() < 0.65:
+				_grain(it["p"] + Vector2.from_angle(f.rng.randf() * TAU) * f.m(0.34))
 		s.region_rect.position.x = col * cell
 		s.position = f.iso.screen(it["p"], f.height_at(it["p"]) + it["z"])
+		s.set_instance_shader_parameter("inst", Vector4(it["z"] * f.iso.ce, it.get("burn", 0.0), ITEM_SH.get(it["k"], 0.0), 0.0))
 		s.z_index = f.iso.sort_z(it["p"], 0.0)
 
 
@@ -793,7 +827,7 @@ func _truck_boom() -> void:
 	_truck_show(bk, Vector2(tk_meta["path"][bk][0], tk_meta["path"][bk][1]))
 	for it in tk["items"]:      # yakındaki yük kömürleşir, savrulur
 		if (it["p"] as Vector2).distance_to(p) < f.m(4.2):
-			it["s"].modulate = it["s"].modulate.darkened(0.72)
+			it["burn"] = 1.0
 			var away: Vector2 = ((it["p"] as Vector2) - p).normalized()
 			it["v"] = away * f.m(f.rng.randf_range(2.0, 5.0))
 			it["vz"] = f.m(f.rng.randf_range(2.0, 4.6))

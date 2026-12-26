@@ -77,7 +77,10 @@ void fragment() {
 		c *= mix(mix(vis.x, vis.y, tf.x), mix(vis.z, vis.w, tf.x), tf.y);
 	}
 	if (cut > 0.0) {
-		c *= smoothstep(0.0, cut, base.y - cpos.y + (n2.z - 0.5) * cut * 0.8);
+		// dip düz bir çizgi değildir: dalgalanır, dilin iki ucunda yukarı kalkar
+		float wv = texture(noise_tex, vec2(cpos.x * 0.011 + seed, seed * 3.1 + tt * 0.05)).g - 0.5;
+		float ed = abs(uv.x - 0.5) * 2.0;
+		c *= smoothstep(0.0, cut * 1.5, base.y - cpos.y + (n2.z - 0.5) * cut * 0.9 + wv * cut * 2.4 - ed * ed * ed * cut * 1.1);
 	}
 	if (none) {
 		COLOR = vec4(0.0);
