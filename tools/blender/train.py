@@ -43,7 +43,7 @@ def tmats():
     M["lens"] = mat_flat("t_lens", (0.35, 0.33, 0.28), 0.08, var=0.05)
     M["lens_on"] = mat_flat("t_lens_on", (1.0, 0.8, 0.5), 0.2, emit=26.0, var=0.0)
     M["fireglow"] = mat_flat("t_fire", (1.0, 0.32, 0.06), 0.6, emit=9.0, var=0.4)
-    M["glass_g"] = mat_flat("t_gauge", (0.7, 0.68, 0.6), 0.2, var=0.05)
+    M["glass_g"] = mat_flat("t_gauge", (0.44, 0.41, 0.31), 0.2, var=0.05)
     for k in ("dark", "wood_dk", "plank", "wood", "wood_new", "rust", "rust_dk", "iron", "coal", "cable", "rope", "sand", "sand2", "canvas", "glass", "tarp_green", "canvas2", "tarp_blue"):
         M[k] = camp.MAT[k]
 
@@ -307,6 +307,13 @@ def boiler(B):
             p1, _ = on_barrel(4.4, 40 + zz * 200, RB + 0.05); p2, _ = on_barrel(7.7, 34 + zz * 200, RB + 0.05)
             g.tube([(2.66, y, ZB + 0.92), (3.0, y + 0.2, ZB + 0.82), (3.6, p1.y + 0.02, p1.z + 0.05), p1, p2, (7.95, 0.85, 2.2), (8.1, 1.0, 1.75)], 0.014, 7)
         g.use(br).lathe((2.32, 0.62, ZB + 0.72), (0.3, 1, 0.35), [(0, 0.1), (0.05, 0.1), (0.055, 0.085)], 20); g.use(T["glass_g"]).lathe((2.332, 0.665, ZB + 0.737), (0.3, 1, 0.35), [(0.006, 0.084), (0.008, 0.001)], 20, close=False)
+        # kadran çizgileri ve ibre: kazan soğukken dipte, basınç testinde ortada
+        n_ = Vector((0.3, 1, 0.35)).normalized(); u_ = (Vector((0, 0, 1)) - n_ * n_.z).normalized(); r_ = n_.cross(u_)
+        c_ = Vector((2.332, 0.665, ZB + 0.737)) + n_ * 0.01; at = lambda a, q: tuple(c_ + (u_ * math.cos(a) - r_ * math.sin(a)) * q)
+        g.use(T["black"])
+        for i in range(9):
+            a = math.radians(-135 + i * 33.75); g.beam(at(a, 0.05), at(a, 0.076), 0.007, 0.004)
+        a = math.radians({24: 58, 23: 20}.get(S, -128)); g.beam(at(a + math.pi, 0.018), at(a, 0.064), 0.01, 0.006)
     g.flush()
     # kum sandığı (12) ve kum boruları, yağlayıcı
     if S >= 12:

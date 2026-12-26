@@ -1020,19 +1020,46 @@ func _arrive(p: Dictionary) -> void:
 var hush_until := 0      # son sözden sonraki sessizlik (ms)
 
 
+## Söz ancak doğruyken söylenir: [ilk adım, son adım, söz]. Adım = trenin sıradaki işi (24 = tren hazır).
 const LINES := {
-	"talk": ["Kazanın basıncı hâlâ tutmuyor.", "Bu gece kuzeyden gelirler, eminim.", "Çay kaldı mı?", "Kardeşimi Kadıköy'de kaybettim.",
-		"Tren kalkınca ilk iş denizi göreceğim.", "Cephaneyi idareli kullanın.", "Dün gece az kalsın siperi aşıyorlardı.",
-		"Sefere kim çıkacak?", "Uyku yok, nöbet var.", "Raylar Gebze'ye kadar sağlam mı acaba?", "Telsizde yine ses yok.",
-		"Yanıkları gördün mü? Ateş işlemiyor onlara.", "Kömür üç günlük ancak."],
-	"work": ["Şu cıvatayı tut!", "Sac yamalı, bir kat daha kaynak lazım.", "Anahtarı uzat!", "Buhar borusu sızdırıyor.",
-		"Az kaldı, bir vuruş daha.", "Kömür yetmez bu gidişle.", "Contayı değiştirmek lazım."],
-	"carry": ["Son sandık bu.", "Ağır be...", "Kenara çekil!"],
-	"sit": ["Bacağım hâlâ zonkluyor.", "Biraz soluklanayım.", "Ateş iyi geldi."],
-	"mezar": ["Rahat uyu kardeşim.", "Sizi unutmadık."],
-	"yalniz": ["Tek başıma da olsa bu tren kalkacak.", "Bu ışığı elbet biri görür.", "Bir ses mi geldi? Yok, rüzgâr.",
-		"Hava kararmadan siperi toparlamalıyım."],
+	"talk": [[13, 22, "Kazanın basıncı hâlâ tutmuyor."], [0, 24, "Bu gece kuzeyden gelirler, eminim."], [0, 24, "Çay kaldı mı?"],
+		[0, 24, "Kardeşimi Kadıköy'de kaybettim."], [0, 24, "Tren kalkınca ilk iş denizi göreceğim."], [0, 24, "Cephaneyi idareli kullanın."],
+		[0, 23, "Sefere kim çıkacak?"], [0, 24, "Uyku yok, nöbet var."], [8, 24, "Raylar Gebze'ye kadar sağlam mı acaba?"],
+		[0, 24, "Telsizden bir haber var mı?"], [0, 14, "Kömür üç günlük ancak."], [0, 5, "Bu hurda yürür mü dersin?"],
+		[12, 22, "İlk geldiğimde bu tren bir hurda yığınıydı."], [24, 24, "Bu gece son. Sabaha yoldayız."], [24, 24, "Eşyanı topladın mı?"]],
+	"tren": [[0, 0, "Şu taşı kenara alalım."], [0, 3, "Pas iki parmak olmuş."], [1, 3, "Krikoyu biraz daha kaldır!"],
+		[2, 3, "Dikkat, gövde oynuyor!"], [4, 6, "Alev borularının yarısı çürük."], [4, 6, "Bu delikten kol geçer, yama büyük olsun."],
+		[5, 7, "Sac yamalı, bir kat daha kaynak lazım."], [8, 11, "Contayı değiştirmek lazım."], [9, 10, "Biyel eğri, ısıtıp düzelteceğiz."],
+		[10, 11, "Fren pabuçları bitmiş."], [13, 16, "Buhar borusu sızdırıyor."], [12, 14, "Tenderin dibi delik, su tutmaz."],
+		[16, 19, "Bu levhayı kurşun delmez."], [17, 21, "Kaynak soğusun, ötekine geçeriz."], [20, 22, "Vagon kancasını bir daha yokla."],
+		[23, 23, "Basınç yükseliyor, gözün ibrede olsun."], [24, 24, "Her şey hazır, son bir kontrol."], [24, 24, "Yağını tamamla, bu gece gidiyoruz."],
+		[1, 23, "Şu cıvatayı tut!"], [1, 23, "Az kaldı, bir vuruş daha."]],
+	"work": [[0, 24, "Anahtarı uzat!"], [0, 24, "Şu cıvatayı tut!"], [0, 24, "Az kaldı, bir vuruş daha."]],
+	"sit": [[0, 24, "Biraz soluklanayım."], [0, 24, "Ayaklarım su topladı."]],
+	"hurt": [[0, 24, "Bacağım hâlâ zonkluyor."], [0, 24, "Sargıyı akşama değiştirelim."]],
+	"mezar": [[0, 24, "Rahat uyu kardeşim."], [0, 24, "Sizi unutmadık."]],
+	"yalniz": [[0, 24, "Tek başıma da olsa bu tren kalkacak."], [0, 24, "Bu ışığı elbet biri görür."], [0, 24, "Bir ses mi geldi? Yok, rüzgâr."],
+		[0, 24, "Hava kararmadan siperi toparlamalıyım."]],
 }
+
+
+## O sabah gerçekten söylenebilecek sözler.
+func _lines(p: Dictionary, kind: String) -> Array:
+	var step := int(game.train()["step"])
+	var night := int(game.state["night"])
+	var out := []
+	for l: Array in LINES["yalniz" if people.size() < 2 else kind]:
+		if step >= int(l[0]) and step <= int(l[1]):
+			out.append(l[2])
+	if people.size() > 1:
+		if kind == "talk":
+			if night > 1 and game.bar_frac() < 0.55:
+				out.append("Dün gece az kalsın siperi aşıyorlardı.")
+			if night > 6:
+				out.append("Yanıkları gördün mü? Ateş işlemiyor onlara.")
+		elif kind == "sit" and p["place"] == "ates":
+			out.append("Ateş iyi geldi.")
+	return out
 
 
 func _work(p: Dictionary, delta: float) -> void:
@@ -1105,11 +1132,11 @@ func _work(p: Dictionary, delta: float) -> void:
 			if p["place"] == "mezar":
 				_say(p, "mezar")
 			elif role in ["hammer", "weld", "wrench"]:
-				_say(p, "work")
+				_say(p, "tren" if p["place"] == "tren" else "work")
 			elif role == "talk" and not _listener(p).is_empty():
 				_say(p, "talk")
 			elif role == "sit":
-				_say(p, "sit" if p["hurt"] or rng.randf() < 0.5 else "talk")
+				_say(p, "hurt" if p["hurt"] else ("sit" if rng.randf() < 0.5 or _listener(p).is_empty() else "talk"))
 
 
 ## Yanında (2 m) durup kendisini dinleyebilecek biri.
@@ -1141,7 +1168,9 @@ func _follow_bubble(p: Dictionary) -> void:
 
 
 func _say(p: Dictionary, kind: String) -> void:
-	var pool: Array = LINES["yalniz"] if people.size() < 2 else LINES.get(kind, LINES["talk"])
+	var pool := _lines(p, kind)
+	if pool.is_empty():
+		return
 	_drop_bubble(p)
 	var box := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
