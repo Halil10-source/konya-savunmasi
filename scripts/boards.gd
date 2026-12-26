@@ -265,7 +265,13 @@ func _card(id: String) -> Control:
 	return _exp(b)
 
 
-## Kartın resmi: silahın, mevzinin, siperin oyundaki görüntüsü; karşılığı yoksa simge.
+## Oyunda ayrı görüntüsü olmayan kartların fotoğrafı: assets/ui/cards/<ad>.webp
+const PHOTO := {"kritik": "kritik", "delici": "delici", "seri": "seri", "yanici": "yanici", "patlayici": "patlayici",
+	"el_bombasi": "el_bombasi", "cephanelik": "el_bombasi", "molotof": "molotof", "can": "can", "cephane": "cephane",
+	"malzeme": "malzeme", "hurda": "malzeme", "hurdaci": "malzeme"}
+
+
+## Kartın resmi: silahın, mevzinin, siperin oyundaki görüntüsü ya da eşyanın fotoğrafı; karşılığı yoksa simge.
 func _art(id: String, F: Dictionary) -> Control:
 	var D = game.data
 	var u: Dictionary = D.UPGRADES.get(id, {})
@@ -292,6 +298,14 @@ func _art(id: String, F: Dictionary) -> Control:
 			t.material = _soft()
 			h.add_child(t)
 		return h
+	if PHOTO.has(id):
+		var ph := TextureRect.new()
+		ph.texture = load("res://assets/ui/cards/%s.webp" % PHOTO[id])
+		ph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		ph.custom_minimum_size = Vector2(0, 110)
+		ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return ph
 	var cut := {}
 	match id:
 		"mg", "mg_hasar", "mg_hiz": cut = _turret("mg_2")
@@ -318,7 +332,7 @@ func _art(id: String, F: Dictionary) -> Control:
 		return t
 	var ic: String = F["icon"]
 	if ic == "":
-		ic = {"kritik": "skull", "delici": "ammo", "seri": "speed", "yanici": "fire", "patlayici": "gren", "el_bombasi": "gren", "molotof": "molo", "can": "heart", "malzeme": "scrap", "cephane": "ammo"}.get(id, "wrench")
+		ic = "wrench"
 	return hud._ccenter(hud._icon(ic, 92, TIER_COL[F["tier"]].lerp(hud.PAPER, 0.35)))
 
 
