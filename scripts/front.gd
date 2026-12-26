@@ -1102,6 +1102,27 @@ func clear_weather() -> void:
 	set_weather("clear")
 
 
+## Sisi içinden aydınlatan ışıklar (kule ışıldağı, caddedeki ışık havuzu, teras lambası, ateş varili): yerleri ekrana göre.
+const FOG_LAMPS := [[Vector2(-60, -262), 0.20, 0.34, Color(1.0, 0.86, 0.62)], [Vector2(330, 0), 0.52, 0.17, Color(0.94, 0.93, 0.86)],
+	[Vector2(-262, -40), 0.16, 0.22, Color(0.9, 0.93, 1.0)], [Vector2(-98, -40), 0.17, 0.26, Color(1.0, 0.55, 0.22)]]
+
+
+func _fog_lamps() -> void:
+	var fm := game.fog.material as ShaderMaterial
+	var sz := get_viewport_rect().size
+	var xf := get_viewport_transform() * global_transform
+	var v: Array[Vector4] = []
+	var c: Array[Color] = []
+	for q in FOG_LAMPS:
+		var p: Vector2 = xf * (q[0] as Vector2)
+		v.append(Vector4(p.x / sz.x, p.y / sz.y, float(q[1]) * xf.get_scale().x * 594.0 / sz.y, q[2]))
+		c.append(q[3])
+	fm.set_shader_parameter("asp", sz.x / sz.y)
+	fm.set_shader_parameter("terr", (xf * Vector2(-205.0, 0.0)).x / sz.x)
+	fm.set_shader_parameter("lamp", v)
+	fm.set_shader_parameter("lamp_c", c)
+
+
 ## Hava çarpanı: ekibin isabeti (yağmurda, karda, karanlıkta düşer).
 func wx_acc() -> float:
 	match weather:
@@ -1119,6 +1140,8 @@ func wx_acc() -> float:
 
 
 func _update_weather(delta: float) -> void:
+	if weather == "fog":
+		_fog_lamps()
 	if weather == "clear" or weather == "fog":
 		return
 	var pm := precip.material as ShaderMaterial

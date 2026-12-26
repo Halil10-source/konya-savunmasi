@@ -61,4 +61,5 @@ func _beam(iso, from: Vector3, at: Vector3, half: float, tone: Color, power: flo
 ## Siste hüzme belirginleşir.
 func set_fog(on: bool) -> void:
 	for m in mats:
-		m.set_shader_parameter("power", float(m.get_meta("power")) * (2.4 if on else 1.0))
+		m.set_shader_parameter("power", float(m.get_meta("power")) * (2.6 if on else 1.0))
+		m.set_shader_parameter("fog", 1.0 if on else 0.0)
