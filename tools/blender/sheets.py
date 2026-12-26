@@ -393,7 +393,7 @@ def render_clip(ch, name, clip, C, px, samples=None, passes=("color", "aux")):
     out = None
     if ch.s.get("zombie"):
         passes = tuple(passes) + ("behind",)
-    MAXC = 64
+    MAXC = 64 if C <= 260 else 24          # devlerin iri hücreleri tek seferde 5-6 GB bellek yer
     for i0 in range(0, len(items), MAXC):
         r_ = render_cells(items[i0:i0 + MAXC], C, px, passes, samples)
         if out is None:

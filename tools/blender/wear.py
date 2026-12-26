@@ -10,7 +10,7 @@ def _nz(p, s, seed=0.0):
     return noise.noise(Vector((p[0] * s[0] + seed, p[1] * s[1] + seed * 0.37, p[2] * s[2] - seed)))
 
 
-def cloth2(name, tex, tint, size=0.35, dirt=0.5, blood=0.0, wear=0.35, rough_mul=1.0, sheen=0.15, stripes=None, plaid=None, soot=0.0, dots=None):
+def cloth2(name, tex, tint, size=0.35, dirt=0.5, blood=0.0, wear=0.35, rough_mul=1.0, sheen=0.15, stripes=None, plaid=None, soot=0.0, dots=None, grime=0.0):
     """Kumaş: doku deseni + solma + kir + is + kan (m_blood). stripes: [(z0, z1, renk)] yatay bant (reflektör vb.)."""
     m, nb, b = new_mat(name)
     r = nb.rest()
@@ -49,6 +49,16 @@ def cloth2(name, tex, tint, size=0.35, dirt=0.5, blood=0.0, wear=0.35, rough_mul
     if soot > 0:
         sm = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 7.0, 6.0, 0.7), 0.5, clamp=True), soot * 5.0, clamp=True)
         col = nb.mix(sm, col, (0.025, 0.022, 0.02))
+    if grime > 0:
+        # aylarca üstünden çıkmamış giysi: kenarı belli yağ ve sızıntı lekeleri, aşağı akmış kir, sürtünmüş açık yerler
+        g1 = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 4.6, 6.0, 0.64, 0.9), 0.51, clamp=True), 12.0, None, True)
+        g1 = nb.math("MULTIPLY", g1, nb.math("MULTIPLY_ADD", nb.noise(r, 23.0, 4.0, 0.65), 0.9, 0.35, True))
+        col = nb.mix(nb.math("MULTIPLY", g1, 0.62 * grime), col, (0.040, 0.031, 0.024))
+        gv = nb.node("ShaderNodeVectorMath", operation="MULTIPLY"); nb.link(r, gv.inputs[0]); gv.inputs[1].default_value = (1.0, 1.0, 0.12)
+        g2 = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(gv.outputs[0], 19.0, 4.0, 0.6, 0.2), 0.54, clamp=True), 8.0, None, True)
+        col = nb.mix(nb.math("MULTIPLY", g2, 0.42 * grime), col, (0.052, 0.040, 0.030))
+        g3 = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 27.0, 5.0, 0.72, 0.5), 0.60, clamp=True), 11.0, None, True)
+        col = nb.mix(nb.math("MULTIPLY", g3, 0.35 * grime), col, nb.mix(0.5, col, (0.40, 0.37, 0.32)))
     rough = 0.85
     if blood > 0:
         col, rough = blood2(nb, col, 0.85, blood)
@@ -99,11 +109,12 @@ def skin2(name, tone, zombie=0.0, rot=0.0, burnt=False, blood=1.0):
         """Gürültüden yumuşak kenarlı leke maskesi (th: eşik, gain: kenar sertliği)."""
         return nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, sc, det, rg, dist), th, clamp=True), gain, None, True)
     if zombie > 0:
+        # Oyunda bir piksel gövdede 1-2 santimdir: daha ince desen kaybolur, deri kil gibi düz görünür. Bütün lekeler buna göre iri.
         # geniş renk kayması: sarımsı mum, gri yeşil, mor gri bölgeler
-        col = nb.mix(nb.math("MULTIPLY", patch(2.6, 0.47, 7.0, 3.0, 0.5, 0.4), 0.55), col, (tone[0] * 0.62, tone[1] * 0.72, tone[2] * 0.55))
+        col = nb.mix(nb.math("MULTIPLY", patch(2.6, 0.45, 9.0, 4.0, 0.55, 0.6), 0.75), col, (tone[0] * 0.62, tone[1] * 0.72, tone[2] * 0.55))
         # ölü lekesi: kan aşağıya çöker (alt bacak, el, bel), morumsu kahve
-        lv = nb.math("MULTIPLY_ADD", nb.attr("m_low"), 0.55, nb.math("MULTIPLY", patch(3.4, 0.45, 6.0), 0.62), True)
-        col = nb.mix(nb.math("MULTIPLY", lv, 0.72 * min(1.0, zombie)), col, (0.135, 0.07, 0.082))
+        lv = nb.math("MULTIPLY_ADD", nb.attr("m_low"), 0.55, nb.math("MULTIPLY", patch(4.2, 0.49, 13.0, 6.0, 0.62, 0.9), 0.85), True)
+        col = nb.mix(nb.math("MULTIPLY", lv, 0.80 * min(1.0, zombie)), col, nb.mix(nb.noise(r, 19.0, 3.0), (0.085, 0.040, 0.055), (0.165, 0.085, 0.092)))
         # çürük: yeşil siyah, kenarı morluk halkası
         rk = nb.noise(r, 7.0, 6.0, 0.66, 0.7)
         ring = nb.math("MULTIPLY", nb.math("SUBTRACT", rk, 0.56 - 0.07 * rot, clamp=True), 11.0, None, True)
@@ -111,14 +122,24 @@ def skin2(name, tone, zombie=0.0, rot=0.0, burnt=False, blood=1.0):
         col = nb.mix(nb.math("MULTIPLY", ring, 0.62), col, (0.15, 0.10, 0.07))
         col = nb.mix(nb.math("MULTIPLY", cen, 0.78), col, (0.05, 0.05, 0.028))
         # damar ağı: ince, koyu mor; gövdede kesintili
-        v = nb.noise(r, 13.0, 7.0, 0.68, 2.2)
-        vm = nb.math("SUBTRACT", 1.0, nb.math("MULTIPLY", nb.math("ABSOLUTE", nb.math("SUBTRACT", v, 0.5)), 38.0, None, True))
-        col = nb.mix(nb.math("MULTIPLY", vm, 0.5 * zombie), col, (0.085, 0.05, 0.085))
+        v = nb.noise(r, 6.5, 4.0, 0.60, 1.6)
+        vm = nb.math("SUBTRACT", 1.0, nb.math("MULTIPLY", nb.math("ABSOLUTE", nb.math("SUBTRACT", v, 0.5)), 26.0, None, True))
+        vm = nb.math("MULTIPLY", vm, patch(3.0, 0.40, 7.0, 2.0, 0.5, 0.2))
+        col = nb.mix(nb.math("MULTIPLY", vm, 0.72 * zombie), col, (0.060, 0.034, 0.062))
+        # aşağı akmış kir ve kurumuş sızıntı izleri
+        sv = nb.node("ShaderNodeVectorMath", operation="MULTIPLY"); nb.link(r, sv.inputs[0]); sv.inputs[1].default_value = (1.0, 1.0, 0.11)
+        sz = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(sv.outputs[0], 21.0, 3.0, 0.55, 0.2), 0.55, clamp=True), 9.0, None, True)
+        col = nb.mix(nb.math("MULTIPLY", sz, 0.55), col, (0.060, 0.036, 0.026))
         # sıyrık ve kabuk: küçük kızıl kahve noktalar
-        ab = patch(30.0, 0.60, 14.0, 4.0, 0.7, 0.2)
+        ab = nb.math("MAXIMUM", patch(30.0, 0.60, 14.0, 4.0, 0.7, 0.2), patch(9.5, 0.61, 16.0, 6.0, 0.72, 1.2))
         col = nb.mix(nb.math("MULTIPLY", ab, 0.75), col, (0.115, 0.032, 0.022))
         h = nb.math("ADD", h, nb.math("SUBTRACT", nb.math("MULTIPLY", rk, 1.4), nb.math("MULTIPLY", ab, 0.9)))
         col = nb.mix(nb.math("MULTIPLY", eye, 0.95), col, (0.025, 0.008, 0.01))
+        # dökülmüş saçtan kalanlar: yağlı, seyrek tutamlar; aralarında kirli kafa derisi
+        hv = nb.node("ShaderNodeVectorMath", operation="MULTIPLY"); nb.link(r, hv.inputs[0]); hv.inputs[1].default_value = (1.0, 0.30, 0.45)
+        tel = nb.noise(hv.outputs[0], 95.0, 3.0, 0.6, 0.3)
+        tut = nb.math("MULTIPLY", nb.math("MULTIPLY_ADD", nb.noise(r, 16.0, 4.0, 0.62, 0.6), 1.9, nb.math("MULTIPLY_ADD", tel, 1.1, -1.42)), 4.0, None, True)
+        col = nb.mix(nb.math("MULTIPLY", nb.attr("m_scalp"), nb.math("MULTIPLY", tut, 0.86)), col, (0.030, 0.024, 0.019))
         dirt = 0.95
     else:
         col = nb.mix(nb.math("MULTIPLY", eye, 0.45), col, tuple(c * 0.45 for c in tone))
@@ -138,19 +159,25 @@ def skin2(name, tone, zombie=0.0, rot=0.0, burnt=False, blood=1.0):
     if zombie > 0:
         # kas ve kemik biçimi: çukurlar koyu, sırtlar hafif açık
         pt = nb.node("ShaderNodeNewGeometry").outputs["Pointiness"]
-        cav = nb.math("MULTIPLY", nb.math("SUBTRACT", 0.5, pt, clamp=True), 9.0, None, True)
-        col = nb.mix(nb.math("MULTIPLY", cav, 0.7), col, (0.03, 0.018, 0.016))
+        cav = nb.math("MULTIPLY", nb.math("SUBTRACT", 0.5, pt, clamp=True), 15.0, None, True)
+        col = nb.mix(nb.math("MULTIPLY", cav, 0.78), col, (0.03, 0.018, 0.016))
+        rdg = nb.math("MULTIPLY", nb.math("SUBTRACT", pt, 0.515, clamp=True), 11.0, None, True)
+        col = nb.mix(nb.math("MULTIPLY", rdg, 0.42), col, tuple(min(0.8, c * 1.5 + 0.05) for c in tone))
     if zombie > 0 or blood > 0:
         col, rough = blood2(nb, col, 0.5, blood)
         # yara içi: yırtık et lifleri, ortası kara, kenarında soluk yağ
-        cr = nb.math("ADD", nb.attr("m_core"), nb.math("MULTIPLY_ADD", nb.noise(r, 40.0, 5.0, 0.7, 0.5), 0.9, -0.45))
+        # sınır iri dişlerle yırtılır: yara daire değil, halka gibi durmaz
+        jag = nb.math("MULTIPLY_ADD", nb.noise(r, 13.0, 5.0, 0.68, 1.0), 2.7, nb.math("MULTIPLY_ADD", nb.noise(r, 40.0, 4.0, 0.7, 0.5), 0.6, -1.65))
+        cr = nb.math("ADD", nb.attr("m_core"), nb.math("MULTIPLY", jag, nb.math("MULTIPLY", nb.attr("m_core"), 2.2, None, True)))
         rim = nb.math("MULTIPLY", nb.math("SUBTRACT", cr, 0.30, clamp=True), 6.0, None, True)
         core = nb.math("MULTIPLY", nb.math("SUBTRACT", cr, 0.42, clamp=True), 5.0, None, True)
         deep = nb.math("MULTIPLY", nb.math("SUBTRACT", cr, 0.72, clamp=True), 4.0, None, True)
         lif = nb.noise(r, 70.0, 4.0, 0.7, 1.0)
-        col = nb.mix(nb.math("MULTIPLY", rim, 0.6), col, (0.21, 0.13, 0.075))
+        rim = nb.math("MULTIPLY", rim, nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 24.0, 3.0), 0.42, clamp=True), 7.0, None, True))
+        col = nb.mix(nb.math("MULTIPLY", rim, 0.5), col, (0.21, 0.13, 0.075))
         col = nb.mix(core, col, nb.mix(lif, (0.03, 0.003, 0.003), (0.17, 0.028, 0.02)))
         col = nb.mix(nb.math("MULTIPLY", deep, 0.85), col, (0.012, 0.002, 0.002))
+        col = nb.mix(nb.math("MULTIPLY", nb.math("MULTIPLY", deep, nb.attr("m_scalp")), 0.9, None, True), col, nb.mix(lif, (0.36, 0.27, 0.17), (0.15, 0.06, 0.04)))
         h = nb.math("SUBTRACT", nb.math("ADD", h, nb.math("MULTIPLY", rim, 1.5)), nb.math("MULTIPLY", core, nb.math("MULTIPLY_ADD", lif, 2.0, 3.0)))
     nb.link(col, b.inputs["Base Color"])
     if isinstance(rough, float):
@@ -265,7 +292,16 @@ def blob(name, r, scl, mat, seed=0, rough=0.25, sub=3):
 class Char2(Char):
     """Geliştirilmiş giysi/yara kurulumu; iskelet, silah ve tanımlar Char ile aynı."""
 
-    # -- maskeler (numpy): kan, yara çekirdeği, alt kir, göz çukuru, kıvrım
+    def _wounds(self):
+        Char._wounds(self)
+        s = self.s
+        if s.get("zombie") and not s.get("hair") and not any(s.get(k) for k in ("hood", "helmet", "hat", "cap", "hardhat")):
+            # başı açık ölü: kafa derisi yırtılmış, altından kemik görünür
+            J = self.h.joints; em = (J["joint-l-eye"] + J["joint-r-eye"]) / 2
+            sd = 1 if int(s.get("seed", 3)) % 2 else -1
+            self.wounds.append((em + Vector((0.036 * sd, 0.055, 0.092)), 0.040))
+
+    # -- maskeler (numpy): kan, yara çekirdeği, alt kir, göz çukuru, saçlı deri, kıvrım
     def _masks(self, ob, cloth=False, fold=None):
         me = ob.data; J = self.h.joints; s = self.s
         n = len(me.vertices)
@@ -275,7 +311,12 @@ class Char2(Char):
         def gauss(q, r):
             d = np.linalg.norm(P - np.array(q, np.float32), axis=1)
             return np.exp(-(d / r) ** 2)
-        eye = np.maximum(gauss(J["joint-l-eye"], 0.02), gauss(J["joint-r-eye"], 0.02))
+        er = 0.031 if ze else 0.02          # ölünün göz çukuru çökük ve karanlıktır; üstten bakışta da seçilir
+        eye = np.maximum(gauss(J["joint-l-eye"], er), gauss(J["joint-r-eye"], er))
+        em = (J["joint-l-eye"] + J["joint-r-eye"]) / 2
+        # saçlı deri: alında yüksek, ensede alçak saç çizgisinin üstü
+        hz = em.z + 0.058 - 0.62 * np.clip(P[:, 1] - em.y + 0.01, 0.0, 0.2) + 0.010 * np.sin(P[:, 0] * 90.0)
+        scalp = np.clip((P[:, 2] - hz) / 0.016, 0, 1) * (np.abs(P[:, 0] - em.x) < 0.13) * (P[:, 2] > em.z - 0.075) if ze else np.zeros(n, np.float32)
         blood = np.zeros(n, np.float32); core = np.zeros(n, np.float32)
         rs = random.Random(s.get("seed", 3) * 7 + 1)
         if ze:
@@ -300,7 +341,7 @@ class Char2(Char):
             q = (rs.uniform(-0.22, 0.22), rs.uniform(-0.18, 0.18), rs.uniform(0.35, 1.5)); r_ = rs.uniform(0.07, 0.17) * (1 if ze else 0.6)
             blood = np.maximum(blood, gauss(q, r_) * rs.uniform(0.7, 1.0) * (1 if ze else 0.55))
         low = np.clip((0.6 - P[:, 2]) / 0.55, 0, 1)
-        for nm, v in (("m_eye", eye), ("m_blood", blood), ("m_core", core), ("m_low", low), ("m_fold", fold if fold is not None else np.zeros(n, np.float32))):
+        for nm, v in (("m_eye", eye), ("m_scalp", scalp), ("m_blood", blood), ("m_core", core), ("m_low", low), ("m_fold", fold if fold is not None else np.zeros(n, np.float32))):
             a = me.attributes.get(nm) or me.attributes.new(nm, "FLOAT", "POINT")
             a.data.foreach_set("value", np.asarray(v, np.float32))
 
@@ -389,6 +430,8 @@ class Char2(Char):
         opt = dict(kw); 
         if len(spec) > 2:
             opt.update(spec[2])
+        if self.s.get("zombie"):
+            opt.setdefault("grime", 1.0)
         return cloth2(self.name + "_" + key, spec[0], spec[1], **opt)
 
     def _arm_d(self, p):
@@ -901,7 +944,7 @@ _LOOK = {
     "runner2": dict(gore=("ribs",), shirt=("knitted_fleece", (0.48, 0.4, 0.5))),
     "runner3": dict(gore=("neckhole",), soot=0.5, hood=("knitted_fleece", (0.05, 0.08, 0.15)), jacket=True, shirt=("knitted_fleece", (0.05, 0.08, 0.15), {"stripes": [(1.2, 1.235, (0.4, 0.39, 0.35)), (1.26, 1.275, (0.4, 0.39, 0.35))]}), pants=("cotton_jersey", (0.075, 0.085, 0.12))),
     "brute": dict(gore=("belly",), shirt=("cotton_jersey", (0.44, 0.42, 0.38))),
-    "boss": dict(gore=("ribs", "jaw"), pants=("hessian_230", (0.24, 0.19, 0.14))),
+    "boss": dict(gore=("ribs", "jaw"), pants=("denim_fabric", (0.12, 0.14, 0.18))),
     "bloater": dict(gore=("belly",), shirt=("jersey_melange", (0.55, 0.52, 0.42))),
     "climber": dict(gore=("jaw",), pants=("cotton_jersey", (0.2, 0.19, 0.19))),
     "charred": dict(gore=("ribs",)),
