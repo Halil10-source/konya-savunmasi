@@ -27,7 +27,7 @@ void fragment() {
 		float att = 0.8 / (1.0 + 2.0 * q + q * q) * smoothstep(1.0, 0.55, a.x) * smoothstep(1.0, 0.55, a.y);
 		vec3 alb = texture(map_day, (cpos - map_rect.xy) / map_rect.zw).rgb;
 		alb = alb / (1.0 + 0.9 * max(alb.r, max(alb.g, alb.b)));
-		c = (alb * 1.45 + 0.012) * vec3(1.0, 0.41, 0.115) * att;
+		c = (alb * 1.45 + 0.012) * vec3(1.0, 0.46, 0.14) * att;
 	}
 	COLOR = vec4(c * power * mix(0.35, 1.0, night_amount), 1.0);
 }

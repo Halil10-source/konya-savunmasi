@@ -946,11 +946,11 @@ func _spill(dir := Vector2.ZERO) -> Array:
 	var rim := func(a: float) -> float: return 1.0 + a2 * cos(2.0 * a + p2) + a3 * cos(3.0 * a + p3)
 	var pts: Array = [core]
 	var tries := 0
-	while pts.size() < 9 and tries < 90:
+	while pts.size() < 14 and tries < 160:
 		tries += 1
 		var a := randf() * TAU
 		var q: Vector2 = Vector2.from_angle(a) * sqrt(randf()) * rim.call(a)
-		var gap := 0.44 - tries * 0.002
+		var gap := 0.38 - tries * 0.0016
 		if pts.all(func(o): return (o as Vector2).distance_to(q) > gap):
 			pts.append(q)
 	var out: Array = []
@@ -958,8 +958,9 @@ func _spill(dir := Vector2.ZERO) -> Array:
 		var q: Vector2 = pts[i]
 		var edge: float = clampf(q.distance_to(core) / 1.25, 0.0, 1.0)
 		var w: Vector2 = ax * q.dot(ax) * st + ax.orthogonal() * q.dot(ax.orthogonal()) / sqrt(st)
-		var k: float = lerpf(0.46, 0.21, pow(edge, 0.7)) * randf_range(0.82, 1.18)
-		out.append(["wreck1" if k > 0.225 or randf() < 0.5 else "drum1", w.x * 47.0, w.y * 25.0, k if k > 0.225 else k * 1.7, 8, 0, "", edge])
+		var k: float = lerpf(0.26, 0.15, pow(edge, 0.7)) * randf_range(0.8, 1.2)      # en yüksek dil insan göğsünde kalır
+		var big: bool = k > 0.2 or randf() < 0.4
+		out.append(["wreck1" if big else "drum1", w.x * 47.0, w.y * 25.0, k if big else k * 1.7, 7, 0, "", edge])
 	for i in randi() % 3:                              # sıçrayıp ayrı yanan damlalar
 		var w: Vector2 = ax.rotated(randf_range(-0.7, 0.7)) * randf_range(1.5, 1.95)
 		out.append(["drum1", w.x * 47.0, w.y * 25.0, randf_range(0.22, 0.4), 6, 0, "", 1.0])
@@ -1003,10 +1004,10 @@ func fire(pos: Vector2, z: int, size := 1.0, parent: Node = null, opt := {}) -> 
 			var ti := fl.create_tween()
 			ti.tween_interval(off.length() / 76.0 * 0.38 + randf() * 0.12)
 			ti.tween_method(func(v: float): mt.set_shader_parameter("fuel", v), 0.0, 1.0, 0.34).set_ease(Tween.EASE_OUT)
-		var life: float = float(opt.get("dur", 0.0)) - 2.8
+		var life: float = float(opt.get("dur", 0.0)) - 1.6      # yaktığı sürece görünür
 		if e.size() > 7 and float(e[7]) > 0.35 and life > 0.5:      # benzin kenarda incedir: oradaki diller önce söner
 			var te := fl.create_tween()
-			te.tween_interval(life * lerpf(1.0, 0.4, float(e[7])) * randf_range(0.8, 1.0))
+			te.tween_interval(life * lerpf(1.0, 0.74, float(e[7])) * randf_range(0.86, 1.0))
 			te.tween_method(func(v: float): mt.set_shader_parameter("fuel", v), 1.0, 0.0, 1.2)
 		mats.append(mt)
 		parts.append([fl, dz, e[6] if e.size() > 6 else "", off, fl.position])

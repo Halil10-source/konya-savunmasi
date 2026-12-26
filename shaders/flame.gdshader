@@ -91,13 +91,15 @@ void fragment() {
 	L *= 0.62 + 0.76 * n2.z;
 	L = max(0.0, L * mix(0.35, 1.0, fuel) - (1.0 - fuel) * (0.25 + 2.2 * n1.z + 1.4 * up)) * smoothstep(0.0, 0.12, fuel);
 	L *= expo * fade;
-	vec3 lin = L * vec3(1.0, 0.27, 0.022) + g * vec3(0.050, 0.0165, 0.0040) * fade * fuel + sky * vec3(0.020, 0.021, 0.024) * fade * mix(5.0, 1.0, night_amount) * mix(1.0, 9.0, clamp(weather.w, 0.0, 1.0));
+	float bd = body * (spread > 0.0 ? smoothstep(0.12, 0.62, up) : 1.0);      // yere yayılan ateşte is tepede toplanır, öndeki dil arkadakini kirletmez
+	float sb = min(1.0, bd * 1.3);      // seyrelen duman ışığı da o kadar az geri verir (yoksa alevin içi gri-yeşil olur)
+	vec3 lin = L * vec3(1.0, 0.27, 0.022) + g * vec3(0.050, 0.0165, 0.0040) * fade * fuel * sb + sky * sb * vec3(0.020, 0.021, 0.024) * fade * mix(5.0, 1.0, night_amount) * mix(1.0, 9.0, clamp(weather.w, 0.0, 1.0));
 	vec3 col = pow(1.0 - exp(-lin), vec3(0.4545));
 	// ışık doğrusal toplanır, ekran sRGB karıştırır: parlak alev altındaki zemini oransal kısar
 	float lum = pow(1.0 - exp(-L), 0.4545);
 	float hide = 1.0 - (sqrt(lum * lum + 0.09) - lum) / 0.3;
 	hide = mix(lum, hide, 0.35);          // üst üste binen alevlerin kenarında koyu çizgi kalmaz
-	float a = max(c.a * body * fade, hide);
+	float a = max(c.a * bd * fade, hide);
 	COLOR = vec4(col * md.rgb, a) * md.a;
 	}
 }

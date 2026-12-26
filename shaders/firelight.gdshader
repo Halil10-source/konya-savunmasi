@@ -11,7 +11,7 @@ global uniform vec4 iso_params;
 uniform vec3 src = vec3(0.0);   // ışığın yeri: tuval x, yerde izleyiciye doğru v, yükseklik
 uniform float reach = 90.0;     // yarı şiddet uzaklığı (px)
 uniform float power = 1.0;
-uniform vec3 tint = vec3(1.0, 0.41, 0.115);   // ateş; işaret fişeğinde kızıl
+uniform vec3 tint = vec3(1.0, 0.46, 0.14);   // ateş; işaret fişeğinde kızıl
 
 varying vec2 cpos;
 
