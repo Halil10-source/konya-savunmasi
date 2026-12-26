@@ -110,6 +110,8 @@ void fragment() {
 		vec3 alb = col.rgb;
 		if (decal > 0.5) {      // yerdeki iz yolun aldığı ışığı aynen alır: rengi ve koyuluğu çevresinden ayrılmaz
 			tint = clamp(nc / max(dc, vec3(0.10)), vec3(0.03), vec3(1.7)); f = 1.0;
+			// kopan taş ve toz yolun kendi malzemesidir: çukurun kenarı da kaldırımın, asfaltın renginde olur
+			col.rgb = mix(col.rgb, dot(col.rgb, vec3(0.3, 0.59, 0.11)) * dc / max(ld, 0.04), 0.75);
 		}
 		col.rgb *= mix(vec3(1.0), tint * f, night_amount);
 		col.rgb += alb * fx_light(decal > 0.5 ? cpos : foot) * night_amount;
