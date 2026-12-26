@@ -115,7 +115,7 @@ void fragment() {
 	vec3 alb = mix(vec3(0.225, 0.016, 0.013), vec3(0.075, 0.005, 0.006), smoothstep(0.1, 0.75, th));
 	alb = mix(alb, vec3(0.105, 0.035, 0.022), dry * 0.7);
 	// ince tabaka saydamdır: yolun pürüzü ve çatlağı altından kızarmış olarak görünür
-	vec3 film = g0 * vec3(0.60, 0.075, 0.055) * mix(1.0, 0.8, dry) + vec3(0.012, 0.0, 0.0);
+	vec3 film = g0 * vec3(0.47, 0.055, 0.042) * mix(1.0, 0.8, dry) + vec3(0.012, 0.0, 0.0);
 	alb = mix(film, alb * (1.0 + clamp(rel * 2.0, -0.4, 0.5)), smoothstep(0.08, 0.55, th));
 	alb *= tint.rgb;
 	float gl = pow(clamp(length(n) * 0.9 + 0.12, 0.0, 1.0), 2.0) * mix(0.95, 0.22, dry) * smoothstep(0.05, 0.3, th + 0.1);

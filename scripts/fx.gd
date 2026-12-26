@@ -398,7 +398,7 @@ func casing(pos: Vector2, dir: Vector2, z: int, snd_name := "casing", drop_px :=
 	c.z_index = z + 1
 	c.z_as_relative = false
 	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	c.scale = Vector2(0.17, 0.17) * (1.5 if snd_name == "shell" else 1.0)
+	c.scale = Vector2(0.115, 0.115) * (1.5 if snd_name == "shell" else 1.0)
 	c.modulate = _nightc(Color(1.15, 1.1, 1.05))
 	top_layer.add_child(c)
 	casings.append(c)

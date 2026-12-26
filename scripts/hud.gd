@@ -562,6 +562,12 @@ func hurt_flash() -> void:
 	hurt_a = 0.8
 
 
+# gece açılırken: ilk satır kahramanın yalnız olduğu ilk gecenindir
+const NIGHT_SUB := ["Bu gece yalnızsın. Gün doğana kadar siperi tut.", "Hava karardı. Siperi tut.",
+	"Işığı gördüler, geliyorlar. Siperi tut.", "Uzun bir gece olacak. Kurşunu boşa harcama.",
+	"Gün doğana kadar kimse siperi geçmesin."]
+
+
 func show_night(n: int) -> void:
 	_hide_all()
 	top.visible = true
@@ -575,7 +581,7 @@ func show_night(n: int) -> void:
 	var title := ("DALGA %d" if endless else "GECE %d") % n
 	if game.state.get("final", false):
 		title = "SON GECE"
-	var sub := "Kapıyı tut. Sabah yok, yalnız sıradaki dalga var." if endless else "Siperi tut. Sabaha az kaldı."
+	var sub := "Kapıyı tut. Sabah yok, yalnız sıradaki dalga var." if endless else String(NIGHT_SUB[(n - 1) % NIGHT_SUB.size()])
 	var THREAT := {"runner": "Koşucular geliyor: hızlılar, erken vur.", "crawler": "Sürünenler: bacaksız, yerden gelir; alçağa nişan al.",
 		"bloater": "Şişkolar: ölünce patlar. Siperin dibine varmadan indir.", "brute": "İriler: siperi döver, ağır kurşun ister.",
 		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar.", "charred": "Yanıklar: kömürleşmiş deri ateş tutmaz; molotof işlemez, kurşunla indir."}

@@ -32,7 +32,7 @@ for i in range(N):
     gy, gx = np.gradient(gf(h, 1.2), 2 / M)
     lam = np.clip(0.80 + (-gx * -0.62 + -gy * -0.62) * 0.55, 0.12, 1.5)
     fresh = 0.135 * (1 + noise(M / 40, 0.07) + noise(M / 120, 0.09))
-    col = np.stack([fresh * 1.02, fresh, fresh * 0.95], -1) * lam[..., None]
+    col = np.stack([fresh * 1.09, fresh, fresh * 0.86], -1) * lam[..., None]
     dark = np.clip(core * 1.5 - 0.12, 0, 1)[..., None]
     col = col * (1 - dark) + np.array([0.018, 0.016, 0.015]) * dark
     a = np.clip(inside, 0, 1)
@@ -46,7 +46,7 @@ for i in range(N):
     # ezilen taşın açık tozu
     du = np.clip(1 - np.maximum(rim - 0.9, 0) / 0.85, 0, 1) ** 2.2 * np.clip(0.55 + noise(M / 22, 0.35), 0, 1) * (1 - a) * 0.34
     al = 1 - (1 - a) * (1 - cr) * (1 - du)
-    c = col * a[..., None] + np.array([0.02, 0.018, 0.016]) * cr[..., None] + np.array([0.115, 0.11, 0.105]) * (du * (1 - cr))[..., None]
+    c = col * a[..., None] + np.array([0.02, 0.018, 0.016]) * cr[..., None] + np.array([0.120, 0.11, 0.094]) * (du * (1 - cr))[..., None]
     pre = np.concatenate([c, al[..., None]], -1) * np.clip((1.0 - np.maximum(abs(xx), abs(yy))) / 0.06, 0, 1)[..., None]
     p = pre.reshape(S, SS, S, SS, 4).mean((1, 3))
     out[:, i * S:(i + 1) * S] = p

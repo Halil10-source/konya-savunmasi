@@ -76,6 +76,8 @@ void vertex() {
 		vec2 day = vec2(0.72, -0.30);
 		vec2 away = -vec2(v_dir.x, -v_dir.y * 0.35 + v_dir.z * 0.2);
 		vec2 nd = vec2(away.x * 0.95, away.y * 0.55 * se);
+		// ışık tepeden ya da tam yandan gelince gölge ince bir çizgiye ezilmesin: gövdenin kalınlığı kadar yer kaplar
+		nd.y = (nd.y < 0.0 ? -1.0 : 1.0) * max(abs(nd.y), 0.19);
 		vec2 sd = mix(day, nd, step(0.5, night_amount));
 		VERTEX = vec2(VERTEX.x * 0.92, 0.0) + sd * h;
 	}
