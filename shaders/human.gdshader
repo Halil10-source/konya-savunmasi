@@ -29,7 +29,8 @@ uniform float bias = 12.0;
 uniform vec4 sill = vec4(0.0, 0.0, 0.0, 1e9);
 uniform float min_light = 0.34;
 uniform float rim = 0.0;              // kenar ışığı (kahraman): karanlıkta gövdenin sınırı seçilir
-uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
+uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);      // isabet anı / üstündeki alev: gövdeyi boyamaz, kendi dokusunu bir an aydınlatır
+uniform float sat = 1.22;             // renk doygunluğu: ölülerin giysisi solmuş, kir tutmuştur
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
 uniform vec4 cloth = vec4(1.0, 1.0, 1.0, 0.0);   // kıyafet farkı: boya rengi (parlaklığı 1), boya payı; yüz, eller ve silah değişmez
 uniform vec4 pants = vec4(1.0, 1.0, 1.0, 0.0);   // pantolon boyası (ekip): renk = kumaş parlaklığının çarpanı, pay; bot ve dizlik kendi renginde
@@ -53,12 +54,14 @@ varying flat vec3 v_fx;
 varying flat vec3 v_fxd;
 varying flat float v_shadow;
 varying flat float v_cut;
+varying flat float v_wnd;
 
 void vertex() {
 	lp = VERTEX;
 	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 	v_shadow = MODEL_MATRIX[1].y > MODEL_MATRIX[0].x * 1.005 ? 1.0 : 0.0;
 	v_cut = min(min(min(cut.x, cut.y), min(cut.z, cut.w)), min(cut2.x, prop_cut)) < 1.5 || cut2.y > 0.0 ? 1.0 : 0.0;
+	v_wnd = max(wnd.x, wnd.z) > -0.5 ? 1.0 : 0.0;
 	float ce = iso_params.x; float se = iso_params.y;
 	v_tint = vec3(1.0); v_dir = normalize(vec3(-0.35, 0.6, 0.7)); v_dk = 0.35; v_haze = vec3(0.0); v_fx = vec3(0.0); v_fxd = vec3(0.0, 0.0, 1.0);
 	if (night_amount > 0.001) {
@@ -120,6 +123,24 @@ vec3 cut_at(ivec2 q) {
 	return r;
 }
 
+// Yaraya yakınlık (0..1), tek yardımcı pikseli için
+float wound_at(ivec2 q) {
+	float code = floor(texelFetch(code_tex, q, 0).r * 255.0 + 0.5) - 1.0;
+	if (code < 0.0) { return 0.0; }
+	float limb = floor(code / 36.0);
+	float at = (code - limb * 36.0) / 35.0;
+	float w1 = abs(limb - wnd.x) < 0.5 ? 1.0 - abs(at - wnd.y) / 0.24 : 0.0;
+	float w2 = abs(limb - wnd.z) < 0.5 ? 1.0 - abs(at - wnd.w) / 0.24 : 0.0;
+	return clamp(max(w1, w2), 0.0, 1.0);
+}
+
+// Yumuşak lekeler: kanın kumaşa yürüdüğü girintili sınır
+float blot(vec2 p) {
+	vec2 i = floor(p); vec2 u = p - i;
+	u = u * u * (3.0 - 2.0 * u);
+	return mix(mix(wx_hash(i), wx_hash(i + vec2(1.0, 0.0)), u.x), mix(wx_hash(i + vec2(0.0, 1.0)), wx_hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
 float scene_at(ivec2 i, ivec2 mx) {
 	return dec(texelFetch(map_depth, clamp(i, ivec2(0), mx), 0)) * iso_params.w + iso_params.z;
 }
@@ -175,10 +196,17 @@ void fragment() {
 		if (c.z < 0.0) { col.rgb = mix(col.rgb, vec3(0.155, 0.128, 0.122) * (0.35 + 0.8 * -c.z) * (0.88 + 0.24 * wn), min(-c.z * 2.2, 1.0)); }
 		else { col.rgb = mix(col.rgb, vec3(0.15, 0.013, 0.011) * (0.5 + c.z), min(c.z * 1.4, 0.9)); }
 	}
-	if (limb < 6.0) {
-		float w1 = abs(limb - wnd.x) < 0.5 ? 1.0 - smoothstep(0.03, 0.2, abs(at - wnd.y) + (wn - 0.5) * 0.16) : 0.0;
-		float w2 = abs(limb - wnd.z) < 0.5 ? 1.0 - smoothstep(0.03, 0.2, abs(at - wnd.w) + (wn - 0.5) * 0.16) : 0.0;
-		gore = max(gore, max(w1, w2) * 0.9);
+	float wet = 0.5;
+	if (v_wnd > 0.5 || v_cut > 0.5) {
+		vec2 q = lp + vec2(311.0, 407.0) + limb * 23.0;
+		wet = blot(q * 0.21) * 0.62 + blot(q * 0.57 + 91.0) * 0.38;
+		if (v_wnd > 0.5 && limb < 6.0) {
+			vec2 h = qx * 0.5 - 0.5;
+			ivec2 i0 = ivec2(floor(h));
+			vec2 u = h - floor(h);
+			float w = mix(mix(wound_at(i0), wound_at(i0 + ivec2(1, 0)), u.x), mix(wound_at(i0 + ivec2(0, 1)), wound_at(i0 + ivec2(1, 1)), u.x), u.y);
+			gore = max(gore, smoothstep(0.42, 0.74, w * 0.72 + wet * 0.62 - 0.14) * smoothstep(0.0, 0.2, w) * 0.92);
+		}
 	}
 
 	// derinlik testi: harita engelleri (torba, araç, duvar) adamı örter
@@ -248,12 +276,16 @@ void fragment() {
 			float pk = pants.w * (1.0 - smoothstep(0.7, 0.8, at)) * smoothstep(0.05, 0.12, lm);
 			alb = mix(alb, lm * pants.rgb, pk);
 		}
-		alb = mix(alb, vec3(0.17, 0.012, 0.01) + alb * 0.12, clamp(gore, 0.0, 1.0));
+		alb = mix(alb, mix(vec3(0.062, 0.008, 0.007), vec3(0.155, 0.014, 0.011), smoothstep(0.3, 0.7, wet)) + alb * 0.13, clamp(gore, 0.0, 1.0));      // kuruyan yer koyu, ıslak yer kızıl
 		alb = mix(alb, alb * 0.12 + vec3(0.012), char_k);
 		// haritayla aynı renk düzeni: beyaz bezler kir pas içinde (parlak tonlar bastırılır), renkler biraz doygun
 		float al = dot(alb, vec3(0.3, 0.59, 0.11));
-		alb = mix(vec3(al), alb, 1.22) * mix(1.0, 0.60, smoothstep(0.28, 0.8, al));
-		alb = mix(alb, flash.rgb, flash.a);
+		alb = mix(vec3(al), alb, sat) * mix(1.0, 0.60, smoothstep(0.28, 0.8, al));
+		alb += alb * flash.rgb * (flash.a * 2.4);
+		if (weather.y > 0.001) {      // kar: başta, omuzda, sırtta tutunur
+			float sk = smoothstep(0.50, 0.92, n.y) * smoothstep(0.30, 0.62, tl_fbm4(lp * 0.22)) * weather.y;
+			alb = mix(alb, vec3(0.50, 0.54, 0.62), sk * 0.75 * (1.0 - char_k));
+		}
 		vec3 lit = alb;
 		if (night_amount > 0.001) {
 			float lv = dot(v_tint, vec3(0.3, 0.59, 0.11));

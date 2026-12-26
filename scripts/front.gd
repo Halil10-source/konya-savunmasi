@@ -17,6 +17,7 @@ const HumanLib = preload("res://scripts/human_lib.gd")
 const Gore = preload("res://scripts/gore.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Aid = preload("res://scripts/aid.gd")
+const Flares = preload("res://scripts/flares.gd")
 const Zed = preload("res://scripts/zed.gd")
 const Special = preload("res://scripts/special.gd")
 const Giants = preload("res://scripts/giants.gd")
@@ -95,7 +96,7 @@ var view_r := 880.0        # ekranın sağ kenarı (tuval), biraz içeriden
 var hero_ammo := {}
 var swap_t := 0.0
 var amb_fires: Array = []
-var flares: Array = []
+var flares                     # flares.gd
 var lamp_glows: Array = []
 var night_amt := 0.0
 var rng := RandomNumberGenerator.new()
@@ -169,6 +170,8 @@ func setup(p_game) -> void:
 	crew.setup(self)
 	aid = Aid.new()
 	aid.setup(self)
+	flares = Flares.new()
+	flares.setup(self)
 	zed = Zed.new()
 	zed.setup(self)
 	fx.scar_ok = func(p: Vector2) -> bool:
@@ -214,12 +217,11 @@ func setup(p_game) -> void:
 
 ## Haritadaki sürekli ışıklar ve ateşler (gar onarıldıkça sayısı ve yeri değişir).
 func rebuild_fx() -> void:
-	for n in amb_fires + lamp_glows + flares:
+	for n in amb_fires + lamp_glows:
 		if is_instance_valid(n):
 			n.queue_free()
 	amb_fires.clear()
 	lamp_glows.clear()
-	flares.clear()
 	for f in game.front_fx:
 		var p := Vector2(f["p"][0], f["p"][1])
 		var sp: Vector2 = iso.screen(p, f["p"][2])
@@ -235,17 +237,6 @@ func rebuild_fx() -> void:
 				"window":
 					g.scale = Vector2(1.5, 0.9) * s
 					g.set_meta("a", 0.22)
-				"flare":
-					# yerde yanan işaret fişeği: gövde ve kıvılcım fx.flare'de, burada hâle ile akkor çekirdek
-					flares.append(fx.flare(sp, iso.sort_z(p, 0) + 2, s))
-					g.modulate = Color(1.0, 0.1, 0.05, 0.4)
-					g.scale = Vector2(1.25, 0.8) * s
-					g.set_meta("flare", 0.26)
-					var core: Sprite2D = fx.lamp_glow(sp, false)
-					core.modulate = Color(1.0, 0.62, 0.5, 1.0)
-					core.scale = Vector2(0.16, 0.13) * s
-					core.set_meta("flare", 0.95)
-					lamp_glows.append(core)
 			lamp_glows.append(g)
 
 
@@ -568,6 +559,7 @@ func sweep() -> void:
 	gore.clear()
 	special.clear()
 	giants.clear()
+	flares.clear()
 	hero = null
 	cross.queue_redraw()
 	laser.queue_redraw()
@@ -687,6 +679,7 @@ func start_night(n: int) -> void:
 	molotovs = lvl("molotof")
 	special.begin()
 	aid.clear()
+	flares.begin()
 	talk.begin()
 	aim = Vector2(m(6.0), 0)
 	aim_active = true
@@ -864,10 +857,7 @@ func _process(delta: float) -> void:
 	fx.dark = wx.z
 	game.set_night_look(night_amt)
 	for g in lamp_glows:
-		if g.has_meta("flare"):
-			g.modulate.a = night_amt * float(g.get_meta("flare")) * rng.randf_range(0.72, 1.1)
-		else:
-			g.modulate.a = float(g.get_meta("a", 0.55)) * night_amt * (1.0 - wx.z)
+		g.modulate.a = float(g.get_meta("a", 0.55)) * night_amt * (1.0 - wx.z)
 	_update_weather(delta)
 	voice_budget = minf(3.0, voice_budget + delta * 1.4)
 	_music_tension(delta)
@@ -888,6 +878,7 @@ func _process(delta: float) -> void:
 	_update_shells(delta)
 	_update_traps(delta)
 	_update_throws(delta)
+	flares.tick(delta)
 	_update_fire_areas(delta)
 	if combo_t > 0.0:
 		combo_t -= delta
@@ -1059,7 +1050,8 @@ func set_weather(kind: String) -> void:
 			game.sfx.weather("rain", -9.0 if kind == "rain" else -5.0)
 			thunder_t = rng.randf_range(6.0, 14.0) if kind == "storm" else rng.randf_range(14.0, 30.0)
 		"snow":
-			wx.y = 0.3
+			wx.y = 0.52      # akşamdan beri yağıyor
+			_snow_on()
 			wx_layer.visible = true
 			pm.set_shader_parameter("mode", 1.0)
 			pm.set_shader_parameter("amount", 0.85)
@@ -1071,6 +1063,14 @@ func set_weather(kind: String) -> void:
 		"blackout":
 			power_t = 0.01
 	RenderingServer.global_shader_parameter_set("weather", wx)
+
+
+## Karın tutunma haritası yalnız kar gecesinde bellektedir.
+func _snow_on() -> void:
+	var im := Image.new()
+	if im.load_webp_from_buffer(FileAccess.get_file_as_bytes(game.Maps.path(game.front_stage_loaded, "snow"))) == OK:
+		im.convert(Image.FORMAT_L8)
+		(map_spr.material as ShaderMaterial).set_shader_parameter("snow_map", ImageTexture.create_from_image(im))
 
 
 func clear_weather() -> void:
@@ -1099,7 +1099,7 @@ func _update_weather(delta: float) -> void:
 	var pm := precip.material as ShaderMaterial
 	pm.set_shader_parameter("night", night_amt)
 	if weather == "snow":
-		wx.y = lerpf(0.3, 0.95, clampf(t / 150.0, 0.0, 1.0))
+		wx.y = lerpf(0.52, 0.9, clampf(t / 130.0, 0.0, 1.0))
 	if weather == "rain" or weather == "storm":
 		thunder_t -= delta
 		if thunder_t <= 0.0:
@@ -1267,9 +1267,9 @@ func _update_zombie(z, delta: float) -> void:
 		_zombie_voice(z)
 	if z.flash > 0.0:
 		z.flash -= delta
-		z.view.set_flash(Color(0.75, 0.32, 0.25, clampf(z.flash * 4.0, 0.0, 0.3)))
+		z.view.set_flash(Color(1.0, 0.86, 0.74, clampf(z.flash * 1.4, 0.0, 0.1)))
 	elif z.burn > 0.0:
-		z.view.set_flash(Color(1.0, 0.42, 0.1, 0.10 + 0.05 * sin(t * 20.0)))
+		z.view.set_flash(Color(1.0, 0.5, 0.18, 0.2 + 0.08 * sin(t * 20.0)))
 		z.view.param("char_k", clampf(1.0 - z.burn / 6.0, 0.0, 0.7))
 	else:
 		z.view.set_flash(Color(1, 1, 1, 0))
@@ -1853,7 +1853,7 @@ func _armored(z, sp: Vector2, sdir: Vector2, ch := 0.85) -> bool:
 	fx.dust(sp, z.view.z_index + 2, Color(0.35, 0.36, 0.3), 0.25, 0.4)
 	_snd("armor", z.pos, z.z, -12.0, 0.12, 60)
 	if rng.randf() < 0.25:
-		fx.popup(sp + Vector2(0, -14), "ZIRH", Color(0.75, 0.8, 0.85), 12, 22)
+		fx.tick(sp, Color(0.72, 0.78, 0.85), 0.8)
 	return true
 
 
@@ -2042,7 +2042,7 @@ func _helm_hit(z, sp: Vector2, k: int) -> void:
 	fx.sparks(sp, z.view.z_index + 3, 1.0)
 	_snd("armor", z.pos, z.z, -6.0, 0.1, 40)
 	if z.helm > 0:
-		fx.popup(sp + Vector2(0, -16), "BAŞLIK", Color(0.95, 0.8, 0.45), 13, 22)
+		fx.tick(sp, Color(0.95, 0.8, 0.5), 0.9)
 		return
 	for i in 3:
 		fx.sparks(sp + Vector2(rng.randf_range(-8, 8), rng.randf_range(-8, 8)), z.view.z_index + 3, 1.5)
@@ -2149,7 +2149,7 @@ func _update_defender(d, delta: float) -> void:
 		return
 	if d.flash > 0.0:
 		d.flash -= delta
-		d.view.set_flash(Color(0.8, 0.12, 0.08, clampf(d.flash * 3.0, 0.0, 0.35)))
+		d.view.set_flash(Color(1.0, 0.72, 0.6, clampf(d.flash * 1.4, 0.0, 0.14)))
 	elif d.view:
 		d.view.set_flash(Color(0, 0, 0, 0))
 	if d.state == "aid":      # aid.gd yürütür
@@ -2482,6 +2482,8 @@ func _hero_fire(d, delta: float) -> void:
 	if swap_t > 0.0:
 		swap_t -= delta
 		return
+	if d.th_t >= 0.0:      # eli dolu: bomba ya da fişek atıyor
+		return
 	if reload_t > 0.0:
 		reload_t -= delta
 		if reload_t <= 0.0:
@@ -2644,7 +2646,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		if lvl("seri") > 0 and combo >= 5 and combo % 5 == 0:
 			fx.popup(iso.screen(d.pos, d.z) + Vector2(0, -90), "SERİ ×%d" % combo, Color(1.0, 0.8, 0.3), 20)
 		if crit:
-			fx.popup(body + Vector2(0, -16), "KRİTİK", Color(1.0, 0.35, 0.25), 15, 30)
+			fx.tick(body, Color(1.0, 0.62, 0.35), 0.9)
 		if lvl("yanici") > 0 and rng.randf() < 0.12 * lvl("yanici") and z.burn <= 0.0:
 			_ignite(z, 4.0)
 		if lvl("patlayici") > 0 and shot_count % 10 == 0:
@@ -2656,7 +2658,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		if z.hp <= amount and z.kind != "boss" and (snd == "sniper" or rng.randf() < 0.35):
 			zed.cut_head(z, dirw, snd == "sniper" and rng.randf() < 0.4)
 		if is_hero:
-			fx.popup(body + Vector2(0, -22), "KAFADAN!", Color(1.0, 0.82, 0.35), 17, 34)
+			fx.tick(body, Color(1.0, 0.3, 0.22), 1.15)
 			fx.shake(1.6)
 		_snd("headshot", z.pos, z.z, -4.0, 0.08, 50)
 	elif _armored(z, body, sdir):
@@ -2858,14 +2860,22 @@ func _throw(kind: String, target: Vector2) -> void:
 	var tr: Dictionary = fx.boom.new_trail(0.8, 2.3, Color(0.74, 0.72, 0.68, 0.5), 0.5) if kind == "grenade" else fx.boom.new_trail(0.45, 3.2, Color(0.95, 0.42, 0.12, 0.55), 1.0)
 	talk.shout("bomba" if kind == "grenade" else "molotof", hero.pos)
 	var from: Vector2 = hero.pos
-	throws.append({"kind": kind, "from": from, "to": target, "t": 0.0, "dur": 0.85, "spr": s, "tr": tr})
-	game.sfx.play("throw", -10.0)
+	var dly: float = crew.hurl(hero, target)      # pimi çeker, gerilir; elden çıkınca uçuş başlar
+	s.visible = dly <= 0.0
+	throws.append({"kind": kind, "from": from, "to": target, "t": -dly, "dur": 0.85, "spr": s, "tr": tr})
+	if dly <= 0.0:
+		game.sfx.play("throw", -10.0)
 
 
 func _update_throws(delta: float) -> void:
 	for i in range(throws.size() - 1, -1, -1):
 		var th: Dictionary = throws[i]
 		th["t"] += delta
+		if th["t"] < 0.0:
+			continue
+		if not th["spr"].visible:
+			th["spr"].visible = true
+			game.sfx.play("throw", -10.0)
 		var k: float = clampf(th["t"] / th["dur"], 0.0, 1.0)
 		var p: Vector2 = th["from"].lerp(th["to"], k)
 		var zz: float = lerpf(hero.z + m(1.5), height_at(th["to"]), k) + sin(k * PI) * m(3.5)
@@ -3301,7 +3311,7 @@ func _draw_cross() -> void:
 ## zerreler, hedefte titreyen nokta. Gece belirginleşir, atışta seker, şarjör
 ## değişirken namlu aşağı iner.
 func _draw_laser() -> void:
-	if not running or ending or not aim_active or skill_mode != "" or hero == null or not hero.alive() or hero.state != "ready":
+	if not running or ending or not aim_active or skill_mode != "" or hero == null or not hero.alive() or hero.state != "ready" or hero.th_t >= 0.0:
 		laser_init = false
 		return
 	var lp = hero.view.gun_point("lz")

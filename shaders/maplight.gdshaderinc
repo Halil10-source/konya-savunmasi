@@ -48,7 +48,7 @@ void map_light(vec2 foot, float ce, float se, out vec3 tint, out vec3 dir, out f
 // patlama / namlu ışıklarının ayak noktasındaki toplamı ve geldiği yön
 void fx_dir(vec2 p, float ce, float se, out vec3 col, out vec3 dir) {
 	float w0 = fx_fall(fx_l0, p); float w1 = fx_fall(fx_l1, p); float w2 = fx_fall(fx_l2, p); float w3 = fx_fall(fx_l3, p);
-	col = vec3(1.0, 0.6, 0.29) * (w0 + w1 + w2 + w3);
+	col = fx_col(fx_l0) * w0 + fx_col(fx_l1) * w1 + fx_col(fx_l2) * w2 + fx_col(fx_l3) * w3;
 	vec2 d = (fx_l0.xy - p) * w0 + (fx_l1.xy - p) * w1 + (fx_l2.xy - p) * w2 + (fx_l3.xy - p) * w3;
 	d = length(d) > 1e-3 ? normalize(d) : vec2(0.0);
 	dir = normalize(vec3(d.x, -d.y * se + 0.25, d.y * ce + 0.3));

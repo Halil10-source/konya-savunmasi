@@ -247,7 +247,7 @@ func _push_lights() -> void:
 		cur.append(Vector4(l["p"].x, l["p"].y, l["r"], float(l["e"]) * k * k))
 	lit = not cur.is_empty()
 	if cur.size() > LIGHT_MAX:
-		cur.sort_custom(func(a, b): return absf(a.w) * a.z > absf(b.w) * b.z)
+		cur.sort_custom(func(a, b): return absf(a.w * a.z) > absf(b.w * b.z))
 	for i in LIGHT_MAX:
 		RenderingServer.global_shader_parameter_set("fx_l%d" % i, cur[i] if i < cur.size() else Vector4(0, 0, 1, 0))
 

@@ -5,6 +5,7 @@ extends RefCounted
 
 const DIR := "res://assets/scenes/front/"
 const RAW := ["depth", "ground"]
+const BIN := ["depth", "ground", "snow"]      # içe aktarılmadan okunanlar
 const TEX := ["day", "night"]
 
 var _k := 0
@@ -17,7 +18,7 @@ static func exists(k: int) -> bool:
 
 
 static func path(k: int, map: String) -> String:
-	return DIR + "s%d/%s.%s" % [k, map, "bin" if RAW.has(map) else "webp"]
+	return DIR + "s%d/%s.%s" % [k, map, "bin" if BIN.has(map) else "webp"]
 
 
 ## Dört dokuyu arka planda hazırlamaya başlar.

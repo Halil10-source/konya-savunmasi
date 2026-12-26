@@ -136,6 +136,29 @@ def giant_step(r, i):
     return norm(trim(reverb(np.tanh(y * 0.5), ir(2.0, 1.8, r, STATION, 1700, 500), 0.38)))
 
 
+def flare(r):
+    """İşaret fişeği: kapağın çakılması, barutun parlaması, elden çıkıp uzaklaşan tıslama."""
+    d = 1.5; n = int(d * SR); t = np.arange(n) / SR; nz = r.standard_normal(n)
+    y = np.zeros(n)
+    add(y, bp(r.standard_normal(int(0.13 * SR)), 1800, 6500) * np.hanning(int(0.13 * SR)), 0.0, 0.7)
+    puff = np.exp(-np.clip(t - 0.12, 0, None) * 9) * (t > 0.12)
+    y += bp(nz, 260, 2600) * puff * 1.1
+    his = np.clip((t - 0.13) / 0.05, 0, 1) * np.exp(-np.clip(t - 0.25, 0, None) * 1.9)
+    y += bp(nz, 2300, 8200) * his * (0.75 + 0.35 * smooth_noise(n, 60, r)) * 0.55
+    for _ in range(26):
+        add(y, click(0.02, r, 1500, 7000, 0.003), r.uniform(0.15, d - 0.2) * SR, r.uniform(0.05, 0.22))
+    return norm(np.tanh(reverb(y, ir(0.9, 0.8, r, STATION[:3], 4200, 1200), 0.14)[:int((d + 0.3) * SR)]), 0.8)
+
+
+def flare_hiss(r):
+    """Yerde yanan fişek: kesik kesik cızırtı, çıtırtı; başı sonu yumuşak."""
+    d = 4.2; n = int(d * SR); t = np.arange(n) / SR; nz = r.standard_normal(n)
+    y = bp(nz, 2600, 7800) * np.clip(0.55 + 0.6 * smooth_noise(n, 22, r) + 0.25 * smooth_noise(n, 90, r), 0.05, 1.4) * 0.4 + bp(nz, 300, 900) * 0.12
+    for _ in range(70):
+        add(y, click(0.02, r, 1200, 7000, 0.003), r.uniform(0, d - 0.1) * SR, r.uniform(0.05, 0.35))
+    return norm(y * env_pts(n, [(0, 0), (0.5, 1), (3.0, 0.85), (d, 0)]), 0.7)
+
+
 if __name__ == "__main__":
     import sys
     want = sys.argv[1:]
@@ -149,4 +172,7 @@ if __name__ == "__main__":
     if not want or "dev" in want:
         for k in (1, 2, 3):
             save("giant_step", giant_step(R(910 + k), k), k)
+    if not want or "fisek" in want:
+        save("flare", flare(R(930)))
+        save("flare_hiss", flare_hiss(R(931)))
     print("özel gece sesleri tamam")

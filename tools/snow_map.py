@@ -1,0 +1,89 @@
+"""Kar haritası: derinlik görüntüsünden yukarı bakan, üstü açık yüzeyleri bulur ve karın oraya hangi sırayla tutunacağını
+0..255 yazar (yüksek değer önce örtülür). Shader (map_bg, weather.y) bu değeri kar kalınlığıyla eşikler.
+kullanım: python3 tools/snow_map.py [assets/scenes/front/s0 ...]   -> snow.bin (kayıplı webp, tek kanal)"""
+import json, os, sys, glob, io
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter, map_coordinates, label
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+
+
+def ss(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def fbm(x, y, f, r, oct=4):
+    o = np.zeros_like(x); w = 0
+    for k in range(oct):
+        g = r.random((128, 128)).astype(np.float32); s = 0.55 ** k
+        o += s * map_coordinates(g, [(y * f) % 128, (x * f) % 128], order=1, mode="grid-wrap"); w += s; f *= 2.1
+    o /= w
+    return (o - o.mean()) / o.std()
+
+
+def one(d):
+    J = json.load(open(d + "/front.json")); I = J["iso"]
+    im = np.asarray(Image.open(d + "/depth.bin").convert("RGB")).astype(np.float32)
+    D = (im[..., 0] * 256 + im[..., 1]) / 65535 * (I["dmax"] - I["dmin"]) + I["dmin"]
+    H, W = D.shape; sc = I["scale"]
+    ce, se = np.cos(np.radians(I["elev_deg"])), np.sin(np.radians(I["elev_deg"]))
+    sx = I["sx0"] + (np.arange(W, dtype=np.float32) + 0.5) / sc
+    sy = (I["sy0"] + (np.arange(H, dtype=np.float32) + 0.5) / sc)[:, None]
+    v = se * sy - ce * D; h = -(ce * sy + se * D)
+    # yüzey eğimi: iki yandan küçük olan fark (kenarda taşmaz)
+    Ds = gaussian_filter(D, 0.7)
+    def grad(a, ax):
+        f = np.diff(a, axis=ax, append=np.take(a, [-1], axis=ax)) * sc; b = np.roll(f, 1, axis=ax)
+        return np.where(np.abs(f) < np.abs(b), f, b)
+    wx, wy = grad(Ds, 1), -grad(Ds, 0)      # dw/dx, dw/dy_yukarı (w = -D)
+    n = np.stack([wx, wy, np.ones_like(wx)]); n /= np.linalg.norm(n, axis=0)
+    up = ce * n[1] + se * n[2]
+    # üstü kapalı mı: aynı düşey çizgide yukarı doğru yürü, orada bir yüzey var mı
+    cov = np.zeros((H, W), np.float32)
+    for dh in np.arange(16, 230, 3.0):
+        k = int(round(dh * ce * sc))
+        q = np.full_like(D, 1e9); q[k:] = D[:H - k]
+        cov = np.maximum(cov, (np.abs(q - (D - dh * se)) < 5.0) & (dh > 18))
+    cov = gaussian_filter(cov.astype(np.float32), 2.5)
+    r = np.random.default_rng(7)
+    X = np.broadcast_to(sx, D.shape).astype(np.float32); V = v.astype(np.float32)
+    lo, hi = fbm(X, V, 0.011, r), fbm(X, V, 0.11, r, 3)
+    h2 = gaussian_filter(h, 2.5); hollow = np.clip((gaussian_filter(h, 8) - h2) / 3.0, -1, 1)      # ince çatlak sayılmaz
+    flat = gaussian_filter(ss(0.60, 0.93, up), 0.8)
+    # içeride kalan yerler: bina pencerelerinden görünen döşemeler ve tramvayın içi
+    rot = np.radians(I["rot_deg"]); A = 0.70710678
+    wxx, wyy = (X + V) * A, (V - X) * A
+    lx, ly = wxx * np.cos(rot) + wyy * np.sin(rot), -wxx * np.sin(rot) + wyy * np.cos(rot)
+    far = (flat > 0.3) & (ly < -335)
+    lab, k = label(far); area = np.bincount(lab.ravel())
+    flat = np.where(far & (area[lab] < 9000), 0, flat)
+    tram = [o["c"] for o in J["obstacles"] if o["kind"] == "circle" and abs(o["c"][1] + 268) < 6]
+    if tram:
+        x0, x1 = min(c[0] for c in tram) - 60, max(c[0] for c in tram) + 60
+        flat = np.where((lx > x0) & (lx < x1) & (np.abs(ly + 268) < 48) & (h > 6) & (h < 118), 0, flat)
+    drift = np.clip(gaussian_filter(1 - flat, 9) * 1.4, 0, 0.8) * flat
+    F = 0.57 + 0.13 * lo + 0.055 * hi + 0.12 * hollow + 0.20 * drift
+    F *= flat * (1 - ss(0.15, 0.6, cov))
+    # ateş varilinin çevresi ve kahramanla ekibin gezindiği yer erir, çiğnenir
+    for (gx, gy, z, rad, k) in [(-110, -14, 0, 62, 1.0)] + [(p["p"][0], p["p"][1], p["p"][2], 26, 0.55) for p in J["posts"]] + [(*J["hero"], 34, 0.7)] + [(*q["p"], 64, 0.9) for q in J["nests"]]:
+        u0, v0 = [t for t in iso(gx, gy, rot)]
+        dd = np.hypot(X - u0, V - v0) / rad
+        F -= k * (1 - ss(0.55, 1.15, dd + 0.10 * hi)) * (np.abs(h - z) < 40)
+    F = gaussian_filter(np.clip(F, 0, 1), 0.7)
+    out = Image.fromarray((F * 255 + 0.5).astype(np.uint8))
+    b = io.BytesIO(); out.convert("RGB").save(b, "WEBP", quality=82, method=6)
+    open(d + "/snow.bin", "wb").write(b.getvalue())
+    print(os.path.basename(d), "yukarı bakan %.0f%%" % (100 * flat.mean()), "kapalı %.1f%%" % (100 * (cov > 0.5).mean()), len(b.getvalue()) // 1024, "KB")
+    return F
+
+
+def iso(x, y, rot):
+    c, s, A = np.cos(rot), np.sin(rot), 0.70710678
+    return x * (c - s) * A - y * (s + c) * A, x * (c + s) * A + y * (c - s) * A
+
+
+if __name__ == "__main__":
+    for d in sys.argv[1:] or sorted(glob.glob(os.path.join(ROOT, "assets/scenes/front/s?"))):
+        one(d.rstrip("/"))

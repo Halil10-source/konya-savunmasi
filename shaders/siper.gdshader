@@ -54,5 +54,14 @@ void fragment() {
 		vec3 n = wx_night(nc, col.rgb) + col.rgb * fx_light(cpos);
 		col = vec4(mix(col.rgb, n, night_amount), mix(col.a, nt.a * vmod, night_amount));
 	}
+	if (weather.y > 0.001 && col.a > 0.4) {      // kar: üst kenarlar, çuval sırtları
+		vec2 px = TEXTURE_PIXEL_SIZE;
+		vec3 base = texture(TEXTURE, UV).rgb;
+		float edge = (1.0 - texture(TEXTURE, UV - vec2(0.0, px.y * 3.0)).a) * 0.75 + (1.0 - texture(TEXTURE, UV - vec2(0.0, px.y * 8.0)).a) * 0.45;
+		float back = smoothstep(0.03, 0.15, lum(base) - lum(textureLod(TEXTURE, UV, 3.5).rgb));
+		float s = smoothstep(0.95 - weather.y * 0.8, 1.15 - weather.y * 0.6, edge + back * 0.55 + 0.35 * tl_fbm4(cpos * 0.12));
+		float e = clamp(lum(col.rgb) / max(lum(base), 0.05), 0.12, 0.75);
+		col.rgb = mix(col.rgb, vec3(0.80, 0.85, 0.94) * e, s * 0.9);
+	}
 	COLOR = col;
 }

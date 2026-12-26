@@ -43,6 +43,8 @@
   "explosion": 2,
   "explosion_small": 3,
   "flame": 3,
+  "flare": 1,
+  "flare_hiss": 1,
   "flashlight": 1,
   "furnace_open": 1,
   "gate": 2,

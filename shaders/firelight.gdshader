@@ -11,6 +11,7 @@ global uniform vec4 iso_params;
 uniform vec3 src = vec3(0.0);   // ışığın yeri: tuval x, yerde izleyiciye doğru v, yükseklik
 uniform float reach = 90.0;     // yarı şiddet uzaklığı (px)
 uniform float power = 1.0;
+uniform vec3 tint = vec3(1.0, 0.41, 0.115);   // ateş; işaret fişeğinde kızıl
 
 varying vec2 cpos;
 
@@ -44,7 +45,7 @@ void fragment() {
 	att *= smoothstep(1.0, 0.55, e.x) * smoothstep(1.0, 0.55, e.y);
 	vec3 alb = texture(map_day, uv).rgb;
 	alb = alb / (1.0 + 0.9 * max(alb.r, max(alb.g, alb.b)));      // açık renkli yüzler patlamasın
-	vec3 c = (alb * 1.45 + 0.012) * vec3(1.0, 0.41, 0.115) * power * att;
+	vec3 c = (alb * 1.45 + 0.012) * tint * power * att;
 	c = c / (1.0 + 0.55 * c.r);
 	COLOR = vec4(c, 1.0);
 }

@@ -1,10 +1,12 @@
 // Haritanın gündüz ve gece render'ları arasında geçiş.
 shader_type canvas_item;
-global uniform sampler2D map_night;
+global uniform sampler2D map_night : filter_linear_mipmap;
 global uniform float night_amount;
 global uniform vec4 map_rect;
 #include "res://shaders/weather.gdshaderinc"
 #include "res://shaders/fxlight.gdshaderinc"
+// tools/snow_map.py: karın tutunma sırası (yukarı bakan, üstü açık yüzeyler; oyuklar ve duvar dipleri önce dolar)
+uniform sampler2D snow_map : filter_linear, hint_default_black;
 
 void fragment() {
 	vec4 d = texture(TEXTURE, UV);
@@ -14,4 +16,30 @@ void fragment() {
 	n.rgb += (d.rgb * 1.15 + 0.03) * fx_light_map(map_rect.xy + UV * map_rect.zw);
 	COLOR = mix(d, n, night_amount);
 	COLOR.rgb = wx_ground(COLOR.rgb, UV, TIME);
+	if (weather.y > 0.001) {
+		float f = texture(snow_map, UV).r;
+		float th = 1.02 - weather.y;
+		float s = smoothstep(th - 0.08, th + 0.13, f);
+		if (s > 0.002) {
+			// örtünün aldığı ışık: çevrenin gece/gündüz oranı; karın kendi rengi soğuk beyaz
+			const vec3 LW = vec3(0.3, 0.59, 0.11);
+			// (gündüz dokusu bu çizimde kademesiz okunur: ortalama elle alınır, çatlaklar örtüde parlamasın)
+			vec2 q = TEXTURE_PIXEL_SIZE * 11.0;
+			vec3 dl = (texture(TEXTURE, UV + q * vec2(1.0, 0.3)).rgb + texture(TEXTURE, UV + q * vec2(-0.9, 0.5)).rgb + texture(TEXTURE, UV + q * vec2(0.2, -1.0)).rgb
+				+ texture(TEXTURE, UV + q * vec2(-0.5, -0.7)).rgb + texture(TEXTURE, UV + q * vec2(0.5, 1.1)).rgb) * 0.2;
+			dl = max(dl, vec3(0.16));
+			vec3 nl = wx_night(textureLod(map_night, UV, 4.0).rgb, dl);
+			vec3 fl = fx_light_map(map_rect.xy + UV * map_rect.zw);
+			vec3 e = nl / (dot(dl, LW) + 0.06);
+			e = mix(vec3(dot(e, LW)), e, 0.7);
+			e = min(e, vec3(0.46) + e * 0.22) + fl;
+			vec3 sn = vec3(0.80, 0.85, 0.94) * mix(vec3(0.82), e, night_amount) + vec3(0.010, 0.013, 0.020);
+			// örtünün kendi kabartısı: kalınlaşan yere doğru aydınlık, kenarı ince ve kirli
+			vec2 px = 1.6 / vec2(textureSize(snow_map, 0));
+			float r = f - texture(snow_map, UV + vec2(px.x, -px.y) * 1.5).r;
+			sn *= clamp(1.0 + r * 1.3, 0.80, 1.10) * (0.95 + 0.10 * wx_hash(floor(UV * vec2(2592.0, 1396.0) * 0.5)));
+			vec3 slush = COLOR.rgb * 0.72 + sn * 0.18;
+			COLOR.rgb = mix(COLOR.rgb, mix(slush, sn, smoothstep(0.35, 0.9, s)), s);
+		}
+	}
 }

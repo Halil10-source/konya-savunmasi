@@ -129,7 +129,7 @@ func _sight(d, dt: float) -> void:
 	var v = d.view
 	var on := false
 	if d.is_hero:
-		if f.laser_init and f.reload_t <= 0.0:
+		if f.laser_init and f.reload_t <= 0.0 and d.th_t < 0.0:
 			v.aim_p = f.laser_end
 			on = true
 	elif d.target != null and d.reload_t <= 0.0:
@@ -254,11 +254,33 @@ func _hold(e: float, n: float) -> float:
 
 
 # ---------------------------------------------------------------- kahraman
+const THROW_T := [0.0, 0.17, 0.31, 0.40, 0.46, 0.60, 0.76]
+const THROW_REL := 0.45      # elden çıktığı an
+const THROW_END := 0.92
+
+
+## Elle atış hareketini başlatır; elden çıkana kadar geçecek süreyi verir.
+func hurl(d, to: Vector2) -> float:
+	if d == null or d.view == null or not d.view.has("throw"):
+		return 0.0
+	d.th_t = 0.0
+	d.th_a = clampf((to - d.pos).angle(), -1.15, 1.15)
+	return THROW_REL
+
+
 func _hero(d, dt: float) -> void:
 	var v = d.view
 	var a := _deg(d)
 	d.st_t -= dt
 	d.fl_cd -= dt
+	if d.th_t >= 0.0:
+		d.th_t += dt
+		d.view.aim_k = 0.0
+		if d.th_t < THROW_END:
+			v.pose("throw", frame_at(THROW_T, d.th_t), rad_to_deg(d.th_a), 0.05)
+			return
+		d.th_t = -1.0
+		d.up = 1.0
 	var rt: float = f.reload_t
 	if rt > 0.0:
 		if d.st != "reload":

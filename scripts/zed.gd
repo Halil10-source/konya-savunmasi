@@ -56,6 +56,7 @@ func begin(z) -> void:
 	if z.kind != "boss":
 		v.set_size_k(rng.randf_range(0.93, 1.07))
 	v.param("min_light", 0.3)
+	v.param("sat", 0.98)
 	z.yaw_off = rng.randf_range(-13.0, 13.0)
 	z.surge = float(SURGE.get(z.sheet, 0.1)) * rng.randf_range(0.7, 1.25)
 	z.hammer = z.kind in HAMMER or rng.randf() < 0.3

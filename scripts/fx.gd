@@ -475,6 +475,28 @@ func thin(w: float) -> Vector2:
 	return Vector2(k, w / k)
 
 
+var prof_tex: Texture2D
+
+
+## Çizgilere yumuşak kenar: enine profil dokusu (kenarda saydam). Çizgi basamaklı görünmez.
+func soft_line(l: Line2D) -> void:
+	if prof_tex == null:
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.55), Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+		g.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
+		var t := GradientTexture2D.new()
+		t.width = 4
+		t.height = 32
+		t.fill_from = Vector2(0, 0)
+		t.fill_to = Vector2(0, 1)
+		t.gradient = g
+		prof_tex = t
+	l.texture = prof_tex
+	l.texture_mode = Line2D.LINE_TEXTURE_STRETCH
+	l.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	l.width *= 1.9
+
+
 func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), wide := 1.0, chance := 1.0) -> void:
 	# iz mermisi: gerçek fişek izi gibi ince, kısa bir ışık çizgisi; hızla akar, kuyruğu söner
 	if chance < 1.0 and randf() > chance:
@@ -500,6 +522,7 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 	g.colors = PackedColorArray([Color(col.r, col.g * 0.6, col.b * 0.4, 0), Color(col.r, col.g, col.b, col.a * 0.7), Color(1, 0.98, 0.92, 1.0)])
 	g.offsets = PackedFloat32Array([0.0, 0.75, 1.0])
 	l.gradient = g
+	soft_line(l)
 	top_layer.add_child(l)
 	# çok hafif sıcak hale (yalnız gece belirgin)
 	var gl := Line2D.new()
@@ -511,6 +534,7 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 	var gg := Gradient.new()
 	gg.colors = PackedColorArray([Color(1, 0.5, 0.2, 0), Color(1, 0.62, 0.28, 0.12 + 0.2 * night)])
 	gl.gradient = gg
+	soft_line(gl)
 	top_layer.add_child(gl)
 	var tl := clampf(dl / 1250.0, 0.045, 0.1)
 	var tw := l.create_tween()
@@ -1095,7 +1119,7 @@ func flicker(root: Node2D, t: float) -> void:
 		root.get_meta("glow").modulate.a = 0.34 * k
 
 
-## Yerde yanan işaret fişeği: karton gövde, akkor uç, ucundan fışkıran kıvılcım, kızıla boyanmış duman.
+## İşaret fişeği (flares.gd): karton gövde, akkor uç, ucundan fışkıran kıvılcım, kızıla boyanmış duman, hâle.
 func flare(pos: Vector2, z: int, size := 1.0) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
@@ -1104,18 +1128,25 @@ func flare(pos: Vector2, z: int, size := 1.0) -> Node2D:
 	var body := Node2D.new()
 	body.z_index = z
 	body.z_as_relative = false
+	body.set_meta("lit", true)
 	body.draw.connect(func():
 		var n := Vector2(-ax.y, ax.x)
-		var ln := 15.0 * size
-		body.draw_line(Vector2(1, 2.6), ax * ln + Vector2(1, 2.6), Color(0, 0, 0, 0.45), 4.0 * size, true)
-		body.draw_line(ax * 2.0, ax * ln, Color(0.30, 0.035, 0.025), 3.4 * size, true)
-		body.draw_line(ax * 2.0 - n * 0.9 * size, ax * ln - n * 0.9 * size, Color(0.75, 0.16, 0.10), 0.9 * size, true)
-		body.draw_line(ax * ln * 0.62, ax * ln * 0.74, Color(0.55, 0.50, 0.42), 3.5 * size, true)
-		body.draw_line(Vector2.ZERO, ax * 3.2 * size, Color(0.05, 0.035, 0.03), 3.5 * size, true))
+		var ln := 13.0 * size
+		var on: bool = body.get_meta("lit")
+		body.draw_line(Vector2(1, 2.4), ax * ln + Vector2(1, 2.4), Color(0, 0, 0, 0.4), 3.2 * size, true)
+		body.draw_line(ax * 2.0, ax * ln, Color(0.30, 0.035, 0.025) if on else Color(0.17, 0.05, 0.04), 2.9 * size, true)
+		body.draw_line(ax * 2.0 - n * 0.8 * size, ax * ln - n * 0.8 * size, Color(0.75, 0.16, 0.10) if on else Color(0.30, 0.11, 0.09), 0.8 * size, true)
+		body.draw_line(ax * ln * 0.62, ax * ln * 0.74, Color(0.55, 0.50, 0.42) if on else Color(0.3, 0.27, 0.23), 3.0 * size, true)
+		body.draw_line(Vector2.ZERO, ax * (3.2 if on else 5.5) * size, Color(0.05, 0.035, 0.03), 3.0 * size, true)
+		if on:
+			body.draw_circle(-ax * 1.5, 2.6 * size, Color(1, 0.55, 0.42, 0.9), true, -1.0, true)
+			body.draw_circle(-ax * 1.7, 1.6 * size, Color(1, 0.97, 0.93), true, -1.0, true))
 	root.add_child(body)
+	root.set_meta("body", body)
+	var sparks: Array = []
 	for k in 2:      # kısa parlak püskürtü ve uzağa sıçrayan seyrek kıvılcım
 		var p := CPUParticles2D.new()
-		p.z_index = z + 2
+		p.z_index = 3982
 		p.z_as_relative = false
 		p.amount = maxi(4, int([16, 7][k] * q))
 		p.lifetime = [0.26, 0.8][k]
@@ -1132,12 +1163,13 @@ func flare(pos: Vector2, z: int, size := 1.0) -> Node2D:
 		p.color_ramp = _grad([Color(1, 0.95, 0.88, 1), Color(1, 0.35, 0.22, 0.9), Color(0.9, 0.08, 0.03, 0)], [0.0, 0.4, 1.0])
 		p.material = add_mat
 		root.add_child(p)
+		sparks.append(p)
+	root.set_meta("sparks", sparks)
 	var sm := CPUParticles2D.new()
-	sm.z_index = z + 1
+	sm.z_index = 3981
 	sm.z_as_relative = false
-	sm.amount = maxi(5, int(12 * q))
+	sm.amount = maxi(5, int(13 * q))
 	sm.lifetime = 3.2
-	sm.preprocess = 3.0
 	sm.texture = soft_tex
 	sm.position = Vector2(2, -4) * size
 	sm.direction = Vector2(0.25, -1)
@@ -1152,9 +1184,82 @@ func flare(pos: Vector2, z: int, size := 1.0) -> Node2D:
 	var ss := Curve.new()
 	ss.add_point(Vector2(0, 0.3)); ss.add_point(Vector2(1, 1.9))
 	sm.scale_amount_curve = ss
-	sm.color_ramp = _grad([Color(0.95, 0.2, 0.14, 0), Color(0.85, 0.17, 0.12, 0.5), Color(0.36, 0.1, 0.09, 0.34), Color(0.12, 0.1, 0.1, 0)], [0.0, 0.08, 0.45, 1.0])
+	sm.color_ramp = _grad([Color(1.0, 0.42, 0.34, 0), Color(1.0, 0.36, 0.28, 0.62), Color(0.62, 0.25, 0.22, 0.42), Color(0.30, 0.24, 0.24, 0)], [0.0, 0.07, 0.42, 1.0])
 	root.add_child(sm)
+	root.set_meta("smoke", sm)
+	var gl: Array = []
+	for e in [[Color(1.0, 0.1, 0.05), Vector2(1.15, 0.74), 0.24], [Color(1.0, 0.62, 0.5), Vector2(0.24, 0.20), 1.0]]:
+		var g := Sprite2D.new()
+		g.texture = glow_tex
+		g.z_index = 3983
+		g.z_as_relative = false
+		g.material = add_mat
+		g.modulate = Color(e[0], 0.0)
+		g.scale = e[1] * size
+		root.add_child(g)
+		gl.append([g, e[2]])
+	root.set_meta("glow", gl)
 	return root
+
+
+## Yere oturdu: artık haritadaki sırasına girer, ışığı yolu ve yakındaki yüzleri gerçekten aydınlatır.
+func flare_rest(root: Node2D, z: int, at: Vector3) -> void:
+	root.get_meta("body").z_index = z
+	root.get_meta("smoke").z_index = z + 1
+	for p in root.get_meta("sparks"):
+		p.z_index = z + 2
+	if white_tex == null:
+		var im := Image.create(4, 4, false, Image.FORMAT_L8)
+		im.fill(Color.WHITE)
+		white_tex = ImageTexture.create_from_image(im)
+	var ls := Sprite2D.new()
+	var lm := ShaderMaterial.new()
+	lm.shader = FIRELIGHT
+	lm.set_shader_parameter("src", Vector3(root.position.x, (root.position.y + at.z * iso.ce) / iso.se + 4.0, at.z + 13.0))
+	lm.set_shader_parameter("reach", 74.0)
+	lm.set_shader_parameter("tint", Vector3(1.0, 0.075, 0.04))
+	lm.set_shader_parameter("power", 0.0)
+	ls.texture = white_tex
+	ls.material = lm
+	ls.scale = Vector2(74.0 * 3.9, 74.0 * 2.75) / 4.0
+	ls.z_index = -4090
+	ls.z_as_relative = false
+	root.add_child(ls)
+	root.set_meta("bake", ls)
+	root.set_meta("light", lm)
+	_bake_light(root, 1.7)
+
+
+## k: yanma gücü (0..1). Her karede çağrılır: titreme, hâle, haritaya ve karakterlere vuran kızıl ışık.
+func flare_power(root: Node2D, k: float) -> void:
+	var j := k * randf_range(0.74, 1.08)
+	for e in root.get_meta("glow"):
+		e[0].modulate.a = float(e[1]) * j * night
+	for p in root.get_meta("sparks"):
+		p.emitting = k > 0.22
+	if root.has_meta("light"):
+		root.get_meta("light").set_shader_parameter("power", j)
+	boom.steady.append(Vector4(root.position.x, root.position.y, -165.0, -0.62 * j))
+
+
+## Söndü: ışık yok, ucu kararmış sopa bir süre ince ince tüter.
+func flare_out(root: Node2D) -> void:
+	for e in root.get_meta("glow"):
+		e[0].visible = false
+	for p in root.get_meta("sparks"):
+		p.emitting = false
+	if root.has_meta("light"):
+		root.get_meta("light").set_shader_parameter("power", 0.0)
+	var body: Node2D = root.get_meta("body")
+	body.set_meta("lit", false)
+	body.queue_redraw()
+	var sm: CPUParticles2D = root.get_meta("smoke")
+	sm.color_ramp = _grad([Color(0.5, 0.48, 0.47, 0), Color(0.5, 0.48, 0.47, 0.2), Color(0.4, 0.4, 0.4, 0.1), Color(0.3, 0.3, 0.3, 0)], [0.0, 0.1, 0.5, 1.0])
+	sm.scale_amount_min = 0.12
+	sm.scale_amount_max = 0.26
+	var tw := root.create_tween()
+	tw.tween_interval(9.0)
+	tw.tween_callback(func(): sm.emitting = false)
 
 
 ## Alev makinesinin püskürttüğü alev: atıcı başına tek sprite, ateş kesilince söner.
@@ -1213,6 +1318,33 @@ func lamp_glow(pos: Vector2, cold: bool) -> Sprite2D:
 
 
 # ------------------------------------------------------------------ yazı ve sarsıntı
+## İsabet işareti: vurulan yerde açılıp sönen dört ince çizgi (kafa kızıl, ağır isabet turuncu, zırh gri). Sahneye yazı yazılmaz.
+var _tick_t := 0
+
+
+func tick(pos: Vector2, col: Color, size := 1.0) -> void:
+	var ms := Time.get_ticks_msec()
+	if ms - _tick_t < 50:
+		return
+	_tick_t = ms
+	var n := Node2D.new()
+	n.position = pos
+	n.z_index = 4000
+	n.z_as_relative = false
+	n.draw.connect(func():
+		for a in 4:
+			var u := Vector2.from_angle(PI * 0.25 + a * PI * 0.5)
+			n.draw_line(u * 4.6, u * 9.4, Color(0, 0, 0, 0.45), 2.0, true)
+			n.draw_line(u * 5.0, u * 9.0, Color(1, 1, 1), 0.9, true))
+	n.modulate = Color(col, 0.95)
+	n.scale = Vector2.ONE * size * 0.72
+	top_layer.add_child(n)
+	var tw := n.create_tween()
+	tw.tween_property(n, "scale", Vector2.ONE * size, 0.07)
+	tw.tween_property(n, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(n.queue_free)
+
+
 func popup(pos: Vector2, text: String, col: Color, size := 18, rise := 40.0) -> void:
 	var l := Label.new()
 	l.text = text

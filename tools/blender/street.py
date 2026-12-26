@@ -717,9 +717,7 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
     for y in (-5.6, 0.6, 5.2):
         raw_box(-7.15, y, ZT, 0.07, 0.07, 2.5, MAT["timber"])
     # araçlar ve dükkânlar çoktan yanıp sönmüş: yangın yalnız oyunda olunca (molotof, patlama, kamyon) çıkar
-    # işaret fişeği: yolun ortasında kırmızı ışık
-    LIGHTS.append((m(7.2), m(-3.0), m(0.35), (1.0, 0.07, 0.04), 260, "flare"))
-    FXP.append({"kind": "flare", "p": [m(7.2), m(-3.0), m(-0.08)], "s": 1.0})
+    # işaret fişeğini oyunda kahraman atar (scripts/flares.gd): haritada sabit kırmızı ışık yok
 
 
 def blood_stain(x, y, z, r, a, sd):

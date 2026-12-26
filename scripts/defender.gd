@@ -60,6 +60,8 @@ var bleed := 0.0         # düştü: arkadaşının yetişmesi için kalan süre
 var saved_t := 0.0
 var saved := false       # düştü ama kurtarıldı
 var aided := -99.0
+var th_t := -1.0         # elle atış (kahraman): başlayalı geçen süre, -1: yok
+var th_a := 0.0
 var win := {}            # zafer sahnesindeki hâli
 
 

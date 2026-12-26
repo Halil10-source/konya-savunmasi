@@ -136,6 +136,18 @@ def crew_clips(ch):
     # --- yüksek siper
     dh = add_pose(duck, {"pel.dz": 0.12})
     mid = lerp_pose(duck, aimh, 0.5); mid = add_pose(mid, {"gun.z": -0.05, "gun.p": 5, "pel.x": 5, "spine_01.x": 4, "gaze.p": -6})
+    if ch.name.startswith("hero"):
+        # --- elle atış (bomba, molotof, işaret fişeği): silah sol elde aşağı iner, pimi çeker, gerilir, savurur, toparlanır
+        R_ = lambda x, y, z: {"rh.grip": -1, "rh.free": 1, "rh.x": x, "rh.y": y, "rh.z": z}
+        lo = dict(add_pose(aim, {"gun.p": 46, "gun.w": 26, "gun.z": -0.2, "gun.x": 0.05, "gaze.r": 7}), **{"lh.out": 0.05})
+        t0 = dict(add_pose(lo, {"pel.dz": 0.1, "gaze.p": 14}), **R_(-0.02, -0.30, 1.06)); t0.update({"rh.out": 0.35})
+        t1 = dict(add_pose(lo, {"pel.dz": 0.26, "pel.x": -10, "pel.dy": 0.07, "spine_01.x": -6, "spine_02.x": -9, "spine_03.x": -10, "spine_02.z": -14, "spine_03.z": -16, "gaze.p": -8, "clavicle_r.y": 6}), **R_(-0.46, 0.33, 1.56))
+        t1.update({"rh.out": 0.6, "rh.up": 0.7})
+        t2 = dict(add_pose(lo, {"pel.dz": 0.27, "pel.dy": -0.07, "spine_01.x": 3, "spine_02.x": 4, "spine_03.x": 5, "spine_02.z": 17, "spine_03.z": 18, "pel.z": 14, "gaze.p": -4}), **R_(-0.2, -0.42, 1.84))
+        t2.update({"rh.out": 0.4, "rh.up": 0.9})
+        t3 = dict(add_pose(lo, {"pel.dz": 0.16, "pel.dy": -0.1, "spine_01.x": 9, "spine_02.x": 12, "spine_03.x": 12, "spine_02.z": 24, "spine_03.z": 26, "pel.z": 18, "gaze.p": -2}), **R_(0.12, -0.56, 0.98))
+        t3.update({"rh.out": 0.3})
+        out["throw"] = N([t0, lerp_pose(t0, t1, 0.55), t1, lerp_pose(t1, t2, 0.5), t2, t3, lerp_pose(t3, aim, 0.5)], dirs=[-60, -30, 0, 30, 60], cover="low", cell=1.12)
     if not ch.name.startswith("hero"):
         out["rise_hi"] = N([keys([(0, duck), (0.5, mid), (1, aimh)], t) for t in (0.17, 0.34, 0.52, 0.7, 0.87)], dirs=D7, cover="high")
         out["aim_hi"] = N([breathe(aimh, i / 4.0, 1.0) for i in range(4)], dirs=D7, loop=True, cover="high")
@@ -414,13 +426,25 @@ def z_attack(base, t, sd, both=False):
 
 def rag_clip(ch, P0, vel, dirs, seed, ts=(0.06, 0.16, 0.28, 0.42, 0.56, 0.72, 0.95, 1.5), pre=(), tag="r", center=0.0, **kw):
     rd = Ragdoll(ch.rig, seed, fat=1.0 + 0.5 * max(0.0, ch.s.get("weight", 0.5) - 0.5)); rd.tag = ch.name + "_" + tag
-    X = rd.run(P0, vel, dur=max(ts) + 0.02, **kw)
+    # emniyet: gövde havaya fırladıysa ya da sonunda yere inmediyse başka itişle yeniden dene
+    T = [rd.idx[q] for q in ("head", "neck", "shl", "shr", "hil", "hir")]; H = rd.rest["head"].z; best = None
+    for i, q in enumerate((1.0, 0.8, 1.2, 0.6, 1.35, 0.45, 0.3)):
+        X = rd.run(P0, {a: tuple(b * q for b in v) for a, v in vel.items()}, dur=max(ts) + 0.02, **kw)
+        end = X[-1][T, 2].max() / H; top = (X[:, T, 2].max() - X[0][T, 2].max()) / H
+        bad = max(0.0, end - 0.36) + max(0.0, top - 0.06)
+        if best is None or bad < best[0]:
+            best = (bad, X, q)
+        if bad <= 0:
+            break
+    if best[2] != 1.0 or best[0] > 0:
+        print("DUSUS", rd.tag, "itis x%.2f kusur %.2f" % (best[2], best[0]), flush=True)
+    X = best[1]
     n = len(X) - 1
     poses = [(p,) for p in pre]
     for t in ts:
         x = X[min(n, int(t * 240))].copy()
         poses.append((rd.to_pose(x, 30), Matrix(), True, 0.0) if kw.get("ground", 0) is None else (rd.to_pose(x, 30), Matrix(), False))
-    return dict(poses=poses, dirs=dirs)
+    return dict(poses=poses, dirs=dirs, cell=1.5)      # yere serilen gövde kare dışına taşmasın
 
 
 def blast_clip(ch, P0, back, seed):
@@ -445,7 +469,7 @@ def blast_clip(ch, P0, back, seed):
     Y = rd2.run(base, vel, dur=1.05, muscle=0.02, bounce=0.12, fric=0.4)
     for t in (0.05, 0.13, 0.24, 0.42, 1.0):
         poses.append((rd2.to_pose(Y[int(t * 240)], 34), Matrix(), False))
-    return dict(poses=poses, dirs=[90, 135, 180, 225, 270], ao_k=[0.25, 0.1, 0.06, 0.06, 0.1, 0.5, 1, 1, 1, 1, 1], cell=1.2)
+    return dict(poses=poses, dirs=[90, 135, 180, 225, 270], ao_k=[0.25, 0.1, 0.06, 0.06, 0.1, 0.5, 1, 1, 1, 1, 1], cell=1.8)
 
 
 def z_crawl(t, sd):
@@ -501,7 +525,7 @@ def zombie_clips(ch):
     seq = [(0, w0), (0.12, trip), (0.27, down), (0.42, add_pose(down, {"head.x": 6, "spine_03.x": 3})), (0.62, four), (0.82, half), (1.0, stand)]
     out["stumble"] = N([keys(seq, (i + 0.6) / 12.0) for i in range(12)], dirs=D3)
     # --- sürünme (bacaksız ya da ezilmiş)
-    out["crawl"] = N([z_crawl(i / 8.0, sd) for i in range(8)], dirs=[100, 140, 180, 220, 260], loop=True, meta={"stride": 0.46 / 0.6 * k})
+    out["crawl"] = N([z_crawl(i / 8.0, sd) for i in range(8)], dirs=[100, 140, 180, 220, 260], loop=True, cell=1.25, meta={"stride": 0.46 / 0.6 * k})
     # --- yanarak çırpınma
     gb = dict(g, L=max(0.45, g["L"]), st=0.55, lift=0.12, drag=0.0, lean=8, sway=11, twist=22, arms="claw", jerk=1.2, head=(-16, 0, 14), curl=20)
 

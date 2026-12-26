@@ -198,7 +198,8 @@ def sheet(name, files, out, K=0.0):
     Image.fromarray(temiz(ia[..., 0], ia[..., 1], ia[..., 3], ia[..., 2])).save(os.path.join(out, name + "_a.png"), compress_level=6)
     Image.fromarray(fi).save(os.path.join(out, name + "_f.png"), compress_level=6)
     names = list(PTS_CREW if crew else PTS_Z)
-    P0 = np.concatenate(pts_all)
+    k_ = max(q.shape[1] for q in pts_all)      # eski klipler dev noktaları (fx1..3) olmadan kaydedilmiş olabilir
+    P0 = np.concatenate([np.pad(q, ((0, 0), (0, k_ - q.shape[1]), (0, 0)), constant_values=9999.0) for q in pts_all])
     ix_ = [PT_NAMES.index(q) for q in names]
     if P0.shape[1] > len(PT_NAMES) and (P0[:, len(PT_NAMES)] < 9000).any():
         ix_ += range(len(PT_NAMES), P0.shape[1]); names += PTS_FX
