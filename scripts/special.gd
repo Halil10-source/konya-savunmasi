@@ -552,15 +552,15 @@ func _truck_drive(k: int, c: Vector2, dt: float) -> void:
 		if st < 2:
 			f.fx.dust(f.iso.screen(q, 2.0), f.iso.sort_z(q, 0.0) - 2, Color(0.36, 0.34, 0.32), 1.0, 1.3)
 		else:
-			f.fx.dust(f.iso.screen(q, 3.0), f.iso.sort_z(q, 0.0) + 3, Color(0.62, 0.62, 0.63), 0.9, 1.15)
+			f.fx.dust(f.iso.screen(q, 3.0), _tk_z(q, 85.0), Color(0.62, 0.62, 0.63), 0.9, 1.15)
 	if roll > 84.0 and st_t < float(tk_meta["t"][int(tk_meta["rest"]) - 1]):
 		for j in 2:
 			if f.rng.randf() < dt * 34.0:
 				var q2 := _tk_at(c, yaw, [3.1, 1.2, -3.2][f.rng.randi() % 3], f.rng.randf_range(1.2, 3.2))
-				f.fx.scrape(f.iso.screen(q2, 2.0), f.iso.sort_z(q2, 0.0) + 5, f.iso.screen(q2 - hd * 40.0, 0.0) - f.iso.screen(q2, 0.0))
+				f.fx.scrape(f.iso.screen(q2, 2.0), _tk_z(q2, 60.0), f.iso.screen(q2 - hd * 40.0, 0.0) - f.iso.screen(q2, 0.0))
 		if f.rng.randf() < dt * 14.0:
 			var q3 := _tk_at(c, yaw, f.rng.randf_range(-3.2, 3.0), f.rng.randf_range(1.2, 3.0))
-			f.fx.dust(f.iso.screen(q3, 3.0), f.iso.sort_z(q3, 0.0) + 5, Color(0.42, 0.38, 0.33), 0.9, 1.3)
+			f.fx.dust(f.iso.screen(q3, 3.0), _tk_z(q3, 95.0), Color(0.42, 0.38, 0.33), 0.9, 1.3)
 	_crush()
 	# önüne çıkanı ezer
 	for z in f.zombies:
@@ -604,11 +604,11 @@ func _truck_hit(c: Vector2, yaw: float) -> void:
 	f.fx.shake(7.0)
 	for j in 9:
 		var q := _tk_at(c, yaw, lerpf(-3.4, 3.3, j / 8.0), f.rng.randf_range(2.4, 3.4))
-		f.fx.dust(f.iso.screen(q, 5.0), f.iso.sort_z(q, 0.0) - 2, Color(0.42, 0.37, 0.31), 1.5, 2.0)
+		f.fx.dust(f.iso.screen(q, 5.0), _tk_z(q, 150.0, false), Color(0.42, 0.37, 0.31), 1.5, 2.0)
 	for j in 4:
 		var q := _tk_at(c, yaw, lerpf(-2.8, 3.2, j / 3.0), 1.0)
-		f.fx.dust(f.iso.screen(q, 3.0), f.iso.sort_z(q, 0.0) + 8, Color(0.42, 0.37, 0.31), 1.1, 1.5)
-		f.fx.debris(f.iso.screen(q, 10.0), f.iso.sort_z(q, 0.0) + 8, "metal", 1.2)
+		f.fx.dust(f.iso.screen(q, 3.0), _tk_z(q, 110.0), Color(0.42, 0.37, 0.31), 1.1, 1.5)
+		f.fx.debris(f.iso.screen(q, 10.0), _tk_z(q, 110.0), "metal", 1.2)
 	_glass(_tk_at(c, yaw, 3.2, 1.6))
 	_glass(_tk_at(c, yaw, 2.6, 2.0))
 	var hd := Vector2.from_angle(PI - deg_to_rad(yaw))
@@ -817,6 +817,17 @@ func _truck_fire(where: String, tongues: Array, z: float, last: float) -> void:
 	tk["nodes"].append(sm)
 
 
+## Toz ve kıvılcımın katmanı: yayıldığı bütün dilimlerin ya önünde ya arkasında durur, bulut dilim kenarında kesilmez.
+func _tk_z(p: Vector2, half: float, front := true) -> int:
+	var z: int = f.iso.sort_z(p, 0.0)
+	var x: float = f.iso.screen(p, 0.0).x
+	for c in tk["cols"]:
+		var x0: float = c.position.x + c.offset.x * c.scale.x
+		if c.visible and x0 < x + half and x0 + c.region_rect.size.x * c.scale.x > x - half:
+			z = maxi(z, c.z_index + 3) if front else mini(z, c.z_index - 4)
+	return z
+
+
 ## Kamyon dikey dilimler hâlinde çizilir, kabin tarafındaki dilimler kameraya daha yakındır. Alev dili altına girdiği
 ## dilimlerin hepsinin önünde durmalı; yoksa bir dilimin kenarında bıçakla kesilmiş gibi düz biter.
 ## Patlama ve yerdeki benzin (p verilir) kamyonun arkasındaysa yerinde kalır, gövde onu örter.
@@ -968,6 +979,9 @@ func hidden(z) -> bool:
 # ------------------------------------------------------------------ gara koşanlar
 func _runners(dt: float) -> void:
 	if run_st == 0:
+		# tramvay boşalırken ya da kamyon gelirken yola çıkmazlar: iki olay ve iki yazı üst üste binmesin
+		if kind in ["tramvay", "kamyon"] and ((st == 0 and f.t > at) or st in [1, 2] or (st == 3 and st_t < 7.0)):
+			return
 		if not (f.t > 6.0 + run_at or (f.t > 12.0 and f.plan_i >= f.plan.size() and f._alive_count() == 0)):
 			return
 		run_st = 1
