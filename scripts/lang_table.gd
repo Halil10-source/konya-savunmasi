@@ -11,6 +11,8 @@ var cache := {}
 var misses := {}
 var log_on := false
 var pct := RegEx.create_from_string("%(\\d+)")
+const ONE := {"days": "day", "nights": "night", "waves": "wave", "kills": "kill", "points": "point", "hits": "hit", "headshots": "headshot", "people": "person", "men": "man", "jobs": "job", "mines": "mine"}
+var ones := RegEx.create_from_string("(?<![\\d.,\\-])(1 (?:more )?)(days|nights|waves|kills|points|hits|headshots|people|men|jobs|mines)\\b")
 
 
 func load_table(d: Dictionary) -> void:
@@ -108,6 +110,8 @@ func _get_message(src: StringName, _ctx: StringName) -> StringName:
 	if c != null:
 		return c
 	var r := pct.sub(look(s), "$1%", true)      # %40 → 40%
+	for m in ones.search_all(r):      # 1 days → 1 day
+		r = r.replace(m.get_string(), m.get_string(1) + ONE[m.get_string(2)])
 	if cache.size() > CACHE:
 		cache.clear()
 	cache[s] = r

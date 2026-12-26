@@ -218,12 +218,17 @@ def split_boxes(boxes, extra=9000.0):
     """Değişen parçaları az alan kaplayan birkaç kutuda toplar. extra: ayrı bir render'ın sabit bedeli (px²)."""
     X, Y, W, HH = VIEW
     R = [fit_box([b], 12) for b in boxes if b[2] > X and b[3] > Y and b[0] < X + W and b[1] < Y + HH]
-    uni = lambda a, b: (min(a[0], b[0]), min(a[1], b[1]), max(a[0] + a[2], b[0] + b[2]) - min(a[0], b[0]), max(a[1] + a[3], b[1] + b[3]) - min(a[1], b[1]))
-    while len(R) > 1:
-        g, i, j = min((uni(R[i], R[j])[2] * uni(R[i], R[j])[3] - R[i][2] * R[i][3] - R[j][2] * R[j][3], i, j) for i in range(len(R)) for j in range(i))
-        if g > extra:
+    B = np.array([(x, y, x + w, y + h) for x, y, w, h in R], np.float64).reshape(-1, 4)
+    while len(B) > 1:
+        ar = (B[:, 2] - B[:, 0]) * (B[:, 3] - B[:, 1])
+        lo = np.minimum(B[:, None, :2], B[None, :, :2]); hi = np.maximum(B[:, None, 2:], B[None, :, 2:])
+        g = (hi - lo).prod(-1) - ar[:, None] - ar[None, :]
+        g[np.triu_indices(len(B))] = np.inf          # j < i
+        i, j = np.unravel_index(np.argmin(g), g.shape)
+        if g[i, j] > extra:
             break
-        u = uni(R[i], R[j]); R = [r for n, r in enumerate(R) if n not in (i, j)] + [u]
+        u = np.concatenate([lo[i, j], hi[i, j]]); B = np.vstack([np.delete(B, (i, j), 0), u])
+    R = [(x0, y0, x1 - x0, y1 - y0) for x0, y0, x1, y1 in B.tolist()]
     return R
 
 
