@@ -1034,6 +1034,7 @@ const LINES := {
 		[16, 19, "Bu levhayı kurşun delmez."], [17, 21, "Kaynak soğusun, ötekine geçeriz."], [20, 22, "Vagon kancasını bir daha yokla."],
 		[23, 23, "Basınç yükseliyor, gözün ibrede olsun."], [24, 24, "Her şey hazır, son bir kontrol."], [24, 24, "Yağını tamamla, bu gece gidiyoruz."],
 		[1, 23, "Şu cıvatayı tut!"], [1, 23, "Az kaldı, bir vuruş daha."]],
+	"silahhane": [[0, 24, "Namluyu iyice silmek lazım."], [0, 24, "Şarjör yayı gevşemiş."], [0, 24, "Bu tüfek bu gece de dayanır."]],
 	"work": [[0, 24, "Anahtarı uzat!"], [0, 24, "Şu cıvatayı tut!"], [0, 24, "Az kaldı, bir vuruş daha."]],
 	"sit": [[0, 24, "Biraz soluklanayım."], [0, 24, "Ayaklarım su topladı."]],
 	"hurt": [[0, 24, "Bacağım hâlâ zonkluyor."], [0, 24, "Sargıyı akşama değiştirelim."]],
@@ -1049,8 +1050,11 @@ func _lines(p: Dictionary, kind: String) -> Array:
 	var night := int(game.state["night"])
 	var out := []
 	for l: Array in LINES["yalniz" if people.size() < 2 else kind]:
-		if step >= int(l[0]) and step <= int(l[1]):
-			out.append(l[2])
+		if step < int(l[0]) or step > int(l[1]):
+			continue
+		if String(l[2]).ends_with("!") and _listener(p, 220.0).is_empty():      # emir ancak yanında biri varken
+			continue
+		out.append(l[2])
 	if people.size() > 1:
 		if kind == "talk":
 			if night > 1 and game.bar_frac() < 0.55:
@@ -1132,7 +1136,7 @@ func _work(p: Dictionary, delta: float) -> void:
 			if p["place"] == "mezar":
 				_say(p, "mezar")
 			elif role in ["hammer", "weld", "wrench"]:
-				_say(p, "tren" if p["place"] == "tren" else "work")
+				_say(p, p["place"] if p["place"] in ["tren", "silahhane"] else "work")
 			elif role == "talk" and not _listener(p).is_empty():
 				_say(p, "talk")
 			elif role == "sit":
@@ -1140,9 +1144,9 @@ func _work(p: Dictionary, delta: float) -> void:
 
 
 ## Yanında (2 m) durup kendisini dinleyebilecek biri.
-func _listener(p: Dictionary) -> Dictionary:
+func _listener(p: Dictionary, r := 84.0) -> Dictionary:
 	for o in people:
-		if o != p and o["mode"] == "work" and (o["pos"] as Vector2).distance_to(p["pos"]) < 84.0:
+		if o != p and o["mode"] == "work" and (o["pos"] as Vector2).distance_to(p["pos"]) < r:
 			return o
 	return {}
 

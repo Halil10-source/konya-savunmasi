@@ -1559,6 +1559,7 @@ def dress(H, K):
     # kablo makarası, varil ateşi, jerikan ve sandık öbekleri
     spool(-0.6, 10.9, 0.55, 0.62, 0.35); spool(12.0, 11.4, 0.42, 0.5, 1.2, flat=True)
     barrel(9.3, -1.0 + 0.55 - 0.9 + 11.0 + 0.2, 0.0, "rust_dk", fire=True)
+    FXP.pop()          # alttaki düğmelerin arkasında kalıyor, yalnız alevin ucu görünüyordu: içinde kor var, alev yok
     barrel(-12.4, 1.2, 0.0, "rust", fire=True)
     model("wheelchair_01", 17.0, 7.6, 0.0, 2.0, 0.95, tilt=(0.0, 1.45), sink=0.05)
     for (n, x, y, z, a, s) in (("trashbag", 2.6, -9.6, 0.0, 0.3, 1.1), ("trashbag", 2.95, -9.2, 0.0, 1.3, 0.95), ("cardboard_box_01", -12.4, -6.4, 0.0, 0.3, 1.1),
