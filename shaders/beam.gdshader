@@ -6,13 +6,14 @@ global uniform vec4 weather;
 uniform vec3 tone = vec3(1.0, 0.9, 0.74);
 uniform float power = 0.1;
 uniform float fog = 0.0;       // sisli gece: ışık yere kadar görünür, içinden sis kümeleri geçer
+uniform float root = 0.05;     // lamba camının yarı eni / hüzmenin ucundaki yarı en
 uniform float hand = 0.0;      // 1: elde taşınan fener, kesintide de yanar
 
 #include "res://shaders/tile.gdshaderinc"
 
 void fragment() {
-	// UV.x: lambadan uzaklık (0..1), UV.y: hüzmenin eni (-1..1), UV köşelerde eşit bölünsün diye renk kanalında genişlik taşınır
-	float e = abs(UV.y / max(COLOR.r, 0.001));
+	// UV.x: lambadan uzaklık (0..1), UV.y: eksenden açıklık (uçtaki yarı ene göre); hüzme uzaklıkla düz orantılı genişler
+	float e = abs(UV.y) / mix(root, 1.0, UV.x);
 	float core = exp(-e * e * 3.2) * (1.0 - smoothstep(0.75, 1.0, e));
 	float fall = pow(1.0 - UV.x, 1.5) / (0.62 + UV.x * 1.9);
 	if (fog > 0.0) {
