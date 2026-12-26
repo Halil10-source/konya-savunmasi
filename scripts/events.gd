@@ -105,12 +105,24 @@ static func roll(g) -> void:
 	open(g, pool[randi() % pool.size()])
 
 
+## Resimde yüzü görünen ekip üyeleri: ekipte varsa kartta onların adı geçer.
+const CAST := {"kavga": ["survivor1", "survivor2"], "jenerator": ["survivor2"]}
+
+
 static func open(g, id: String) -> void:
 	var names := []
 	for c in g.crew():
 		if int(c.get("injured", 0)) == 0:
-			names.append([c["name"], int(c["id"])])
+			names.append([c["name"], int(c["id"]), c["body"]])
 	names.shuffle()
+	var cast: Array = CAST.get(id, [])
+	for i in cast.size():
+		for j in range(i, names.size()):
+			if names[j][2] == cast[i]:
+				var t = names[i]
+				names[i] = names[j]
+				names[j] = t
+				break
 	var a: Array = names[0] if names.size() > 0 else ["Biri", -1]
 	var b: Array = names[1] if names.size() > 1 else ["öteki", -1]
 	g.state["event"] = {"id": id, "a": a[0], "a_id": a[1], "b": b[0]}
