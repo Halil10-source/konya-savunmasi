@@ -7,6 +7,7 @@ global uniform sampler2D map_depth;   // RG = sahne derinliği (16 bit: R yükse
 global uniform sampler2D map_ground;  // RG = sadece zemin derinliği (ağaç, araç, bina yok)
 global uniform sampler2D map_day : filter_linear_mipmap;
 global uniform sampler2D map_night : filter_linear_mipmap;
+global uniform sampler2D map_lit : filter_linear, repeat_disable;   // karakter ışığı (maplight.gdshaderinc)
 global uniform vec4 map_rect;         // görüntünün tuvaldeki sol üstü ve boyu
 global uniform vec4 iso_params;       // cos e, sin e, dmin, drange
 global uniform float night_amount;
@@ -90,8 +91,15 @@ void fragment() {
 		if (decal > 0.5) {
 			fuv = (cpos - map_rect.xy) / map_rect.zw;
 		}
-		vec3 dc = textureLod(map_day, fuv, decal > 0.5 ? 2.0 : 4.5).rgb;
-		vec3 nc = textureLod(map_night, fuv, decal > 0.5 ? 2.0 : 4.5).rgb;
+		vec3 dc = vec3(0.4);
+		vec3 nc;
+		if (decal > 0.5) {
+			dc = textureLod(map_day, fuv, 2.0).rgb;
+			nc = textureLod(map_night, fuv, 2.0).rgb;
+		} else {
+			nc = textureLod(map_lit, fuv, 0.0).rgb;
+			nc *= nc * 1.6 * dc;
+		}
 		nc = wx_night(nc, dc);
 		float ld = dot(dc, vec3(0.3, 0.59, 0.11));
 		float ln = dot(nc, vec3(0.3, 0.59, 0.11));

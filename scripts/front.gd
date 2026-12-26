@@ -245,6 +245,7 @@ func apply_globals() -> void:
 	RenderingServer.global_shader_parameter_set("map_ground", game.tex["front_ground"])
 	RenderingServer.global_shader_parameter_set("map_day", game.tex["front_day"])
 	RenderingServer.global_shader_parameter_set("map_night", game.tex["front_night"])
+	RenderingServer.global_shader_parameter_set("map_lit", game.tex["front_light"])
 	RenderingServer.global_shader_parameter_set("map_rect", Vector4(iso.sx0, iso.sy0, iso.width, iso.height))
 	RenderingServer.global_shader_parameter_set("iso_params", Vector4(iso.ce, iso.se, iso.dmin, iso.dmax - iso.dmin))
 
@@ -1163,8 +1164,8 @@ func _spawn(_delta: float) -> void:
 	for i in range(plan_i, mini(plan_i + 6, plan.size())):
 		if (plan[i] as Array).size() > 2 and t > 4.5 + plan[i][1]:
 			(plan[i] as Array).resize(2)
-			game.hud.toast("SÜRÜ GELİYOR", Color(1.0, 0.45, 0.32), 2.4)
-			talk.shout("suru")
+			if not talk.shout("suru"):      # haberi ekipten biri bağırır; kimse yoksa yazı çıkar
+				game.hud.toast("SÜRÜ GELİYOR", Color(1.0, 0.45, 0.32), 2.4)
 			game.sfx.play("roar_boss", -13.0, 0.12)
 			game.sfx.play("growl", -8.0, 0.1)
 	while plan_i < plan.size() and t > 6.0 + plan[plan_i][1]:

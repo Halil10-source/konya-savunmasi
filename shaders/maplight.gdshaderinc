@@ -1,34 +1,30 @@
-// Haritanın gece/gündüz render'ından yerel ışık çıkarımı (karakterler ve kopan parçalar için ortak).
-// Gece/gündüz oranı o noktaya düşen ışığın rengi ve şiddetidir; oranın değişim yönü ışığın geldiği yeri verir.
+// Yerel ışık (karakterler ve kopan parçalar için ortak). map_lit: haritanın gece ışıkları altındaki bembeyaz boş zemini
+// (tools/pack_front.py: light.bin, kök(oran / 1.6)); zemin rengi ve gündüz gölgesi karışmaz, yürüyen zombi parlayıp sönmez.
+// Işığın değişim yönü geldiği yeri verir.
 // Köşe (vertex) aşamasında çağrılır: örnek sayısı piksel başına değil köşe başınadır, mobilde ucuzdur.
 #include "res://shaders/weather.gdshaderinc"
 #include "res://shaders/fxlight.gdshaderinc"
 
-void ml_acc(vec2 p, inout vec3 n, inout vec3 d) {
-	vec2 uv = (p - map_rect.xy) / map_rect.zw;
-	vec3 dc = textureLod(map_day, uv, 0.0).rgb;
-	n += wx_night(textureLod(map_night, uv, 0.0).rgb, dc);
-	d += dc;
-}
+global uniform sampler2D map_lit : filter_linear, repeat_disable;
 
-// Dört köşeli küme ortalaması: tek taşın/çizginin rengi sonucu bozmasın
-vec3 ml_ratio(vec2 p, float r, inout vec3 sum_n) {
-	vec3 n = vec3(0.0); vec3 d = vec3(0.0);
-	ml_acc(p + vec2(-r, -r * 0.6), n, d); ml_acc(p + vec2(r, -r * 0.5), n, d);
-	ml_acc(p + vec2(-r * 0.7, r * 0.6), n, d); ml_acc(p + vec2(r * 0.8, r * 0.7), n, d);
-	sum_n += n * 0.25;
-	return n / max(d, vec3(0.08));
+// p noktasındaki ışık oranı; hava (kesinti, şimşek, gece ayarı) orta gri bir yüzeyde hesaplanır
+vec3 ml_ratio(vec2 p, inout vec3 sum_n) {
+	const vec3 GREY = vec3(0.4);
+	vec3 l = textureLod(map_lit, (p - map_rect.xy) / map_rect.zw, 0.0).rgb;
+	vec3 n = wx_night(l * l * 1.6 * GREY, GREY);
+	sum_n += n;
+	return n / GREY;
 }
 
 // foot: ayak noktası. tint: ortam ışığı (renk x şiddet), dir: kamera uzayında ışık yönü (x sağ, y yukarı, z izleyiciye),
 // dk: yönlü ışığın payı, haze: siyah düzeyi için çevre rengi
 void map_light(vec2 foot, float ce, float se, out vec3 tint, out vec3 dir, out float dk, out vec3 haze) {
 	vec3 sn = vec3(0.0);
-	vec3 c = ml_ratio(foot, 9.0, sn);
-	vec3 rt = ml_ratio(foot + vec2(46.0, 0.0), 15.0, sn);
-	vec3 lf = ml_ratio(foot - vec2(46.0, 0.0), 15.0, sn);
-	vec3 dn = ml_ratio(foot + vec2(0.0, 30.0), 13.0, sn);
-	vec3 up = ml_ratio(foot - vec2(0.0, 30.0), 13.0, sn);
+	vec3 c = ml_ratio(foot, sn);
+	vec3 rt = ml_ratio(foot + vec2(46.0, 0.0), sn);
+	vec3 lf = ml_ratio(foot - vec2(46.0, 0.0), sn);
+	vec3 dn = ml_ratio(foot + vec2(0.0, 30.0), sn);
+	vec3 up = ml_ratio(foot - vec2(0.0, 30.0), sn);
 	const vec3 LW = vec3(0.3, 0.59, 0.11);
 	vec3 around = (rt + lf + dn + up) * 0.25;
 	tint = mix(c, around, 0.45);

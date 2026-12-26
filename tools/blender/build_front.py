@@ -359,6 +359,26 @@ for mode, fn in (("day", set_day), ("dusk", set_dusk), ("night", set_night)):
             render(os.path.join(args.out, "%s_c%d.png" % (mode, k)), args.samples)
     else:
         render(os.path.join(args.out, mode + ".png"), args.samples)
+if "light" in only:
+    # karakter ışığı: aynı gece ışıkları altında bembeyaz, boş zemin (nesneler görünmez ama gölge düşürür). Renk ve doku
+    # karışmadığı için yürüyen zombi gölgeden gölgeye parlayıp sönmez. Hep tam kadraj, dörtte bir çözünürlük.
+    if "night" not in only:
+        set_night()
+    bpy.data.objects.remove(sc.camera)
+    setup_camera(SX0, SY0, float(SX1 - SX0), float(SY1 - SY0), args.scale * 0.25)
+    wb = MB("whitelight"); wb.set("Base Color", (0.8, 0.8, 0.8)); wb.set("Roughness", 1.0)
+    sc.view_layers[0].material_override = wb.mat
+    for ob in props_coll.all_objects:
+        ob.visible_camera = False
+    sc.render.image_settings.color_depth = "16"
+    render(os.path.join(args.out, "light.png"), 64)
+    sc.render.image_settings.color_depth = "8"
+    sc.view_layers[0].material_override = None
+    for ob in props_coll.all_objects:
+        ob.visible_camera = True
+    if crops:
+        bpy.data.objects.remove(sc.camera)
+        c = crops[-1]; setup_camera(c[0], c[1], float(c[2] - c[0]), float(c[3] - c[1]), args.scale)
 if "depth" in only:
     if len(crops) > 1:      # derinlik son yamanın kadrajıyla değil, tam kadrajla çizilir
         bpy.data.objects.remove(sc.camera)

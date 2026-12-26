@@ -74,7 +74,7 @@ void vertex() {
 	lt = vec3(1.0);
 	if (t >= 0.0 && t <= life && night_amount > 0.001) {
 		vec3 sn = vec3(0.0);
-		lt = mix(vec3(1.0), max(ml_ratio(gp, 26.0, sn), vec3(0.62, 0.55, 0.55)), night_amount);
+		lt = mix(vec3(1.0), max(ml_ratio(gp, sn), vec3(0.62, 0.55, 0.55)), night_amount);
 	}
 	lt += fx_light(gp) * 1.3;
 	VERTEX = gp - vec2(0.0, h * ce) + q;

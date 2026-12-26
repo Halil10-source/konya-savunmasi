@@ -115,6 +115,7 @@ var r_i := 0
 var r_t := 0.0
 var r_len := 0.0
 var r_hold := 0.0
+var r_wait := 0                    # bildirim yüzünden kaç saniye bekledi
 var r_said := {}
 var news_t := INF                 # bu gece uzak şehirden haber gelecekse zamanı
 var outside := false               # üste, gündüz (gece sahnesi çalışmıyor)
@@ -240,7 +241,7 @@ func _look() -> void:
 			best = k
 	if best != "" and best != crowd and shout(best):
 		crowd = best
-	if live > 3 or not barks.is_empty() or not r_lines.is_empty():
+	if live > 3 or not barks.is_empty() or not r_lines.is_empty() or hud.toast_busy():
 		return
 	if f.t > news_t:          # sokak durulunca uzak bir şehrin sesi duyulur
 		news_t = INF
@@ -331,6 +332,8 @@ func say(d, key: String, force := false, ad := "") -> bool:
 		if clock - float(last.get(key, -999.0)) < float(e[1]) * (1.0 if near else THIN[pri][0]) or rng.randf() > float(e[2]) * (1.0 if near else THIN[pri][1]):
 			return false
 		if (quiet > 0.0 and pri <= 2 and not near) or barks.size() >= pri + 1:
+			return false
+		if pri <= 2 and not near and (hud.toast_busy() or not r_lines.is_empty()):      # bildirim ya da telsiz varken sıradan laf edilmez
 			return false
 		if pri <= 1 and clock - d.said < 5.0:
 			return false
@@ -462,13 +465,17 @@ func _build_radio() -> void:
 	add_child(box)
 
 
-## Telsiz konuşması (Radio.CONV anahtarı). Yenisi gelince eskisi kesilir.
+## Telsiz konuşması (Radio.CONV anahtarı). Yenisi gelince eskisi kesilir; ekranda bildirim varken bekler.
 func radio(id: String, wait := 0.0) -> void:
 	if not on or not Radio.CONV.has(id):
 		return
+	if wait <= 0.0 and hud.toast_busy() and r_wait < 12:
+		r_wait += 1
+		wait = 1.0
 	if wait > 0.0:
 		later(wait, func(): radio(id))
 		return
+	r_wait = 0
 	r_id = id
 	r_i = 0
 	r_lines = Radio.CONV[id].duplicate()

@@ -1745,8 +1745,57 @@ func show_win(n: int, kills: int) -> void:
 
 
 # ------------------------------------------------------------------ bildirimler
+var toast_q: Array = []             # gece sırasını bekleyen bildirimler
+
+
+## Gece ekranda tek bildirim durur: yenisi, öncekinin okunması kadar bekler (üst üste yazı yığılmaz).
 func toast(text: String, col := PAPER, dur := 2.2) -> void:
+	if game.mode == "night" and toast_busy():
+		if toasts.get_child(0).get_meta("text", "") == text or toast_q.any(func(q): return q[0] == text):
+			return
+		toast_q.append([text, col, dur])
+		if toast_q.size() > 3:
+			toast_q.pop_front()
+		_toast_hurry()
+		return
+	_toast_show(text, col, dur)
+
+
+func toast_busy() -> bool:
+	return toasts.get_child_count() > 0
+
+
+## Duran bildirim okunacak kadar kaldıysa yerini sıradakine bırakır.
+func _toast_hurry() -> void:
+	var p: Control = toasts.get_child(0)
+	if p.has_meta("hurry"):
+		return
+	p.set_meta("hurry", true)
+	var read := 1.3 + 0.032 * String(p.get_meta("text", "")).length()
+	var tw := p.create_tween()
+	tw.tween_interval(maxf(0.05, read - (Time.get_ticks_msec() - int(p.get_meta("t0", 0))) * 0.001))
+	tw.tween_property(p, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(_toast_next.bind(p))
+
+
+func _toast_next(p: Control) -> void:
+	if not is_instance_valid(p) or p.is_queued_for_deletion():
+		return
+	toasts.remove_child(p)
+	p.queue_free()
+	if game.mode != "night":      # gece bitti: savaşın bekleyen yazıları gündüze taşmaz
+		toast_q.clear()
+	if not toast_q.is_empty():
+		var q: Array = toast_q.pop_front()
+		_toast_show(q[0], q[1], q[2])
+		if not toast_q.is_empty():
+			_toast_hurry()
+
+
+func _toast_show(text: String, col: Color, dur: float) -> void:
 	var p := _plate("card", 12)
+	p.set_meta("text", text)
+	p.set_meta("t0", Time.get_ticks_msec())
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
@@ -1765,7 +1814,7 @@ func toast(text: String, col := PAPER, dur := 2.2) -> void:
 	var tw := p.create_tween()
 	tw.tween_interval(dur)
 	tw.tween_property(p, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(p.queue_free)
+	tw.tween_callback(_toast_next.bind(p))
 	while toasts.get_child_count() > 4:
 		toasts.get_child(0).free()
 

@@ -51,6 +51,10 @@ map_night={
 "type": "sampler2D",
 "value": ""
 }
+map_lit={
+"type": "sampler2D",
+"value": ""
+}
 map_rect={
 "type": "vec4",
 "value": Vector4(0, 0, 1, 1)

@@ -1016,6 +1016,9 @@ func _arrive(p: Dictionary) -> void:
 	_start_work(p, p["goal"])
 
 
+var hush_until := 0      # son sözden sonraki sessizlik (ms)
+
+
 const LINES := {
 	"talk": ["Kazanın basıncı hâlâ tutmuyor.", "Bu gece kuzeyden gelirler, eminim.", "Çay kaldı mı?", "Kardeşimi Kadıköy'de kaybettim.",
 		"Tren kalkınca ilk iş denizi göreceğim.", "Cephaneyi idareli kullanın.", "Dün gece az kalsın siperi aşıyorlardı.",
@@ -1096,8 +1099,8 @@ func _work(p: Dictionary, delta: float) -> void:
 				p["want"] = (p["want"] as Vector2).rotated(rng.randf_range(-0.9, 0.9))
 			_set_frame(p, int(meta["idle"]))
 	if p["say_cd"] <= 0.0:
-		p["say_cd"] = rng.randf_range(16.0, 34.0)
-		if rng.randf() < 0.55 and _bubbles() < 2:
+		p["say_cd"] = rng.randf_range(24.0, 50.0)
+		if rng.randf() < 0.55 and _bubbles() == 0 and Time.get_ticks_msec() > hush_until:      # kampta da tek tük konuşulur
 			if p["place"] == "mezar":
 				_say(p, "mezar")
 			elif role in ["hammer", "weld", "wrench"]:
@@ -1141,19 +1144,18 @@ func _say(p: Dictionary, kind: String) -> void:
 	_drop_bubble(p)
 	var box := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.96, 0.94, 0.88, 0.9)
-	sb.set_corner_radius_all(7)
+	sb.bg_color = Color(0.05, 0.045, 0.04, 0.72)      # gecedeki bağırışlarla aynı yazı kutusu
+	sb.set_corner_radius_all(5)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 8
 	sb.content_margin_top = 3
 	sb.content_margin_bottom = 3
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 3
 	box.add_theme_stylebox_override("panel", sb)
 	var l := Label.new()
 	l.text = String(pool[rng.randi() % pool.size()])
 	l.add_theme_font_size_override("font_size", 13)
-	l.add_theme_color_override("font_color", Color(0.12, 0.1, 0.08))
+	l.add_theme_color_override("font_color", Color(0.93, 0.89, 0.81))
+	hush_until = Time.get_ticks_msec() + int(rng.randf_range(11.0, 20.0) * 1000.0)
 	box.add_child(l)
 	box.z_index = 3940
 	box.z_as_relative = false

@@ -2,7 +2,7 @@
 
 Kaynaklar src_art/front/s0..s3 (compose_front.py yazar): caddenin dört gar kademesi. day ve night yüksek nitelikli WebP
 olur; Godot bunları ekran kartında sıkışık duran dokuya (ASTC / BC7, mipmap) çevirir. depth ve ground kayıpsız WebP'dir
-(.bin uzantılı, içe aktarılmaz); oyun yüklerken iki kanallı dokuya açar. Sıkıştırma 4x4 blok ister: görüntünün en alt
+(.bin uzantılı, içe aktarılmaz); oyun yüklerken iki kanallı dokuya açar. light.bin karakterlerin gece ışığıdır. Sıkıştırma 4x4 blok ister: görüntünün en alt
 satırı atılır (1396 satır), front.json'daki yükseklik de ona uyar.
 
   python tools/pack_front.py
@@ -89,12 +89,49 @@ def dead_lamp(im):
     return im
 
 
+def light(st, im):
+    """Karakterlerin gece ışığı (light.bin, dörtte bir boy): gece ışıkları altındaki bembeyaz boş zeminin gündüze oranı,
+    kök(oran / 1.6) olarak. light.png yoksa zeminin gece/gündüz oranı geniş yumuşatılarak kullanılır."""
+    p = os.path.join(FR, "s%d" % st, "light.png")
+    w, h = im["day"].shape[1] // 4, ROWS // 4
+    dec = lambda a: a[..., 0].astype(np.int32) * 256 + a[..., 1]
+    small = lambda a: np.stack([np.asarray(Image.fromarray(a[:ROWS, :, c].astype(np.float32)).resize((w, h), Image.BOX)) for c in range(3)], -1)
+    yer = (np.abs(dec(im["depth"]) - dec(im["ground"])) <= DEPTH_EPS)[..., None].astype(np.float32)
+    k3 = np.repeat(yer, 3, -1)
+    ag = small(k3)
+    bl = lambda a, s: ndi.gaussian_filter(a, (s, s, 0))
+    n, d = small(im["night"] / 255.0 * k3), small(im["day"] / 255.0 * k3)
+    ref = bl(n, 9.0) / np.maximum(bl(d, 9.0), 1e-3)      # zeminden ölçülen oran
+    for s in (24.0, 70.0):                                   # zemini görünmeyen yer (bina, duvar arkası) çevresinden dolar
+        k = np.clip(bl(ag, 9.0 if s < 30 else 24.0) / 0.12, 0, 1)
+        ref = ref * k + bl(n, s) / np.maximum(bl(d, s), 1e-3) * (1 - k)
+    if os.path.exists(p):
+        q = np.asarray(Image.open(p).convert("RGB").resize((w, h), Image.BOX), np.float32) / 255.0
+        q = bl(q, 1.6)
+        # ton eğrisi: beyaz zeminin parlaklığı -> ölçülen oran (kanallar ortak, tek yönlü artan)
+        LW = np.array([0.3, 0.59, 0.11], np.float32)
+        ok = ag[..., 0] > 0.6
+        a, b = (bl(q, 6.0) @ LW)[ok], (ref @ LW)[ok]
+        e = np.quantile(a, np.linspace(0.0, 1.0, 25))
+        ys = np.array([np.median(b[(a >= e[i]) & (a <= e[i + 1])]) for i in range(24)])
+        xs = (e[1:] + e[:-1]) / 2
+        ys = np.maximum.accumulate(ndi.gaussian_filter1d(ys, 1.5))
+        l = np.maximum(q @ LW, 1e-3)
+        r = np.interp(l, np.r_[0, xs, 1.0], np.r_[0.6 * ys[0], ys, ys[-1] * 1.35])
+        out = q / l[..., None] * r[..., None]
+        print("s%d ışık: " % st, np.round(np.c_[xs, ys][::4], 3).tolist(), flush=True)
+    else:
+        out = ref
+    return np.round(np.sqrt(np.clip(out / 1.6, 0, 1)) * 255).astype(np.uint8)
+
+
 def main():
     for st in range(4):
         im = dead_lamp(dirt({q: load(os.path.join(FR, "s%d" % st, q + ".png")) for q, _ in MAPS}))
         d = os.path.join(OUT, "s%d" % st)
         for q, lossy in MAPS:
             webp(im[q][:ROWS], os.path.join(d, q + (".webp" if lossy else ".bin")), lossy)
+        webp(light(st, im), os.path.join(d, "light.bin"), False)
         p = os.path.join(d, "front.json")
         j = json.load(open(p))
         j["iso"]["height"] = ROWS / SCALE

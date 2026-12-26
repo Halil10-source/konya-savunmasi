@@ -1,16 +1,16 @@
 ## Cephe haritasının dokuları (gar onarımının dört kademesinden biri). day ve night ekran kartında sıkışık durur
 ## (ASTC / BC7) ve arka planda okunur. depth ve ground kayıpsız WebP'dir (.bin, tools/pack_front.py): iş parçacıklarında
-## açılıp iki kanallı (RG8) dokuya çevrilir; shader'lar 16 bitlik değeri bu iki kanaldan okur.
+## açılıp iki kanallı (RG8) dokuya çevrilir; shader'lar 16 bitlik değeri bu iki kanaldan okur. light: karakterlerin gece ışığı.
 extends RefCounted
 
 const DIR := "res://assets/scenes/front/"
-const RAW := ["depth", "ground"]
-const BIN := ["depth", "ground", "snow"]      # içe aktarılmadan okunanlar
+const RAW := ["depth", "ground", "light"]
+const BIN := ["depth", "ground", "snow", "light"]      # içe aktarılmadan okunanlar
 const TEX := ["day", "night"]
 
 var _k := 0
 var _job := -1
-var _out: Array = [null, null]
+var _out: Array = [null, null, null]
 
 
 static func exists(k: int) -> bool:
@@ -21,7 +21,7 @@ static func path(k: int, map: String) -> String:
 	return DIR + "s%d/%s.%s" % [k, map, "bin" if BIN.has(map) else "webp"]
 
 
-## Dört dokuyu arka planda hazırlamaya başlar.
+## Dokuları arka planda hazırlamaya başlar.
 func start(k: int, urgent := false) -> void:
 	_k = k
 	for m in TEX:
@@ -46,7 +46,7 @@ func wait() -> void:
 		_job = -1
 
 
-## {day, night, depth, ground}: hazır dokular (bitmediyse bekler).
+## {day, night, depth, ground, light}: hazır dokular (bitmediyse bekler).
 func textures() -> Dictionary:
 	wait()
 	var d := {}
@@ -54,7 +54,7 @@ func textures() -> Dictionary:
 		d[m] = ResourceLoader.load_threaded_get(path(_k, m))
 	for i in RAW.size():
 		d[RAW[i]] = ImageTexture.create_from_image(_out[i]) if _out[i] else null
-	_out = [null, null]
+	_out = [null, null, null]
 	return d
 
 
@@ -64,5 +64,5 @@ func _one(i: int) -> void:
 	if im.load_webp_from_buffer(FileAccess.get_file_as_bytes(p)) != OK:
 		push_error("harita açılamadı: " + p)
 		return
-	im.convert(Image.FORMAT_RG8)
+	im.convert(Image.FORMAT_RGB8 if RAW[i] == "light" else Image.FORMAT_RG8)
 	_out[i] = im

@@ -394,7 +394,7 @@ def drum_mats():
     ck = b.node("ShaderNodeMapRange", i_From_Min=0.2, i_From_Max=0.55); b.link(n.outputs["Distance"], ck.inputs[0])
     g = b.math("MAXIMUM", mr.outputs[0], b.math("MULTIPLY", ck.outputs[0], 0.8))
     b.set("Base Color", (0.05, 0.043, 0.04)); b.set("Roughness", 1.0)
-    b.set("Emission Color", b.mix(g, (0.55, 0.035, 0.004), (1.0, 0.30, 0.045))); b.set("Emission Strength", b.math("MULTIPLY", g, 7.0))
+    b.set("Emission Color", b.mix(g, (0.62, 0.030, 0.002), (1.0, 0.20, 0.012))); b.set("Emission Strength", b.math("MULTIPLY", g, 1.7))   # güçlü ışıma AgX'te beyaza kaçar
     M_["ember"] = b.mat
     M_["char"] = mat_simple("sk_char", (0.014, 0.012, 0.011), 0.95, noise_amt=0.6, nscale=30)
     M_["wood"] = mat_pbr("sk_wood", "rough_wood", 0.7, (0.46, 0.38, 0.30), 0.5)
