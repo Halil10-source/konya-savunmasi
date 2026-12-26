@@ -164,8 +164,12 @@ func _tex(path: String) -> Texture2D:
 	return tex_cache[path]
 
 
-## Dokulu 9 dilimli panel stili (kenarlar ve perçinler esnemez).
+## Dokulu 9 dilimli panel stili (kenarlar ve perçinler esnemez). Dilim payı dokudaki pres çizgisiyle aynıdır.
+const SLICE := {"plate": 22, "card": 12, "card_hi": 12}
+
+
 func _tsb(name: String, margin := 14, pad := 12.0, tint := Color.WHITE) -> StyleBoxTexture:
+	margin = int(SLICE.get(name, 10))
 	var s := StyleBoxTexture.new()
 	s.texture = _tex("res://assets/ui/%s.png" % name)
 	s.set_texture_margin_all(margin)
@@ -174,8 +178,8 @@ func _tsb(name: String, margin := 14, pad := 12.0, tint := Color.WHITE) -> Style
 	s.content_margin_top = pad * 0.7
 	s.content_margin_bottom = pad * 0.7
 	s.modulate_color = tint
-	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE      # taranmış sac bire bir döşenir: ek yeri yok
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 	return s
 
 

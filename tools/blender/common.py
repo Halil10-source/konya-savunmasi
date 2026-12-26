@@ -647,6 +647,9 @@ def has_tex(asset):
     return os.path.exists(os.path.join(TEX_DIR, asset, "diff.jpg"))
 
 
+TEX_FIX = {}      # doku -> (ton kayması, doygunluk, parlaklık): sahne kurucusu taranmış dokunun çiğ rengini düzeltir
+
+
 def _tex_layer(b, vec_src, asset, size_m, tint=(1.0, 1.0, 1.0), rot=0.0):
     """Bir taranmış dokunun renk, pürüzlülük ve yükseklik çıkışları (kutu izdüşümü, metre ölçekli)."""
     mp = b.node("ShaderNodeMapping")
@@ -666,7 +669,13 @@ def _tex_layer(b, vec_src, asset, size_m, tint=(1.0, 1.0, 1.0), rot=0.0):
         b.link(mp.outputs["Vector"], nd.inputs["Vector"])
         return nd.outputs["Color"]
 
-    col = b.mix(1.0, img("diff", True), tint)
+    src = img("diff", True)
+    if asset in TEX_FIX:
+        hs = b.node("ShaderNodeHueSaturation")
+        for k, q in zip(("Hue", "Saturation", "Value"), TEX_FIX[asset]):
+            hs.inputs[k].default_value = q
+        b.link(src, hs.inputs["Color"]); src = hs.outputs[0]
+    col = b.mix(1.0, src, tint)
     col.node.blend_type = "MULTIPLY"
     rough = img("rough", False)
     dname = next((f[:-4] for f in ("disp.jpg", "disp.png") if os.path.exists(os.path.join(TEX_DIR, asset, f))), None)

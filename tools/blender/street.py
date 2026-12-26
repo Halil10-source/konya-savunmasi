@@ -13,6 +13,7 @@ from ruinkit import *
 import ruinkit
 import stonekit as SK
 import siperkit
+import rubblekit as RB
 from siperkit import sandbag, sandbag_wall, sandbag_ring     # yayılan gerçek torbalar
 
 
@@ -38,7 +39,13 @@ def painted(name, color, wear=0.5, rough=0.45, rust="rusty_metal_03", rtint=(0.4
     n = b.math("ADD", b.math("MULTIPLY", b.noise(v, 1.7 * chip, 7, 0.68), 0.75), b.math("MULTIPLY", b.noise(v, 14.0 * chip, 4, 0.6), 0.25))
     mr = b.node("ShaderNodeMapRange", i_From_Min=0.62 - wear * 0.3, i_From_Max=0.66 - wear * 0.3)
     b.link(n, mr.inputs[0])
-    fade = b.mix(b.math("MULTIPLY", b.noise(v, 0.8, 4), 0.6), color, tuple(c * 0.55 + 0.1 for c in color))
+    fade = b.mix(b.math("MULTIPLY", b.noise(v, 0.8, 4), 0.75), color, tuple(c * 0.55 + 0.09 for c in color))
+    st = b.node("ShaderNodeMapping"); st.inputs["Scale"].default_value = (9.0, 9.0, 0.8); b.link(v, st.inputs[0])
+    sm = b.node("ShaderNodeMapRange", i_From_Min=0.47, i_From_Max=0.7); b.link(b.noise(st.outputs[0], 1.0, 6, 0.65), sm.inputs[0])
+    fade = b.mix(b.math("MULTIPLY", sm.outputs[0], 0.62), fade, (0.070, 0.048, 0.034))            # pas ve kir akıntısı
+    sc_ = b.node("ShaderNodeMapping"); sc_.inputs["Scale"].default_value = (2.0, 2.0, 30.0); b.link(v, sc_.inputs[0])
+    sr = b.node("ShaderNodeMapRange", i_From_Min=0.64, i_From_Max=0.70); b.link(b.noise(sc_.outputs[0], 1.6, 4, 0.7), sr.inputs[0])
+    fade = b.mix(b.math("MULTIPLY", sr.outputs[0], 0.5), fade, tuple(c * 0.4 + 0.16 for c in color))   # boyuna çizikler
     col = b.mix(mr.outputs[0], fade, T["col"])
     D = common._tex_layer(b, v, "dirt", 2.0, (0.5, 0.45, 0.38), 0.0)
     dm = b.node("ShaderNodeMapRange", i_From_Min=0.5, i_From_Max=0.8)
@@ -64,6 +71,10 @@ common._obj_vec = _obj_vec
 
 def materials(MAT, m, SPOTS):
     L = mat_layered
+    # taranmış dokuların çiğ rengi: hardal pas kahveye, pembe sıva griye, turuncu çakıl toprağa döner
+    common.TEX_FIX.update({"rusty_metal_03": (0.462, 0.62, 0.80), "rusty_metal_02": (0.462, 0.55, 0.78), "rust_coarse_01": (0.49, 0.7, 0.85), "rocky_gravel": (0.505, 0.42, 0.78),
+                           "rebar_reinforced_concrete": (0.5, 0.10, 0.72), "broken_brick_wall": (0.5, 0.60, 0.86), "red_brick_plaster_patch_02": (0.5, 0.66, 0.9),
+                           "rough_plaster_brick_02": (0.5, 0.75, 0.95), "brown_mud_rocks_01": (0.5, 0.7, 1.0), "rusted_shutter": (0.48, 0.65, 0.85), "rusty_painted_metal": (0.49, 0.65, 0.9)})
     dust = {"asset": "dirt", "size": 2.5, "tint": (0.95, 0.9, 0.82), "scale": 0.35, "lo": 0.45, "hi": 0.7, "cavity": 1.0, "amount": 0.6}
     mud = {"asset": "brown_mud_02", "size": 2.6, "tint": (0.8, 0.78, 0.74), "scale": 0.32, "lo": 0.7, "hi": 0.86, "cavity": 0.9, "amount": 0.6}
     debris = {"asset": "concrete_debris", "size": 1.6, "tint": (0.95, 0.93, 0.9), "scale": 0.45, "lo": 0.6, "hi": 0.68, "cavity": 0.4, "bump": 1.6}
@@ -84,8 +95,8 @@ def materials(MAT, m, SPOTS):
         dict(mud, scale=0.4, lo=0.5, hi=0.64), {"asset": "muddy_tracks", "size": 2.6, "tint": (0.5, 0.45, 0.4), "scale": 0.35, "lo": 0.55, "hi": 0.66},
         dust, leaves, rub, burnt], grime=0.5, puddles=(0.45, 0.6, 0.625))
     MAT["lot"] = L("st_lot", ("brown_mud_rocks_01", 2.4, (0.95, 0.9, 0.84)), [
-        {"asset": "rocky_gravel", "size": 1.8, "tint": (0.6, 0.55, 0.48), "scale": 0.35, "lo": 0.5, "hi": 0.64},
-        dict(debris, lo=0.54, hi=0.64, tint=(0.62, 0.58, 0.52), amount=0.75), {"asset": "withered_grass", "size": 1.6, "tint": (0.72, 0.68, 0.55), "scale": 0.5, "lo": 0.56, "hi": 0.66, "amount": 0.8}, leaves, rub, burnt], grime=0.5, puddles=(0.4, 0.6, 0.63))
+        {"asset": "rocky_gravel", "size": 1.8, "tint": (0.6, 0.56, 0.5), "scale": 0.35, "lo": 0.5, "hi": 0.64},
+        dict(debris, scale=0.9, lo=0.57, hi=0.62, cavity=0.9, tint=(0.52, 0.485, 0.43), amount=0.62), {"asset": "withered_grass", "size": 1.6, "tint": (0.72, 0.68, 0.55), "scale": 0.5, "lo": 0.56, "hi": 0.66, "amount": 0.8}, leaves, rub, burnt], grime=0.5, puddles=(0.4, 0.6, 0.63))
     MAT["setts"] = L("st_setts", ("cobblestone_floor_04", 1.6, (0.9, 0.87, 0.83)), [dust, mud, leaves, burnt], grime=0.5, puddles=(0.5, 0.62, 0.64))
     MAT["curb"] = L("st_curb", ("cracked_concrete_02", 1.6, (0.85, 0.83, 0.79)), [dust, leaves], grime=0.5)
     MAT["conc"] = L("st_conc", ("cracked_concrete_02", 2.2, (0.78, 0.76, 0.72)), [
@@ -131,9 +142,9 @@ def materials(MAT, m, SPOTS):
         {"asset": "burned_ground_01", "size": 1.0, "tint": (0.5, 0.48, 0.47), "scale": 1.0, "lo": 0.48, "hi": 0.62}], grime=0.35, metal=0.15)
     MAT["car_a"] = painted("st_car_a", (0.09, 0.13, 0.17), 0.62)
     MAT["car_b"] = painted("st_car_b", (0.42, 0.4, 0.36), 0.55)
-    MAT["car_y"] = painted("st_car_y", (0.5, 0.33, 0.05), 0.6)
-    MAT["tram_red"] = painted("st_tram_red", (0.36, 0.03, 0.022), 0.3, chip=1.3, dust=0.45)
-    MAT["tram_cream"] = painted("st_tram_cream", (0.62, 0.55, 0.4), 0.3, chip=1.3, dust=0.45)
+    MAT["car_y"] = painted("st_car_y", (0.40, 0.275, 0.07), 0.6)
+    MAT["tram_red"] = painted("st_tram_red", (0.27, 0.036, 0.028), 0.36, chip=1.3, dust=0.55)
+    MAT["tram_cream"] = painted("st_tram_cream", (0.52, 0.46, 0.345), 0.34, chip=1.3, dust=0.55)
     MAT["tram_roof"] = painted("st_tram_roof", (0.2, 0.2, 0.185), 0.42, chip=0.9, dust=0.6)
     for k, c in {"sg_red": (0.33, 0.03, 0.025), "sg_blue": (0.03, 0.09, 0.2), "sg_green": (0.03, 0.13, 0.07), "sg_white": (0.55, 0.53, 0.48), "sg_yel": (0.5, 0.34, 0.04)}.items():
         MAT[k] = painted("st_" + k, c, 0.42, chip=1.6)
@@ -164,7 +175,7 @@ def build(G):
     materials(MAT, m, {"burn": burn, "rubble": rubs})
     K = ruins.Kit(G, 911); K.xmax = 99.0
     K.chunk_mats = [MAT["chunk"], MAT["chunk2"], MAT["conc"], MAT["brick"], MAT["brick"], MAT["brick"]]
-    gm, pile = K.gm, SK.heap_fn(K)
+    gm, pile = K.gm, RB.heap_fn(K)
     BAGS = [MAT["bag1"], MAT["bag2"], MAT["bag3"]]
     carm = lambda body: {"body": MAT[body], "dark": MAT["black"], "metal": MAT["rust2"], "tire": MAT["tire"], "seat": MAT["carcass"], "glass": MAT["shard"]}
 
@@ -336,12 +347,14 @@ def build(G):
             text(s_, x, YB + 0.07, z, sz, MAT[mt], "PermanentMarker-Regular.ttf", rot=a)
 
     # ------------------------------------------------------------------ çökmüş apartman: üst üste yığılmış döşemeler
-    pile(11.0, -11.6, 3.4, 2.7, 201, n=170, squash=(0.95, 0.8), planks=16, rebar=16)
-    pile(10.7, -9.0, 2.3, 0.95, 202, n=130, squash=(1.05, 0.55), planks=8, rebar=9)
-    pile(12.4, -7.9, 0.9, 0.35, 203, n=40, planks=2, rebar=3)
+    fs = []
     for (c, sx, sy, e, sd) in (((10.2, -11.4, 2.2), 3.8, 3.4, (0.5, 0.2, 0.15), 1), ((12.2, -11.3, 2.9), 3.2, 3.0, (0.42, -0.38, -0.2), 2), ((11.0, -12.4, 4.1), 4.4, 3.0, (0.3, 0.12, 0.1), 3),
                               ((9.7, -9.2, 0.95), 1.7, 1.3, (0.65, 0.3, 0.6), 4), ((12.4, -9.4, 1.0), 1.9, 1.4, (0.8, -0.2, -0.4), 5), ((11.1, -8.2, 0.45), 1.3, 0.9, (0.35, 0.25, 0.9), 6)):
-        broken_slab("floor_slab", c, sx, sy, 0.2, e, MAT["conc"], 300 + sd, MAT["rust2"], 0.35, nre=14)
+        fs.append(broken_slab("floor_slab", c, sx, sy, 0.2, e, RB.mat_slab(), 300 + sd, RB.mat_rebar(), 0.35, nre=14))
+    bpy.context.view_layer.update()
+    pile(11.0, -11.6, 3.4, 2.7, 201, squash=(0.95, 0.8), rebar=14, big=1.08, cap=1450, mix=RB.MIX_HOUSE, solids=fs[:3])
+    pile(10.7, -9.0, 2.3, 0.95, 202, squash=(1.05, 0.55), rebar=8, solids=fs[3:])
+    pile(12.4, -7.9, 0.9, 0.35, 203, rebar=2)
     for (x, y, z, s_, a, b) in ((9.2, -10.2, 1.0, 2.6, 0.5, 0.3), (12.9, -10.1, 1.2, 2.4, -0.4, 0.5), (10.8, -9.7, 1.3, 2.2, 1.2, -0.3)):
         o = raw_box(0, 0, 0, 0.32, 0.32, s_, MAT["conc"], bev=0.03); put(o, x, y, z, a, a * 0.8, b)
     gm("sofa_02", 11.9, -8.9, 0.75, rot=0.5, tilt=(0.35, 0.3), ground=False)
@@ -359,15 +372,14 @@ def build(G):
     wreck_car(26.2, -6.2, 2.75, carm("car_a"), 15, burnt=False)
     for (x, y) in ((4.4, -7.4), (5.9, -7.2), (9.2, 8.2), (10.9, 8.5), (25.4, -6.0), (26.9, -6.4)):
         obst(x, y, 1.05)
-    gm("covered_car", 14.6, 9.9, 0.0, rot=0.1, ground=False)
-    hedgehog(2.9, -5.5, -0.15, MAT["rust2"], 0.95, 1); hedgehog(3.4, 5.5, -0.15, MAT["rust2"], 0.95, 2); hedgehog(13.8, 5.9, -0.1, MAT["rust2"], 0.9, 3)
+    RB.hedgehog(2.9, -5.5, -0.15, 0.95, 1); RB.hedgehog(3.4, 5.5, -0.15, 0.95, 2); RB.hedgehog(13.8, 5.9, -0.1, 0.9, 3)
     for (x, y) in ((2.9, -5.5), (3.4, 5.5), (13.8, 5.9)):
         obst(x, y, 0.6)
     # beton bariyerler: güney kaldırımı boyunca, kimi devrik
     for (x, y, r_, t) in ((1.9, 8.6, 0.1, 0), (4.4, 9.0, -0.05, 0), (6.7, 9.3, 0.2, 0), (17.6, 8.7, 0.35, 1.45), (19.4, 9.3, -0.1, 0), (25.0, 9.0, 0.15, 0)):
         gm("concrete_road_barrier" if R.random() < 0.6 else "concrete_road_barrier_02", x, y, 0.0, rot=r_ + math.pi / 2 * 0, tilt=(0.0, 0.0) if not t else (t, 0.0), ground=False)
     razor_wire([(1.7, 8.55, 0.8), (4.3, 9.0, 0.82), (6.9, 9.35, 0.8)], 0.27, MAT["steel2"], 3)
-    razor_wire([(17.8, 9.9, 0.05), (20.0, 10.4, 0.0), (23.0, 11.4, 0.05)], 0.3, MAT["steel2"], 4)
+    razor_wire([(17.8, 10.2, 0.27), (19.6, 10.7, 0.25), (21.0, 11.3, 0.27)], 0.28, MAT["steel2"], 4)
     # yıkık durak: devrik iskelet, bank
     for s in (0, 1):
         tube("stop", [(7.2 + s * 1.9, -6.75, 0.0), (7.25 + s * 1.9, -6.95, 1.2), (7.5 + s * 1.7, -7.6, 1.75 - s * 0.8)], 0.035, MAT["steel2"])
@@ -378,7 +390,7 @@ def build(G):
                              ("wheelchair_01", 13.4, 7.2, 0, dict(rot=2.2, tilt=(0.0, 1.45), sink=0.05)), ("korean_public_payphone_01", 21.6, -8.9, 0.9, dict(rot=0.0)),
                              ("plastic_monobloc_chair_01", 15.3, -8.1, 0.0, dict(rot=0.7, tilt=(1.45, 0.0))), ("plastic_monobloc_chair_01", 14.5, -8.5, 0.0, dict(rot=2.4)),
                              ("metal_trash_can", 1.9, -8.6, 0, dict(tilt=(1.5, 0.0), rot=1.0)), ("cardboard_box_01", 3.3, -8.6, 0, dict(rot=0.4)), ("cardboard_box_01", 24.2, -8.5, 0, dict(rot=1.4)),
-                             ("plastic_crate_01", 25.4, -8.7, 0, dict(rot=0.2)), ("shopping", 0, 0, 0, {}), ("fire_hydrant", 21.4, 7.0, 0, dict(rot=0.4)), ("utility_box_01", 24.3, 7.4, 0, dict(rot=0.1)),
+                             ("plastic_crate_01", 25.4, -8.7, 0, dict(rot=0.2)), ("shopping", 0, 0, 0, {}), ("fire_hydrant", 21.4, 7.0, 0, dict(rot=0.4, part="_aged$")), ("utility_box_01", 24.3, 7.4, 0, dict(rot=0.1)),
                              ("small_lpg_tank", 4.4, -8.75, 0, dict(rot=0.4, tilt=(1.5, 0.0))), ("water_manhole_cover", 7.0, 4.6, -0.14, dict(rot=0.3, tilt=(0.0, 0.14))), ("water_manhole_cover", 17.2, 4.4, -0.15, dict(rot=1.3))):
         if has_model(n):
             gm(n, x, y, z, ground=n == "water_manhole_cover", **kw)
@@ -397,7 +409,7 @@ def build(G):
             gm(n, x, y, 0, scale=R.uniform(0.8, 1.15), sink=0.03)
     # sarılı cesetler: güney kaldırımında sıra
     for k in range(4):
-        shroud(3.6 + k * 0.62, 7.35 + 0.05 * k, 1.5 + R.uniform(-0.07, 0.07), MAT["cloth"], 70 + k, 1.7)
+        shroud(3.6 + k * 0.66 + (0.0, 0.05, -0.04, 0.12)[k], 7.35 + (0.0, 0.10, -0.03, 0.16)[k], 1.5 + (0.03, -0.09, 0.06, 0.24)[k], MAT["cloth"], 70 + k, (1.72, 1.6, 1.78, 1.5)[k])
     # kâğıt, gazete, el ilanı, boş kovan, tuğla kırığı
     for k in range(150):
         x, y = R.uniform(-5, 29), R.uniform(-9, 12)
@@ -419,17 +431,18 @@ def build(G):
             s = R.uniform(0.07, 0.26)
             K.chunk(cx + math.cos(a) * q, cy + math.sin(a) * q, -0.11, s, s * R.uniform(0.6, 1), s * 0.4, MAT["asphalt"], R)
     # güney boş arsa: yıkık bahçe duvarı, moloz, kuru ağaç, tel örgü
-    ruined_wall("lowwall", 1.0, 13.0, -0.1, 1.3, wall_x(11.4), MAT["brickw"], MAT["pl_grey"], [(R.uniform(1, 13), R.uniform(0.3, 1.2), R.uniform(0.2, 0.6)) for _ in range(7)], (), 55, 0.24, lambda u: 0.55 + 0.5 * np.sin(u * 0.9) + 0.2, peel=0.55)
-    ruined_wall("lowwall2", 17.5, 30.0, -0.1, 1.2, wall_x(12.4), MAT["brickw"], MAT["pl_grey"], [(R.uniform(17, 30), R.uniform(0.3, 1.2), R.uniform(0.2, 0.7)) for _ in range(7)], (), 56, 0.24, lambda u: 0.6 + 0.45 * np.sin(u * 0.7 + 1), peel=0.55)
-    pile(15.2, 11.9, 2.6, 0.95, 211, n=120, squash=(1.2, 0.8), planks=8, rebar=8)
-    pile(3.2, 12.6, 2.4, 0.8, 212, n=90, squash=(1.3, 0.7), planks=6, rebar=6)
-    pile(-4.6, 10.6, 2.0, 0.75, 213, n=80, squash=(1.2, 0.8), planks=5, rebar=5)
-    pile(27.0, 11.2, 2.2, 0.8, 214, n=80, squash=(1.2, 0.7), planks=5, rebar=6)
-    for (c, sx, sy, e, sd) in (((14.4, 11.4, 0.8), 2.2, 1.5, (0.4, 0.3, 0.4), 11), ((16.4, 11.3, 0.6), 1.7, 1.3, (0.3, -0.4, -0.5), 12), ((-4.0, 10.4, 0.6), 1.9, 1.3, (0.35, -0.25, 0.3), 13), ((2.2, 12.2, 0.7), 1.8, 1.2, (0.3, 0.25, 0.8), 14)):
-        broken_slab("slab_s", c, sx, sy, 0.17, e, MAT["conc"], 330 + sd, MAT["rust2"], 0.3)
+    [R.uniform(0, 1) for _ in range(42)]        # rastgele dizinin sırası bozulmasın: sonraki döküntüler yerinde kalır
+    RB.garden_wall(1.0, 13.0, 11.4, lambda u: 0.72 + 0.42 * np.sin(u * 0.9) + 0.1 * np.sin(u * 2.3), 55, (0.86, 0.83, 0.72), 0.44)
+    RB.garden_wall(17.5, 30.0, 12.4, lambda u: 0.66 + 0.40 * np.sin(u * 0.7 + 1) + 0.1 * np.sin(u * 1.9), 56, (0.74, 0.80, 0.72), 0.5)
+    slabs = [broken_slab("slab_s", c, sx, sy, 0.16, e, RB.mat_slab(), 330 + sd, RB.mat_rebar(), 0.3, nre=9) for (c, sx, sy, e, sd) in (
+        ((14.0, 12.2, 0.52), 2.1, 1.5, (0.42, 0.24, 0.4), 11), ((16.6, 11.7, 0.42), 1.7, 1.3, (0.28, -0.34, -0.5), 12), ((-3.6, 10.5, 0.45), 1.8, 1.3, (0.36, -0.26, 0.3), 13), ((2.3, 12.4, 0.46), 1.8, 1.2, (0.40, 0.25, 0.8), 14))]
+    bpy.context.view_layer.update()
+    pile(15.2, 11.9, 2.4, 0.9, 211, squash=(1.2, 0.75), rebar=7, solids=slabs[:2])
+    pile(3.2, 12.6, 2.1, 0.75, 212, squash=(1.3, 0.72), rebar=6, solids=slabs[3:])
+    pile(-4.6, 10.6, 1.8, 0.72, 213, squash=(1.2, 0.8), rebar=5, solids=slabs[2:3])
+    pile(27.0, 11.2, 2.0, 0.75, 214, squash=(1.2, 0.7), rebar=5)
     gm("dead_tree_trunk", 20.4, 12.0, 0.0, rot=0.3, ground=False)
     gm("dead_tree_trunk_02", 7.6, 12.6, 0.0, rot=1.2, ground=False)
-    gm("root_cluster_01", 24.6, 12.4, 0.0, rot=1.0, ground=False)
 
     # tek ayakta sokak lambası (kaldırım, kuzey) ve devrik olanı
     parts.make_lamp(m(8.9), m(-6.55), lit=True, cold=False, arms=2, broken=True)
@@ -462,6 +475,24 @@ def build(G):
     siperkit.dusty(MAT["brick"], dust=0.5, sat=0.7, val=0.8)
 
 
+def flood_head(MAT, gm, x, y, z, yaw=0.0):
+    """Direk tepesinde çift başlıklı gerçek ışıldak (düşmana, +x'e bakar)."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    gm("flood_lights", x, y, z, rot=math.pi / 2 + yaw, ground=False, part="^flood_lights_floor_double_a")
+    for q in (-0.2, 0.2):
+        o = cyl_obj("flood_glow", 0, 0, 0, 0.075, 0.006, MAT["flood"], "x")
+        o.location = (x + c * 0.13 - s * q, -(y + s * 0.13 + c * q), z + 0.27); o.rotation_euler = (0, 0.12, -yaw)
+
+
+def flood_mast(MAT, gm, x, y, z0, h, yaw=0.0):
+    """Işıldak direği: çelik boru, çapraz ayaklar, sarkan kablo."""
+    tube("fmast", [(x, y, z0), (x, y, z0 + h)], 0.03, MAT["steel2"])
+    for a in (0.5, 2.6, 4.7):
+        tube("fleg", [(x + 0.42 * math.cos(a), y + 0.42 * math.sin(a), z0), (x, y, z0 + 0.75)], 0.014, MAT["steel2"], bez=False)
+    tube("fcable", [(x, y, z0 + h), (x - 0.06, y + 0.05, z0 + h * 0.6), (x - 0.03, y + 0.04, z0 + 0.2), (x - 0.5, y + 0.3, z0 + 0.02)], 0.009, MAT["cable"])
+    flood_head(MAT, gm, x, y, z0 + h, yaw)
+
+
 def low_cover(x, y, z, BAGS, seed):
     """Diz çökülen siper: üstü 0.80 m, adamın 0.45 m önünde; yanlarda alçalan dönüşler."""
     sandbag_wall(x + 0.625, y, z, 1.56, 5, math.pi / 2, BAGS, seed)
@@ -473,7 +504,7 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
     global STAGE
     m, OBST, LIGHTS, FXP = G["m"], G["OBST"], G["LIGHTS"], G["FXP"]
     S = 1.0 / m(1.0)
-    gm, pile = K.gm, SK.heap_fn(K)
+    gm, pile = K.gm, RB.heap_fn(K)
     STAGE = G["STAGE"]
     XT, XS, ZT, XF = G["XT"] * S, G["XS"] * S, G["ZT"] * S, G["XF"] * S
     SY0, SY1 = G["STAIR"][0] * S, G["STAIR"][1] * S
@@ -639,19 +670,21 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
     zf = ZT + (1.9, 1.9, 2.4, 2.7)[ST]
     ruined_wall("facade", -1.6, YS - 0.2, ZT, zf, wall_y(XF), MAT["ashlar_core" if ST < 2 else "newbrick"], MAT["ashlar"], [], [(dy0, dy1, ZT, ZT + 2.3)], 181, 0.5, prof, peel=(0.25, 0.25, 0.5, 0.18)[ST], cell=(0.12, 0.08))
     if ST == 0:
-        pile(-11.6, 3.4, 2.6, 1.5, 231, n=140, z=ZT, squash=(0.8, 1.3), planks=12, rebar=12)
-        pile(-10.6, 7.0, 1.3, 0.6, 232, n=50, z=ZT, planks=5, rebar=4)
-        pile(-9.9, 2.6, 0.9, 0.5, 233, n=40, z=ZT, planks=3, rebar=4)
+        hs_ = []
         for (c, sx, sy, e, sd) in (((-11.0, 5.0, ZT + 1.4), 3.0, 2.2, (0.45, 0.35, 0.3), 21), ((-12.4, 2.0, ZT + 1.7), 3.0, 2.6, (0.25, -0.3, 0.5), 22)):
-            broken_slab("hall_slab", c, sx, sy, 0.22, e, MAT["conc"], 350 + sd, MAT["rust2"], 0.35)
+            hs_.append(broken_slab("hall_slab", c, sx, sy, 0.22, e, RB.mat_slab(), 350 + sd, RB.mat_rebar(), 0.35))
+        bpy.context.view_layer.update()
+        pile(-11.6, 3.4, 2.6, 1.5, 231, z=ZT, squash=(0.8, 1.3), rebar=10, big=1.2, solids=hs_)
+        pile(-10.6, 7.0, 1.3, 0.6, 232, z=ZT, rebar=4)
+        pile(-9.9, 2.6, 0.9, 0.5, 233, z=ZT, rebar=3)
         for k in range(3):
             a = [(-13.0 + k * 0.3, 0.8 + k * 2.4, ZT + 3.2), (-9.6, 2.0 + k * 2.2, ZT + 0.35)]
-            for dz in (0.0, 0.38):
-                tube("truss", [(a[0][0], a[0][1], a[0][2] + dz), (a[1][0], a[1][1], a[1][2] + dz)], 0.045, MAT["rust2"])
-            for j in range(8):
-                t = j / 8; t2 = (j + 0.5) / 8
-                P0 = [a[0][i] + (a[1][i] - a[0][i]) * t for i in range(3)]; P1 = [a[0][i] + (a[1][i] - a[0][i]) * t2 for i in range(3)]
-                tube("web", [P0, (P1[0], P1[1], P1[2] + 0.38)], 0.018, MAT["rust2"])
+            # kafes kiriş: üst ve alt başlık, aralarında zikzak çapraz; çöküşte bel vermiş
+            B = lambda t, dz: tuple(a[0][i] + (a[1][i] - a[0][i]) * t + (dz - 0.22 * math.sin(math.pi * t) * (0.6 + 0.4 * k) if i == 2 else (0.10 * math.sin(5 * t + k) if i == 1 else 0)) for i in range(3))
+            for dz in (0.0, 0.34):
+                tube("truss", [B(t, dz) for t in np.linspace(0, 1, 9)], 0.030, RB.mat_iron())
+            for j in range(9):
+                tube("web", [B(j / 9, 0.0), B((j + 0.5) / 9, 0.34)], 0.012, RB.mat_iron(), bez=False); tube("web", [B((j + 0.5) / 9, 0.34), B((j + 1) / 9, 0.0)], 0.012, RB.mat_iron(), bez=False)
     else:
         # salon temizlendi: çelik ayaklar üstünde oluklu sac örtü, altında ikmal
         for y in (1.6, 4.4, 7.4):
@@ -668,6 +701,8 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
                            ("metal_jerrycan_green", -7.7, 2.9, dict(rot=0.5)), ("ammo_box", -7.5, 0.9, dict(rot=0.3)), ("ammo_box", -7.2, 1.2, dict(rot=1.1)), ("medical_box", -7.6, -1.0, dict(rot=0.4)),
                            ("flood_lights", -7.0, -6.6, dict(rot=0.0, part="^flood_lights_standing_double_a"))):
         gm(n_, x, y, ZT, ground=False, **kw)
+
+    flood_mast(MAT, gm, -6.95, 5.6, ZT, 2.72, 0.15)          # terasın ışıldağı: oyundaki ışık huzmesi buradan çıkar
 
     # ------------------------------------------------------------------ avlu kampı: ateş, branda, sedye, sandıklar, tahta yol
     # siperdeki tek ateş: ağzı açık, delikli, yanmış varil; alev ağzı ancak bir karış aşar
@@ -885,8 +920,8 @@ def repairs(G, K, MAT, BAGS, R, ST, gm, pile, fire):
     for (x, y, z) in ((-5.75, -8.2, ZT + 0.9), (-5.75, 7.55, ZT + 0.9)):       # projektör direkleri
         tube("fmast", [(x, y, ZT), (x, y, ZT + 2.6)], 0.04, MAT["steel2"])
         for s_ in (-1, 1):
-            raw_box(x + 0.08, y + s_ * 0.26, ZT + 2.45, 0.2, 0.4, 0.32, MAT["green2"], bev=0.02)
-            raw_box(x + 0.19, y + s_ * 0.26, ZT + 2.48, 0.02, 0.34, 0.26, MAT["flood"])
+            pass
+        flood_head(MAT, gm, x, y, ZT + 2.45)
         G["FLOODS"].append((x + 0.3, y, ZT + 2.6))
     gm("portable_generator", -8.5, -6.0, ZT, rot=0.3, ground=False)
     for k in range(4):
@@ -925,5 +960,7 @@ def mg_tower(x, y, z, MAT, BAGS, R, gm):
         t = (k + 0.7) / 10
         raw_box(x - h - 0.55 + 0.45 * t, y + 0.35, (z + 0.75) * t, 0.04, 0.44, 0.04, T)
     gm("ammo_box", x - 0.7, y - 0.55, z, rot=0.4); gm("ammo_box", x - 0.75, y + 0.65, z, rot=1.2)
+    tube("tmast", [(x + 1.02, y + 0.98, z - 0.4), (x + 1.04, y + 0.96, z + 1.95)], 0.03, MAT["steel2"], bez=False)      # kule ışıldağı
+    flood_head(MAT, gm, x + 1.04, y + 0.94, z + 1.95, -0.1)
     sandbag_wall(x + h + 0.35, y, 0.0, 2.4, 2, math.pi / 2, BAGS, 304)
     tarp("camo", [(x - h, y - h - 0.05, z + 0.95), (x + h, y - h - 0.05, z + 0.8), (x + h + 0.1, y - h - 0.25, z - 0.1), (x - h, y - h - 0.25, z + 0.0)], MAT["tarp"], 0.0, 12)

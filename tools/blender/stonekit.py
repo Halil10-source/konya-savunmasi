@@ -211,7 +211,9 @@ def stone_wall(name, u0, u1, z0, z1, fn, mat, holes=(), openings=(), seed=1, thi
     for (u, v) in crest:
         for _ in range(2):
             if r2.random() < 0.8:
-                s_ = 0.03 + 0.085 * r2.random() ** 1.6
+                if fbm(u, v, 1.9, 3, seed + 61) < 0.47:          # döküntü öbek öbek durur, dizili inci gibi değil
+                    continue
+                s_ = 0.014 + 0.095 * r2.random() ** 2.4
                 q = [float(np.asarray(t)) for t in fn(np.array(u + r2.uniform(-0.05, 0.05)), np.array(v + s_ * 0.25), np.array(r2.uniform(0.08, 0.92) * thick))]
                 put_rock(r2, q, s_, coll)
     return o
@@ -222,19 +224,12 @@ _ROCKS = []
 
 def put_rock(rs, p, s_, coll=None):
     if not _ROCKS:
-        for k in range(14):
-            bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)
-            r3 = np.random.RandomState(k)
-            cut = [(Vector(r3.normal(size=3)).normalized(), r3.uniform(0.55, 0.85)) for _ in range(9)]
-            for vv in bm.verts:            # düzlemlerle yontulmuş kaya
-                for n_, d_ in cut:
-                    t = vv.co.dot(n_) - d_
-                    if t > 0:
-                        vv.co -= n_ * t
-                vv.co *= 1 + 0.05 * r3.normal()
-            me = bpy.data.meshes.new("rockproto"); bm.to_mesh(me); bm.free()
-            me.materials.append(_rock_mats()[k % 3]); me.use_fake_user = True
-            _ROCKS.append(me)
+        import rubblekit as RB
+        for k in range(18):                # kırık taş: köşeli, yüzleri pürüzlü
+            r3 = np.random.RandomState(k + 40)
+            h_ = (1.0, r3.uniform(0.55, 0.95), r3.uniform(0.35, 0.8))
+            cut = [(r3.normal(size=3), r3.uniform(0.45, 0.85)) for _ in range(6)]
+            _ROCKS.append(RB.poly_piece("rockproto", h_, cut, 900 + k, _rock_mats()[k % 3], 3, 0.10, 0.03, (0, 0, 0), 70.0))
     o = bpy.data.objects.new("crestrock", rs.choice(_ROCKS))
     link(o, coll or props_coll)
     o.location = (p[0], -p[1], p[2]); o.rotation_euler = (rs.uniform(0, 6), rs.uniform(0, 6), rs.uniform(0, 6))
@@ -424,12 +419,18 @@ def brick_wall(name, u0, u1, z0, z1, fn, brick, plaster, holes=(), openings=(), 
         bu, bv = u0 + (i + 0.5 - 0.5 * ((r + k) % 2)) * cl, z0 + (r + 0.5) * ch
         h = (np.sin(i * 127.1 + r * 311.7 + k * 74.7 + seed) * 43758.5453) % 1.0
         return bu, bv, h
+    rt = np.random.RandomState(seed * 13 + 1); tooth = []
+    while len(tooth) * ch < z1 - z0 + 1:
+        tooth += [rt.uniform(-0.34, 0.34)] * rt.randint(1, 5)
+    tooth = np.array(tooth)
     gone = []
     for k in (0, 1):
         bu, bv, h = bricks(k)
         g = np.zeros(U.shape, bool)
         if top is not None:
-            T = top(bu) + (fbm(bu, bv * 0, 1.3, 4, seed + 5 + k) - 0.5) * 0.9 + (0.0 if k == 0 else 0.12)
+            # yıkık kenar merdiven gibi inmez: sıralar 1-4'erli öbekler halinde diş diş kopar, arada iri parça düşmüştür
+            T = top(bu + tooth[np.clip(np.floor((V - z0) / ch).astype(int), 0, len(tooth) - 1)]) + (fbm(bu, bv * 0, 1.3, 4, seed + 5 + k) - 0.5) * 0.9 + (0.0 if k == 0 else 0.12)
+            T = T - 0.55 * np.clip((fbm(bu * 1.0, bv * 0.6, 2.1, 3, seed + 41) - 0.56) * 7, 0, 1)
             g |= bv > T - 0.16 * h ** 3
         for q, (hu, hz, r) in enumerate(holes):
             if r < 0.16:
@@ -484,10 +485,19 @@ def brick_wall(name, u0, u1, z0, z1, fn, brick, plaster, holes=(), openings=(), 
     if top is not None:
         r2 = random.Random(seed)
         ct = np.where(alive.any(1), alive.shape[1] - 1 - np.argmax(alive[:, ::-1], 1), 0)
-        for i in range(3, len(ct) - 3, 5):
-            if ct[i] > 3 and r2.random() < 0.7:
-                s_ = 0.025 + 0.06 * r2.random() ** 1.7
-                put_rock(r2, [float(np.asarray(t)) for t in fn(U[i, 0], V[i, ct[i]] + s_ * 0.3, r2.uniform(0.1, 0.9) * thick)], s_, coll)
+        import rubblekit as RB
+        r3 = np.random.RandomState(seed + 5); L_ = []
+        for i in range(3, len(ct) - 3, 4):      # tepede oynak tuğla kırıkları ve harç kırıntısı
+            if ct[i] <= 3:
+                continue
+            for _ in range(5):
+                L_.append([float(np.asarray(t)) for t in fn(U[i, 0] + r3.uniform(-0.05, 0.05), V[i, ct[i]], r3.uniform(0.05, 0.95) * thick)])
+            if r3.random_sample() < 0.34:
+                q = [float(np.asarray(t)) for t in fn(U[i, 0], V[i, ct[i]] + 0.028, r3.uniform(0.25, 0.75) * thick)]
+                RB.piece("half" if r3.random_sample() < 0.7 else "brick", r3, q, 1.0, (r3.normal() * 0.14, r3.normal() * 0.14, r3.normal() * 0.35 + (math.pi / 2 if r3.random_sample() < 0.3 else 0)), coll)
+        if L_:
+            L_ = np.array(L_)
+            RB.crumbs("crest_crumbs", L_[:, 0], L_[:, 1], L_[:, 2] - 0.006, 0.007 + 0.024 * r3.random_sample(len(L_)) ** 2.2, RB.crumb_tones(r3, len(L_), 0.5), r3, coll)
     return o
 
 

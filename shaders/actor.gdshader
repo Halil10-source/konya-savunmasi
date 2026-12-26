@@ -14,6 +14,7 @@ global uniform float night_amount;
 #include "res://shaders/fxlight.gdshaderinc"
 
 uniform float foot_z = 0.0;           // ayağın bastığı zemin yüksekliği (px)
+uniform float deck = 0.0;             // 1: kule/teras döşemesinde: ayak çizgisinin altı da foot_z düzlemindedir
 uniform float decal = 0.0;            // 1: yere çizilen işaret (kan, ceset)
 uniform vec4 xray_color : source_color = vec4(1.0, 0.86, 0.45, 0.5);
 uniform float xray = 1.0;             // engel arkasında silüet göster
@@ -68,7 +69,9 @@ void fragment() {
 	float scene = dec(d.r, d.g) * iso_params.w + iso_params.z;
 	float mine;
 	// ayak çizgisinin altındaki pikseller (yere düşen gölge) zemin gibi test edilir
-	if (decal > 0.5 || shadow > 0.5 || cpos.y > foot.y + 1.0) {
+	if (deck > 0.5 && cpos.y > foot.y) {
+		mine = -(ce * cpos.y / se + foot_z / se);
+	} else if (decal > 0.5 || shadow > 0.5 || cpos.y > foot.y + 1.0) {
 		vec4 g = texelFetch(map_ground, texel(map_ground, cpos), 0);
 		mine = dec(g.r, g.g) * iso_params.w + iso_params.z;
 	} else {

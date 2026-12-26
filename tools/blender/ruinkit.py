@@ -559,8 +559,12 @@ def razor_wire(pts, r, mat, seed=1, pitch=0.16):
     L = [0.0]
     for a, b in zip(P[:-1], P[1:]):
         L.append(L[-1] + (b - a).length)
-    n = int(L[-1] / pitch * 14)
-    rs = random.Random(seed)
+    S = 30                                            # tur başına parça: halka düzgün yay çizer
+    n = int(L[-1] / pitch * S)
+    rs = np.random.RandomState(seed)
+    nt = n // S + 3
+    kn = lambda lo, hi: np.interp(np.arange(n + 1) / S, np.arange(nt), rs.uniform(lo, hi, nt))      # turdan tura yavaş değişir
+    kr, kh, kt, kp = kn(0.88, 1.10), kn(0.86, 1.04), kn(-0.35, 0.35), kn(-0.05, 0.05)
     out = []
     for k in range(n + 1):
         d = L[-1] * k / n
@@ -569,10 +573,20 @@ def razor_wire(pts, r, mat, seed=1, pitch=0.16):
         c = P[i].lerp(P[i + 1], t)
         dr = (P[i + 1] - P[i]).normalized()
         side = dr.cross(Vector((0, 0, 1))).normalized()
-        a = 2 * math.pi * k / 14
-        rr = r * (0.92 + 0.16 * rs.random())
-        out.append(c + side * math.cos(a) * rr + Vector((0, 0, 1)) * (math.sin(a) * rr + r) + dr * 0.06 * math.sin(a * 0.5))
-    return tube("razor", out, 0.007, mat, raw=True, res=1, bez=False)
+        a = 2 * math.pi * k / S
+        # turlar sırayla kelepçelidir: ardışık halkalar üstte açılır, altta birleşir
+        lean = 0.42 * pitch * math.sin(a * 0.5) + kt[k] * r * 0.5 * math.sin(a) + kp[k]
+        out.append(c + side * math.cos(a) * r * kr[k] + Vector((0, 0, 1)) * (math.sin(a) * r * kr[k] * kh[k] + r) + dr * lean)
+    o = tube("razor", out, 0.0055, mat, raw=True, res=1, bez=False)
+    V, F = [], []                                     # jiletler: tele iki yandan geçen kısa bıçaklar
+    A = np.array([tuple(q) for q in out]); T = np.diff(A, axis=0); T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-6)
+    seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(A, axis=0), axis=1))]
+    for q in np.arange(0.02, seg[-1], 0.055):
+        k = min(len(T) - 1, int(np.searchsorted(seg, q)) - 1); c = A[k] + T[k] * (q - seg[k]); w = np.cross(T[k], rs.normal(size=3)); w /= max(np.linalg.norm(w), 1e-6)
+        m = len(V); V += [tuple(c - T[k] * 0.017 + w * 0.015), tuple(c - T[k] * 0.004), tuple(c - T[k] * 0.017 - w * 0.015), tuple(c + T[k] * 0.017 - w * 0.015), tuple(c + T[k] * 0.004), tuple(c + T[k] * 0.017 + w * 0.015)]
+        F += [(m, m + 1, m + 2), (m + 3, m + 4, m + 5), (m, m + 2, m + 3), (m, m + 3, m + 5)]
+    raw_mesh("razor_blade", [(x, -y, z) for x, y, z in V], F, mat)
+    return o
 
 
 def _shroud_mat(mat, seed):
@@ -656,9 +670,9 @@ def shroud(x, y, rot, mat, seed=1, L=1.75):
         n -= 0.020 * np.exp(-((X - q) / 0.014) ** 2)
         n += 0.013 * g * np.sin(a * 13 + 3.0 * fbm(X * 5, T * 6, 1.0, 2, seed + 3) * 3 + q * 40) * np.clip(np.abs(X - q) / 0.012, 0, 1)
     rid = 1 - np.abs(2 * fbm(X * 7 + 2.6 * T, T * 9 - 2.0 * X, 1.0, 3, seed) - 1)
-    n += (rid - 0.72) * 0.060
+    n += (rid - 0.72) * 0.030
     rid2 = 1 - np.abs(2 * fbm(X * 17 - 5.0 * T, T * 14 + 7.0 * X, 1.0, 3, seed + 9) - 1)
-    n += (rid2 - 0.72) * 0.022
+    n += (rid2 - 0.72) * 0.009
     hem = 0.56 + 0.07 * np.sin(X * 5 + seed) + 0.02 * np.sin(X * 23 + seed)
     n += 0.014 * (1 / (1 + np.exp((T - hem) * 90))) * np.clip(np.minimum(X, 1 - X) * 20, 0, 1)
     n *= np.clip(np.minimum(X, 1 - X) * 30, 0, 1)

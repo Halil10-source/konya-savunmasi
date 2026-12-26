@@ -2939,6 +2939,7 @@ func _turret_sprite(p: Vector2, z: float) -> Sprite2D:
 	mat.set_shader_parameter("xray", 0.0)
 	mat.set_shader_parameter("foot_z", z)
 	mat.set_shader_parameter("min_light", 0.8)      # çukurun içi karanlık: mürettebat ve namlu seçilsin
+	mat.set_shader_parameter("deck", 1.0)           # yardımcının bacakları kule döşemesinde: sokağın derinliğiyle kesilmez
 	s.material = mat
 	actor_layer.add_child(s)
 	return s
