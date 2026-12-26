@@ -287,6 +287,7 @@ func _bit(kind: String, p: Vector2, h: float, v: Vector2, vz: float, small := fa
 	var sc: float = (0.55 if small else randf_range(0.82, 1.1)) / float(meta["scale"])
 	s.scale = Vector2(sc * (-1.0 if randf() < 0.5 else 1.0), sc)
 	(s.material as ShaderMaterial).set_shader_parameter("bias", 60.0)
+	(s.material as ShaderMaterial).set_shader_parameter("loose", 1.0)
 	var b := {"spr": s, "kind": kind, "p": p, "h": h, "v": v, "vz": vz, "a": randf() * 8.0, "w": randf_range(5.0, 13.0) * (1.0 if randf() < 0.5 else -1.0), "rest": false, "t": 0.0, "hop": 0, "small": small}
 	bits.append(b)
 	_place_bit(b)

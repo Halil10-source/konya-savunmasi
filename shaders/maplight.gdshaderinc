@@ -28,10 +28,10 @@ void map_light(vec2 foot, float ce, float se, out vec3 tint, out vec3 dir, out f
 	const vec3 LW = vec3(0.3, 0.59, 0.11);
 	vec3 around = (rt + lf + dn + up) * 0.25;
 	tint = mix(c, around, 0.45);
-	// gündüzü karanlık köşede oran tek renge yığılır (mavi bere pembe görünürdü): renk en çok sıcak bir lamba kadar doygun
+	// renk en çok kor ateşin kızılı kadar doygun (mavi bere pembe görünmesin)
 	float tl = max(dot(tint, LW), 0.001);
 	float hx = max(tint.r, max(tint.g, tint.b)) / tl - 1.0;
-	tint = mix(vec3(tl), tint, min(1.0, 0.26 / max(hx, 0.001)));
+	tint = mix(vec3(tl), tint, min(1.0, 0.35 / max(hx, 0.001)));
 	haze = sn * 0.2;
 	vec2 g = vec2(dot(rt - lf, LW), dot(dn - up, LW) * 1.5);
 	float m = max(dot(tint, LW), 0.02);

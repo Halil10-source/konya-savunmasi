@@ -26,6 +26,21 @@ varying flat float age;
 varying flat vec4 tint;
 varying flat float rubbed;
 varying flat float side;
+varying flat float h0;
+
+ivec2 texel(sampler2D tex, vec2 p) {
+	ivec2 sz = textureSize(tex, 0);
+	return clamp(ivec2((p - map_rect.xy) / map_rect.zw * vec2(sz)), ivec2(0), sz - ivec2(1));
+}
+
+float dec(vec4 t) {
+	return floor(t.r * 255.0 + 0.5) * 256.0 + floor(t.g * 255.0 + 0.5);
+}
+
+// zemin haritasındaki noktanın yerden yüksekliği
+float high(vec2 p, float d) {
+	return -(iso_params.x * p.y + iso_params.y * (d / 65535.0 * iso_params.w + iso_params.z));
+}
 
 void vertex() {
 	vec2 a0 = MODEL_MATRIX[0].xy;
@@ -49,15 +64,7 @@ void vertex() {
 	uv0 = (c.xy + 1.0 + UV * (c.zw - 2.0)) / vec2(1024.0, 1280.0);
 	VERTEX = org + v;
 	cpos = VERTEX;
-}
-
-ivec2 texel(sampler2D tex, vec2 p) {
-	ivec2 sz = textureSize(tex, 0);
-	return clamp(ivec2((p - map_rect.xy) / map_rect.zw * vec2(sz)), ivec2(0), sz - ivec2(1));
-}
-
-float dec(vec4 t) {
-	return floor(t.r * 255.0 + 0.5) * 256.0 + floor(t.g * 255.0 + 0.5);
+	h0 = high(org, dec(texelFetch(map_ground, texel(map_ground, org), 0)));
 }
 
 void fragment() {
@@ -68,6 +75,9 @@ void fragment() {
 	float sc = dec(texelFetch(map_depth, texel(map_depth, cpos), 0));
 	float gr = dec(texelFetch(map_ground, texel(map_ground, cpos), 0));
 	if (sc < gr - 12.0 / iso_params.w * 65535.0) { discard; }
+	// leke düştüğü düzlükte kalır: merdivenin yanağına, istinat duvarına taşan ucu havada çizgi gibi durmaz
+	a *= 1.0 - smoothstep(7.0, 13.0, abs(high(cpos, gr) - h0));
+	if (a < 0.02) { discard; }
 	float th = clamp(t.b, 0.0, 1.0);
 	float dry = smoothstep(6.0, 70.0, age);
 	vec2 n = t.rg * 2.0 - 1.0;

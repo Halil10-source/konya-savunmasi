@@ -9,21 +9,27 @@ global uniform sampler2D map_night : filter_linear_mipmap;
 global uniform vec4 map_rect;
 global uniform vec4 iso_params;
 global uniform float night_amount;
-#include "res://shaders/weather.gdshaderinc"
-#include "res://shaders/fxlight.gdshaderinc"
+#include "res://shaders/maplight.gdshaderinc"
 
 uniform sampler2D night_tex : filter_linear_mipmap;
 uniform float bias = 30.0;
 uniform float gain = 1.0;
+uniform float loose = 0.0;      // kopup düşen parça: hattın değil, durduğu yerin ışığını alır
 
 varying vec2 cpos;
 varying vec2 foot;
 varying float vmod;
+varying flat vec3 v_lit;
 
 void vertex() {
 	vmod = COLOR.a;
 	cpos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 	foot = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
+	v_lit = vec3(1.0);
+	if (loose > 0.5 && night_amount > 0.001) {
+		vec3 dir; float dk; vec3 hz;
+		map_light(foot, iso_params.x, iso_params.y, v_lit, dir, dk, hz);
+	}
 }
 
 float dec(vec4 c) {
@@ -51,7 +57,10 @@ void fragment() {
 		nc /= 1.0 + max(0.0, lum(nc) - 0.36) * 1.3;      // projektör altındaki açık renk kapaklar parlamasın
 		// ışıklı yoldan seken ışık: zombiye bakan gölgeli yüz simsiyah kalmasın, tahta ve sac seçilsin
 		nc += col.rgb * vec3(0.30, 0.315, 0.35) * clamp(f * 1.6, 0.55, 1.1) * (1.0 - smoothstep(0.03, 0.20, lum(nc)));
-		vec3 n = wx_night(nc, col.rgb) + col.rgb * fx_light(cpos);
+		vec3 n = wx_night(nc, col.rgb);
+		// kopan parça: gece çiziminin biçimi, bulunduğu yerin parlaklığı
+		if (loose > 0.5) { n = mix(col.rgb, nt.rgb * lum(col.rgb) / max(lum(nt.rgb), 0.05), 0.35) * v_lit * 0.8; }
+		n += col.rgb * fx_light(cpos);
 		col = vec4(mix(col.rgb, n, night_amount), mix(col.a, nt.a * vmod, night_amount));
 	}
 	if (weather.y > 0.001 && col.a > 0.4) {      // kar: üst kenarlar, çuval sırtları

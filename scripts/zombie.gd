@@ -23,6 +23,7 @@ var view: Sprite2D
 var stagger := 0.0
 var flash := 0.0
 var burn := 0.0
+var soot := 0.0      # yanık payı (0..0.85)
 var burn_fx: Node2D
 var slow := 0.0
 var dead_t := 0.0

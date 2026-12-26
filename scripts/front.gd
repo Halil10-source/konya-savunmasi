@@ -1292,7 +1292,8 @@ func _update_zombie(z, delta: float) -> void:
 		z.view.set_flash(Color(1.0, 0.86, 0.74, clampf(z.flash * 1.4, 0.0, 0.1)))
 	elif z.burn > 0.0:
 		z.view.set_flash(Color(1.0, 0.5, 0.18, 0.2 + 0.08 * sin(t * 20.0)))
-		z.view.param("char_k", clampf(1.0 - z.burn / 6.0, 0.0, 0.7))
+		z.soot = minf(z.soot + delta * 0.15, 0.85)      # yandığı süre kadar kavrulur
+		z.view.param("char_k", z.soot)
 	else:
 		z.view.set_flash(Color(1, 1, 1, 0))
 	if z.burn > 0.0:

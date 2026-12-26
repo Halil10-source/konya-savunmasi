@@ -57,6 +57,7 @@ func begin(z) -> void:
 		v.set_size_k(rng.randf_range(0.93, 1.07))
 	v.param("min_light", 0.3)
 	v.param("sat", 0.98)
+	v.param("char_o", Vector2(rng.randf() * 90.0, rng.randf() * 90.0))
 	z.yaw_off = rng.randf_range(-13.0, 13.0)
 	z.surge = float(SURGE.get(z.sheet, 0.1)) * rng.randf_range(0.7, 1.25)
 	z.hammer = z.kind in HAMMER or rng.randf() < 0.3
@@ -443,7 +444,27 @@ func die(z, dirw: Vector2, how: String) -> void:
 		if z.die_clip == "die_knee":
 			z.die_ts = KNEE_T
 	z.die_deg += rng.randf_range(-48.0, 48.0)
+	if not z.legless:
+		_clear_fall(z)
 	v.pose(z.die_clip, _tab(z.die_ts, z.dead_t), z.die_deg, 0.1 if not z.legless else 0.2)
+
+
+## Devrilen beden duvarın, merdiven yanağının içine girmez: önü (ya da ardı) kapalıysa boş yana doğru düşer.
+func _clear_fall(z) -> void:
+	var h0: float = f.height_at(z.pos)
+	if h0 > 4.0 and h0 < float(f.L["terrace_z"]) - 4.0:      # basamakların üstünde: yön aranmaz
+		return
+	var s: float = 1.0 if z.die_clip in ["die_face", "die_knee"] else -1.0
+	for a in [0.0, 28.0, -28.0, 56.0, -56.0, 84.0, -84.0, 120.0, -120.0]:
+		var d := Vector2.from_angle(deg_to_rad(z.die_deg + a)) * s
+		var ok := true
+		for t in [0.5, 1.0, 1.5, 1.9]:
+			for w in [-0.28, 0.28]:
+				if absf(f.height_at(z.pos + d * f.m(t) + d.orthogonal() * f.m(w)) - h0) > 6.0:
+					ok = false
+		if ok:
+			z.die_deg += a
+			return
 
 
 func dead_tick(z, dt: float) -> void:

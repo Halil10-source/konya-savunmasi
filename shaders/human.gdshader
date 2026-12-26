@@ -38,7 +38,8 @@ uniform vec4 pants = vec4(1.0, 1.0, 1.0, 0.0);   // pantolon boyası (ekip): ren
 uniform vec4 cut = vec4(2.0);         // sol kol, sağ kol, sol bacak, sağ bacak: bu konumdan sonrası kopuk
 uniform vec2 cut2 = vec2(2.0, -1.0);  // baş; gövdenin altı (ikiye bölünme)
 uniform vec4 wnd = vec4(-1.0);        // iki yara: uzuv, konum
-uniform float char_k = 0.0;           // yanık karartması
+uniform float char_k = 0.0;           // yanık payı: bez ve deri leke leke kavrulur
+uniform vec2 char_o = vec2(0.0);      // yanık lekelerinin bireysel yeri
 uniform float fade = 1.0;             // sönme
 uniform float prop_cut = 2.0;         // sökülebilen donanım (uzuv 6: anonsçunun hoparlörleri): bu konumdan sonrası yok
 uniform float glow = 1.0;             // ışıyan yüzeyin gücü (uzuv 7: ocak ağzı, lamba teli)
@@ -133,6 +134,27 @@ float wound_at(ivec2 q) {
 	float w1 = abs(limb - wnd.x) < 0.5 ? 1.0 - abs(at - wnd.y) / 0.24 : 0.0;
 	float w2 = abs(limb - wnd.z) < 0.5 ? 1.0 - abs(at - wnd.w) / 0.24 : 0.0;
 	return clamp(max(w1, w2), 0.0, 1.0);
+}
+
+// Kumaş boyasının payı, tek yardımcı pikseli için. x: asıl renk (gömlek kolu tam, yelek, başlık ve pantolon az; el, yüz ve
+// bot boyanmaz), y: gövde, z: pantolon, w: ağırlık (boş piksel sayılmaz)
+vec4 dye_at(ivec2 q) {
+	float code = floor(texelFetch(code_tex, q, 0).r * 255.0 + 0.5) - 1.0;
+	if (code < 0.0) { return vec4(0.0); }
+	float limb = floor(code / 36.0);
+	float at = (code - limb * 36.0) / 35.0;
+	if (limb > 5.5) { return vec4(0.0, 0.0, 0.0, 1.0); }
+	if (limb > 4.5) { return vec4(0.0, 1.0, 0.0, 1.0); }
+	if (limb > 2.5) { return vec4(0.22 * (1.0 - 0.8 * smoothstep(0.66, 0.8, at)), 0.0, 1.0 - smoothstep(0.7, 0.8, at), 1.0); }
+	return vec4(limb > 0.5 ? 1.0 - smoothstep(0.58, 0.66, at) : 0.45 * smoothstep(0.56, 0.64, at), 0.0, 0.0, 1.0);
+}
+
+// Denizliğin üstüne uzanan kolun payı (px), tek yardımcı pikseli için
+float sill_at(ivec2 q, bool dis) {
+	float code = floor(texelFetch(code_tex, q, 0).r * 255.0 + 0.5) - 1.0;
+	float limb = code < 0.0 ? 0.0 : floor(code / 36.0);
+	if (limb > 2.5 && limb < 4.5) { return 0.0; }
+	return dis ? 40.0 : (limb > 0.5 && limb < 2.5 ? 9.0 : 0.0);
 }
 
 // Yumuşak lekeler: kanın kumaşa yürüdüğü girintili sınır
@@ -230,9 +252,12 @@ void fragment() {
 		float occ = 1.0;
 		if (sill.w < 1e8) {
 			float sl = sill.y + (cpos.x - sill.x) * sill.z;
-			bool leg = limb > 2.5 && limb < 4.5;
-			if (!leg && cpos.x > sill.w) { sl += 40.0; }
-			else if (limb > 0.5 && limb < 2.5) { sl += 9.0; }
+			// kolun ve tüfeğin sınırı dört komşudan yumuşatılır: dirsek kare kare kesilmez
+			vec2 hs = qx * 0.5 - 0.5;
+			ivec2 is = ivec2(floor(hs));
+			vec2 fs = hs - floor(hs);
+			bool dis = cpos.x > sill.w;
+			sl += mix(mix(sill_at(is, dis), sill_at(is + ivec2(1, 0), dis), fs.x), mix(sill_at(is + ivec2(0, 1), dis), sill_at(is + ivec2(1, 1), dis), fs.x), fs.y);
 			float vis = clamp(sl - cpos.y + 0.5, 0.0, 1.0) * clamp((cpos.x - sill.x) * 1.3, 0.0, 1.0);
 			if (vis < 0.02) { discard; }
 			col.a *= vis;
@@ -261,24 +286,37 @@ void fragment() {
 		n.xy = texture(aux_tex, qx * TEXTURE_PIXEL_SIZE).rg * 2.0 - 1.0;
 		n.z = sqrt(max(0.05, 1.0 - dot(n.xy, n.xy)));
 		vec3 alb = col.rgb * tone;
-		if (cloth.w != 0.0 && limb < 5.5) {
-			// kumaş payı: gövde ve bacak tam, kol bileğe kadar, başta yalnız başlık; kızıl atkı ekibin ortak işareti, değişmez
-			float m = limb > 2.5 ? 1.0 : (limb > 0.5 ? 1.0 - smoothstep(0.58, 0.66, at) : smoothstep(0.56, 0.64, at));
-			if (limb > 2.5 && limb < 4.5) { m *= 1.0 - 0.8 * smoothstep(0.66, 0.8, at); }     // botlar deri kalır
-			m *= 1.0 - smoothstep(1.35, 1.75, alb.r / max(alb.g, 0.02));
-			// asıl renk gömlek kolunda; yelek, başlık ve pantolon kendi rengine yakın kalır (tek renk oyuncak asker olmasın)
-			m *= limb < 0.5 ? 0.45 : (limb < 2.5 ? 1.0 : (limb < 4.5 ? 0.22 : mix(0.3, 1.0, smoothstep(1.0, 1.25, alb.b / max(alb.r, 0.02)))));   // gövdede mavi kalan gömlek omzu da boyanır
+		if (cloth.w != 0.0 || pants.w > 0.0) {
+			// boya payı dört komşudan yumuşatılır: kol ile yelek, bel ile pantolon arasında kare kare basamak kalmaz
+			vec2 hd = qx * 0.5 - 0.5;
+			ivec2 id = ivec2(floor(hd));
+			vec2 fd = hd - floor(hd);
+			vec4 dy = mix(mix(dye_at(id), dye_at(id + ivec2(1, 0)), fd.x), mix(dye_at(id + ivec2(0, 1)), dye_at(id + ivec2(1, 1)), fd.x), fd.y);
+			dy /= max(dy.w, 0.001);
+			// kızıl atkı ekibin ortak işareti, değişmez; gövdede mavi kalan gömlek omzu da boyanır
+			float m = (dy.x + dy.y * mix(0.3, 1.0, smoothstep(1.0, 1.25, alb.b / max(alb.r, 0.02)))) * (1.0 - smoothstep(1.35, 1.75, alb.r / max(alb.g, 0.02)));
 			// boya: kumaşın açık koyu dokusu kalır, yalnız rengi değişir (lekeli kumaşta karışık tonlar çıkmaz)
-			alb = mix(alb, dot(alb, vec3(0.3, 0.59, 0.11)) * cloth.rgb, m * cloth.w);
-		}
-		if (pants.w > 0.0 && limb > 2.5 && limb < 4.5) {
+			alb = mix(alb, dot(alb, vec3(0.3, 0.59, 0.11)) * cloth.rgb, clamp(m, 0.0, 1.0) * cloth.w);
 			// koyu kumaş: kıvrım gölgesi parlaklıktan gelir; turuncu lambada çıplak bacak gibi görünmesin
 			float lm = dot(alb, vec3(0.3, 0.59, 0.11));
-			float pk = pants.w * (1.0 - smoothstep(0.7, 0.8, at)) * smoothstep(0.05, 0.12, lm);
-			alb = mix(alb, lm * pants.rgb, pk);
+			alb = mix(alb, lm * pants.rgb, pants.w * dy.z * smoothstep(0.05, 0.12, lm));
 		}
 		alb = mix(alb, mix(vec3(0.062, 0.008, 0.007), vec3(0.155, 0.014, 0.011), smoothstep(0.3, 0.7, wet)) + alb * 0.13, clamp(gore, 0.0, 1.0));      // kuruyan yer koyu, ıslak yer kızıl
-		alb = mix(alb, alb * 0.12 + vec3(0.012), char_k);
+		float burnt = 0.0;
+		if (char_k > 0.001) {
+			// alev bir yerden yürür: kömürleşen lekeler büyür, sınırında kızarmış et ve kavruk bez, üstünde kül
+			vec2 cq = vec2(lp.x, lp.y * 0.8) + char_o;
+			float cn = tl_fbm4(cq * 0.07) * 0.75 + tl_fbm4(cq * 0.42 + 31.0) * 0.35;
+			float th = 0.50 + (char_k - 0.58) * 0.5;
+			burnt = 1.0 - smoothstep(th - 0.05, th + 0.05, cn);
+			float brim = burnt * (1.0 - burnt) * 4.0;
+			float cl = dot(alb, vec3(0.3, 0.59, 0.11));
+			float ash = smoothstep(0.52, 0.78, tl_fbm4(cq * 0.75 + 7.0));
+			vec3 coal = vec3(0.092, 0.079, 0.070) + alb * 0.30 + vec3(0.20, 0.19, 0.18) * ash * (0.45 + cl);
+			vec3 scald = vec3(0.27, 0.095, 0.055) * (0.45 + 1.4 * cl);
+			alb = mix(alb * mix(1.0, 0.70, char_k), coal, burnt);
+			alb = mix(alb, scald, brim * 0.6);
+		}
 		// haritayla aynı renk düzeni: beyaz bezler kir pas içinde (parlak tonlar bastırılır), renkler biraz doygun
 		float al = dot(alb, vec3(0.3, 0.59, 0.11));
 		alb = mix(vec3(al), alb, sat) * mix(1.0, 0.60, smoothstep(0.28, 0.8, al));
@@ -286,7 +324,7 @@ void fragment() {
 		alb += alb * flash.rgb * (flash.a * 2.4);
 		if (weather.y > 0.001) {      // kar: başta, omuzda, sırtta tutunur
 			float sk = smoothstep(0.50, 0.92, n.y) * smoothstep(0.30, 0.62, tl_fbm4(lp * 0.22)) * weather.y;
-			alb = mix(alb, vec3(0.50, 0.54, 0.62), sk * 0.75 * (1.0 - char_k));
+			alb = mix(alb, vec3(0.50, 0.54, 0.62), sk * 0.75 * (1.0 - burnt));
 		}
 		vec3 lit = alb;
 		if (night_amount > 0.001) {
@@ -294,18 +332,22 @@ void fragment() {
 			vec3 t = v_tint * (max(lv, min_light) / max(lv, 0.02));
 			t = mix(vec3(dot(t, vec3(0.3, 0.59, 0.11))), t, 0.8);
 			float df = max(dot(n, v_dir), 0.0);
-			float amb = mix(0.78, 0.42, v_dk);
-			float key = mix(0.55, 1.35, v_dk);
+			float amb = mix(0.80, 0.52, v_dk);
+			// alçak ışık (ateş varili, projektör) dik duran gövdeye yerden daha dik vurur: ışığa bakan yüz zeminden parlaktır
+			float key = mix(0.55, 1.50, v_dk);
 			float sp = pow(max(dot(n, normalize(v_dir + vec3(0.0, 0.0, 1.0))), 0.0), 18.0) * 0.25 * v_dk;
 			// ay: yukarı bakan yüzeylerde soğuk, çok hafif
 			vec3 moon = vec3(0.10, 0.135, 0.20) * max(n.y * 0.7 + n.z * 0.15, 0.0) * (1.0 + 2.6 * weather.z);
 			vec3 nl = alb * (t * (amb + key * df) + moon) + t * sp;
+			// ışığa sırtını dönen adamda ışık kenardan taşar: omuz, kol ve saç çizgisi ateşin rengiyle parlar
+			float kn = 1.0 - n.z;
+			nl += (alb * 0.9 + 0.07) * t * v_dk * 1.7 * kn * kn * max(dot(n.xy, normalize(v_dir.xy + vec2(0.0001))), 0.0);
 			// elektrik kesintisi: baş ve omuzda ay ışığı çizgisi, karanlıkta biçim seçilsin
 			nl += (0.35 + alb) * vec3(0.10, 0.135, 0.19) * weather.z * smoothstep(0.35, 0.95, n.y);
 			nl += alb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));
 			nl += (0.12 + alb) * vec3(1.0, 0.86, 0.66) * rim * smoothstep(0.45, 1.0, n.y * 0.8 + n.x * 0.35 + (1.0 - n.z) * 0.35);
 			// haritanın karşıtlığı: koyular derin, ışık alan yüz belirgin
-			nl = mix(nl, nl * nl * 1.9 + nl * 0.3, 0.55) + v_haze * 0.03;
+			nl = mix(nl, nl * nl * 1.9 + nl * 0.3, 0.44) + v_haze * 0.03;
 			float nm = max(nl.r, max(nl.g, nl.b));
 			nl *= 1.0 / (1.0 + max(nm - 0.3, 0.0) * 1.35);      // parlak bölgede yanmasın (yumuşak omuz)
 			lit = mix(alb, nl, night_amount);
