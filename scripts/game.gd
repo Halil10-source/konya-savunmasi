@@ -66,7 +66,8 @@ func _ready() -> void:
 	iso_front.load_dict(front_layout["iso"])
 	iso_back = Iso.new()
 	iso_back.load_dict(back_layout["iso"])
-	_load_front_stage(0)
+	var kept: Dictionary = _read_save() if has_save() else {}
+	_load_front_stage(clampi(int(kept.get("lv", {}).get("gar", 0)), 0, 3))      # açılışta oyuncunun kendi garı görünür
 	tex["barricade"] = load("res://assets/barricade/barricade.png")
 	tex["props"] = load("res://assets/props/props.png")
 	tex["turrets"] = load("res://assets/props/turrets.png")
@@ -131,6 +132,7 @@ func _ready() -> void:
 	set_night_look(0.75)
 	RenderingServer.global_shader_parameter_set("night_amount", 0.75)
 	_fit()
+	front.show_wall(kept)
 	hud.show_title(has_save())
 	sfx.ambience(true, -13.0, "night")
 
@@ -789,6 +791,7 @@ func to_title() -> void:
 		front.visible = true
 		front.set_process(true)
 		front.clear_weather()
+		front.show_wall(state)
 		front.apply_globals()
 		set_night_look(0.75)
 		RenderingServer.global_shader_parameter_set("night_amount", 0.75)

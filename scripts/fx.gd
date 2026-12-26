@@ -10,6 +10,7 @@ var glow_tex: Texture2D
 var soft_tex: Texture2D
 var smoke_tex: Texture2D          # 4x4 kabarık duman öbeği (tools/gen_smoke.py), üstten sol ışıklı
 var smoke_mat: CanvasItemMaterial
+var clod_mat: ShaderMaterial      # taş, toprak, kıymık: geçtiği yerin ışığını alır
 const SMOKE_K := 0.55             # yumuşak lekeyle aynı boyda görünmesi için ölçek çarpanı
 var dust_texs: Array = []
 var chip_tex: Texture2D
@@ -52,6 +53,8 @@ func _init() -> void:
 		dust_texs.append(load("res://assets/fx/dust%d.png" % i) if ResourceLoader.exists("res://assets/fx/dust%d.png" % i) else soft_tex)
 	chip_tex = _radial(8, [Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.0, 0.6, 1.0])
 	clod_tex = _clod()
+	clod_mat = ShaderMaterial.new()
+	clod_mat.shader = load("res://shaders/clod.gdshader")
 	streak_tex = _streak()
 	casing_tex = _casing()
 	for i in 8:      # tools/muzzle_tex.py: sekiz ayrı atış anı, namlu ucu hücrede (52, 80)
@@ -162,6 +165,9 @@ func _casing() -> Texture2D:
 var _shells := {}
 
 
+const SHELL_K := {"he": 0.25, "grenade": 0.24, "molotov": 0.27}      # doku payından oyun boyuna
+
+
 func shell_tex(kind: String) -> Texture2D:
 	if _shells.has(kind):
 		return _shells[kind]
@@ -204,28 +210,53 @@ func shell_tex(kind: String) -> Texture2D:
 				mi.set_pixel(x, y, Color(mc.r, mc.g, mc.b, clampf((mr - mv) * 5.0, 0.0, 1.0)))
 		_shells[kind] = ImageTexture.create_from_image(mi)
 		return _shells[kind]
-	var w := 13 if kind == "he" else (10 if kind == "grenade" else 14)
-	var h := 6 if kind == "he" else (8 if kind == "grenade" else 7)
+	# el bombası, 40 mm mermi, benzin şişesi: dört kat ayrıntılı çizilir (SHELL_K ile küçülür), kenarı yumuşak
+	var w: int = {"he": 52, "grenade": 46}.get(kind, 60)
+	var h: int = {"he": 22, "grenade": 34}.get(kind, 26)
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	for y in h:
 		for x in w:
 			var u := (x + 0.5) / w
 			var v := (y + 0.5) / h * 2.0 - 1.0
 			var rad := 1.0
-			var c := Color(0.3, 0.33, 0.2)
+			var gl := 0.0      # parlak çizgi
+			var c := Color(0.20, 0.205, 0.135)
 			if kind == "he":
-				rad = 1.0 if u < 0.62 else sqrt(maxf(0.0, 1.0 - pow((u - 0.62) / 0.38, 2.0)))
-				c = Color(0.52, 0.42, 0.22) if u < 0.18 else (Color(0.46, 0.38, 0.17) if u > 0.72 else Color(0.21, 0.235, 0.15))
-			elif kind == "grenade":
-				rad = sqrt(maxf(0.0, 1.0 - pow(u * 2.0 - 1.0, 2.0)))
-			else:
-				rad = 1.0 if u < 0.6 else 0.42
-				c = Color(0.3, 0.42, 0.24) if u < 0.85 else Color(1.0, 0.75, 0.3)
-			if absf(v) > rad:
+				rad = 0.92 if u < 0.60 else 0.92 * sqrt(maxf(0.0, 1.0 - pow((u - 0.60) / 0.40, 2.0)))
+				c = Color(0.33, 0.29, 0.20) if u > 0.80 else (Color(0.42, 0.25, 0.13) if u > 0.10 and u < 0.17 else Color(0.19, 0.21, 0.14))
+				gl = 0.35
+			elif kind == "grenade":      # yivli döküm gövde, çelik tapa, gövdeye yatan maşa kolu
+				if u < 0.76:
+					rad = 0.80 * sqrt(maxf(0.0, 1.0 - pow((u - 0.38) / 0.39, 2.0)))
+					var vv := v / maxf(rad, 0.05)
+					var cut := minf(absf(fposmod(u * 6.6, 1.0) - 0.5), absf(fposmod(asin(clampf(vv, -1.0, 1.0)) * 1.75 + 0.5, 1.0) - 0.5))
+					c = c * lerpf(0.42, 1.12, smoothstep(0.02, 0.17, cut))
+				else:
+					rad = 0.27 if u < 0.93 else 0.17
+					c = Color(0.25, 0.24, 0.22)
+				if v < -0.52 and v > -0.86 and u > 0.30 and u < 0.94:
+					rad = 1.0
+					c = Color(0.27, 0.26, 0.23)
+				gl = 0.12
+			else:      # bira şişesi: yuvarlak dip, omuz, boyun, ağzına tıkılı yanan bez
+				if u < 0.52:
+					rad = 0.94 * minf(1.0, 0.72 + u * 5.0)
+				elif u < 0.68:
+					rad = lerpf(0.94, 0.36, smoothstep(0.52, 0.68, u))
+				else:
+					rad = 0.36 if u < 0.84 else 0.36 + 0.22 * sin((u - 0.84) * 34.0)
+				c = Color(0.17, 0.095, 0.03) if u < 0.84 else Color(1.0, 0.72, 0.30)
+				if u > 0.08 and u < 0.44:      # içindeki benzin: camdan sızan sarı
+					c = Color(0.27, 0.15, 0.04)
+				gl = 0.8 if u < 0.84 else 0.0
+			var al := clampf((rad - absf(v)) * h * 0.5 + 0.5, 0.0, 1.0)
+			if al <= 0.0:
 				continue
-			c = c * (1.25 - 0.6 * (v * 0.5 + 0.5))
-			c.a = 1.0
+			var k := v / maxf(rad, 0.05)
+			c = c * (1.32 - 0.62 * (k * 0.5 + 0.5)) + Color(1, 0.96, 0.88) * gl * 0.5 * exp(-pow((k + 0.45) / 0.16, 2.0))
+			c.a = al
 			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
 	_shells[kind] = ImageTexture.create_from_image(img)
 	return _shells[kind]
 
@@ -277,7 +308,7 @@ func _particles(pos: Vector2, z: int, amount: int, life: float, tex: Texture2D, 
 	p.lifetime = life
 	p.texture = tex
 	var smk: bool = tex == smoke_tex
-	p.material = add_mat if additive else (smoke_mat if smk else null)
+	p.material = add_mat if additive else (smoke_mat if smk else (clod_mat if tex == clod_tex else null))
 	p.angle_min = -35.0 if smk else 0.0
 	p.angle_max = 35.0 if smk else 360.0
 	p.anim_offset_max = 0.999 if smk else 0.0
@@ -548,12 +579,13 @@ func tracer(a: Vector2, b: Vector2, z: int, col := Color(1.0, 0.85, 0.5, 0.9), w
 
 ## Iskalayan mermi yere çarpar: toprak fışkırması, taş kırıntısı, sert zeminde kıvılcım, sekerek uzaklaşan iz, kurşun deliği.
 func ricochet(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0) -> void:
-	var dc := _nightc(Color(0.46, 0.42, 0.36))
+	var dc := Color(0.46, 0.42, 0.36)
 	_sound("impact_dirt", pos, -17.0, 0.1, 40)
 	# toprak fışkırması: dar, yukarı ve mermi yönüne eğik
 	_particles(pos, z + 1, 9, 0.55, clod_tex, _grad([dc, Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)]),
 		Vector2(80, 220), Vector2(dir.x * 0.5, -1).normalized(), 18, Vector2(0, 700), Vector2(0.11, 0.24))
-	_particles(pos, z + 1, 3, 0.9, soft_tex, _grad([Color(dc.r, dc.g, dc.b, 0), Color(dc.r, dc.g, dc.b, 0.5), Color(dc.r, dc.g, dc.b, 0)], [0.0, 0.1, 1.0]),
+	var dm := _nightc(dc)
+	_particles(pos, z + 1, 3, 0.9, soft_tex, _grad([Color(dm.r, dm.g, dm.b, 0), Color(dm.r, dm.g, dm.b, 0.5), Color(dm.r, dm.g, dm.b, 0)], [0.0, 0.1, 1.0]),
 		Vector2(10, 40), Vector2(dir.x * 0.3, -1).normalized(), 30, Vector2(0, -10), Vector2(0.2, 0.45), false, 25.0)
 	if randf() < 0.55:
 		# sekme: kıvılcım ve kısa, yükselen ikinci iz
@@ -871,7 +903,7 @@ func wisp(pos: Vector2, z: int, amount := 1.0) -> void:
 
 ## Delinen torbadan akan kum: ince, dümdüz aşağı.
 func sand(pos: Vector2, z: int) -> void:
-	var c := _nightc(Color(0.68, 0.58, 0.40))
+	var c := Color(0.68, 0.58, 0.40)
 	_particles(pos, z, 5, 0.42, clod_tex, _grad([c, Color(c.r * 0.9, c.g * 0.9, c.b * 0.9, 0.9), Color(c.r, c.g, c.b, 0)], [0.0, 0.8, 1.0]),
 		Vector2(6, 30), Vector2(0.4, 0.3).normalized(), 24, Vector2(0, 420), Vector2(0.045, 0.10))
 
@@ -886,8 +918,8 @@ func debris(pos: Vector2, z: int, kind: String, amount := 1.0) -> void:
 		"flesh": [Color(0.45, 0.05, 0.03), Color(0.25, 0.02, 0.02)],
 	}
 	var c: Array = cols.get(kind, cols["wood"])
-	var c0 := _nightc(c[0])
-	var c1 := _nightc(c[1])
+	var c0: Color = c[0]
+	var c1: Color = c[1]
 	var sc := Vector2(0.18, 0.46) if kind != "sand" else Vector2(0.13, 0.28)
 	_particles(pos, z + 1, int(9 * amount), 0.8, clod_tex, _grad([c0, c1, Color(c1.r, c1.g, c1.b, 0)], [0.0, 0.8, 1.0]),
 		Vector2(90, 260), Vector2(0.4, -1).normalized(), 70, Vector2(0, 820), sc)

@@ -2,8 +2,10 @@ shader_type canvas_item;
 // Uçan bombanın duman izi: kenarı dağılan, damarlı duman. UV.x 0 en eski, 1 merminin ucu; UV.y izin eni.
 uniform sampler2D noise_tex : repeat_enable, filter_linear;
 varying vec2 wp;
+varying vec4 vc;      // çizginin kendi rengi: COLOR parçada gürültü dokusuyla çarpılmış gelir (iz gökkuşağı gibi noktalanıyordu)
 
 void vertex() {
+	vc = COLOR;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
@@ -18,5 +20,5 @@ void fragment() {
 	float vein = clamp(0.78 + big * 0.9 + fine * 1.1, 0.25, 1.25);
 	// üst yanı gökten az ışık alır, altı koyu
 	float lit = mix(1.12, 0.78, UV.y);
-	COLOR = vec4(COLOR.rgb * lit * mix(0.85, 1.1, vein), COLOR.a * body * vein);
+	COLOR = vec4(vc.rgb * 0.62 * lit * mix(0.85, 1.1, vein), vc.a * body * vein);
 }

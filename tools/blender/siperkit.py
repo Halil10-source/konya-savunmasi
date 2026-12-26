@@ -106,12 +106,13 @@ def _blur(z, r):
 # ------------------------------------------------------------------ kum torbası
 def _bag_top(u, v, H, full):
     """Torbanın kalınlığı: ortası dolgun, uçlara doğru sönen. u, v: [-1, 1]."""
-    e = np.clip(1 - np.abs(u) ** 3.4, 0, 1) ** 0.62
-    return H * (0.10 + 0.90 * e) * np.clip(1 - np.abs(v) ** 3.0, 0, 1) ** 0.40
+    e = np.clip(1 - np.abs(u) ** 3.6, 0, 1) ** 0.54
+    return H * (0.12 + 0.88 * e) * np.clip(1 - np.abs(v) ** 3.0, 0, 1) ** 0.40
 
 
-def bag(heap, x, y, rz, rs, mat, coll, L=0.50, W=0.29, H=0.135, full=1.0, press=0.35, droop=0.03, nu=30, nt=26):
-    """Heap'in üstüne bir torba yayar ve alanı yükseltir. full: doluluk (0.3 boşalmış … 1 dolu), press: alttakine uyma."""
+def bag(heap, x, y, rz, rs, mat, coll, L=0.50, W=0.29, H=0.135, full=1.0, press=0.35, droop=0.03, nu=40, nt=32, free=False):
+    """Heap'in üstüne bir torba yayar ve alanı yükseltir. full: doluluk (0.3 boşalmış … 1 dolu), press: alttakine uyma.
+    free: havada dönen torba; altı düz değil, iki yanı da şişkin."""
     L *= rs.uniform(0.93, 1.07); W *= rs.uniform(0.93, 1.08) * (1.0 + 0.16 * (1 - full)); H *= rs.uniform(0.9, 1.1) * full
     c, s = math.cos(rz), math.sin(rz)
     # ayak izindeki zemin: yumuşatılmış alan + ortalama düzlem
@@ -138,7 +139,9 @@ def bag(heap, x, y, rz, rs, mat, coll, L=0.50, W=0.29, H=0.135, full=1.0, press=
     def base(px, py, a, b):
         w = heap.at(px, py)
         wb = heap.at(px, py, HB)
-        return np.clip(pl(a, b) * (1 - press) + wb * press, pl(a, b) - droop, pl(a, b) + 0.05), w
+        # torba alttaki tümseğe yumuşakça uyar: sert kırpma bezde kâğıt gibi keskin kırık bırakıyordu
+        q = (wb - pl(a, b)) * press
+        return pl(a, b) + np.where(q < 0, -droop * np.tanh(-q / max(droop, 1e-4)), 0.05 * np.tanh(q / 0.05)), w
     HB = heap.H.copy(); HB[wi] = B
 
     U, T = np.meshgrid(np.sin(np.linspace(-1, 1, nu) * math.pi / 2) * 0.4 + np.linspace(-1, 1, nu) * 0.6, np.linspace(0, 2 * np.pi, nt), indexing="ij")
@@ -147,7 +150,8 @@ def bag(heap, x, y, rz, rs, mat, coll, L=0.50, W=0.29, H=0.135, full=1.0, press=
     sq = (np.abs(ca) ** q + np.abs(sa) ** q) ** (-1 / q)
     vy, vz = ca * sq, sa * sq
     aU = np.abs(U)
-    wf = 0.90 + 0.10 * np.clip(1 - aU ** 2, 0, 1) - 0.10 * smooth(0.80, 1.0, aU) * (1 - np.abs(vy))
+    # dolu çuvalın köşeleri yuvarlaktır; boşaldıkça dikişli ağız düzleşir
+    wf = 0.90 + 0.10 * np.clip(1 - aU ** 2, 0, 1) - (0.10 + 0.24 * np.clip(full, 0, 1)) * smooth(0.70, 1.0, aU) ** 1.6
     n1 = fbm(U * 1.7 + ph[0], vy * 1.2 + (vz > 0) * 4 + ph[1], 1.6, 4, sd) - 0.5
     n2 = fbm(U * 4 + ph[1], T * 1.6, 1.5, 3, sd + 3) - 0.5
     # buruşukluk: dikişli uçtan ve köşelerden ışınsal kıvrımlar, yanlarda enine kırışık
@@ -155,15 +159,19 @@ def bag(heap, x, y, rz, rs, mat, coll, L=0.50, W=0.29, H=0.135, full=1.0, press=
     fold = np.sin(vy * (9 + 3 * math.sin(ph[2])) + n1 * 7 + ph[2] + np.sign(U) * 1.7) * ends * 0.105
     side = np.sin(U * 15 + n2 * 6 + ph[3]) * np.abs(vy) ** 3 * (1 - ends) * 0.055
     slack = (1.15 - full) * 0.35 * np.sin(U * 6 + vy * 4 + n1 * 9 + ph[4])
-    wr = fold + side + n1 * 0.24 + n2 * 0.12 + slack * 0.5
+    n3 = fbm(U * 7 + ph[3], vy * 5 + (vz > 0) * 3 + ph[4], 1.4, 4, sd + 9) - 0.5
+    wr = fold + side + n1 * 0.28 + n2 * 0.12 + n3 * 0.13 + slack * 0.5
     lx = U * L / 2 * (1 + 0.035 * np.abs(vy) ** 4) + n1 * 0.02
     ly = vy * W / 2 * wf * (1 + 0.30 * wr * (1 - 0.6 * np.abs(vz)))
-    e = np.clip(1 - aU ** 3.4, 0, 1) ** 0.62
-    thick = H * (0.10 + 0.90 * e) * (1 + wr * 1.15 * (vz > 0))
+    e = np.clip(1 - aU ** 3.6, 0, 1) ** 0.54
+    thick = H * (0.12 + 0.88 * e) * (1 + wr * 1.15 * ((vz > 0) | free))
     px, py = x + lx * c - ly * s, y + lx * s + ly * c
     b0, hw = base(px, py, lx, ly)
     t = 0.5 + 0.5 * vz
-    Z = (b0 - 0.012) * (1 - t) + (b0 + thick) * t
+    Z = (b0 - 0.012) * (1 - t) + (b0 + thick) * t if not free else 0.62 * thick * vz - 0.035 * U ** 2
+    for k in (0, -1):            # iki uç kapalı: ağız kenarı kendi ortasına dikilir, içi görünmez
+        zc = Z[k].mean()
+        Z[k] = zc + (Z[k] - zc) * 0.25
     idx = np.arange(U.size).reshape(U.shape)
     F = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1).reshape(-1, 4)
     o = raw_mesh("bag", np.stack([px, py, Z], -1).reshape(-1, 3), F, mat, coll, True)

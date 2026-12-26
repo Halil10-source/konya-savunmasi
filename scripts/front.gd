@@ -275,6 +275,12 @@ var g_facade := 0.0
 var g_obs := PackedVector3Array()      # engeller: x, y, yarıçap
 
 
+## Açılış ekranında arkada boş bir gar önü değil, oyuncunun kaydındaki siper durur (kayıt yoksa ilk günkü hurda siper).
+func show_wall(d: Dictionary) -> void:
+	var l: Dictionary = d.get("lv", {})
+	bar.set_state(clampi(int(l.get("siper", 0)), 0, data.TIERS.size() - 1), int(l.get("tel", 0)), d.get("bar_hp", []), d.get("wire_hp", []))
+
+
 func _cache_layout() -> void:
 	g_xt = L["terrace_x"]
 	g_xs = L["stair_x"]
@@ -663,6 +669,10 @@ func start_night(n: int) -> void:
 			"target": null, "retarget": 0.0, "burst": 0, "flash": 0.0, "load": 0.0, "phase": rng.randf() * TAU, "frame": "",
 			"belt": BELT, "heat": 0.0, "idle": 0.0, "wisp": 0.0, "dip": 0.0, "axis": 0.0}
 		tu["spr"] = _turret_sprite(p, tu["z"])
+		if tu["z"] > m(2.0):      # kule: altlarındaki döşeme lambayla aydınlıkken adamlar kara bir leke kalmasın
+			tu["spr"].material.set_shader_parameter("lamp", Vector3(1.42, 1.20, 0.96))
+		elif tu["z"] >= 1.0:      # terastaki yuva
+			tu["spr"].material.set_shader_parameter("lamp", Vector3(1.04, 0.89, 0.72))
 		if kind == "mg":
 			tu["glow"] = _barrel_glow(tu)
 		_set_turret_frame(tu)
@@ -745,14 +755,20 @@ func make_man(c: Dictionary):
 	return d
 
 
+## Teras lambayla aydınlıktır: koyu giyimli adam aydınlık taşta simsiyah bir leke kalmasın. Siper dibi daha loştur.
+func _man_light(d) -> void:
+	var up: bool = d.post_z >= 1.0
+	d.view.param("min_light", 0.70 if d.is_hero else (0.80 if up else 0.58))
+	d.view.param("rim", 0.85 if d.is_hero else (0.6 if up else 0.35))
+
+
 ## Geçitten giren adam boş mevziye koşar; nişancı gar kapısından camın önüne çıkar.
 func join(d, from: Vector2) -> void:
 	d.pos = from
 	d.z = height_at(from)
 	d.cd = 0.0
 	d.state = "walk"
-	d.view.param("min_light", 0.52)
-	d.view.param("rim", 0.3)
+	_man_light(d)
 	var sm := stair_mid()
 	var up := [Vector2(L["stair_x"] + m(0.4), sm), Vector2(L["terrace_x"] - m(0.35), sm)]
 	d.path = []
@@ -793,8 +809,7 @@ func _spawn_defender(d, delay: float) -> void:
 	d.state = "walk"
 	d.cd = delay
 	d.view = _new_view(d.sheet)
-	d.view.param("min_light", 0.66 if d.is_hero else 0.52)
-	d.view.param("rim", 0.85 if d.is_hero else 0.3)
+	_man_light(d)
 	crew.dress(d)
 	d.view.param("tone", Vector3.ONE * rng.randf_range(0.93, 1.06))
 	if not d.is_hero:
@@ -2950,7 +2965,7 @@ func _throw(kind: String, target: Vector2) -> void:
 	else:
 		molotovs -= 1
 	var s := _shell_sprite("grenade" if kind == "grenade" else "molotov")
-	var tr: Dictionary = fx.boom.new_trail(0.8, 2.3, Color(0.74, 0.72, 0.68, 0.5), 0.5) if kind == "grenade" else fx.boom.new_trail(0.45, 3.2, Color(0.95, 0.42, 0.12, 0.55), 1.0)
+	var tr: Dictionary = fx.boom.new_trail(0.8, 2.3, Color(0.74, 0.72, 0.68, 0.5), 0.0) if kind == "grenade" else fx.boom.new_trail(0.45, 3.2, Color(0.95, 0.42, 0.12, 0.55), 1.0)
 	talk.shout("bomba" if kind == "grenade" else "molotof", hero.pos)
 	var from: Vector2 = hero.pos
 	var dly: float = crew.hurl(hero, target)      # pimi çeker, gerilir; elden çıkınca uçuş başlar
@@ -3274,6 +3289,9 @@ func _launch_shell(from: Vector2, z0: float, to: Vector2, speed: float, radius: 
 func _shell_sprite(kind: String) -> Sprite2D:
 	var sh := Sprite2D.new()
 	sh.texture = fx.shell_tex(kind)
+	sh.scale = Vector2.ONE * float(fx.SHELL_K.get(kind, 1.0))
+	if kind in ["grenade", "he", "mortar"]:      # kendi ışığı yok: karanlıkta koyu bir cisimdir
+		sh.material = fx.clod_mat
 	sh.z_index = 3980
 	sh.z_as_relative = false
 	top_layer.add_child(sh)

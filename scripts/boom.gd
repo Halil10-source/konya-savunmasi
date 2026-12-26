@@ -137,7 +137,7 @@ func blast(wpos: Vector2, z: float, size: float, heavy: bool, fuel := false) -> 
 		tr.tween_property(r, "modulate:a", 0.0, 0.34).set_ease(Tween.EASE_IN)
 		tr.chain().tween_callback(r.queue_free)
 	# 3) toprak ve taş fıskiyesi: havaya fırlayıp düşen koyu parçalar
-	var dc: Color = fx._nightc(Color(0.33, 0.29, 0.25))
+	var dc := Color(0.33, 0.29, 0.25)
 	fx._particles(p + Vector2(0, -4), zz + 5, 30 if heavy else 18, 1.15, fx.clod_tex, fx._grad([dc.lightened(0.12), dc, dc.darkened(0.2), Color(dc.r * 0.6, dc.g * 0.6, dc.b * 0.6, 0)], [0.0, 0.2, 0.85, 1.0]),
 		Vector2(130, 430) * sqrt(size), Vector2(0, -1), 52, Vector2(0, 980), Vector2(0.06, 0.24))
 	# 4) şarapnel: göz açıp kapayana dek

@@ -50,8 +50,8 @@ void vertex() {
 	if (kind == 0.0 || kind == 3.0) {
 		ex = sp > 1.0 ? vel / sp : vec2(1.0, 0.0);
 		// damla yalnız hızlıyken uzar, yavaşlayınca toplanır; ip (kind 3) her zaman uzundur
-		float fast = smoothstep(130.0, 430.0, sp);
-		wh = kind == 0.0 ? vec2(sz * (0.50 + 0.85 * fast * (0.5 + seed)), sz * (0.80 - 0.32 * fast)) : vec2(sz * (0.7 + min(sp / 260.0, 1.4)), sz);
+		float fast = smoothstep(50.0, 330.0, sp);
+		wh = kind == 0.0 ? vec2(sz * (0.62 + 1.55 * fast * (0.35 + seed)), sz * (0.74 - 0.36 * fast)) : vec2(sz * (0.7 + min(sp / 260.0, 1.4)), sz);
 		alpha *= 1.0 - smoothstep(0.9, 1.0, t / life) * (kind == 3.0 ? 1.0 : 0.0);
 	} else {
 		float a = seed * 6.28 + (kind == 1.0 ? seed - 0.5 : (seed - 0.5) * 38.0) * t;
@@ -86,8 +86,11 @@ void fragment() {
 	if (kind == 0.0) {
 		// damla: yuvarlak, hızlıyken arkaya doğru incelen damla (doku okuması yok)
 		vec2 p = vec2(luv.x, luv.y / (1.0 - (1.0 - asp) * 0.55 * smoothstep(0.3, -1.0, luv.x)));
-		float r2 = dot(p, p);
-		t = vec4(clamp(p * 0.5 + 0.5, 0.0, 1.0), 0.55 - 0.4 * r2, 1.0 - smoothstep(0.62, 1.0, r2));
+		// kan küre değildir: kenarı eğri büğrü, ucunda kopan ince kuyruk
+		float an = atan(p.y, p.x);
+		float wob = 0.24 * sin(an * 2.0 + sd * 40.0) + 0.17 * sin(an * 3.0 + sd * 91.0) + 0.10 * sin(an * 5.0 + sd * 153.0);
+		float r2 = dot(p, p) * (1.30 + wob * 1.5);
+		t = vec4(clamp(p * 0.5 + 0.5, 0.0, 1.0), 0.62 - 0.45 * r2, (1.0 - smoothstep(0.50, 1.0, r2)) * (0.80 + 0.2 * sd));
 	} else if (kind == 3.0) {
 		// fışkıran ip: kıvrılır, incelir, boğum boğum kopar
 		float x = luv.x;

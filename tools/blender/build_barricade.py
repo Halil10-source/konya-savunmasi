@@ -8,7 +8,8 @@ Aşama 0 sağlam … 4 dökülmüş, 5 yıkık (geçilir). Ortadaki bölümde te
 Işık ön sahnenin (build_front.py) gündüz ve gece ışığıyla aynıdır; yere düşen gölge ayrı çizilir (*_sd, *_sn).
 Çıktı: --out klasörüne kareler ve barricade.json; tools/pack_barricade.py atlasları kurar.
 
-Kullanım: python build_barricade.py --out KLASÖR --tier hurda [--samples 24] [--stages 0,1] [--segs 0,3] [--modes d,n]
+Kullanım: python build_barricade.py --out KLASÖR --tier hurda [--samples 24] [--stages 0,1] [--segs 0,3] [--modes d,n]  (--modes k: kar maskesi)
+          python build_barricade.py --out KLASÖR --tier hurda --ek 4 --stages 0 --segs 0,1,2,3      (hattın harita kenarına uzanan ucu)
           python build_barricade.py --out KLASÖR --tier wire
 """
 import sys, os, argparse, time
@@ -29,15 +30,17 @@ ap.add_argument("--stages", default="0,1,2,3,4,5")
 ap.add_argument("--segs", default="0,1,2,3,4,5,6")
 ap.add_argument("--gate", type=int, default=1)
 ap.add_argument("--line", type=int, default=0, help="deneme: hattın tamamını zeminle tek resim çizer")
+ap.add_argument("--ek", type=int, default=0, help="hattın güney ucundan harita kenarına uzanan, hasar almayan bölüm sayısı (kare adları 7'den başlar)")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 os.makedirs(args.out, exist_ok=True)
 SEG = 2.3                 # bölüm boyu (m), hat boyunca (yerel y)
 HS = SEG / 2
-N, GATE = 7, 3
+N, GATE = (args.ek, -9) if args.ek else (7, 3)
+K0 = 7 if args.ek else 0  # ilk bölümün hattaki sırası
 STAGES = 6
 GATE_FRAMES = 6
 TIERS = ["hurda", "tahta", "kum", "beton", "celik"]
-YC = lambda i: (i - (N - 1) / 2) * SEG
+YC = lambda i: (i + K0 - 3) * SEG
 LOOSE = [0.0, 0.12, 0.28, 0.47, 0.70, 1.01]
 GY = 0.62                 # geçidin yarı genişliği
 WIRE_VARIANTS = 3
@@ -45,7 +48,7 @@ T0 = time.time()
 
 
 def seg_of(y):
-    return max(0, min(N - 1, int(math.floor(y / SEG + N / 2))))
+    return max(0, min(N - 1, int(math.floor(y / SEG + 3.5)) - K0))
 
 
 for m_ in list(MAT.values()):
@@ -72,7 +75,7 @@ class Line:
         self.tier = tier
         self.items, self.bags, self.fallen, self.junk = [], [], [], []
         self.coll = bpy.data.collections.new(tier); sc.collection.children.link(self.coll)
-        self.rs = random.Random(4100 + TIERS.index(tier) * 77)
+        self.rs = random.Random(4100 + TIERS.index(tier) * 77 + 13 * K0)
         self.leaf = None
 
     # parça ekle: poz (x, y, z, rx, ry, rz)
@@ -140,6 +143,16 @@ def berm_mesh(L, st, heap):
         U, V = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1), indexing="ij")
         X, Y = -1.25 + 2.65 * U, y0 + (y1 - y0) * V
         Z = berm_z(X, Y, L.tier, st)
+        # kesilen güney yüzü: içi boş kabuk görünmesin, toprak kendi eğimiyle dökülmüş dursun (sağlam komşu üstünü örter)
+        m = 7
+        k = np.linspace(0, 1, m + 1)[1:]
+        zt = np.clip(Z[:, -1:], 0, None)
+        n4 = fbm(X[:, -1:] + 3.0 * k, Y[:, -1:] + 5.0 * k, 4.0, 4, 77) - 0.5
+        X = np.concatenate([X, np.repeat(X[:, -1:], m, 1)], 1)
+        Y = np.concatenate([Y, Y[:, -1:] + (0.02 + 0.26 * zt * k ** 1.3) * (1 + 0.7 * n4)], 1)
+        Z = np.concatenate([Z, zt * (1 - k ** 1.5) * (1 + 0.35 * n4 * (1 - k)) - 0.012 * k], 1)
+        U = np.concatenate([U, np.repeat(U[:, -1:], m, 1)], 1)
+        V = np.concatenate([V, np.ones((V.shape[0], m))], 1)
         id_ = np.arange(X.size).reshape(X.shape)
         o = raw_mesh("berm", np.stack([X, Y, Z], -1).reshape(-1, 3), np.stack([id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]], -1).reshape(-1, 4), MAT["berm"], L.coll, True)
         ed = np.minimum(U, 1 - U) / 0.24
@@ -150,7 +163,8 @@ def berm_mesh(L, st, heap):
         g = 1 - smooth(GY - 0.1, GY + 0.1, np.abs(Y))
         ed = ed * (1 - 0.55 * g * (st < 4))
         fa = o.data.attributes.new("fade", "FLOAT", "POINT")
-        fa.data.foreach_set("value", np.clip(np.minimum(ed, np.clip(Z / 0.05, 0.25, 1)), 0, 1).reshape(-1).astype(np.float32))
+        hz = Z.copy(); hz[:, -m:] = Z[:, -m - 1:-m]
+        fa.data.foreach_set("value", np.clip(np.minimum(ed, np.clip(hz / 0.05, 0.25, 1)), 0, 1).reshape(-1).astype(np.float32))
         L.junk.append((i, o))
     heap.H = np.maximum(heap.H, berm_z(heap.X, heap.Y, L.tier, st))
 
@@ -203,14 +217,14 @@ def lay(L, o, i, x, y, heap, rz, lift=0.0, tilt=0.25, raise_=0.0):
 
 def rubble(L, st, heap):
     """Döküntü: iri betondan çakıla kadar taş, tuğla, kıymık, sac, teneke, kâğıt, boş kovan. Aşama arttıkça çoğalır."""
-    rs = random.Random(900 + TIERS.index(L.tier))
+    rs = random.Random(900 + TIERS.index(L.tier) + 13 * K0)
     dens = {"hurda": 1.0, "tahta": 1.1, "kum": 0.55, "beton": 1.5, "celik": 0.9}[L.tier]
     n = int(N * SEG * (95 + 40 * st) * dens)
     kinds = ("stone", "chunk", "brick", "splinter", "shred", "can", "paper", "casing", "rag")
     wt = {"hurda": (20, 5, 3, 4, 1.6, 1.2, 0.7, 2, 0.8), "tahta": (18, 4, 2.4, 8, 0.4, 0.5, 0.3, 3, 0.3), "kum": (14, 2, 1, 1.6, 0.3, 0.7, 0.3, 7, 0.3),
           "beton": (24, 12, 3, 1, 0.4, 0.4, 0.3, 4, 0.2), "celik": (16, 4, 1.4, 1, 2.2, 0.5, 0.2, 6, 0.2)}[L.tier]
     for k in range(n):
-        y = rs.uniform(-N * HS - 0.05, N * HS + 0.05)
+        y = rs.uniform(Y0 - 0.05, Y1 + 0.05)
         x = rs.gauss(0.08, 0.52 + 0.05 * st)
         big = rs.random()
         rz = rs.uniform(0, 6.28)
@@ -423,8 +437,8 @@ def spans(rs, lo, hi, wmin, wmax):
     return out
 
 
-Y0, Y1 = -N * HS, N * HS
-SIDES = [(Y0, -GY - 0.2), (GY + 0.2, Y1)]
+Y0, Y1 = (YC(0) - HS - 0.4, YC(N - 1) + HS) if args.ek else (-N * HS, N * HS)      # ek, hattın ucunun üstüne biner: arada çentik kalmaz
+SIDES = [(Y0, Y1)] if args.ek else [(Y0, -GY - 0.2), (GY + 0.2, Y1)]
 
 
 def lean(L, x, kinds, wts, hh, ln=-0.72, wmin=0.5, wmax=0.95, tuck=0.0):
@@ -484,13 +498,14 @@ def tier_hurda(L, heap):
                 heavy.append(it)
     walls = []
     for s in (-1, 1):
-        w = cube("wall", 0.3, N * SEG + 2, 6.5, MAT["iron"]); w.location = (s * (0.60 + 0.15), 0, 0); walls.append(w)
-        w = cube("wall", 3.0, 0.3, 6.5, MAT["iron"]); w.location = (0, s * (Y1 + 0.18), 0); walls.append(w)
-        w = cube("wall", 1.6, 0.1, 6.5, MAT["iron"]); w.location = (0, s * (GY + 0.10), 0); walls.append(w)
+        w = cube("wall", 0.3, N * SEG + 2, 6.5, MAT["iron"]); w.location = (s * (0.60 + 0.15), -(Y0 + Y1) / 2, 0); walls.append(w)
+        w = cube("wall", 3.0, 0.3, 6.5, MAT["iron"]); w.location = (0, s * ((Y1 - Y0) / 2 + 0.18) - (Y0 + Y1) / 2, 0); walls.append(w)
+        if not args.ek:
+            w = cube("wall", 1.6, 0.1, 6.5, MAT["iron"]); w.location = (0, s * (GY + 0.10), 0); walls.append(w)
     post = [it for it in L.items if it not in heavy]
     settle(L, heavy, post, heap_collider(heap, heap.H), 190, walls)
     # duvarlar kalkınca yığın kendi eğimine oturur
-    w = [cube("wall", 1.2, 0.1, 1.15, MAT["iron"], loc=(0, s * (GY + 0.10), 0)) for s in (-1, 1)]
+    w = [cube("wall", 1.2, 0.1, 1.15, MAT["iron"], loc=(0, s * (GY + 0.10), 0)) for s in (-1, 1) if not args.ek]
     settle(L, [t for t in heavy if not t.gone], post, heap_collider(heap, heap.H), 70, w)
     lean(L, 0.98, ("tin", "door", "cardoor", "planks", "pallet", "gap"), (2.6, 1.0, 1.2, 2.2, 1.0, 2.4), (0.75, 1.2), -0.80)
     for a, b in SIDES:
@@ -739,9 +754,11 @@ def build_stage(L, st):
     berm_mesh(L, st, heap)
     if st == 0:
         L.solid = None
-        gate_posts(L)
+        if not args.ek:
+            gate_posts(L)
         {"hurda": tier_hurda, "tahta": tier_tahta, "kum": tier_kum, "beton": tier_beton, "celik": tier_celik}[L.tier](L, heap)
-        gate_leaf(L)
+        if not args.ek:
+            gate_leaf(L)
         L.rank()
     else:
         advance(L, st, heap)
@@ -887,7 +904,8 @@ def spot(p, at, e, size, colr, blend=0.7, soft=0.15):
 spot((-2.6, -4.6, 5.0), (3.5, 1.5, 0.0), 9000, 95, (1.0, 0.9, 0.74))
 spot((-6.2, 5.6, 5.0), (3.0, -1.0, 0.0), 6500, 80, (0.86, 0.93, 1.0))
 lamp((-2.6, 1.6, 2.3), 190, (1.0, 0.64, 0.34))
-lamp((3.6, 2.4, 1.3), 330, (1.0, 0.42, 0.14))
+lamp((3.8, -1.2, 1.5), 300, (1.0, 0.93, 0.82), 1.1)      # ışıldağın yoldan seken ışığı: zombiye bakan yüz kendi rengiyle seçilir
+lamp((3.4, 2.6, 1.3), 170, (0.86, 0.92, 1.0), 1.1)
 
 
 def sun_from(uu, vv, elev):
@@ -904,8 +922,32 @@ tint = wn.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.blend_type = "MULT
 world.node_tree.links.new(env.outputs[0], tint.inputs[6])
 
 
+def up_mask():
+    """Kar maskesi (kip k): göğe açık ve yukarı bakan yüz beyaz. Işık yok; oyun kar örtüsünü bundan kurar."""
+    mt = bpy.data.materials.new("up_mask"); mt.use_nodes = True
+    nt = mt.node_tree; nt.nodes.clear()
+    N = lambda t, **k: SK._node(nt, t, **k)
+    geo = N("ShaderNodeNewGeometry"); sep = N("ShaderNodeSeparateXYZ"); nt.links.new(geo.outputs["Normal"], sep.inputs[0])
+    mr = N("ShaderNodeMapRange"); mr.interpolation_type = "SMOOTHSTEP"; mr.inputs[1].default_value = 0.30; mr.inputs[2].default_value = 0.92; nt.links.new(sep.outputs[2], mr.inputs[0])
+    up = N("ShaderNodeCombineXYZ"); up.inputs[2].default_value = 1.0
+    ao = N("ShaderNodeAmbientOcclusion"); ao.samples = 12; ao.inputs["Distance"].default_value = 0.45; nt.links.new(up.outputs[0], ao.inputs["Normal"])
+    ar = N("ShaderNodeMapRange"); ar.inputs[1].default_value = 0.25; ar.inputs[2].default_value = 0.80; nt.links.new(ao.outputs["AO"], ar.inputs[0])
+    mu = N("ShaderNodeMath"); mu.operation = "MULTIPLY"; nt.links.new(mr.outputs[0], mu.inputs[0]); nt.links.new(ar.outputs[0], mu.inputs[1])
+    em = N("ShaderNodeEmission"); nt.links.new(mu.outputs[0], em.inputs["Color"])
+    out = N("ShaderNodeOutputMaterial"); nt.links.new(em.outputs[0], out.inputs[0])
+    return mt
+
+
 def light_mode(mode):
     L = world.node_tree.links
+    if mode == "k":
+        vl = bpy.context.view_layer
+        if vl.material_override is None:
+            vl.material_override = up_mask(); sc.view_settings.view_transform = "Raw"; sc.view_settings.look = "None"
+            sc.view_settings.exposure = 0.0; sc.view_settings.gamma = 1.0
+        for o in night_objs:
+            o.hide_render = True
+        return
     if mode == "d":
         sun_from(0.8, 0.6, math.radians(31))
         sun.data.energy = 7.0; sun.data.color = (1.0, 0.8, 0.58); sun.data.angle = math.radians(1.0)
@@ -953,19 +995,20 @@ def at_seg(i):
     pivot.location = Matrix.Rotation(-ROT, 3, "Z") @ Vector((0, YC(i), 0))
 
 
-def show(L, i, shadow=False):
-    """Yalnız i. bölüm görünür; komşuları gölge ve yansıma verir ama çizilmez."""
+def show(L, i, shadow=False, solo=False):
+    """Yalnız i. bölüm görünür; komşuları gölge ve yansıma verir ama çizilmez.
+    solo: güney komşusu hiç yok sayılır; bölümün uç yüzü gerçek ışıkla çizilir (komşu yıkılınca açıkta kalan yüz)."""
     for it in L.items:
-        near = abs(it.seg - i) <= 1
+        near = abs(it.seg - i) <= 1 and not (solo and it.seg > i)
         for o in it.root.children:
             o.hide_render = not (it.seg == i if shadow else near); o.visible_camera = it.seg == i and not shadow
     for s, o in L.junk:
-        o.hide_render = not (s == i if shadow else abs(s - i) <= 1); o.visible_camera = s == i and not shadow
+        o.hide_render = not (s == i if shadow else abs(s - i) <= 1 and not (solo and s > i)); o.visible_camera = s == i and not shadow
         if shadow and o.name.startswith("berm"):
             o.hide_render = True
     if L.leaf:
         for o in L.leaf.children_recursive:
-            o.hide_render = not (i == GATE and L.st < 5 or (not shadow and abs(i - GATE) <= 1 and L.st < 5)); o.visible_camera = i == GATE and not shadow
+            o.hide_render = not (i == GATE and L.st < 5 or (not shadow and abs(i - GATE) <= 1 and L.st < 5 and not (solo and GATE > i))); o.visible_camera = i == GATE and not shadow
     catcher.hide_render = not shadow
 
 
@@ -978,7 +1021,8 @@ def parent_all(L, p):
         L.leaf.parent = p
 
 
-json.dump(meta(), open(os.path.join(args.out, "barricade.json"), "w"), indent=1)
+if not args.ek:
+    json.dump(meta(), open(os.path.join(args.out, "barricade.json"), "w"), indent=1)
 if args.tier == "wire":
     cam(args.scale)
     for st in range(4):
@@ -994,12 +1038,23 @@ if args.tier == "wire":
                 bpy.data.objects.remove(ob, do_unlink=True)
             bpy.data.collections.remove(coll)
 elif args.tier == "bits":       # siperden kopup düşen parçalar: havada dönen kareler + son kare yerde yatar
-    def bag_bit(rs):
-        h = Heap(-0.6, 0.6, -0.6, 0.6, 0.02)
+    def bag_bit(rs, lie=0):
+        """lie 0: havada dönen dolu torba; 1..3 yerde: dolu, yana yayılmış, patlamış (kumu önüne akmış)."""
+        h = Heap(-0.7, 0.7, -0.7, 0.7, 0.02)
         c_ = bpy.data.collections.new("tmp")
-        o = put_bag(h, 0, 0, 0.3, rs, c_, full=0.95, press=0.0)
-        c_.objects.unlink(o)
-        return Piece([o], 0.15, 0.07, "sand")
+        kw = [dict(full=0.95, press=0.0, free=True), dict(full=0.95, press=0.3), dict(full=0.72, press=0.5, droop=0.06, W=0.33), dict(full=0.36, press=0.8, droop=0.08, W=0.33)][lie]
+        o = put_bag(h, 0, 0, 0.3, rs, c_, **kw)
+        obs = [o]
+        if lie == 3:
+            U, T = np.meshgrid(np.linspace(0, 1, 16), np.linspace(0, 2 * np.pi, 40), indexing="ij")
+            q = 1 + 0.7 * (fbm(np.cos(T) + 2, np.sin(T) + 2, 1.6, 4, 12) - 0.5)
+            X, Y = 0.21 + U * 0.25 * q * np.cos(T), 0.05 + U * 0.21 * q * np.sin(T)
+            Z = 0.085 * np.clip(1 - U ** 1.25, 0, 1) + (fbm(X, Y, 9.0, 3, 4) - 0.5) * 0.02 * (1 - U) + 0.002
+            id_ = np.arange(U.size).reshape(U.shape)
+            obs.append(raw_mesh("sandpile", np.stack([X, Y, Z], -1).reshape(-1, 3), np.stack([id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]], -1).reshape(-1, 4), MAT["sand"], c_, True))
+        for q in obs:
+            c_.objects.unlink(q)
+        return Piece(obs, 0.15, 0.07, "sand")
     BITS = {"bag": bag_bit, "plank": lambda r: plank_p(r, 0.85, 0.15, 0.035), "log": lambda r: Piece([cyl("log", 0.07, 0.95, MAT["wood3"], seg=11, r2=0.06, color=wood_tint(r))], 0.95, 0.07, "wood"),
             "tyre": lambda r: mdl("old_tyre", r, tilt=(1.5708, 0), dz=0.0, height=0.18, kind="rubber"), "sheet": lambda r: sheet_p(r, 0.62, 0.7, "corr"), "tin": lambda r: sheet_p(r, 0.5, 0.55, "s_tin"),
             "crate": lambda r: mdl("wooden_crate_01", r, height=0.35, kind="wood"), "chunk": lambda r: Piece([rock_obj(r, 0.17, ("s_conc",))], 0.3, 0.1, "concrete"), "chunk2": lambda r: Piece([rock_obj(r, 0.10, ("s_conc",))], 0.2, 0.1, "concrete"),
@@ -1010,7 +1065,7 @@ elif args.tier == "bits":       # siperden kopup düşen parçalar: havada döne
     if sc.camera:
         bpy.data.objects.remove(sc.camera)
     setup_camera(a, b, BW, BW, args.scale)
-    json.dump({"names": list(BITS), "frames": 9, "anchor": [-a * args.scale, -b * args.scale]}, open(os.path.join(args.out, "bits.json"), "w"))
+    json.dump({"names": list(BITS), "frames": 11, "anchor": [-a * args.scale, -b * args.scale]}, open(os.path.join(args.out, "bits.json"), "w"))
     for n_, (nm, fn_) in enumerate(BITS.items()):
         rs = random.Random(50 + n_)
         coll = bpy.data.collections.new(nm); sc.collection.children.link(coll)
@@ -1020,13 +1075,26 @@ elif args.tier == "bits":       # siperden kopup düşen parçalar: havada döne
         piv = bpy.data.objects.new("piv", None); coll.objects.link(piv); piv.parent = pivot
         root.parent = piv; root.location = -c0
         ax = Vector((rs.uniform(-0.4, 0.4), 1.0, rs.uniform(-0.6, 0.6))).normalized()
-        for k in range(9):
+        for k in range(11):
+            fns = [(m_, os.path.join(args.out, "bit_%s_%d_%s.png" % (nm, k, m_))) for m_ in modes]
+            ry = rs.uniform(0, 3) if k == 8 else 0.0
+            if all(os.path.exists(f_) for _, f_ in fns):
+                y8 = ry if k == 8 else (y8 if k > 8 else 0.0)
+                continue
+            if nm == "bag" and k >= 8:      # yerde yatan torba ayrı biçimdir
+                for o in list(root.children):
+                    bpy.data.objects.remove(o, do_unlink=True)
+                bpy.data.objects.remove(root)
+                root = place(coll, bag_bit(random.Random(80 + k), k - 7), (0, 0, 0, 0, 0, 0)); root.parent = piv; root.location = (0, 0, -0.06)
             piv.rotation_mode = "QUATERNION"
             lie = nm in ("plank", "log", "beam", "sheet", "tin", "plate")
             from mathutils import Quaternion
-            piv.rotation_quaternion = Quaternion(ax, 2 * math.pi * k / 8 + 0.4) if k < 8 else Quaternion((0, 0, 1), rs.uniform(0, 3)) @ (Quaternion((0, 1, 0), 1.5) if lie else Quaternion())
-            for m_ in modes:
-                light_mode(m_); render(os.path.join(args.out, "bit_%s_%d_%s.png" % (nm, k, m_)), args.samples)
+            if k == 8:
+                y8 = ry
+            # yerde üç ayrı duruş: aynı parça yan yana düşünce kopya gibi durmaz
+            piv.rotation_quaternion = Quaternion(ax, 2 * math.pi * k / 8 + 0.4) if k < 8 else Quaternion((0, 0, 1), y8 + (k - 8) * 1.15) @ (Quaternion((0, 1, 0), 1.5 + (k == 10) * 3.14) if lie else Quaternion((1, 0, 0), (k - 8) * 0.10 if nm != "bag" else 0.0))
+            for m_, f_ in fns:
+                light_mode(m_); render(f_, args.samples)
         for o in list(coll.objects):
             bpy.data.objects.remove(o, do_unlink=True)
 else:
@@ -1059,7 +1127,7 @@ else:
             show(L, i)
             ks = range(GATE_FRAMES + 1) if i == GATE and st < 5 and args.gate else [0]
             for k in ks:
-                nm = "%s_%d_%d" % (args.tier, st, i) if k == 0 else "%s_%d_g%d" % (args.tier, st, k)
+                nm = "%s_%d_%d" % (args.tier, st, i + K0) if k == 0 else "%s_%d_g%d" % (args.tier, st, k)
                 if L.leaf:
                     leaf_pose(L, k, st)
                 for m_ in modes:
@@ -1068,10 +1136,18 @@ else:
                         light_mode(m_); render(fn, args.samples)
             if L.leaf:
                 leaf_pose(L, 0, st)
+            if modes == ["k"]:        # maskede uç yüz ve gölge yok
+                continue
+            if not args.ek and i < N - 1:
+                show(L, i, solo=True)
+                for m_ in modes:
+                    fn = os.path.join(args.out, "%s_%d_%d_e%s.png" % (args.tier, st, i, m_))
+                    if not os.path.exists(fn):
+                        light_mode(m_); render(fn, max(8, args.samples * 2 // 3))
             show(L, i, True)
             cam(args.scale / 2)
             for m_ in modes:
-                fn = os.path.join(args.out, "%s_%d_%d_s%s.png" % (args.tier, st, i, m_))
+                fn = os.path.join(args.out, "%s_%d_%d_s%s.png" % (args.tier, st, i + K0, m_))
                 if not os.path.exists(fn):
                     light_mode(m_); render(fn, max(8, args.samples // 2))
             catcher.hide_render = True

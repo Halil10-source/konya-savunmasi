@@ -331,7 +331,7 @@ void fragment() {
 		vec3 lit = alb;
 		if (night_amount > 0.001) {
 			float lv = dot(v_tint, vec3(0.3, 0.59, 0.11));
-			vec3 t = v_tint * (max(lv, min_light) / max(lv, 0.02));
+			vec3 t = v_tint * (max(lv, mix(min_light, min(min_light, 0.52), weather.z)) / max(lv, 0.02));
 			t = mix(vec3(dot(t, vec3(0.3, 0.59, 0.11))), t, 0.8);
 			float df = max(dot(n, v_dir), 0.0);
 			float amb = mix(0.80, 0.52, v_dk);

@@ -23,6 +23,7 @@ uniform float bias = 12.0;
 uniform float shadow = 0.0;           // 1: güneş gölgesi (siyah, yarı saydam, zemin gibi test)
 uniform float shadow_alpha = 0.42;
 uniform float min_light = 0.4;        // gecede en az aydınlanma
+uniform vec3 lamp = vec3(0.0);        // zemin ışık haritasında olmayan yerin kendi lambası (kule döşemesi); elektrik kesilince söner
 uniform float rim = 0.0;              // gece ay ışığı kenar parlaklığı (görünürlük)
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);   // isabet parlaması / yanma rengi
 
@@ -113,7 +114,8 @@ void fragment() {
 			// kopan taş ve toz yolun kendi malzemesidir: çukurun kenarı da kaldırımın, asfaltın renginde olur
 			col.rgb = mix(col.rgb, dot(col.rgb, vec3(0.3, 0.59, 0.11)) * dc / max(ld, 0.04), 0.75);
 		}
-		col.rgb *= mix(vec3(1.0), tint * f, night_amount);
+		vec3 lit = max(tint * f, lamp * (1.0 - weather.z));
+		col.rgb *= mix(vec3(1.0), lit, night_amount);
 		col.rgb += alb * fx_light(decal > 0.5 ? cpos : foot) * night_amount;
 		if (rim > 0.0 && decal < 0.5) {
 			vec2 px = TEXTURE_PIXEL_SIZE * 2.5;

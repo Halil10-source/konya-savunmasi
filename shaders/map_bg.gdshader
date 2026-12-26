@@ -55,7 +55,7 @@ vec3 wet_street(vec3 c, vec2 uv, vec2 cpos, float t) {
 	vec2 q = uv - vec2(0.0, up.x);
 	vec3 rough = seen_far(q);
 	if (e2 > 0.0) { rough = mix(rough, seen_far(uv - vec2(0.0, up.y)), e2); }
-	rough = mix(rough, skyc, sky);
+	rough = mix(rough * 0.55 / (1.0 + dot(rough, vec3(0.3, 0.59, 0.11)) * 1.5), skyc, sky);      // tepeden bakışta eşya zayıf yansır; kırmızı vagon yolu boyamasın
 	float grit = 0.65 + 0.7 * wx_hash(floor(uv * vec2(2592.0, 1396.0) * 0.5));
 	c += rough * fl * weather.x * 0.27 * grit;
 	c *= 1.0 - 0.34 * smoothstep(th - 0.10, th + 0.01, w.r) * fl * weather.x;      // birikintinin çevresi: suya doymuş koyu zemin
@@ -65,7 +65,8 @@ vec3 wet_street(vec3 c, vec2 uv, vec2 cpos, float t) {
 		vec2 q2 = vec2(r * 0.0009 + wv.x * 0.0035, r * 0.0032 + wv.y * 0.013);
 		vec3 m = seen(q + q2, 2.2);
 		if (e2 > 0.0) { m = mix(m, seen(uv - vec2(0.0, up.y) + q2, 2.2), e2); }
-		m = mix(m, skyc, sky);
+		// yukarıdan bakılan su aynanın yarısı kadar bile yansıtmaz: aydınlık duvar suda soluk bir gölge kalır, beyaz bir şeride dönmez
+		m = mix(m * vec3(0.44, 0.47, 0.52) / (1.0 + dot(m, vec3(0.3, 0.59, 0.11)) * 1.6), skyc, sky);
 		float lum = dot(c, vec3(0.3, 0.59, 0.11));
 		vec3 water = c * mix(0.62, 0.13, deep) * vec3(0.92, 0.96, 1.0) + m * mix(0.52, 0.92, deep) + (skyc * 0.5 + 0.10 * lum + 0.012) * max(r, 0.0) * 1.3;
 		// ışık vuran yerde kırışıkların sırtı parlar

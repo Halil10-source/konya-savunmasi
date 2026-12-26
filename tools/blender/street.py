@@ -141,6 +141,8 @@ def materials(MAT, m, SPOTS):
     MAT["win_warm"] = mat_emit("st_win_warm", (1.0, 0.56, 0.24), 0.0, 1.7)
     MAT["flood"] = mat_emit("st_flood", (0.9, 0.95, 1.0), 0.0, 40.0)
     MAT["black"] = mat_simple("st_black", (0.012, 0.011, 0.01), 0.85, noise_amt=0.3)
+    MAT["wheel"] = L("st_wheel", ("rusty_metal_03", 1.1, (0.20, 0.14, 0.11)), [], grime=0.6, metal=0.3)
+    MAT["pane"] = MAT_["pane"] = mat_pane()
     MAT["shard"] = mat_simple("st_shard", (0.1, 0.13, 0.13), 0.08, noise_amt=0.1)
     MAT["carcass"] = L("st_carcass", ("rusty_metal_03", 1.3, (0.42, 0.3, 0.24)), [
         {"asset": "burned_ground_01", "size": 1.0, "tint": (0.5, 0.48, 0.47), "scale": 1.0, "lo": 0.48, "hi": 0.62}], grime=0.35, metal=0.15)
@@ -154,6 +156,7 @@ def materials(MAT, m, SPOTS):
         MAT[k] = painted("st_" + k, c, 0.42, chip=1.6)
     MAT["pw"] = paint_mat("st_pw", (0.62, 0.6, 0.55), 0.35)
     MAT["pr"] = paint_mat("st_pr", (0.32, 0.012, 0.01), 0.1)
+    MAT["px"] = paint_mat("st_px", (0.135, 0.018, 0.013), 0.5, 4.0)      # kapıya sürülmüş eski kırmızı boya
     MAT["pk"] = paint_mat("st_pk", (0.012, 0.012, 0.012), 0.2)
     MAT["road_paint"] = paint_mat("st_road_paint", (0.5, 0.49, 0.45), 0.75, 2.2)
     MAT["bloodp"] = paint_mat("st_bloodp", (0.03, 0.0045, 0.003), 0.25, 6.0)
@@ -161,6 +164,70 @@ def materials(MAT, m, SPOTS):
     MAT["fire_glow"] = mat_emit("st_fire_glow", (1.0, 0.35, 0.08), 0.0, 14.0)
     MAT["bulb"] = mat_emit("st_bulb", (1.0, 0.68, 0.36), 0.0, 30.0)
     MAT["posterA"] = mat_pbr("st_poster", "rough_plaster_broken", 0.8, (0.9, 0.85, 0.72), 0.5)
+
+
+MAT_ = {}
+
+
+def mat_pane():
+    """Kırık camekân camı: arkası görünür, toz ve kir köşelerde toplanır, kırık yüzü göğü yansıtır."""
+    m_ = bpy.data.materials.new("st_pane"); m_.use_nodes = True
+    nt = m_.node_tree; nt.nodes.clear()
+    N = nt.nodes.new; ln = nt.links.new
+    out = N("ShaderNodeOutputMaterial"); mix = N("ShaderNodeMixShader"); tr = N("ShaderNodeBsdfTransparent"); pb = N("ShaderNodeBsdfPrincipled")
+    tr.inputs[0].default_value = (0.62, 0.70, 0.68, 1.0)
+    pb.inputs["Base Color"].default_value = (0.105, 0.105, 0.09, 1.0); pb.inputs["Roughness"].default_value = 0.22
+    co = N("ShaderNodeTexCoord"); no = N("ShaderNodeTexNoise"); no.inputs["Scale"].default_value = 3.2; no.inputs["Detail"].default_value = 8.0; no.inputs["Roughness"].default_value = 0.7
+    ra = N("ShaderNodeValToRGB"); ra.color_ramp.elements[0].position = 0.36; ra.color_ramp.elements[0].color = (0.16, 0.16, 0.16, 1); ra.color_ramp.elements[1].position = 0.68; ra.color_ramp.elements[1].color = (0.72, 0.72, 0.72, 1)
+    ln(co.outputs["Object"], no.inputs["Vector"]); ln(no.outputs["Fac"], ra.inputs["Fac"]); ln(ra.outputs["Color"], mix.inputs[0])
+    ln(tr.outputs[0], mix.inputs[1]); ln(pb.outputs[0], mix.inputs[2]); ln(mix.outputs[0], out.inputs["Surface"])
+    return m_
+
+
+def broken_pane(x0, x1, y, z0, z1, sd):
+    """Çerçevesinde kalmış kırık cam: ortası düzensiz boşluk, kenarda geniş, düz ve eğri kırıklı parçalar; yer yer bütün kenar boş."""
+    q = random.Random(sd * 7919 + 13)
+    w, h = x1 - x0, z1 - z0
+    per = 2 * (w + h)
+    def edge(t):
+        t %= per
+        for (L_, px, pz, dx, dz) in ((w, x0, z0, 1, 0), (h, x1, z0, 0, 1), (w, x1, z1, -1, 0), (h, x0, z1, 0, -1)):
+            if t <= L_:
+                return px + dx * t, pz + dz * t
+            t -= L_
+        return x0, z0
+    # boşluğun merkezi ve kırık ışınları: köşelerde cam daha çok kalır, vurulan yana yakın kenar boşalır
+    cx, cz = x0 + w * q.uniform(0.3, 0.7), z0 + h * q.uniform(0.35, 0.75)
+    ts = []; t = q.uniform(0, 0.2)
+    while t < per:
+        ts.append(t); t += q.choice((0.05, 0.09, 0.16, 0.24, 0.33)) * q.uniform(0.8, 1.25)
+    corners = (0.0, w, w + h, 2 * w + h)
+    ts = sorted(ts + list(corners))
+    gone0 = q.uniform(0, per); gonel = per * q.uniform(0.22, 0.42)
+    keep = []
+    for t in ts:
+        ex, ez = edge(t)
+        k = q.uniform(0.04, 0.30) if q.random() < 0.6 else q.uniform(0.30, 0.62)
+        if any(abs(t - c_) < 0.02 for c_ in corners):
+            k = max(k, q.uniform(0.18, 0.45))
+        if (t - gone0) % per < gonel:
+            k = 0.0 if q.random() < 0.75 else q.uniform(0.03, 0.10)
+        keep.append((ex, ez, ex + (cx - ex) * k + q.uniform(-0.02, 0.02) * (k > 0), ez + (cz - ez) * k + q.uniform(-0.02, 0.02) * (k > 0), k))
+    V, F = [], []
+    for i, A_ in enumerate(keep):
+        B_ = keep[(i + 1) % len(keep)]
+        if A_[4] <= 0.0 and B_[4] <= 0.0:
+            continue
+        n = len(V)
+        V += [(A_[0], y, A_[1]), (B_[0], y, B_[1]), (B_[2], y, B_[3]), (A_[2], y, A_[3])]
+        if A_[4] <= 0.0:
+            F.append((n, n + 1, n + 2))
+        elif B_[4] <= 0.0:
+            F.append((n, n + 1, n + 3))
+        else:
+            F.append((n, n + 1, n + 2, n + 3))
+    if F:
+        raw_mesh("pane", V, F, MAT_["pane"])
 
 
 def build(G):
@@ -216,6 +283,12 @@ def build(G):
             if R.random() < 0.9 and not (9.2 < x < 13.0 and y < 0 and R.random() < 0.6):
                 o = raw_box(x + 0.5, y + R.uniform(-0.03, 0.03), -0.2, 0.97, 0.15, 0.225 + R.uniform(-0.03, 0.02), MAT["curb"], rz=R.uniform(-0.04, 0.04), ry=R.uniform(-0.03, 0.03), bev=0.02, coll=ground_coll)
         x += 1.0
+    # sökülen bordürün yerinde toprak ve kaldırımın kırık alt kenarı görünür
+    soil = lambda X, Y: -0.135 + (fbm(X, Y, 1.6, 4, 61) - 0.5) * 0.09
+    field("gutter_n", RX0 - 0.3, XE, RY0 - 0.34, RY0 + 0.12, 0.04, soil, MAT["lot"])
+    field("gutter_s", RX0 - 0.3, XE, RY1 - 0.12, RY1 + 0.34, 0.04, soil, MAT["lot"])
+    field("gutter_w", RX0 - 0.34, RX0 + 0.12, RY0 - 0.3, RY1 + 0.3, 0.04, soil, MAT["lot"])
+    raw_box((RX0 + XE) / 2 - 1.2, RY0 - 0.21, -0.3, XE - RX0 + 2.4, 0.1, 0.27, MAT["conc"], coll=ground_coll)
     y = RY0
     while y < RY1:
         raw_box(RX0 - 0.05, y + 0.5, -0.2, 0.15, 0.97, 0.225 + R.uniform(-0.03, 0.02), MAT["curb"], rz=R.uniform(-0.04, 0.04), bev=0.02, coll=ground_coll)
@@ -229,10 +302,20 @@ def build(G):
         raw_box((RX0 + 4.6 + XE) / 2, TY + s * 0.72, -0.2, XE - RX0 - 4.6, 0.06, 0.078, MAT["steel2"], coll=ground_coll)
         raw_box((RX0 + 4.6 + XE) / 2, TY + s * 0.655, -0.2, XE - RX0 - 4.6, 0.03, 0.055, MAT["black"], coll=ground_coll)
     # silinmiş yol çizgileri, yaya geçidi artığı
+    gx, gy = np.linspace(RX0, XE, int((XE - RX0) / 0.05) + 1), np.linspace(RY0, RY1, int((RY1 - RY0) / 0.05) + 1)
+
+    def paint(xc, yc, lx, ly):
+        """Yol boyası asfaltın kendi ızgarasına serilir: çukura iner, kırık plakayla birlikte kalkar, havada asılı kalmaz."""
+        ax, ay = gx[np.abs(gx - xc) <= lx / 2 + 0.01], gy[np.abs(gy - yc) <= ly / 2 + 0.01]
+        X, Y = np.meshgrid(ax, ay, indexing="ij")
+        idx = np.arange(X.size).reshape(X.shape)
+        f = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1).reshape(-1, 4)
+        raw_mesh("paint", np.stack([X, Y, h_road(X, Y) + 0.004], -1).reshape(-1, 3), f, MAT["road_paint"], ground_coll, smooth=True)
     for k in range(9):
-        o = raw_box(5.0 + k * 3.0, 2.6, -0.142, 1.5, 0.13, 0.003, MAT["road_paint"], coll=ground_coll)
+        paint(5.0 + k * 3.0, 2.6, 1.5, 0.15)
     for k in range(9):
-        raw_box(3.5, -5.2 + k * 1.25, -0.14, 1.7, 0.5, 0.003, MAT["road_paint"], coll=ground_coll)
+        if abs(-5.2 + k * 1.25 - TY) > 1.2:      # ray yatağının parkesinde boya yok
+            paint(3.5, -5.2 + k * 1.25, 1.7, 0.5)
     text("DUR", 8.4, 0.0, -0.135, 1.5, MAT["road_paint"], face="z", rot=math.pi / 2, squeeze=0.8)
     # kurumuş kan: göllenme, etrafında damlalar ve sürüklenme izi
     for (x, y, r, a) in ((2.4, 1.2, 0.75, 0.3), (4.8, -2.6, 0.6, 1.1), (7.6, 1.6, 0.8, 0.1), (10.6, -0.6, 0.5, 0.0), (15.0, 3.4, 0.9, 0.4), (12.4, 4.4, 0.55, 2.0)):
@@ -242,7 +325,7 @@ def build(G):
     YB = -9.3
     fn = wall_x(YB)
 
-    def shop(x0, x1, plaster, name, sg, shutter, seed, goods="", top=None, glow=0.0, door=True, windows=True, gs=1.0):
+    def shop(x0, x1, plaster, name, sg, shutter, seed, goods="", top=None, glow=0.0, door=True, windows=True, gs=1.0, mark=False):
         """Tek dükkân: ayaklar, camekân/kepenk, tabela, tente; üst katta pencereler ve balkon."""
         rs = random.Random(seed)
         w = x1 - x0
@@ -278,7 +361,10 @@ def build(G):
                 h = rs.uniform(0.1, 0.5)
                 z0 = d - 0.45 if up else c
                 v = [(xx - rs.uniform(0.05, 0.16), YB - 0.12, z0), (xx + rs.uniform(0.05, 0.16), YB - 0.12, z0), (xx + rs.uniform(-0.1, 0.1), YB - 0.12, z0 - h if up else z0 + h)]
-                raw_mesh("shard", v, [(0, 1, 2)], MAT["shard"])
+            xs_ = np.linspace(a, b, 4)
+            for q in range(3):
+                broken_pane(xs_[q] + 0.025, xs_[q + 1] - 0.025, YB - 0.118, c, d - 0.5, seed * 10 + q)
+                broken_pane(xs_[q] + 0.025, xs_[q + 1] - 0.025, YB - 0.118, d - 0.45, d, seed * 10 + 5 + q)
         if shutter == "closed" or shutter == "half" or shutter == "bent":
             h = {"closed": oz - 0.1, "half": 1.15, "bent": oz - 0.3}[shutter]
             sh = corrugated("shutter", b - a + 0.06, h, MAT["shutter" if seed % 2 else "shutter2"], 0.012, 0.09, bend=0.0, dent=0.16 if shutter != "closed" else 0.05, seed=seed, tear=0.12 if shutter == "bent" else 0.0)
@@ -291,7 +377,15 @@ def build(G):
             o = raw_box(x1 - 0.85, YB - 0.15, 0.05, 0.95, 0.05, 2.15, MAT["timber" if seed % 3 else "steel2"], bev=0.01)
             for v in o.data.vertices:
                 v.co.x -= 0.47
-            put(o, x1 - 0.38, YB - 0.12, 0.05, rs.uniform(-1.2, 0.0), 0.0, rs.uniform(-0.05, 0.05))
+            wood = seed % 3
+            rail = [(-0.47, 0.18, 0.86, 0.13), (-0.47, 1.0, 0.86, 0.13), (-0.47, 1.9, 0.86, 0.13)] if wood else [(-0.47, 0.03, 0.93, 0.3), (-0.47, 2.02, 0.93, 0.1), (-0.05, 0.03, 0.08, 2.1), (-0.89, 0.03, 0.08, 2.1)]
+            for (cx_, z_, w_, h_) in rail + [(-0.84, 0.98, 0.05, 0.2), (-0.80, 1.06, 0.13, 0.03)]:      # kuşaklar, kapı kolu
+                q = raw_box(0, 0, 0, w_, 0.03 if w_ > 0.2 or h_ > 1 else 0.05, h_, MAT["brass2"] if w_ < 0.14 and h_ < 0.3 else o.data.materials[0], bev=0.006)
+                q.parent = o; q.location = (cx_, -0.036, z_)
+            ang = rs.uniform(-1.2, 0.0)
+            put(o, x1 - 0.38, YB - 0.12, 0.05, -0.03 if mark else ang, 0.0, rs.uniform(-0.05, 0.05) * (0.2 if mark else 1.0))
+            if mark:        # karantina işareti kapalı kapının üstünde
+                text("X", x1 - 0.90, YB - 0.055, 0.60, 1.25, MAT["px"], "PermanentMarker-Regular.ttf", rot=0.1)
         # tabela
         if name:
             sw = min(w - 0.3, 4.2)
@@ -339,11 +433,11 @@ def build(G):
             vs = [g2b(m(a), m(YB + 0.034), m(2.4)), g2b(m(a + 2.0), m(YB + 0.034), m(2.4)), g2b(m(a + 2.4), m(YB + 0.034), m(4.6)), g2b(m(a - 0.4), m(YB + 0.034), m(4.6))]
             ruins.soot_quad(vs, MAT["soot"])
 
-    shop(1.6, 5.4, "pl_ochre", "TEKEL BÜFE", "sg_red", "half", 3, "steel_frame_shelves_01")
+    shop(1.6, 5.4, "pl_ochre", "TEKEL BÜFE", "sg_red", "half", 3, "steel_frame_shelves_01", mark=True)
     shop(5.4, 8.8, "pl_grey", "ECZANE", "sg_green", "boards", 8, top=lambda u: 7.0 - np.clip(u - 6.6, 0, 9) * 1.25)
     # çökmüş bina: 8.8..13.4 arası
     shop(13.6, 17.2, "pl_blue", "LOKANTA", "sg_blue", "gone", 14, "steel_frame_shelves_01", top=lambda u: 4.6 + np.clip(u - 13.6, 0, 9) * 1.4)
-    shop(17.2, 20.8, "pl_rose", "OTEL GAR", "sg_yel", "glass", 21, "sofa_02")
+    shop(17.2, 20.8, "pl_rose", "OTEL GAR", "sg_yel", "glass", 21, "sofa_02", mark=True)
     shop(20.8, 24.4, "pl_green", "KUAFÖR", "sg_white", "bent", 27, "steel_frame_shelves_01")
     shop(24.4, 28.2, "pl_grey", "ÇAY OCAĞI", "sg_red", "closed", 33)
     shop(28.2, 31.4, "pl_ochre", "", "sg_red", "boards", 37)
@@ -351,7 +445,7 @@ def build(G):
     for k, (xx, zt, zb, br) in enumerate(((5.4, 6.9, 0.35, True), (17.2, 7.1, 0.35, True), (20.8, 7.0, 3.6, False), (24.4, 7.1, 0.35, True), (28.2, 6.9, 0.35, False))):
         SX.drainpipe(xx, YB, zt, zb, MAT["pipe"], 60 + k, br)
     # duvar yazıları ve karantina işaretleri
-    for (s_, x, z, sz, mt, a) in (("GAR >>>", 7.2, 3.35, 0.0, "pr", 0), ("SU YOK", 26.4, 1.0, 0.6, "pw", -0.04), ("X", 4.75, 0.7, 1.1, "pr", 0.1), ("X", 20.1, 0.6, 1.2, "pr", -0.1), ("KAPALI", 26.4, 1.75, 0.45, "pk", 0.03)):
+    for (s_, x, z, sz, mt, a) in (("GAR >>>", 7.2, 3.35, 0.0, "pr", 0), ("SU YOK", 26.4, 1.0, 0.6, "pw", -0.04), ("KAPALI", 26.4, 1.75, 0.45, "pk", 0.03)):
         if sz:
             text(s_, x, YB + 0.07, z, sz, MAT[mt], "PermanentMarker-Regular.ttf", rot=a)
 
@@ -372,7 +466,7 @@ def build(G):
     gm("wooden_ladder", 9.3, -9.0, 0.6, rot=0.9, tilt=(-0.9, 0.2), ground=False)
 
     # ================================================================== sokak enkazı
-    wreck_tram(18.6, -6.75, 0.045, {"red": MAT["tram_red"], "cream": MAT["tram_cream"], "roof": MAT["tram_roof"], "brass": MAT["brass2"], "dark": MAT["steel2"], "wood": MAT["timber"], "glass": MAT["shard"], "paint": MAT["pw"]}, lean=0.1, z=-0.12)
+    wreck_tram(18.6, -6.75, 0.045, {"red": MAT["tram_red"], "cream": MAT["tram_cream"], "roof": MAT["tram_roof"], "brass": MAT["brass2"], "dark": MAT["steel2"], "wood": MAT["timber"], "glass": MAT["shard"], "paint": MAT["pw"], "wheel": MAT["wheel"], "black": MAT["black"]}, lean=0.1, z=-0.12)
     for k in range(5):
         obst(15.0 + k * 1.8, -6.7, 1.35)
     CK.wreck_car(5.3, -7.35, 0.2, CK.mat_burnt(), 11, burnt=True)
@@ -403,6 +497,33 @@ def build(G):
                              ("small_lpg_tank", 4.4, -8.75, 0, dict(rot=0.4, tilt=(1.5, 0.0))), ("water_manhole_cover", 7.0, 4.6, -0.14, dict(rot=0.3, tilt=(0.0, 0.14))), ("water_manhole_cover", 17.2, 4.4, -0.15, dict(rot=1.3))):
         if has_model(n):
             gm(n, x, y, z, ground=n == "water_manhole_cover", **kw)
+    MAT["paper2"] = SX.mat_curtain("paper2", (0.50, 0.46, 0.37), 0.85)
+    trs = random.Random(431)
+
+    def trash(x, y, sc):
+        """Aylardır duran çöp: sönmüş, yan yatmış, birbirine yaslanmış torbalar; biri yırtık, çevresine çöpü saçılmış."""
+        n = trs.choice((1, 2, 2, 3))
+        a0 = trs.uniform(0, 6.28)
+        for i in range(n):
+            q = sc * trs.uniform(0.78, 1.08) * (1.0 if i < 2 else 0.8)
+            d, a = (0.0, 0.0) if i == 0 else (trs.uniform(0.40, 0.50) * sc, a0 + i * 2.2 + trs.uniform(-0.4, 0.4))
+            lay = i > 0 or trs.random() < 0.6
+            o = gm("trashbag", x + d * math.cos(a), y + d * math.sin(a), 0.135 * q if lay else 0.0, rot=trs.uniform(0, 6.28),
+                   tilt=(trs.uniform(1.25, 1.8), trs.uniform(-0.35, 0.35)) if lay else (trs.uniform(-0.12, 0.12), trs.uniform(-0.12, 0.12)), sink=0.03)
+            if o is None:
+                continue
+            u = o.scale[0] * q
+            o.scale = (u * trs.uniform(1.05, 1.22), u * 0.62, u * trs.uniform(0.92, 1.08)) if lay else (u * 1.18, u * 1.12, u * trs.uniform(0.58, 0.72))
+            siperkit.dusty_objs([o], dust=0.70, sat=0.4, val=1.9, dcol=(0.150, 0.128, 0.100), scale=5.0)
+        for _ in range(4 + 3 * n):
+            a, d = trs.uniform(0, 6.28), 0.28 + abs(trs.gauss(0, 0.34))
+            px, py = x + d * math.cos(a) * 1.2, y + d * math.sin(a)
+            if trs.random() < 0.6:
+                put(SX.scrap_paper(trs, MAT["paper2"], ground_coll), px, py, 0.022, trs.uniform(0, 6))
+            else:
+                c = trs.uniform(0.035, 0.08)
+                K.chunk(px, py, 0.012, c, c * trs.uniform(0.5, 1.4), c * 0.4, trs.choice((MAT["plank"], MAT["chunk2"], MAT["cloth"])), trs)
+
     for k in range(26):
         x, y = R.uniform(2, 28), R.choice((R.uniform(-8.9, -6.4), R.uniform(6.3, 8.9), R.uniform(9.2, 13.5)))
         n = R.choice(("old_tyre", "trashbag", "trashbag", "rusted_wheel_rim_01", "dry_branches_medium_01", "bark_debris_01", "cardboard_box_01", "metal_jerrycan"))
@@ -414,6 +535,9 @@ def build(G):
             gm(n, x, y, 0, part="_" + R.choice("abcd") + "$", scale=1.4)
         elif n in ("rusted_wheel_rim_01", "metal_jerrycan"):
             gm(n, x, y, 0, tilt=(math.pi / 2, 0.0))
+        elif n == "trashbag":
+            K.R.uniform(0, 2 * math.pi)                 # rastgele dizinin sırası bozulmasın
+            trash(x, y, R.uniform(0.8, 1.15))
         else:
             gm(n, x, y, 0, scale=R.uniform(0.8, 1.15), sink=0.03)
     # sarılı cesetler: güney kaldırımında sıra
@@ -661,6 +785,29 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
         if c > 0:
             for k in range(5 if ST < 2 else 0):
                 raw_box((a + b) / 2, NW + 0.1, c + 0.15 + k * 0.5, b - a + 0.35, 0.04, 0.2, MAT["timber"], ry=R.uniform(-0.15, 0.15))
+    # sokağa bakan kapı siperin dışında kalır: savunanlar ardını eşyayla doldurup önünü tahta, sonra sac ve torbayla kapatmıştır
+    da, db, _, dh = ops[-1]
+    dc, rd = (da + db) / 2, random.Random(77)
+    if ST < 2:
+        o = raw_box(0, 0, 0, 0.98, 0.05, 2.2, MAT["timber"], bev=0.01); put(o, dc - 0.05, NW - 0.34, 0.0, 0.05, 0.07, 0.03)      # yerinden sökülmüş kapı kanadı
+        tn = corrugated("door_tin", db - da + 0.02, 1.25, MAT["tin"], 0.014, 0.09, dent=0.12, seed=77, tear=0.10)
+        put(tn, dc + 0.03, NW - 0.16, 0.0, 0.02, 0.0, 0.03)
+        zz = 0.24
+        while zz < dh - 0.2:
+            bh = rd.uniform(0.15, 0.23)
+            o = raw_box(0, 0, 0, db - da + rd.uniform(0.22, 0.5), 0.035, bh, MAT["timber"], bev=0.008)
+            put(o, dc + rd.uniform(-0.07, 0.07), NW + 0.14 + rd.uniform(0, 0.03), zz, rd.uniform(-0.02, 0.02), 0.0, rd.choice((-1, 1)) * rd.uniform(0.01, 0.10))
+            zz += bh + rd.uniform(0.02, 0.24 if ST == 0 else 0.07)
+        for s_ in (-1, 1):                     # çapraz destek
+            o = raw_box(0, 0, 0, 0.13, 0.05, 2.35, MAT["timber"], bev=0.008); put(o, dc + s_ * 0.44, NW + 0.19, 0.04, 0.0, 0.0, -s_ * (0.40 if s_ > 0 else 0.06))
+        sandbag_wall(dc, NW + 0.46, 0.0, 1.25, 2 + ST, 0.0, BAGS, 310)
+    else:
+        raw_box(dc, NW - 0.02, 0.0, db - da, 0.08, dh, MAT["steelplate"], bev=0.012)
+        for zz in (0.25, 1.15, 2.05):
+            raw_box(dc, NW + 0.045, zz, db - da - 0.04, 0.05, 0.1, MAT["rust2"], bev=0.01)
+        for xx in (-0.38, 0.38):
+            raw_box(dc + xx, NW + 0.045, 0.02, 0.07, 0.04, dh - 0.05, MAT["rust2"], bev=0.01)
+        sandbag_wall(dc, NW + 0.46, 0.0, 1.35, 3, 0.0, BAGS, 310)
     text("HAYDARPAŞA", -3.3, NW + 0.05, 4.35, 0.62, MAT["pk"], squeeze=0.95)
     if ST >= 2:
         for (a, b, c, d) in ops:

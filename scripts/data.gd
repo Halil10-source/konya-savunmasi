@@ -300,10 +300,10 @@ const TYPE_FROM := {"runner": 2, "crawler": 2, "bloater": 3, "brute": 3, "charre
 const WEATHER_ORDER := ["clear", "rain", "clear", "fog", "clear", "storm", "clear", "blackout", "clear", "snow", "clear", "rain", "clear", "fog", "clear", "blackout"]
 
 
-## Devler: her beşinci gece eskilerden biri (5 dev, 10 yol ustası, 15 dalgıç...), 7. geceden başlayarak iki gece sonra
+## Devler: her beşinci gece eskilerden biri (5 azman, 10 yol ustası, 15 dalgıç...), 7. geceden başlayarak iki gece sonra
 ## bölge devlerinden biri (7 kazancı, 12 çengelci, 17 anonsçu...); 20. geceden sonra ikişer. Anahtar: sayfa adı.
 const BOSSES := {
-	"boss": {"name": "DEV", "tip": "Canı azaldıkça kudurur; siperi güçlü tut."},
+	"boss": {"name": "AZMAN", "tip": "Canı azaldıkça kudurur; siperi güçlü tut."},
 	"boss_rail": {"name": "YOL USTASI", "tip": "Koşup sipere toslar: hücumunu yoğun ateşle ya da patlayıcıyla kes."},
 	"boss_sea": {"name": "DALGIÇ", "tip": "Pirinç başlığı kurşun geçirmez: önce başlığı kır, sonra kafaya vur."},
 	"boss_stoker": {"name": "KAZANCI", "tip": "Ocak kapağını açınca bütün ateşi ona ver. Ölürken kazanı patlar: siperden uzakta devir."},

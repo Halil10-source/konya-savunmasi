@@ -1,7 +1,7 @@
 """Siper atlaslarını kur: build_barricade.py'nin kare kare çıktısını dolu alanına kırpar, raf yöntemiyle paketler.
 
 Kademe başına ayrı atlas (oyun yalnız kullandığını yükler): <kademe>.png gündüz, <kademe>_n.png gece (yerleşim aynı; saydamlık her
-ikisinin kendi alfası), <kademe>_s.png yere düşen gölge (yarım ölçek; R gündüz, G gece).
+ikisinin kendi alfası), <kademe>_s.png yere düşen gölge (yarım ölçek; R gündüz, G gece), <kademe>_k.png kar maskesi (yarım ölçek).
 barricade.png / _n.png: dikenli tel, kopup düşen parçalar ve menü resimleri. barricade.json: kareler [x, y, w, h, ox, oy].
 
 Kullanım: python3 tools/pack_barricade.py GİRİŞ_KLASÖRÜ assets/barricade [kademe...]
@@ -45,55 +45,52 @@ def load(name, m):
     return Image.open(os.path.join(src, "%s_%s.png" % (name, m))).convert("RGBA")
 
 
-EY = (-0.0871, 0.5718)       # siper hattının (yerel y) ekrandaki yönü
-
-
-def close_ends(im, night=None):
-    """Bölümün uç yüzünü çizimde komşusu karartır; komşu yıkılınca o kapkara yüz açıkta kalır.
-    Kara yer, aynı duvarın yarım/bir bölüm ötedeki dokusuyla (gölgede kalmış hâliyle) doldurulur.
-    Gece karesi verilirse aynı yer orada da ay ışığı kadar aydınlanır; [gündüz, gece] döner."""
+def merge_end(raw, solo):
+    """Bölümün güney uç yüzünü komşusu karartır; komşu yıkılınca o kapkara yüz açıkta kalır.
+    solo: aynı bölüm, güney komşusu yokken çizilmiş. Karanlık yerlere oradan gerçek yüz gelir (biraz loş: iki yığının arası)."""
     from scipy import ndimage as nd
-    a = np.asarray(im, np.float32)
-    al = a[..., 3]
-    lum = a[..., :3].max(-1)
-    sm = nd.gaussian_filter(lum * (al > 8), 1.2) / np.maximum(nd.gaussian_filter((al > 8).astype(np.float32), 1.2), 1e-3)
-    want = np.clip(1.0 - (sm - 3.0) / 17.0, 0, 1) * (al > 8)
-    big = nd.binary_opening(want > 0.5, iterations=2)
-    want = np.clip(1.0 - (lum - 4.0) / 26.0, 0, 1) * (al > 8) * nd.gaussian_filter(nd.binary_dilation(big, iterations=6).astype(np.float32), 1.5)
-    if want.max() <= 0:
-        return [im, night] if night else im
-    L = meta["seg_px"] * meta["scale"]
-    good = (al > 230) & (lum > 34)
-    good = nd.binary_erosion(good, iterations=1)
-    acc = np.zeros(a.shape[:2] + (3,), np.float32); w = np.zeros(a.shape[:2], np.float32)
-    for k in (-1.0, -0.82, -0.64, -0.46, -0.3, 0.46, 0.7, 1.0):
-        dx, dy = int(round(-EY[0] * L * k)), int(round(-EY[1] * L * k))
-        m = np.zeros_like(w); c = np.zeros_like(acc)
-        H, W = w.shape
-        y0, y1, x0, x1 = max(0, dy), min(H, H + dy), max(0, dx), min(W, W + dx)
-        m[y0:y1, x0:x1] = good[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
-        c[y0:y1, x0:x1] = a[y0 - dy:y1 - dy, x0 - dx:x1 - dx, :3]
-        m = nd.gaussian_filter(m, 1.5) * (m > 0)
-        t = m * (1.0 - w)
-        acc += c * t[..., None]; w += t
-    lack = w < 0.05
-    if lack.any() and (w > 0.5).any():
-        ix = nd.distance_transform_edt(w < 0.5, return_distances=False, return_indices=True)
-        acc = np.where(lack[..., None], acc[ix[0], ix[1]], acc)
-        w = np.where(lack, 1.0, w)
-    acc /= np.maximum(w, 1e-3)[..., None]
-    deep = nd.distance_transform_edt(want > 0.4)
-    gain = 0.5 - 0.2 * np.clip(deep / 26.0, 0, 1)
-    add = acc * (gain * want)[..., None]
+    a, b = np.asarray(raw, np.float32), np.asarray(solo, np.float32)
+    lum = lambda q: nd.gaussian_filter(q[..., :3].max(-1), 0.8) + 1.5
+    t = np.clip((1 - lum(a) / np.maximum(lum(b), 1.5) - 0.40) / 0.38, 0, 1)
+    w = (t * t * (3 - 2 * t))[..., None] * (b[..., 3:4] > 8)
+    o = a.copy()
+    o[..., :3] = a[..., :3] + (b[..., :3] * 0.86 - a[..., :3]) * w
+    return Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA")
 
-    def lift(b, k):
-        o = b.copy(); o[..., :3] += k
-        return Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA")
-    if night is None:
-        return lift(a, add)
-    b = np.asarray(night, np.float32)
-    dark = np.clip(1.0 - (b[..., :3].max(-1) - 14.0) / 40.0, 0, 1)
-    return [lift(a, add), lift(b, add * dark[..., None] * np.array([0.40, 0.42, 0.47], np.float32))]
+
+def wall(name, m):
+    """Bir duvar karesi: uç yüzü gerçek ışıkla tamamlanmış. Kapı kareleri kapalı kapının uç yüzünü kullanır."""
+    t, st, k = name.split("_")
+    im = load(name, m)
+    e = "%s_%s_%s_e%s.png" % (t, st, meta["gate"] if k[0] == "g" else k, m)
+    return merge_end(im, Image.open(os.path.join(src, e)).convert("RGBA")) if e in files else im
+
+
+def infill(ims):
+    """Yığındaki boşlukların arkası hiç ışık almaz ve düz kara bir leke çıkar. Gerçekte araya toprak ve moloz dolar:
+    gündüz ve gece resminde aynı yere, çevrenin rengini taşıyan loş ve pütürlü bir dolgu konur."""
+    from scipy import ndimage as nd
+    d, n = [np.asarray(i, np.float32) for i in ims]
+    solid = d[..., 3] > 200
+    core = nd.binary_opening((d[..., :3].max(-1) < 17) & solid, iterations=2)
+    lab, cnt = nd.label(core)
+    size = np.concatenate([[0], nd.sum(core, lab, range(1, cnt + 1))]) if cnt else np.zeros(1)
+    core = (size[lab] < 700) & core                 # yığının uç yüzü (büyük karanlık) merge_end'in işidir
+    if not core.any():
+        return ims
+    m = nd.gaussian_filter(nd.binary_dilation(core, iterations=3).astype(np.float32), 1.0) * solid
+    rng = np.random.default_rng(7)
+    g = sum(nd.zoom(rng.random((d.shape[0] // q + 2, d.shape[1] // q + 2)), q, order=1)[:d.shape[0], :d.shape[1]] * w for q, w in ((2, 0.35), (4, 0.4), (9, 0.25)))
+    g = 0.25 + 1.5 * np.clip((g - 0.28) / 0.44, 0, 1)
+    lit = (solid & ~nd.binary_dilation(core, iterations=2)).astype(np.float32)
+    out = []
+    for z in (d, n):
+        wt = nd.gaussian_filter(lit, 9.0) + 1e-4
+        mean = np.stack([nd.gaussian_filter(z[..., c] * lit, 9.0) / wt for c in range(3)], -1)
+        o = z.copy()
+        o[..., :3] = np.maximum(z[..., :3], mean * (0.30 * g)[..., None] * m[..., None])
+        out.append(Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA"))
+    return out
 
 
 def bbox(ims, lim=3):
@@ -159,12 +156,23 @@ for t in sys.argv[3:] or meta["tiers"]:
     names = sorted(f[:-6] for f in files if f.startswith(t + "_") and f.endswith("_d.png") and "_s" not in f[len(t):] and f[:-6] + "_n.png" in files)
     if not names:
         continue
+    last = max(int(n.split("_")[2]) for n in names if n.startswith(t + "_0_") and "_g" not in n)      # hattın alt ucu (ek bölümlerle)
+    meta["tail"] = last + 1 - meta["segs"]
     it = []
     for n in names:
-        ims = close_ends(load(n, "d"), load(n, "n"))
+        ims = infill([wall(n, "d"), wall(n, "n")])
         bb = bbox(ims)
         it.append((n[len(t) + 1:], [bleed(i.crop(bb)) for i in ims], bb[0], bb[1]))
     frames[t] = pack(it, [t, t + "_n"])
+    if all(n + "_k.png" in files for n in names):      # kar maskesi: göğe açık üst yüzler, aynı yerleşim, yarım ölçek
+        W, H = Image.open(os.path.join(dst, t + ".png")).size
+        sheet = Image.new("L", (W, H))
+        for n in names:
+            x, y, w, h, ox, oy = frames[t][n[len(t) + 1:]]
+            sheet.paste(bleed(load(n, "k").crop((ox, oy, ox + w, oy + h))).getchannel("R"), (x, y))
+        sheet.resize((W // 2, H // 2), Image.BOX).save(os.path.join(dst, t + "_k.png"), optimize=True)
+    else:
+        print(t, "kar maskesi eksik", flush=True)
     sh = []
     for f in sorted(files):
         if f.startswith(t + "_") and f.endswith("_sd.png"):
@@ -172,7 +180,7 @@ for t in sys.argv[3:] or meta["tiers"]:
             a, b = [Image.open(os.path.join(src, n + e)).convert("RGBA") for e in ("_sd.png", "_sn.png")]
             bb = bbox([a, b], 6)
             im = Image.merge("RGB", [a.getchannel("A"), b.getchannel("A"), Image.new("L", a.size)]).crop(bb)
-            im = Image.fromarray(soften(np.asarray(im), n.endswith("_6")))
+            im = Image.fromarray(soften(np.asarray(im), n.endswith("_%d" % last)))
             sh.append((n[len(t) + 1:], [im], bb[0], bb[1]))
     if sh:
         shadows[t] = pack(sh, [t + "_s"])
@@ -185,13 +193,13 @@ for f in sorted(files):
 for t in meta["tiers"]:            # menü resimleri: sağlam ve yıkık hâl
     for st in (0, 2, 5):
         if "%s_%d_1_d.png" % (t, st) in files:
-            im = close_ends(load("%s_%d_1" % (t, st), "d")); bb = bbox([im, im])
+            im = wall("%s_%d_1" % (t, st), "d"); bb = bbox([im, im])
             im = im.crop(bb); im = im.resize((im.width * 3 // 4, im.height * 3 // 4), Image.LANCZOS)
             it.append(("%s_%d_0" % (t, st), [bleed(im), bleed(im)], 0, 0))
 if it:
     old["frames"] = pack(it, ["barricade", "barricade_n"])
     if os.path.exists(os.path.join(src, "bits.json")):
         old["bits"] = json.load(open(os.path.join(src, "bits.json")))
-old.update(meta)
+old.update(meta)       # tail: hattın güney ucundan harita kenarına uzanan, yalnız sağlam hâli olan ek bölüm sayısı
 old["tier_frames"], old["tier_shadows"] = frames, shadows
 json.dump(old, open(fn, "w"), separators=(",", ":"))

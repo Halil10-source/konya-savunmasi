@@ -523,7 +523,13 @@ def wreck_tram(x, y, rot, mats, seed=5, lean=0.09, z=0.0):
     ps.append(raw_box(0, 0, zf - 0.12, L, W - 0.1, 0.1, mats["dark"]))
     for wx in (-1.35, 1.35):
         for s in (-1, 1):
-            ps.append(cyl_obj("wh", wx, s * 0.72, 0.34, 0.34, 0.1, mats["dark"], "y", seg=26))
+            # ray tekeri: bandaj, iç yanda flanş, içe çökük gövde, göbek ve paslı fren pabucu
+            wm = mats.get("wheel", mats["dark"])
+            ps.append(cyl_obj("wh", wx, s * 0.72, 0.34, 0.34, 0.085, wm, "y", seg=40, bev=0.012))
+            ps.append(cyl_obj("whf", wx, s * 0.665, 0.34, 0.375, 0.022, wm, "y", seg=40, bev=0.006))
+            ps.append(cyl_obj("whr", wx, s * 0.768, 0.34, 0.265, 0.016, mats.get("black", wm), "y", seg=32))
+            ps.append(cyl_obj("whh", wx, s * 0.785, 0.34, 0.085, 0.05, wm, "y", seg=20, bev=0.01))
+            ps.append(raw_box(wx + 0.40, s * 0.72, 0.20, 0.07, 0.09, 0.26, wm, bev=0.012))
         ps.append(raw_box(wx, 0, 0.3, 0.14, 1.5, 0.12, mats["dark"]))
     ps.append(raw_box(0, 0, 0.36, 3.6, 1.7, 0.16, mats["dark"]))
     for e in (-1, 1):

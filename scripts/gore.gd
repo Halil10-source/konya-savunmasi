@@ -217,12 +217,12 @@ func drop(kind: String, p: Vector2, z: float, h: float, v: Vector2, vh: float, s
 
 ## Yönlü püskürme: dirw yer yönü (sıfırsa her yöne), n damla, spd hız (px/s), up düşey hız, cone rad.
 func spray(p: Vector2, z: float, h: float, dirw: Vector2, n: int, spd: float, up: float, cone := 0.6, size := 9.0, mist := 2) -> void:
-	for i in int(n * 2.7):
+	for i in int(n * 3.4):
 		var d: Vector2 = Vector2.from_angle(dirw.angle() + randfn(0.0, cone * 0.6)) if dirw != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
 		var k := randf_range(0.2, 1.0)
 		# boylar geniş dağılır: çoğu toz gibi ince, birkaçı iri; ince damla daha uzağa gider
 		var u := pow(randf(), 3.0)
-		var s := size * (0.13 + 0.42 * u)
+		var s := size * (0.11 + 0.36 * u)
 		drop("drop", p, z, h * randf_range(0.84, 1.14), d * spd * k * (1.12 - 0.35 * u), up * randf_range(-0.25, 1.0), s, 1.0, s * randf_range(1.5, 3.6) if randf() < 0.3 else 0.0)
 	# yaradan çıkan ince buğu: bir an görünür
 	for i in 2:
