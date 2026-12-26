@@ -82,6 +82,8 @@ def lantern(night, day, u, v, r, k):
 
 # alttaki bombaatar çukuru: siperdeki lambalardan uzak kalıyor, içindeki adam seçilsin
 PIT = (-172, 92, 74, 0.34)
+# ateş varilinin avluya vuran sıcak ışığı (alev küçük, ışık yine de taşları ve torbaları aydınlatır)
+DRUM = (-92, -14, 150, 0.2)
 
 
 def main():
@@ -107,7 +109,7 @@ def main():
                 if k == "day":
                     lit = img
                 else:
-                    img = lantern(img, lit, *PIT)
+                    img = lantern(lantern(img, lit, *PIT), lit, *DRUM)
             else:
                 img = deep[k].copy()
                 if st:

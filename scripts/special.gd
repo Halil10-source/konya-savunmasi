@@ -384,10 +384,13 @@ func _truck_load() -> void:
 		"items": [], "skids": [], "skid_t": 0.0, "spin": 22.0, "ang": 0.0, "steam": 0.0}
 	spill_meta = JSON.parse_string(FileAccess.get_file_as_string(SPILL + ".json"))
 	tk["spill"] = load(SPILL + ".png")
-	var glow: Sprite2D = f.fx.lamp_glow(Vector2.ZERO, false)
-	glow.visible = false
-	tk["glow"] = glow
-	tk["nodes"].append(glow)
+	tk["lamps"] = []
+	for i in 2:
+		var g: Sprite2D = f.fx.lamp_glow(Vector2.ZERO, false)
+		g.visible = false
+		g.scale = Vector2(0.24, 0.24)
+		tk["lamps"].append(g)
+		tk["nodes"].append(g)
 
 
 ## k. kareyi c merkezinde göster: her sütun kendi yer noktasına göre sıralanır.
@@ -506,6 +509,23 @@ func _tk_at(c: Vector2, yaw: float, ahead: float, right: float) -> Vector2:
 	return c + hd * f.m(ahead) + Vector2(-hd.y, hd.x) * f.m(right)
 
 
+## Farlar: camda küçük parıltı, öndeki yolda hüzme. Gövde sağ alt kenarı üstünde döndükçe lambalar da onunla döner. e: parlaklık 0..1
+func _truck_lamps(c: Vector2, yaw: float, roll: float, e: float) -> void:
+	var ph := deg_to_rad(roll)
+	for i in 2:
+		var l: float = [2.05, 0.4][i]
+		var p := _tk_at(c, yaw, 3.62, 1.22 - l * cos(ph) + 0.92 * sin(ph))
+		var g: Sprite2D = tk["lamps"][i]
+		g.visible = e > 0.02
+		g.position = f.iso.screen(p, f.height_at(p) + f.m(l * sin(ph) + 0.92 * cos(ph)))
+		g.modulate.a = [0.8, 0.5][i] * e
+	if e > 0.02:
+		for q in [[5.6, 70.0, 1.0], [8.4, 110.0, 0.7], [12.0, 145.0, 0.4]]:
+			var gp := _tk_at(c, yaw, q[0], 0.0)
+			var sp: Vector2 = f.iso.screen(gp, f.height_at(gp))
+			f.fx.boom.steady.append(Vector4(sp.x, sp.y, q[1], q[2] * e * (1.0 if roll < 40.0 else 0.6)))
+
+
 func _truck_drive(k: int, c: Vector2, dt: float) -> void:
 	var yaw := float(tk_meta["path"][k][2])
 	var roll := float(tk_meta["path"][k][3])
@@ -514,10 +534,7 @@ func _truck_drive(k: int, c: Vector2, dt: float) -> void:
 	for s in tk["cols"]:
 		s.position += jolt
 	var hd := Vector2.from_angle(PI - deg_to_rad(yaw))
-	var gl: Sprite2D = tk["glow"]
-	gl.visible = roll < 86.0 or f.rng.randf() < 0.6
-	gl.position = f.iso.screen(c + hd * f.m(4.6), 0.0)
-	gl.modulate.a = 0.75 if roll < 40.0 else 0.5
+	_truck_lamps(c, yaw, roll, 1.0 if roll < 86.0 or f.rng.randf() < 0.6 else 0.0)
 	# yolda toz, yanan lastiğin dumanı; yatınca saçtan asfalta kıvılcım sağanağı
 	if roll < 70.0 and f.rng.randf() < dt * (18.0 if st < 2 else 46.0):
 		var q := _tk_at(c, yaw, [2.3, -1.75][f.rng.randi() % 2], f.rng.randf_range(0.5, 1.1))
@@ -652,11 +669,12 @@ func _items(dt: float) -> void:
 ## Durduktan sonra: üstte kalan tekerlekler yavaşlayarak döner, far titreyip söner, radyatörden buhar fışkırır.
 func _truck_settle(dt: float) -> void:
 	if tk["burnt"]:
-		tk["glow"].visible = false
+		for g in tk["lamps"]:
+			g.visible = false
 		return
-	var gl: Sprite2D = tk["glow"]
-	gl.visible = st_t < 7.0 and (st_t < 1.0 or fmod(sin(f.t * 13.7) * 43.0 + sin(f.t * 3.1) * 17.0, 1.0) > lerpf(-0.6, 0.7, st_t / 7.0))
-	gl.modulate.a = 0.5 * (1.0 - st_t / 9.0)
+	var on := st_t < 7.0 and (st_t < 1.0 or fmod(sin(f.t * 13.7) * 43.0 + sin(f.t * 3.1) * 17.0, 1.0) > lerpf(-0.6, 0.7, st_t / 7.0))
+	var pe: Array = tk_meta["path"][int(tk_meta["rest"])]
+	_truck_lamps(Vector2(pe[0], pe[1]), float(pe[2]), float(pe[3]), 1.0 - st_t / 9.0 if on else 0.0)
 	if tk["spin"] > 0.7:
 		tk["spin"] *= exp(-dt * 0.42)
 		tk["ang"] += tk["spin"] * dt
