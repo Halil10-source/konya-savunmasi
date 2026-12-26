@@ -2,67 +2,67 @@
 ## Seçimin etkisi: hurda, parça, ilaç, bomba, siper, ekip ya da yalnız o gece süren bir hâl (state["mod"]).
 extends RefCounted
 
-## img: olay kartının başındaki kare, ön sahnenin haritasından kesilir [gündüz/gece, u, v] (oyun pikseli).
+## Kartın başındaki resim: assets/ui/events/<id>.webp (Canva görselleri; yedek çizimler tools/blender/events_scenes.py).
 ## need: scrap, meds (en az), room (ekipte yer), crew (en az kişi), hurt (yaralı var). min: en erken gece.
 ## Cevap: t (düğme), fx (etki), say (sonuç); p varsa zar atılır: tutmazsa fx2/say2.
 const LIST := [
-	{"id": "yabanci", "tag": "KAPIDA", "title": "Kapıya dayanan adam", "min": 2, "need": {"room": true}, "img": ["day", -230, -150],
+	{"id": "yabanci", "tag": "KAPIDA", "title": "Kapıya dayanan adam", "min": 2, "need": {"room": true},
 		"text": "Şafakta peronun ucunda biri belirdi. Üstü başı çamur, omzunda eski bir tüfek. “Bir tas çorbaya nöbet tutarım,” diyor.",
 		"opts": [
 			{"t": "İçeri al", "need": {"scrap": 20}, "fx": {"scrap": -20, "member": 14}, "say": "{n} ekibe katıldı. Gece üç saat konuşmadan siperi izledi; bu işi daha önce de yapmış."},
 			{"t": "Yoluna gönder", "fx": {"scrap": 15}, "say": "Tek kelime etmeden döndü. Duvarın dibine bıraktığı torbadan işe yarar hurda çıktı."}]},
-	{"id": "bodrum", "tag": "TELSİZ", "title": "Bodrumdaki sesler", "min": 3, "img": ["day", 380, -240],
+	{"id": "bodrum", "tag": "TELSİZ", "title": "Bodrumdaki sesler", "min": 3,
 		"text": "Cızırtının arasından bir kadın sesi: “Yeldeğirmeni’nde bodrumdayız, üç kişiyiz. Suyumuz bitti.” Gidersek gürültümüz sürüyü peşimize takar.",
 		"opts": [
 			{"t": "Gidip çıkar", "fx": {"parts": 2, "member": 0, "mod": {"count": 1.25}}, "say": "Üçü de kurtuldu. Yanlarında lokomotif atölyesinden kaçırdıkları parçalar vardı. Ama gece kalabalık geçecek."},
 			{"t": "Telsizi kapat", "fx": {"mod": {"acc": 0.92}}, "say": "O gün kimse kimsenin yüzüne bakmadı. Bu gece eller biraz titreyecek."}]},
-	{"id": "tuccar", "tag": "RIHTIM", "title": "Takacı Şükrü", "min": 2, "need": {"scrap": 45}, "img": ["day", 560, 150],
+	{"id": "tuccar", "tag": "RIHTIM", "title": "Takacı Şükrü", "min": 2, "need": {"scrap": 45},
 		"text": "Motoru öksüren bir taka rıhtıma yanaştı. Şükrü brandayı kaldırıyor: “Para geçmez artık. Hurdan varsa konuşalım.”",
 		"opts": [
 			{"t": "İki parça al", "need": {"scrap": 60}, "fx": {"scrap": -60, "parts": 2}, "say": "Pazarlık uzun sürdü ama parçalar sağlam. Şükrü el sallayıp sisin içinde kayboldu."},
 			{"t": "İlaç al", "need": {"scrap": 45}, "fx": {"scrap": -45, "meds": 2}, "say": "Tarihi geçmiş ama kapağı açılmamış. Revir bir süre rahat eder."},
 			{"t": "Bir şey alma", "fx": {}, "say": "“Yine gelirim,” dedi. Gelir mi, bilinmez."}]},
-	{"id": "mavna", "tag": "KEŞİF", "title": "Batık mavnadaki sandık", "min": 3, "need": {"crew": 2}, "img": ["day", 0, 210],
+	{"id": "mavna", "tag": "KEŞİF", "title": "Batık mavnadaki sandık", "min": 3, "need": {"crew": 2},
 		"text": "{a} mavnanın ambarında mühürlü bir askeri sandık görmüş. Ambar yarı yarıya su dolu, karanlıkta bir şeyler kıpırdıyor.",
 		"opts": [
 			{"t": "Dalıp çıkar", "p": 0.65, "fx": {"gren": 3}, "say": "{a} sandığı sırtında getirdi: üç el bombası, kupkuru.", "fx2": {"gren": 1, "injure": 2}, "say2": "Sandık çıktı ama {a} bacağından yaralandı. İki gün yatacak."},
 			{"t": "Dokunma", "fx": {}, "say": "Bazı kapaklar kapalı kalmalı."}]},
-	{"id": "kavga", "tag": "GARDA", "title": "Son konserve", "min": 3, "need": {"crew": 2}, "img": ["night", -250, -130],
+	{"id": "kavga", "tag": "GARDA", "title": "Son konserve", "min": 3, "need": {"crew": 2},
 		"text": "{a} ile {b} bir kutu fasulye yüzünden birbirine girdi. Kimse uyumadı, herkes taraf tutuyor.",
 		"opts": [
 			{"t": "Sofra kur", "need": {"scrap": 35}, "fx": {"scrap": -35, "mod": {"acc": 1.12}}, "say": "Kazan kaynadı, biri türkü söyledi. Bu gece herkes omuz omuza duracak."},
 			{"t": "İkisini de işe koş", "fx": {"scrap": 25, "mod": {"acc": 0.95}}, "say": "Öğlene kadar enkazdan demir söktüler. Barışmadılar ama yoruldular."}]},
-	{"id": "suru", "tag": "KEŞİF", "title": "Söğütlüçeşme’de sürü", "min": 5, "need": {"scrap": 40}, "img": ["day", 560, -215],
+	{"id": "suru", "tag": "KEŞİF", "title": "Söğütlüçeşme’de sürü", "min": 5, "need": {"scrap": 40},
 		"text": "Gözcü nefes nefese döndü: tramvay hattında yüzlercesi toplanmış, burunları bize dönük. Akşama buradalar.",
 		"opts": [
 			{"t": "Üst geçidi yık", "need": {"scrap": 40}, "fx": {"scrap": -40, "mod": {"count": 0.75}}, "say": "Beton gürültüyle indi. Yarısı öte yanda kaldı."},
 			{"t": "Gelsinler", "fx": {"mod": {"count": 1.2, "loot": 1.45}}, "say": "Üstlerindekiler işimize yarar. Şarjörleri doldurun."}]},
-	{"id": "jenerator", "tag": "GARDA", "title": "Jeneratör öksürüyor", "min": 4, "img": ["day", -400, -90],
+	{"id": "jenerator", "tag": "GARDA", "title": "Jeneratör öksürüyor", "min": 4,
 		"text": "Projektörleri besleyen jeneratör tekliyor. {a} başında: “Ya şimdi açarım içini ya da gece ışıkları kısarız.”",
 		"opts": [
 			{"t": "Tamir et", "need": {"scrap": 30}, "fx": {"scrap": -30, "mod": {"acc": 1.1}}, "say": "Motor bir horladı, sonra düzeldi. Bu gece cadde gündüz gibi olacak."},
 			{"t": "Işıkları kıs", "fx": {"mod": {"count": 0.88, "acc": 0.94}}, "say": "Karanlık bizi de saklar. Daha azı gelir ama nişan almak zorlaşır."}]},
-	{"id": "mektup", "tag": "BULUNTU", "title": "Cepteki mektup", "min": 2, "img": ["day", 220, -40],
+	{"id": "mektup", "tag": "BULUNTU", "title": "Cepteki mektup", "min": 2,
 		"text": "Siperin önündeki leşlerden birinin cebinden zarf çıktı. “Rıhtım Caddesi 14, kömürlük. Döşemenin altında. Beni beklemeyin.”",
 		"opts": [
 			{"t": "Adrese git", "p": 0.6, "fx": {"scrap": 55, "parts": 1}, "say": "Döşemenin altında özenle sarılmış aletler ve bir manometre. Teşekkürler, her kimsen.", "fx2": {"scrap": 10}, "say2": "Bizden önce gelmişler. Döşeme sökük, kömürlük boş."},
 			{"t": "Zarfı duvara as", "fx": {"mod": {"acc": 1.06}}, "say": "Herkes önünden geçerken okudu. Niye burada olduğumuzu hatırladık."}]},
-	{"id": "hekim", "tag": "KAPIDA", "title": "Yaralı hekim", "min": 4, "need": {"meds": 1}, "img": ["day", -400, -395],
+	{"id": "hekim", "tag": "KAPIDA", "title": "Yaralı hekim", "min": 4, "need": {"meds": 1},
 		"text": "Numune’den kaçan bir doktor. Kolu sarılı, ateşi var. “Bana bir kutu ilaç verin, adamlarınızı ayağa kaldırayım.”",
 		"opts": [
 			{"t": "İlacı ver", "need": {"meds": 1}, "fx": {"meds": -1, "heal": true, "mod": {"acc": 1.05}}, "say": "İki saat sonra kolları sıvadı. Revirde yatan kalmadı."},
 			{"t": "Yatak göster", "fx": {"meds": 1}, "say": "Gece sessizce gitti. Yastığının altına bir kutu ilaç bırakmış."}]},
-	{"id": "lodos", "tag": "HAVA", "title": "Lodos geliyor", "min": 3, "img": ["day", 560, 50],
+	{"id": "lodos", "tag": "HAVA", "title": "Lodos geliyor", "min": 3,
 		"text": "Deniz kurşun rengi, martılar içeri kaçıyor. Siperdeki tahtalar şimdiden gıcırdıyor.",
 		"opts": [
 			{"t": "Siperi berkit", "need": {"scrap": 25}, "fx": {"scrap": -25, "bar": 0.4}, "say": "Bütün gün halat gerip torba yığdık. Siper dimdik ayakta."},
 			{"t": "Sahili tara", "fx": {"scrap": 40}, "say": "Dalga ne getirdiyse topladık: zincir, bidon, bir sandalın yarısı."}]},
-	{"id": "ambar", "tag": "GARDA", "title": "Kilitli ambar", "min": 2, "img": ["day", 150, -250],
+	{"id": "ambar", "tag": "GARDA", "title": "Kilitli ambar", "min": 2,
 		"text": "3 numaralı ambarın kilidini sonunda kırdık. Tavan çökmek üzere; içeriden tek seferde ne taşıyabilirsek o.",
 		"opts": [
 			{"t": "Makine parçaları", "fx": {"parts": 2}, "say": "Yağlı kâğıda sarılı iki parça. Arkamızdan tavan indi."},
 			{"t": "Bakır kablolar", "fx": {"scrap": 65}, "say": "Makaraları yuvarlayarak çıkardık. Arkamızdan tavan indi."}]},
-	{"id": "kopek", "tag": "GARDA", "title": "Peronda bir köpek", "min": 3, "once": true, "img": ["night", 560, 150],
+	{"id": "kopek", "tag": "GARDA", "title": "Peronda bir köpek", "min": 3, "once": true,
 		"text": "Üç bacaklı bir sokak köpeği kazanın yanına kıvrıldı. Uzaktan gelen her sese kulak kabartıyor.",
 		"opts": [
 			{"t": "Besle, adı Makas", "need": {"scrap": 15}, "fx": {"scrap": -15, "dog": true}, "say": "Makas artık bizimle. Sürü yaklaşınca önce o havlar: ekip her gece biraz daha isabetli."},

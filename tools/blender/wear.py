@@ -466,7 +466,7 @@ class Char2(Char):
                 hang = max(0.0, (self.waist + 0.16 - p.z)) * (0.12 if not s.get("tuck") else 0.02)
                 return L0 + min(0.03, hang)
             f_ = self.face_in(bones, zlow, 9, pred, need=0.4)
-            self.shell("shirt", f_, mat, loose, smooth=9, fold=0.016 if jacket else 0.013, tear=tear, hem=0.25 + tear, holes=holes)
+            self.shell("shirt", f_, mat, loose, smooth=9, fold=0.016 if jacket else 0.013, tear=tear, hem=s.get("hem", 0.25) + tear, holes=holes)
             regions.append((self.face_in(bones, zlow + 0.05, neckz - 0.03, lambda c, bs: not (bool(bs & (UA | LA)) and c.z < zcut + 0.03), need=0.9), "in"))
             if sleeve == "roll":
                 self.shell("rolls", self.face_in(LA, elbow.z - 0.095, elbow.z - 0.045, need=0.5), mat, 0.03, smooth=4, fold=0.012, thick=0.012)
@@ -479,7 +479,7 @@ class Char2(Char):
             def opn(c, bs):
                 return s.get("skirt") is not None or not (c.y < yf - 0.02 and abs(c.x) < 0.035 + 0.1 * max(0.0, self.waist - c.z))
             self.shell("skirt", self.face_in({"pelvis", "spine_01"} | THIGH | CALF, zend, self.waist + 0.03, opn, need=-1), mat2, s.get("skirt_loose", 0.012),
-                       smooth=6, fold=0.03, tear=tear, hem=0.4 + tear, src="helper-skirt")
+                       smooth=6, fold=0.03, tear=tear, hem=s.get("hem", 0.4) + tear, src="helper-skirt")
         if s.get("pants"):
             mat = self._mat("pants", s["pants"], size=s.get("pants_size", 0.3), dirt=dirt * 1.3, blood=bl * 0.85, soot=soot)
             tuck = s.get("boots") and s.get("boot_top", 0.3) > 0.24
@@ -489,7 +489,7 @@ class Char2(Char):
                 k = max(0.0, min(1.0, (self.waist - p.z) / 0.35))
                 return 0.012 + 0.017 * k + (0.012 * max(0.0, (self.knee - p.z) / 0.4) if not tuck else -0.006 * max(0.0, (ank + 0.3 - p.z) / 0.15))
             fl = self.face_in({"pelvis", "spine_01"} | THIGH | CALF, zmin, self.waist + 0.05, need=0.4)
-            self.shell("pants", fl, mat, loosep, smooth=8, fold=0.017, tear=tear * 0.75, hem=0.2 + tear)
+            self.shell("pants", fl, mat, loosep, smooth=8, fold=0.017, tear=tear * 0.75, hem=s.get("hem", 0.2) + tear)
             regions.append((self.face_in({"pelvis", "spine_01"} | THIGH | CALF, zmin + 0.04, self.waist + 0.0, need=0.9), "in"))
             if s.get("kneepads"):
                 km = plain_mat(self.name + "_kpad", s["kneepads"], 0.6, nz=0.5)

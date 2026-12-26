@@ -1153,7 +1153,7 @@ func _fill_expedition() -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		card.add_child(h)
-		h.add_child(_icon("target", 34, AMBER))
+		h.add_child(_place_pic(ex["dest"]))
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_child(_label("BU GECE: " + game.data.up(E["name"]), 22, AMBER, "head"))
@@ -1184,7 +1184,7 @@ func _fill_expedition() -> void:
 		card.add_child(v)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
-		h.add_child(_icon("lock" if locked else "target", 26, DIM if locked else AMBER))
+		h.add_child(_place_pic(id, locked))
 		var tv := VBoxContainer.new()
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tv.add_theme_constant_override("separation", 0)
@@ -1272,6 +1272,27 @@ func _fill_expedition() -> void:
 			fh.add_child(go)
 			v.add_child(fh)
 		panel_body.add_child(card)
+
+
+## Sefer yerinin fotoğrafı (assets/ui/places); yol kapalıysa karanlık ve kilitli.
+func _place_pic(id: String, locked := false) -> Control:
+	var p := _plate("inset", 3)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := TextureRect.new()
+	t.texture = load("res://assets/ui/places/%s.webp" % id)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.custom_minimum_size = Vector2(196, 78)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(t)
+	if locked:
+		t.modulate = Color(0.3, 0.3, 0.32)
+		var k := _icon("lock", 30, PAPER)
+		k.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		k.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		p.add_child(k)
+	return p
 
 
 ## Silahın yandan resmi (tools/blender/guncards.py); kilitliyse karaltı.
@@ -1557,7 +1578,7 @@ func show_results(n: int, st: Dictionary, extra: Array) -> void:
 	v.add_child(_ccenter(b))
 
 
-## Sabah olayı: haritadan kesilmiş görüntü, kısa metin ve bedeli açık yazılmış cevaplar.
+## Sabah olayı: olayın kendi resmi, kısa metin ve bedeli açık yazılmış cevaplar.
 func show_event() -> void:
 	var ev: Dictionary = game.state["event"]
 	var e: Dictionary = Events.by_id(ev["id"])
@@ -1590,17 +1611,11 @@ func show_event() -> void:
 
 func _event_card(e: Dictionary) -> VBoxContainer:
 	var v := _screen_box(0.62)
-	var im: Array = e["img"]
-	var iso = game.iso_front
-	var at := AtlasTexture.new()
-	at.atlas = game.tex["front_" + String(im[0])]
-	at.region = Rect2((float(im[1]) - iso.sx0) * iso.img_scale, (float(im[2]) - iso.sy0) * iso.img_scale, 410.0 * iso.img_scale, 88.0 * iso.img_scale)
 	var t := TextureRect.new()
-	t.texture = at
+	t.texture = load("res://assets/ui/events/%s.webp" % e["id"])
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	t.custom_minimum_size = Vector2(0, 158)
-	t.modulate = Color(1.15, 1.08, 0.98)
+	t.custom_minimum_size = Vector2(0, 220)
 	v.add_child(t)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)

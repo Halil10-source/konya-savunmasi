@@ -26,7 +26,10 @@ TEXTURES = [
     "broken_brick_wall", "red_brick_03", "factory_brick", "rough_plaster_brick_02", "red_brick_plaster_patch_02",
 ]
 MAPS = {"Diffuse": "diff", "nor_gl": "nor", "Rough": "rough"}
-HDRIS = ["moonlit_golf", "kloppenheim_04"]
+HDRIS = ["moonlit_golf", "kloppenheim_04", "abandoned_slipway", "bloem_train_track_cloudy", "burnt_warehouse", "seal_point_rocks"]
+# olay kartlarının arka planı (build_events.py): aynı yerlerin 8k düz panoramaları, tools/blender/tex/plates/<ad>.jpg
+PLATES = ["abandoned_slipway", "abandoned_tiled_room", "bloem_train_track_cloudy", "burnt_warehouse", "dresden_station_night",
+          "overcast_industrial_courtyard", "seal_point_rocks"]
 # Taranmış 3B modeller (glTF, 1k dokulu): tools/blender/tex/models/<ad>/
 MODELS = [
     "old_tyre", "rusted_wheel_rim_01", "metal_jerrycan", "metal_jerrycan_green", "propane_tank", "trashbag",
@@ -52,6 +55,8 @@ MODELS = [
     "bolt_action_rifle_7_62", "tree_small_02", "tree_stump_01", "root_cluster_01", "bark_debris_01", "rock_moss_set_01",
     "shrub_01", "shrub_02", "shrub_03", "shrub_04", "dead_quiver_trunk", "namaqualand_boulder_05", "rubber_boots",
     "plastic_broom", "wooden_broom", "standing_chalkboard_01", "lateral_sea_marker", "rusted_wheel_rim_02", "modular_fire_escape",
+    # olay kartları
+    "brass_pot_01", "clipboard", "lifebuoy", "pastic_torch_6v", "vintage_flashlight", "vintage_pocket_watch", "wooden_bowl_01",
 ]
 
 # gece sokağı (street.py): çatlak asfalt, dökülmüş sıva, cephe parçaları, eşya
@@ -78,7 +83,8 @@ STREET_MODELS = [
 TEXTURES += [t for t in STREET_TEX if t not in TEXTURES]
 MODELS += [m for m in STREET_MODELS if m not in MODELS]
 # tabela ve duvar yazıları (SIL OFL)
-FONTS = {"Oswald.ttf": "ofl/oswald/Oswald%5Bwght%5D.ttf", "PermanentMarker-Regular.ttf": "apache/permanentmarker/PermanentMarker-Regular.ttf"}
+FONTS = {"Oswald.ttf": "ofl/oswald/Oswald%5Bwght%5D.ttf", "PermanentMarker-Regular.ttf": "apache/permanentmarker/PermanentMarker-Regular.ttf",
+         "Caveat.ttf": "ofl/caveat/Caveat%5Bwght%5D.ttf"}
 
 
 def get(url, path):
@@ -115,6 +121,10 @@ for h in HDRIS:
     files = api("files/" + h)
     get(files["hdri"]["1k"]["hdr"]["url"], os.path.join(OUT, "hdri", h + ".hdr"))
     print("hdri", h, flush=True)
+for h in PLATES:
+    os.makedirs(os.path.join(OUT, "plates"), exist_ok=True)
+    get(api("files/" + h)["tonemapped"]["url"], os.path.join(OUT, "plates", h + ".jpg"))
+    print("plaka", h, flush=True)
 
 for mname in MODELS:
     d = os.path.join(OUT, "models", mname)

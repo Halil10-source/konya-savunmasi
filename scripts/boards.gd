@@ -527,11 +527,15 @@ func popup(list: Array) -> void:
 		_next()
 
 
+## Sabah raporu, olay kartı ya da yönetim ekranı açıkken bekler: bildirim başlıkların üstüne inmesin.
 func _next() -> void:
 	if queue.is_empty():
 		showing = false
 		return
 	showing = true
+	if hud.screen.visible or hud.panel.visible:
+		hud.root.create_tween().tween_callback(_next).set_delay(0.4)
+		return
 	var many := queue.size() > 3      # eski kayıttan gelenler: tek tek değil, topluca
 	var f: Dictionary = queue.pop_front()
 	var n := queue.size()
@@ -556,7 +560,7 @@ func _next() -> void:
 		ph.add_child(hud._icon("scrap", 26, hud.AMBER))
 		h.add_child(ph)
 	hud.root.add_child(p)
-	hud.root.move_child(p, hud.fade_rect.get_index())
+	hud.root.move_child(p, mini(hud.panel.get_index(), hud.screen.get_index()))      # açılan ekranlar üstünü örter
 	p.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.reset_size()
