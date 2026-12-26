@@ -1066,7 +1066,7 @@ func _departure(n: int) -> void:
 		_fit()
 		hud.show_ending()
 		sfx.ambience(false)
-		hud.ending_caption("ŞAFAK", "Son gece bitti. %d kişi trene bindi." % (men + 1))
+		hud.ending_caption("ŞAFAK", "Son gece bitti. %d kişi trene biniyor." % (men + 1))
 		back.play_departure(func():
 			hud.fade_through(Color(0, 0, 0), func():
 				mode = "win"
@@ -1243,6 +1243,10 @@ func _process(delta: float) -> void:
 				hud.show_results(4, {"kills": 58, "scrap": 214, "shots": 300, "hits": 210, "parts": 2, "combo": 14, "bar": 0.72}, ex)
 			elif q[0] == "menu":
 				hud.menu.open(hud.menu.settings_page)
+			elif q[0] == "yenilgi":
+				hud.show_gameover(5, 84)
+			elif q[0] == "kazanma":
+				hud.show_win(24, 1312)
 			elif q[0] == "yarali":
 				for i in 3:
 					state["crew"][i]["injured"] = i + 1

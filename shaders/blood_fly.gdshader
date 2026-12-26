@@ -94,7 +94,7 @@ void fragment() {
 		float y = luv.y + (sin(x * 2.6 + sd * 6.0) * 0.34 + sin(x * 6.5 + sd * 17.0) * 0.12);
 		float w = (0.20 + 0.10 * sin(x * 9.0 + sd * 31.0) + 0.09 * sin(x * 17.0 + sd * 11.0)) * (1.0 - x * x * 0.8) * (0.75 + 0.45 * x);
 		float e = abs(y) / max(w, 0.012);
-		t = vec4(0.5, clamp(0.5 + 0.5 * y / max(w, 0.05), 0.0, 1.0), 0.7 - 0.5 * e * e, w > 0.03 ? 1.0 - smoothstep(0.6, 1.0, e) : 0.0);
+		t = vec4(0.5, clamp(0.5 + 0.5 * y / max(w, 0.05), 0.0, 1.0), 0.45 - 0.35 * e * e, (1.0 - smoothstep(0.25, 1.0, e)) * smoothstep(0.02, 0.16, w) * 0.88);      // ince yeri ışığı geçirir
 	} else {
 		t = texture(atlas, uv0);
 	}
@@ -107,10 +107,11 @@ void fragment() {
 	vec2 n = t.rg * 2.0 - 1.0;
 	n = vec2(n.x * rot.x - n.y * rot.y, n.x * rot.y + n.y * rot.x);
 	float nl = 0.62 + 0.6 * clamp(-n.y * 0.7 - n.x * 0.3 + 0.35, 0.0, 1.0);
-	vec3 alb = mix(vec3(0.215, 0.016, 0.014), vec3(0.075, 0.005, 0.006), smoothstep(0.1, 0.8, t.b));
+	vec3 alb = mix(vec3(0.265, 0.020, 0.016), vec3(0.075, 0.005, 0.006), smoothstep(0.1, 0.8, t.b));
 	if (kind == 1.0) { alb = vec3(0.20, 0.022, 0.02) * (0.6 + 0.6 * t.b); }
 	else if (kind == 2.0) { alb = mix(vec3(0.30, 0.045, 0.035), vec3(0.10, 0.010, 0.010), smoothstep(0.1, 0.8, t.b)); }
 	else if (kind == 4.0) { alb = vec3(0.62, 0.52, 0.42) * t.b; }
+	if (kind == 3.0) { alb = vec3(0.33, 0.026, 0.020) * (1.25 - 0.6 * t.b); }
 	vec3 col = alb * lt * nl;
 	if (kind == 0.0 || kind == 3.0) { col = col * 1.3 + vec3(0.045, 0.002, 0.002) * min(lt.r, 1.0); }      // ışıksız yerde kara piksel gibi durmasın
 	if (kind != 1.0) { col += lt * pow(clamp(-n.y * 0.7 + 0.35, 0.0, 1.0), 6.0) * (kind == 0.0 ? 0.16 : 0.28); }
