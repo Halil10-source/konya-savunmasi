@@ -331,7 +331,7 @@ func _cull(k: int, p: Vector2) -> void:
 		f.stats["points"] += int(f.data.ZOMBIES[nm]["reward"]) * 10
 	inside = kinds.size()
 	won += k
-	f.fx.popup(f.iso.screen(p, f.m(2.4)), "İÇERİDE %d ZOMBİ" % k, Color(1.0, 0.66, 0.3), 16, 36)
+	f.fx.popup(f.iso.screen(p, f.m(2.4)), "İÇERİDE %d LEŞ" % k, Color(1.0, 0.66, 0.3), 16, 36)
 	f._snd("die", p, 30.0, -4.0, 0.2, 40)
 
 
