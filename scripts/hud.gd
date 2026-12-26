@@ -1459,7 +1459,7 @@ func show_title(has_save: bool) -> void:
 	hz.custom_minimum_size = Vector2(520, 10)
 	v.add_child(_ccenter(hz))
 	v.add_child(_center(_label("H A Y D A R P A Ş A", 34, PAPER, "head")))
-	var sub := _center(_label("İstanbul düştü. Garda hurda bir lokomotif ve bir avuç insan kaldı.\nGece siperi tut, gündüz treni parça parça ayağa kaldır. Tren hazır olunca Anadolu'ya kalkacağız.", 19, Color(0.85, 0.8, 0.72)))
+	var sub := _center(_label("İstanbul düştü. Garda hurda bir lokomotif, bir tüfek ve sen kaldın.\nGece siperi tut, gündüz treni ayağa kaldır. Işığını gören sağ kalanlar sana katılacak, tren hazır olunca Anadolu'ya kalkacaksınız.", 19, Color(0.85, 0.8, 0.72)))
 	v.add_child(sub)
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0, 14)

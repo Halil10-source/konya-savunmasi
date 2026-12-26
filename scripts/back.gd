@@ -13,7 +13,8 @@ const DIR := "res://assets/scenes/back/"
 const SHADOW_ROT := -0.946
 const SHADOW_SCALE := Vector2(0.74, 1.28)
 const PERSON_LIGHT := Color(1.95, 1.72, 1.46)      # sayfalar koyu render edildi: alçak ikindi güneşine uyarla
-const MIN_PEOPLE := 9          # ekip küçükken kamp boş kalmasın: eksikler kamp halkıyla tamamlanır
+const MIN_PEOPLE := 9          # kamp halkı en çok bu sayıya tamamlar
+const FOLK_NIGHT := 1.3        # ilk gün kahraman yalnızdır; atlatılan her geceyle kampa bu kadar kişi sığınır
 const NEAR := 34.0             # kişiler arası rahat mesafe (px, 85 cm)
 const BODY := 20.0             # gövdeler bundan fazla yaklaşamaz (px, 50 cm)
 const STRIDE := 1.4            # bir yürüme döngüsünde alınan yol (m)
@@ -539,7 +540,8 @@ func enter_day() -> void:
 		if not hurt:
 			i += 1
 	var folk := ["civilian", "survivor1", "survivor3", "survivor2"]
-	var need := maxi(2, MIN_PEOPLE - cast.size())
+	var past := maxi(0, int(game.state["night"]) - 1)
+	var need := clampi(int(past * FOLK_NIGHT), 0, maxi(2, MIN_PEOPLE - cast.size()))
 	for k in need:
 		# küçük ekipte halk da işe koşulur ki tren başı ve atölye boş kalmasın
 		var job := "halk"
@@ -1020,6 +1022,8 @@ const LINES := {
 	"carry": ["Son sandık bu.", "Ağır be...", "Kenara çekil!"],
 	"sit": ["Bacağım hâlâ zonkluyor.", "Biraz soluklanayım.", "Ateş iyi geldi."],
 	"mezar": ["Rahat uyu kardeşim.", "Sizi unutmadık."],
+	"yalniz": ["Tek başıma da olsa bu tren kalkacak.", "Bu ışığı elbet biri görür.", "Bir ses mi geldi? Yok, rüzgâr.",
+		"Hava kararmadan siperi toparlamalıyım."],
 }
 
 
@@ -1129,7 +1133,7 @@ func _follow_bubble(p: Dictionary) -> void:
 
 
 func _say(p: Dictionary, kind: String) -> void:
-	var pool: Array = LINES.get(kind, LINES["talk"])
+	var pool: Array = LINES["yalniz"] if people.size() < 2 else LINES.get(kind, LINES["talk"])
 	_drop_bubble(p)
 	var box := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
