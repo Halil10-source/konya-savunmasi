@@ -740,13 +740,11 @@ func _truck_fires(dt: float) -> void:
 		e["left"] -= dt
 		if e["left"] <= 0.0:
 			f.fx.fire_out(e["n"], 5.0)
-	if tk["burnt"]:
-		tk["steam"] -= dt
-		if tk["steam"] <= 0.0:
-			tk["steam"] = f.rng.randf_range(0.16, 0.3) if hot > 0 else f.rng.randf_range(0.3, 0.6)
-			var w: String = ["tank", "engine", "mouth"][f.rng.randi() % 3]
-			var p: Vector2 = tk[w]
-			f.fx.wreck_smoke(f.iso.screen(p, 78.0 if w == "mouth" else 58.0), f.iso.sort_z(tk["a"], 0.0) + 7, 1.0 if hot > 0 else 0.6)
+			f.fx.plume_stop(e["smoke"])
+	if tk["burnt"] and hot == 0 and not tk.has("cold"):       # alev bitti: karanlıkta ince ince tütmeye devam eder
+		tk["cold"] = true
+		var p: Vector2 = tk["engine"]
+		tk["nodes"].append(f.fx.plume(f.iso.screen(p, 50.0), f.iso.sort_z(tk["a"], 0.0) + 7, 0.6, 0.5, 0.0))
 
 
 ## Tek dev alev değil, sacın kenarlarından ve tahtalardan çıkan ayrı diller: [kare kitabı, kamyon boyunca, ekranda dikey, boy, dibinin eridiği yükseklik].
@@ -766,8 +764,11 @@ func _truck_fire(where: String, tongues: Array, z: float, last: float) -> void:
 		plan.append([q[0], o.x, o.y, q[3], q[4], 0])
 	var n: Node2D = f.fx.fire(f.iso.screen(p, z), f.iso.sort_z(tk["a"], 0.0) + 4, 1.0, null,
 		{"as": "hull", "parts": plan, "at": Vector3(p.x, p.y, z), "free": true})
-	tk["fires"].append({"n": n, "left": last})
+	var big: float = {"tank": 1.25, "mouth": 0.85}.get(where, 0.6)
+	var sm: CPUParticles2D = f.fx.plume(f.iso.screen(p, z + 30.0 * big), f.iso.sort_z(tk["a"], 0.0) + 7, big, 0.85)
+	tk["fires"].append({"n": n, "left": last, "smoke": sm})
 	tk["nodes"].append(n)
+	tk["nodes"].append(sm)
 
 
 func _hit_tank(d: float) -> void:

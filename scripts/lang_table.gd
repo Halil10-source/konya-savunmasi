@@ -45,6 +45,7 @@ func load_table(d: Dictionary) -> void:
 			out.push_front("")
 		var lit := 0
 		var big := ""
+		var long := "".join(PackedStringArray(kp[0])).strip_edges().length() >= 5
 		for i in kp[0].size():
 			var s: String = kp[0][i]
 			lit += s.length()
@@ -60,7 +61,7 @@ func load_table(d: Dictionary) -> void:
 					re += "([-+]?[\\d.]+)"
 					kinds.append("d")
 				else:
-					re += "(.+?)" if t != "{n}" else "(.+?)"
+					re += "(.*?)" if t == "%s" and long else "(.+?)"      # ek parça boş kalabilir: "GÖREV TAMAM +40 hurda"
 					kinds.append("s")
 		if post:
 			re += "(.+)"

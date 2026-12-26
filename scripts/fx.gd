@@ -801,12 +801,49 @@ func steam(pos: Vector2, z: int, amount := 1.0) -> void:
 		Vector2(50, 120) * (0.5 + 0.5 * amount), Vector2(-0.25, -1).normalized(), 24, Vector2(14, -10), Vector2(0.16, 0.62), false, 40.0)
 
 
-## Yanmış enkazdan ince ince tüten is: ağır yükselir, rüzgârla sola yatar, dağılır.
-func wreck_smoke(pos: Vector2, z: int, amount := 1.0) -> void:
-	var c := _nightc(Color(0.4, 0.385, 0.375))
-	_particles(pos + Vector2(randf_range(-9, 9), randf_range(-4, 4)), z, 1, 3.4, dust_texs[randi() % dust_texs.size()],
-		_grad([Color(c.r, c.g, c.b, 0.0), Color(c.r, c.g, c.b, 0.6 * amount), Color(c.r, c.g, c.b, 0.3 * amount), Color(c.r, c.g, c.b, 0)], [0.0, 0.16, 0.55, 1.0]),
-		Vector2(20, 38), Vector2(-0.12, -1).normalized(), 12, Vector2(-7, -5), Vector2(0.16, 0.5), false, 22.0)
+## Sürekli yanan şeyin duman sütunu: dibi alevle kızarır, yükseldikçe kararıp açılır, dağılır. plume_stop ile kesilir.
+func plume(pos: Vector2, z: int, size: float, a := 0.55, lit := 1.0) -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.position = pos
+	p.z_index = z
+	p.z_as_relative = false
+	p.amount = maxi(7, int(lerpf(12.0, 26.0, clampf(size, 0.0, 1.0)) * lerpf(0.6, 1.0, q)))
+	p.lifetime = lerpf(2.4, 4.6, clampf(size, 0.0, 1.0))
+	p.lifetime_randomness = 0.25
+	p.texture = smoke_tex
+	p.material = smoke_mat
+	p.anim_offset_max = 0.999
+	p.angle_min = -35.0
+	p.angle_max = 35.0
+	p.angular_velocity_min = -10.0
+	p.angular_velocity_max = 10.0
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(17, 5) * size
+	p.direction = Vector2(-0.14, -1)
+	p.spread = 8.0
+	p.initial_velocity_min = 30.0 * sqrt(size)
+	p.initial_velocity_max = 48.0 * sqrt(size)
+	p.gravity = Vector2(-7, -2)
+	p.scale_amount_min = 0.40 * size
+	p.scale_amount_max = 0.62 * size
+	var c := Curve.new()
+	c.max_value = 3.0
+	c.add_point(Vector2(0, 0.42)); c.add_point(Vector2(0.35, 1.2)); c.add_point(Vector2(1, 2.3))
+	p.scale_amount_curve = c
+	var top := _nightc(Color(0.46, 0.445, 0.43) if lit > 0.0 else Color(0.78, 0.77, 0.76))      # sönen enkaz ıslak ıslak, açık renk tüter
+	var low := top.lerp(Color(0.80, 0.36, 0.13), 0.62 * lit)
+	var mid := top.lerp(Color(0.56, 0.27, 0.12), 0.34 * lit)
+	p.color_ramp = _grad([Color(low, 0.0), Color(low, a * 0.8), Color(mid, a), Color(top, a * 0.5), Color(top, 0.0)], [0.0, 0.10, 0.28, 0.62, 1.0])
+	top_layer.add_child(p)
+	return p
+
+
+func plume_stop(p) -> void:
+	if p != null and is_instance_valid(p) and p.emitting:
+		p.emitting = false
+		var tw: Tween = p.create_tween()
+		tw.tween_interval(p.lifetime + 0.2)
+		tw.tween_callback(p.queue_free)
 
 
 ## Fren izi (diş oluklu lastik) ve asfalt çiziği dokusu: boyuna kesintili, kenarları dağınık.
@@ -906,9 +943,9 @@ func explosion(wpos: Vector2, z: float, radius_px: float, heavy := true, fuel :=
 ## her biri kendi zamanında yanan ayrı alev dilleridir. Bedende yedinci değer alevin tuttuğu yerdir (bel, göğüs, bacak, boyun).
 const FIRES := {
 	"drum": {"reach": 62.0, "power": 0.85, "lift": 24.0, "ember": 5, "r": 105.0, "e": 0.55, "parts": [["drum1", 0, 0, 1.0, 0, 0]]},
-	"wreck": {"reach": 118.0, "power": 1.15, "lift": 46.0, "ember": 12, "r": 190.0, "e": 0.8, "parts": [["wreck1", 0, 0, 1.0, 0, 0]]},
-	"hull": {"reach": 104.0, "power": 1.0, "lift": 34.0, "ember": 8, "r": 165.0, "e": 0.62, "parts": []},      # sacın kenarlarından çıkan diller; yerleri "parts" ile gelir
-	"pool": {"reach": 128.0, "power": 1.2, "lift": 26.0, "ember": 12, "r": 200.0, "e": 0.95, "parts": []},      # her seferinde _spill dizer
+	"wreck": {"reach": 128.0, "power": 1.8, "lift": 46.0, "ember": 12, "r": 190.0, "e": 0.8, "parts": [["wreck1", 0, 0, 1.0, 0, 0]]},
+	"hull": {"reach": 146.0, "power": 3.6, "lift": 34.0, "ember": 8, "r": 165.0, "e": 0.62, "parts": []},      # sacın kenarlarından çıkan diller; yerleri "parts" ile gelir
+	"pool": {"reach": 150.0, "power": 2.6, "lift": 30.0, "ember": 12, "r": 200.0, "e": 0.95, "parts": []},      # her seferinde _spill dizer
 	"body": {"reach": 58.0, "power": 0.6, "lift": 40.0, "ember": 3, "r": 95.0, "e": 0.5, "parts": [
 		["drum1", 1, -20, 0.7, 14, -2, "waist"], ["drum1", -3, -33, 0.52, 12, 1, "chest"], ["drum1", 3, -11, 0.44, 12, 1, "lr"], ["drum1", 1, -46, 0.38, 9, 1, "neck"]]},
 	"crawl": {"reach": 52.0, "power": 0.6, "lift": 14.0, "ember": 3, "r": 90.0, "e": 0.5, "parts": [
