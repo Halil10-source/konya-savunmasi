@@ -5,7 +5,7 @@ extends RefCounted
 
 const DIR := "res://assets/scenes/front/"
 const RAW := ["depth", "ground", "light"]
-const BIN := ["depth", "ground", "snow", "light"]      # içe aktarılmadan okunanlar
+const BIN := ["depth", "ground", "snow", "wet", "light"]      # içe aktarılmadan okunanlar
 const TEX := ["day", "night"]
 
 var _k := 0

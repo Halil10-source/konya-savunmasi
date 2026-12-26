@@ -18,18 +18,3 @@ vec3 wx_night(vec3 nc, vec3 dc) {
 	// koyular daha çok açılır, lambaların parlağı yanmaz
 	return nc * mix(night_gain * night_gain, 1.0, clamp(dot(nc, vec3(0.45)), 0.0, 1.0));
 }
-
-// zemin: ıslak asfalt koyulaşır ve parlar, çukurlarda su birikintisi ışığı yansıtır ve damlalarla titrer
-// (kar örtüsü map_bg'de: yüzey haritası orada)
-vec3 wx_ground(vec3 c, vec2 uv, float t) {
-	if (weather.x > 0.001) {
-		float lum = dot(c, vec3(0.3, 0.59, 0.11));
-		vec3 wet = c * vec3(0.8, 0.82, 0.87) + c * c * 0.4;
-		c = mix(c, wet, weather.x);
-		float pud = smoothstep(0.56, 0.7, tl_fbm4(uv * vec2(46.0, 70.0)));
-		float rip = 0.5 + 0.5 * sin(wx_hash(floor(uv * 900.0)) * 6.28 + t * 9.0);
-		vec3 refl = vec3(0.05, 0.06, 0.08) + c * 0.9 + vec3(lum * lum) * 0.8;
-		c = mix(c, refl * (0.85 + 0.15 * rip), pud * weather.x * 0.55);
-	}
-	return c;
-}

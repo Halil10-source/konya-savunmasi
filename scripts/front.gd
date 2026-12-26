@@ -982,20 +982,24 @@ func _setup_weather() -> void:
 	splash = CPUParticles2D.new()
 	splash.emitting = false
 	splash.amount = 140
-	splash.lifetime = 0.25
-	splash.texture = fx.soft_tex
+	splash.lifetime = 0.26
+	splash.texture = load("res://assets/fx/splash.png")      # tools/splash_tex.py: sekiz karelik taç sıçraması
+	var sm := CanvasItemMaterial.new()
+	sm.particles_animation = true
+	sm.particles_anim_h_frames = 8
+	sm.particles_anim_v_frames = 1
+	sm.particles_anim_loop = false
+	splash.material = sm
+	splash.anim_speed_min = 1.0
+	splash.anim_speed_max = 1.0
 	splash.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	var r: Rect2 = iso.map_rect()
 	splash.position = r.get_center()
 	splash.emission_rect_extents = r.size * 0.5
-	splash.direction = Vector2(0, -1)
-	splash.spread = 70.0
-	splash.initial_velocity_min = 15.0
-	splash.initial_velocity_max = 45.0
-	splash.gravity = Vector2(0, 260)
-	splash.scale_amount_min = 0.03
-	splash.scale_amount_max = 0.07
-	splash.color = Color(0.75, 0.82, 0.95, 0.45)
+	splash.gravity = Vector2.ZERO
+	splash.scale_amount_min = 0.12
+	splash.scale_amount_max = 0.24
+	splash.color = Color(0.72, 0.80, 0.94, 0.5)
 	splash.z_index = -4090
 	splash.z_as_relative = false
 	top_layer.add_child(splash)
@@ -1060,18 +1064,19 @@ func set_weather(kind: String) -> void:
 	game.sfx.weather("")
 	match kind:
 		"rain", "storm":
-			wx.x = 1.0
+			wx.x = 0.8      # akşam başladı; birikintiler gece boyu büyür
+			_ground_tex("wet", Image.FORMAT_RGBA8)
 			wx_layer.visible = true
 			pm.set_shader_parameter("mode", 0.0)
 			pm.set_shader_parameter("amount", 0.8 if kind == "rain" else 1.0)
 			pm.set_shader_parameter("slant", 0.16 if kind == "rain" else 0.34)
 			splash.emitting = true
-			splash.amount = 140 if kind == "rain" else 200
+			splash.amount = 260 if kind == "rain" else 420
 			game.sfx.weather("rain", -9.0 if kind == "rain" else -5.0)
 			thunder_t = rng.randf_range(6.0, 14.0) if kind == "storm" else rng.randf_range(14.0, 30.0)
 		"snow":
 			wx.y = 0.52      # akşamdan beri yağıyor
-			_snow_on()
+			_ground_tex("snow", Image.FORMAT_L8)
 			wx_layer.visible = true
 			pm.set_shader_parameter("mode", 1.0)
 			pm.set_shader_parameter("amount", 0.85)
@@ -1085,12 +1090,12 @@ func set_weather(kind: String) -> void:
 	RenderingServer.global_shader_parameter_set("weather", wx)
 
 
-## Karın tutunma haritası yalnız kar gecesinde bellektedir.
-func _snow_on() -> void:
+## Karın tutunma ve yağmurun birikme haritaları yalnız o havada bellektedir.
+func _ground_tex(map: String, fmt: Image.Format) -> void:
 	var im := Image.new()
-	if im.load_webp_from_buffer(FileAccess.get_file_as_bytes(game.Maps.path(game.front_stage_loaded, "snow"))) == OK:
-		im.convert(Image.FORMAT_L8)
-		(map_spr.material as ShaderMaterial).set_shader_parameter("snow_map", ImageTexture.create_from_image(im))
+	if im.load_webp_from_buffer(FileAccess.get_file_as_bytes(game.Maps.path(game.front_stage_loaded, map))) == OK:
+		im.convert(fmt)
+		(map_spr.material as ShaderMaterial).set_shader_parameter(map + "_map", ImageTexture.create_from_image(im))
 
 
 func clear_weather() -> void:
@@ -1121,6 +1126,7 @@ func _update_weather(delta: float) -> void:
 	if weather == "snow":
 		wx.y = lerpf(0.52, 0.9, clampf(t / 130.0, 0.0, 1.0))
 	if weather == "rain" or weather == "storm":
+		wx.x = lerpf(0.8, 1.0, clampf(t / 110.0, 0.0, 1.0))
 		thunder_t -= delta
 		if thunder_t <= 0.0:
 			thunder_t = rng.randf_range(6.0, 15.0) if weather == "storm" else rng.randf_range(16.0, 34.0)
