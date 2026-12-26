@@ -65,18 +65,19 @@ def spread(full, crop, reach=420):
 
 
 def setts(day):
-    """Tramvay rayları arasındaki parkenin maskesi (gündüz görüntüsündeki sarı tondan)."""
-    f = day.astype(np.float32) / 255
+    """Tramvay rayları arasındaki parkenin maskesi: yol boyunca uzanan şerit içinde sarıya çalan her taş (kan ve tuğla kızıldır, dışta kalır)."""
+    f = ndi.gaussian_filter(day.astype(np.float32) / 255, (0.8, 0.8, 0))
     mx = f.max(2)
+    ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
     s, g = (mx - f[..., 2]) / np.maximum(mx, .02), (f[..., 0] - f[..., 1]) / np.maximum(mx, .02)
-    m = ((s > .22) & (g < .24) & (mx > .10)).astype(np.float32)
-    m[:640] = 0; m[840:] = 0; m[:, :960] = 0
-    lab = ndi.gaussian_filter(m, 2.2) > .45
-    lab = ndi.binary_opening(ndi.binary_closing(lab, iterations=5), iterations=7)
-    l, n = ndi.label(lab)
-    if n:
-        lab = np.isin(l, 1 + np.where(ndi.sum(lab, l, range(1, n + 1)) > 6000)[0])
-    return ndi.gaussian_filter(lab.astype(np.float32), 2.0)
+    m = ss(.10, .22, s) * (1 - ss(.20, .30, g))
+    H, W = mx.shape
+    x, y = np.arange(W, dtype=np.float32)[None], np.arange(H, dtype=np.float32)[:, None]
+    t = (x - 1050) / 1340
+    top, bot = 638 + 82 * t, 742 + 68 * t      # şeridin iki kenarı (harita pikseli)
+    band = ss(0, 10, y - top) * ss(0, 10, bot - y) * ss(0, 8, x - 1046) * ss(0, 8, 2396 - x)
+    # taş aralarındaki derz de taşla birlikte soğur
+    return np.clip(ndi.gaussian_filter(ndi.grey_closing(m, (7, 7)), 1.6), 0, 1) * band
 
 
 def tone(im, m, v, sat):

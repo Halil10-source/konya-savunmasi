@@ -86,6 +86,10 @@ def one(d):
         x0, x1 = min(c[0] for c in tram) - 60, max(c[0] for c in tram) + 60
         flat = np.where((lx > x0) & (lx < x1) & (np.abs(ly + 268) < 48) & (h > 16) & (h < 118), 0, flat)
     drift = np.clip(gaussian_filter(1 - flat, 9) * 1.4, 0, 0.8) * flat
+    # siperin dış dibi: rüzgâr karı duvara yığar, yığıntı bordüre doğru incelir (parke şerit çıplak kalmaz)
+    bx = J.get("barricade_x", -24.0)
+    foot = ss(bx - 14, bx + 10, lx) * (1 - ss(bx + 40, bx + 150, lx + 14 * hi)) * (h < 14)
+    lo = np.maximum(lo, -1.7) + foot * (1.15 + 0.6 * np.clip(-lo, 0, 1.7))
     F = 0.57 + 0.13 * lo + 0.055 * hi + np.where(hollow > 0, 0.12, 0.05) * hollow + 0.20 * drift + 0.10 * crest
     # saçak altı: rüzgâr karı içeri savurur, sınır cetvelle çizilmiş gibi durmaz
     F *= flat * (1 - ss(0.30, 0.92, gaussian_filter(cov, 7) + 0.13 * hi + 0.12 * lo) * (0.35 + 0.65 * gaussian_filter(cov, 3)))
