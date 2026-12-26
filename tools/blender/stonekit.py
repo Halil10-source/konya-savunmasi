@@ -184,18 +184,19 @@ def stone_wall(name, u0, u1, z0, z1, fn, mat, holes=(), openings=(), seed=1, thi
                 V_[i, j[-1]] = np.clip(T2[i, j[-1]], V[i, j[-1]] - res * 0.9, V[i, j[-1]] + res)
                 if i % 5 == 0:
                     crest.append((U[i, j[-1]], V_[i, j[-1]]))
-    P = lambda W: np.stack([np.broadcast_to(np.asarray(q, float), U.shape) for q in fn(U, V_, W)], -1).reshape(-1, 3)
-    A_, B_ = P(w), P(np.full_like(U, thick))
-    N = len(A_)
+    N = U.size
     id_ = np.arange(N).reshape(U.shape)
     q = lambda I: np.stack([I[:-1, :-1], I[1:, :-1], I[1:, 1:], I[:-1, 1:]], -1)[K]
     F = [q(id_), q(id_ + N)[:, ::-1]]
-    pk = np.pad(K, 1)
+    pk = np.pad(K, 1); rim = []
     for sl, i0, i1 in (((slice(0, -2), slice(1, -1)), id_[:-1, :-1], id_[:-1, 1:]), ((slice(2, None), slice(1, -1)), id_[1:, :-1], id_[1:, 1:]),
                        ((slice(1, -1), slice(0, -2)), id_[:-1, :-1], id_[1:, :-1]), ((slice(1, -1), slice(2, None)), id_[:-1, 1:], id_[1:, 1:])):
         m_ = K & ~pk[sl]
-        F.append(np.stack([i0[m_], i1[m_], i1[m_] + N, i0[m_] + N], -1))
+        rim.append((i0[m_], i1[m_], sl))
     F = np.concatenate(F)
+    U_, V_ = _soften(rim, U, V_, gone)
+    P = lambda W: np.stack([np.broadcast_to(np.asarray(q, float), U.shape) for q in fn(U_, V_, W)], -1).reshape(-1, 3)
+    A_, B_ = P(w), P(np.full_like(U, thick))
     used = np.zeros(2 * N, bool); used[F.reshape(-1)] = True
     re_ = np.cumsum(used) - 1
     o = _mesh(name, np.concatenate([A_, B_])[used], re_[F], mat, coll)
@@ -206,6 +207,7 @@ def stone_wall(name, u0, u1, z0, z1, fn, mat, holes=(), openings=(), seed=1, thi
     fa("core", corev); fa("cav", two(cav * (1 - core)))
     v3 = lambda n, v: me.attributes.new(n, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", v.astype(np.float32).reshape(-1))
     v3("blk", two(blk)); v3("tone", two(tone)); v3("wet", two(np.stack([wetT, wetB, sm], -1)))
+    _rim(name, rim, K, U_, V_, w, gone, bid, tone, blk, np.stack([wetT, wetB, sm], -1), fn, thick, mat, seed, coll)
     # kırığın üstünde oynak taşlar ve harç topakları
     r2 = random.Random(seed)
     for (u, v) in crest:
@@ -217,6 +219,69 @@ def stone_wall(name, u0, u1, z0, z1, fn, mat, holes=(), openings=(), seed=1, thi
                 q = [float(np.asarray(t)) for t in fn(np.array(u + r2.uniform(-0.05, 0.05)), np.array(v + s_ * 0.25), np.array(r2.uniform(0.08, 0.92) * thick))]
                 put_rock(r2, q, s_, coll)
     return o
+
+
+def _soften(rim, U, V, gone, it=14):
+    """Örgünün kırık kenarı ızgara basamağı gibi durmasın: sınır çizgisi komşularının ortasına çekilerek yumuşatılır."""
+    nv = U.shape[1]; N = U.size; a = np.concatenate([q[0] for q in rim]); b = np.concatenate([q[1] for q in rim])
+    D = ((-1, 0), (1, 0), (0, -1), (0, 1)); free = np.zeros(N, bool); g = gone.reshape(-1); stone = np.zeros(N, bool)
+    for k, (i0, i1, _) in enumerate(rim):
+        ins = -D[k][0] * nv - D[k][1]
+        for q in (i0, i1):
+            c = g[np.clip(q + 2 * ins, 0, N - 1)]; free[q[c]] = True; stone[q[~c]] = True
+    free &= ~stone
+    u, v = U.reshape(-1).copy(), V.reshape(-1).copy()
+    n = np.zeros(N); np.add.at(n, a, 1); np.add.at(n, b, 1); n = np.maximum(n, 1)
+    for _ in range(it):
+        for x in (u, v):
+            t = np.zeros(N); np.add.at(t, a, x[b]); np.add.at(t, b, x[a]); x[free] += 0.6 * (t / n - x)[free]
+    return u.reshape(U.shape), v.reshape(V.shape)
+
+
+def _rim(name, rim, K, U, V, W0, gone, bid, tone, blk, wet, fn, thick, mat, seed, coll):
+    """Duvarın kalınlık yüzleri (kırık üst kenar, taş yanı, pencere içi): önden arkaya tek dörtgen çekilirse yüzey şerit
+    şerit yırtık kağıt gibi durur. Burada kalınlık boyunca bölünür; örgü pürüzlenir, taşın kenarı aşınır."""
+    nu, nv = U.shape; N = nu * nv
+    m = max(3, int(round(thick / 0.026))); D = ((-1, 0), (1, 0), (0, -1), (0, 1))
+    nrm = np.zeros((N, 2)); own = np.full(N, -1); E = []
+    for k, (i0, i1, _) in enumerate(rim):
+        if not len(i0):
+            continue
+        # kenarın iç yanındaki köşe: hangi taşa ait olduğunu o söyler (sınır köşeleri komşu taşa düşebilir)
+        ins = -D[k][0] * nv - D[k][1]
+        for q in (i0, i1):
+            np.add.at(nrm, q, np.array(D[k], float)); own[q] = np.clip(q + 2 * ins, 0, N - 1)
+        E.append((i0, i1, k))
+    if not E:
+        return
+    B = np.flatnonzero(own >= 0); re_ = np.full(N, -1); re_[B] = np.arange(len(B)); src = own[B]
+    for _ in range(6):                                                    # basamak yönleri birbirine karışsın
+        x = nrm.copy()
+        for (i0, i1, k) in E:
+            np.add.at(x, i0, nrm[i1] * 0.5); np.add.at(x, i1, nrm[i0] * 0.5)
+        g_ = gone.reshape(-1)[np.maximum(own, 0)] & (own >= 0); x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-6); nrm = np.where(g_[:, None], x, nrm)
+    n_ = nrm[B] / np.maximum(np.linalg.norm(nrm[B], axis=1, keepdims=True), 1e-6)
+    cr = gone.reshape(-1)[src].astype(float)
+    t = np.linspace(0, 1, m + 1)[None]; u, v, w0 = (x.reshape(-1)[B][:, None] for x in (U, V, W0))
+    w = w0 + (thick - w0) * t; env = np.sin(np.pi * np.clip(t, 0, 1)) ** 0.4
+    a, b = np.broadcast_to(u + v * 0.37, w.shape), w + v * 0.61
+    big = 0.17 * (fbm(a, b, 3.6, 4, seed + 71) - 0.5) + 0.10 * (fbm(a, b, 12.0, 3, seed + 72) - 0.5) + 0.012
+    small = 0.020 * (fbm(a, b, 5.0, 4, seed + 73) - 0.5) - 0.012 * (1 - env)
+    d = np.where(cr[:, None] > 0.5, big, small) * env
+    P = np.stack([np.broadcast_to(np.asarray(x, float), w.shape) for x in fn(u + n_[:, :1] * d, v + n_[:, 1:] * d, w)], -1).reshape(-1, 3)
+    F = []
+    for (i0, i1, k) in E:
+        p, r = re_[i0][:, None] * (m + 1) + np.arange(m)[None], re_[i1][:, None] * (m + 1) + np.arange(m)[None]
+        f = np.stack([p, r, r + 1, p + 1], -1).reshape(-1, 4)
+        F.append(f if k in (1, 2) else f[:, ::-1])
+    o = _mesh(name + "_rim", P, np.concatenate(F), mat, coll); me = o.data
+    if len(me.vertices) != len(P):
+        return
+    rp = lambda x: np.repeat(x, m + 1, 0)
+    fa = lambda n, x: me.attributes.new(n, "FLOAT", "POINT").data.foreach_set("value", rp(x).astype(np.float32))
+    v3 = lambda n, x: me.attributes.new(n, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", rp(x).astype(np.float32).reshape(-1))
+    fa("core", cr); fa("cav", cr * 0.0)
+    v3("blk", blk.reshape(-1, 3)[src]); v3("tone", np.where(cr[:, None] > 0.5, 1.0, tone.reshape(-1, 3)[src])); v3("wet", wet.reshape(-1, 3)[B])
 
 
 _ROCKS = []
@@ -426,10 +491,12 @@ def brick_wall(name, u0, u1, z0, z1, fn, brick, plaster, holes=(), openings=(), 
     gone = []
     for k in (0, 1):
         bu, bv, h = bricks(k)
+        # kırılan tuğla: kimi yerinden bütün çıkar, kimi ortasından kopar (tarak dişi gibi dizilmez)
+        bb = np.where(h > 0.40, U + 0.045 * (fbm(U, V, 9.0, 3, seed + 51 + k) - 0.5) * 2, bu)
         g = np.zeros(U.shape, bool)
         if top is not None:
             # yıkık kenar merdiven gibi inmez: sıralar 1-4'erli öbekler halinde diş diş kopar, arada iri parça düşmüştür
-            T = top(bu + tooth[np.clip(np.floor((V - z0) / ch).astype(int), 0, len(tooth) - 1)]) + (fbm(bu, bv * 0, 1.3, 4, seed + 5 + k) - 0.5) * 0.9 + (0.0 if k == 0 else 0.12)
+            T = top(bb + tooth[np.clip(np.floor((V - z0) / ch).astype(int), 0, len(tooth) - 1)]) + (fbm(bu, bv * 0, 1.3, 4, seed + 5 + k) - 0.5) * 0.9 + (0.0 if k == 0 else 0.12)
             T = T - 0.55 * np.clip((fbm(bu * 1.0, bv * 0.6, 2.1, 3, seed + 41) - 0.56) * 7, 0, 1)
             g |= bv > T - 0.16 * h ** 3
         for q, (hu, hz, r) in enumerate(holes):
@@ -438,7 +505,7 @@ def brick_wall(name, u0, u1, z0, z1, fn, brick, plaster, holes=(), openings=(), 
                     g |= np.hypot(bu - hu, bv - hz) < r * (0.6 + 0.5 * h)
                 continue
             n_ = fbm(bu + q * 3, bv, 1.8, 4, seed + 30 + q) - 0.5
-            g |= np.hypot(bu - hu, bv - hz) < r * (1.0 + 1.1 * n_ + 0.22 * (h - 0.5)) * (1.0 if k == 0 else 0.62)
+            g |= np.hypot(bb - hu, bv - hz) < r * (1.0 + 1.1 * n_ + 0.16 * (h - 0.5)) * (1.0 if k == 0 else 0.62)
         gone.append(g)
     alive = ~(gone[0] & gone[1])
     for (a, b, c, d) in openings:

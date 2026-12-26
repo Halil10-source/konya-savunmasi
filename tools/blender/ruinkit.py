@@ -54,7 +54,7 @@ def raw_mesh(name, verts, faces, mat, coll=None, smooth=False):
     return o
 
 
-def cells(name, u0, u1, v0, v1, du, dv, keep, thick, fn, mat, coll=None, jitter=0.35, seed=3, bulge=0.0):
+def cells(name, u0, u1, v0, v1, du, dv, keep, thick, fn, mat, coll=None, jitter=0.35, seed=3, bulge=0.0, near=None, lip=0.05):
     """Hücreli levha: keep(U, V) -> bool; fn(u, v, w) -> (x, y, z), w=0 ön yüz, w=thick arka yüz.
     Kenarlar hücre köşelerinin oynatılmasıyla kırık durur."""
     nu, nv = max(1, int(round((u1 - u0) / du))), max(1, int(round((v1 - v0) / dv)))
@@ -72,6 +72,9 @@ def cells(name, u0, u1, v0, v1, du, dv, keep, thick, fn, mat, coll=None, jitter=
     GU = GU + edge * rs.uniform(-jitter, jitter, GU.shape) * du
     GV = GV + edge * rs.uniform(-jitter, jitter, GV.shape) * dv
     wob = rs.uniform(-1, 1, GU.shape) * bulge * edge
+    nr = np.clip(near(GU, GV), 0, 1) if near is not None else None        # deliğe yakınlık: sac kenarı bükülür, orada pas yoğundur
+    if nr is not None:
+        wob = wob + lip * nr ** 3 * (0.4 + 1.2 * fbm(GU, GV, 5.0, 3, seed + 77))
     X, Y, Z = fn(GU, GV, wob)
     A_ = np.stack([np.broadcast_to(a, GU.shape) for a in (X, Y, Z)], -1).reshape(-1, 3)
     X, Y, Z = fn(GU, GV, thick + wob * 0.5)
@@ -90,7 +93,10 @@ def cells(name, u0, u1, v0, v1, du, dv, keep, thick, fn, mat, coll=None, jitter=
     F = np.concatenate(F)
     used = np.unique(F)
     remap = np.full(2 * N, -1); remap[used] = np.arange(len(used))
-    return raw_mesh(name, np.concatenate([A_, B_])[used], remap[F], mat, coll)
+    o = raw_mesh(name, np.concatenate([A_, B_])[used], remap[F], mat, coll)
+    if nr is not None and len(o.data.vertices) == len(used):
+        o.data.attributes.new("rusty", "FLOAT", "POINT").data.foreach_set("value", np.concatenate([nr.reshape(-1)] * 2)[used].astype(np.float32))
+    return o
 
 
 def wall_x(y):
@@ -481,8 +487,9 @@ def wreck_tram(x, y, rot, mats, seed=5, lean=0.09, z=0.0):
             for (a, b, c, d) in op:
                 K &= ~((U > a) & (U < b) & (V > c) & (V < d))
             return K & (fbm(U, V, 1.5, 5, seed + s * 3 + 11, 0.6) > 0.3)
-        ps.append(cells("tram_low", -L / 2, L / 2, zf - 0.12, zb, 0.05, 0.05, lambda U, V: keep(U, V, 0, 0, doors), 0.05, fn, mats["red"], None, 0.3, seed))
-        ps.append(cells("tram_up", -L / 2, L / 2, zb, zr, 0.035, 0.035, lambda U, V: keep(U, V, 0, 0, ops + doors), 0.05, fn, mats["cream"], None, 0.2, seed + 1))
+        nk = lambda U, V: np.exp(-np.clip(fbm(U, V, 1.5, 5, seed + s * 3 + 11, 0.6) - 0.3, 0, 1) / 0.022)
+        ps.append(cells("tram_low", -L / 2, L / 2, zf - 0.12, zb, 0.016, 0.016, lambda U, V: keep(U, V, 0, 0, doors), 0.03, fn, mats["red"], None, 0.3, seed, near=nk, lip=0.045))
+        ps.append(cells("tram_up", -L / 2, L / 2, zb, zr, 0.016, 0.016, lambda U, V: keep(U, V, 0, 0, ops + doors), 0.045, fn, mats["cream"], None, 0.2, seed + 1, near=nk, lip=0.02))
         yy = s * (W / 2 + 0.012)
         for zz, h in ((zb - 0.03, 0.05), (zt, 0.04), (zf + 0.02, 0.05)):
             ps.append(raw_box(0, yy, zz, L - (2.2 if zz < zt else 0), 0.03, h, mats["brass"]))
@@ -500,16 +507,16 @@ def wreck_tram(x, y, rot, mats, seed=5, lean=0.09, z=0.0):
             for (a, b, c, d) in op:
                 K &= ~((U > a) & (U < b) & (V > c) & (V < d))
             return K
-        ps.append(cells("tram_endl", -W / 2, W / 2, zf - 0.12, zb, 0.06, 0.06, lambda U, V: ek(U, V, ()), 0.04, endfn, mats["red"], None, 0.2, seed + 3))
-        ps.append(cells("tram_endu", -W / 2, W / 2, zb, zr, 0.04, 0.04, lambda U, V: ek(U, V, wops), 0.04, endfn, mats["cream"], None, 0.2, seed + 4))
+        ps.append(cells("tram_endl", -W / 2, W / 2, zf - 0.12, zb, 0.03, 0.03, lambda U, V: ek(U, V, ()), 0.04, endfn, mats["red"], None, 0.2, seed + 3))
+        ps.append(cells("tram_endu", -W / 2, W / 2, zb, zr, 0.02, 0.02, lambda U, V: ek(U, V, wops), 0.04, endfn, mats["cream"], None, 0.2, seed + 4))
         ps.append(cyl_obj("lamp", e * (L / 2 + 0.36), 0, 1.1, 0.13, 0.1, mats["glass"], "x"))
         ps.append(raw_box(e * (L / 2 + 0.4), 0, 0.38, 0.12, W * 0.8, 0.2, mats["dark"], bev=0.03))
     # tavan: kavisli, delik deşik; aydınlık bandı
     def rf(u, v, w):
         a = v / (W / 2 + 0.12)
         return (u, v, zr + 0.34 * (1 - a * a) - w)
-    ps.append(cells("tram_roof", -L / 2 - 0.35, L / 2 + 0.35, -W / 2 - 0.12, W / 2 + 0.12, 0.05, 0.05,
-                    lambda U, V: fbm(U, V, 0.9, 5, seed + 21, 0.6) > 0.36, 0.04, rf, mats["roof"], None, 0.3, seed + 5))
+    ps.append(cells("tram_roof", -L / 2 - 0.35, L / 2 + 0.35, -W / 2 - 0.12, W / 2 + 0.12, 0.018, 0.018,
+                    lambda U, V: fbm(U, V, 0.9, 5, seed + 21, 0.6) > 0.36, 0.03, rf, mats["roof"], None, 0.3, seed + 5, near=lambda U, V: np.exp(-np.clip(fbm(U, V, 0.9, 5, seed + 21, 0.6) - 0.36, 0, 1) / 0.020), lip=0.07))
     ps.append(raw_box(0, 0, zr + 0.28, L * 0.6, 0.9, 0.22, mats["roof"], bev=0.05))
     ps.append(tube("trolley", [(0.4, 0, zr + 0.5), (-1.6, 0.25, zr + 0.95), (-3.6, 0.9, zr + 0.7)], 0.03, mats["dark"]))
     # taban, dingil, tekerlek, basamak
@@ -761,7 +768,7 @@ def sandbag_ring(x, y, z, r, a0, a1, layers, mats, seed=1, coll=None):
             sandbag(x + math.cos(a) * rr, y + math.sin(a) * rr, z + l * 0.155, a + math.pi / 2 + rs.uniform(-0.1, 0.1), mats, rs, coll)
 
 
-def tarp(name, pts4, mat, sag=0.15, seed=1, n=26, tatter=0.12, coll=None):
+def tarp(name, pts4, mat, sag=0.15, seed=1, n=84, tatter=0.12, coll=None):
     """Dört köşeden gerili, sarkık, yırtık kenarlı branda. pts4: (x, y, z) köşeler sırayla."""
     U, V = np.meshgrid(np.linspace(0, 1, n + 1), np.linspace(0, 1, n + 1), indexing="ij")
     p = [np.array(q, float) for q in pts4]
@@ -772,7 +779,7 @@ def tarp(name, pts4, mat, sag=0.15, seed=1, n=26, tatter=0.12, coll=None):
     f = np.stack([id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]], -1)
     cu, cv = (U[:-1, :-1] + U[1:, 1:]) / 2, (V[:-1, :-1] + V[1:, 1:]) / 2
     e = np.minimum(np.minimum(cu, 1 - cu), np.minimum(cv, 1 - cv))
-    f = f[e > tatter * (fbm(cu * 6, cv * 6, 1.8, 3, seed + 8) * 2 - 0.9)]
+    f = f[e > tatter * (fbm(cu * 6, cv * 6, 1.8, 5, seed + 8, 0.6) * 2 - 0.9)]
     o = raw_mesh(name, P.reshape(-1, 3), f.reshape(-1, 4), mat, coll, True)
     md = o.modifiers.new("s", "SOLIDIFY"); md.thickness = 0.008
     return o

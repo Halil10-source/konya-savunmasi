@@ -529,6 +529,12 @@ def apply_rotation():
             continue
         ob.parent = pivot
     pivot.rotation_euler = (0, 0, -ROT)
+    # kitaplıktaki modeller de döndü: parça dayanağı onlarla dönmezse model yerinden kayar
+    for lib, _ in _LIB.values():
+        old = Vector(lib.instance_offset)
+        lib.instance_offset = Matrix.Rotation(-ROT, 3, "Z") @ old
+        if os.environ.get("LIB_DEBUG") and (Vector(lib.instance_offset) - old).length > 0.04:
+            print("KITAPLIK", lib.name, "%.2f m" % (Vector(lib.instance_offset) - old).length)
     bpy.context.view_layer.update()
 
 

@@ -14,6 +14,8 @@ import ruinkit
 import stonekit as SK
 import siperkit
 import rubblekit as RB
+import carkit as CK
+import streetkit as SX
 from siperkit import sandbag, sandbag_wall, sandbag_ring     # yayılan gerçek torbalar
 
 
@@ -38,6 +40,8 @@ def painted(name, color, wear=0.5, rough=0.45, rust="rusty_metal_03", rtint=(0.4
     T = common._tex_layer(b, v, rust, 1.1, rtint, 0.2)
     n = b.math("ADD", b.math("MULTIPLY", b.noise(v, 1.7 * chip, 7, 0.68), 0.75), b.math("MULTIPLY", b.noise(v, 14.0 * chip, 4, 0.6), 0.25))
     mr = b.node("ShaderNodeMapRange", i_From_Min=0.62 - wear * 0.3, i_From_Max=0.66 - wear * 0.3)
+    at = b.node("ShaderNodeAttribute", attribute_name="rusty")
+    n = b.math("ADD", n, b.math("MULTIPLY", at.outputs["Fac"], 0.22))
     b.link(n, mr.inputs[0])
     fade = b.mix(b.math("MULTIPLY", b.noise(v, 0.8, 4), 0.75), color, tuple(c * 0.55 + 0.09 for c in color))
     st = b.node("ShaderNodeMapping"); st.inputs["Scale"].default_value = (9.0, 9.0, 0.8); b.link(v, st.inputs[0])
@@ -309,18 +313,20 @@ def build(G):
                 for k in range(4):
                     raw_box(c0, YB + 0.05, r + 0.15 + k * 0.4, q - p + 0.3, 0.03, 0.17, MAT["timber"], ry=rs.uniform(-0.25, 0.25))
             elif u < 0.6:
-                tarp("curtain", [(p + 0.1, YB - 0.05, s_ - 0.1), (c0 + 0.1, YB - 0.05, s_ - 0.1), (c0 - 0.1, YB + 0.18, r - 0.35), (p + 0.05, YB + 0.12, r - 0.2)], MAT["cloth"], 0.0, seed)
+                SX.curtain(p + 0.03, c0 + 0.16, YB - 0.10, s_ - 0.06, r - 0.25, seed, SX.mat_curtain("cur%d" % (seed % 3), ((0.86, 0.80, 0.68), (0.62, 0.36, 0.28), (0.52, 0.55, 0.50))[seed % 3]))
             if rs.random() < 0.6:
                 vs = [g2b(m(p - 0.1), m(YB + 0.035), m(s_ - 0.1)), g2b(m(q + 0.1), m(YB + 0.035), m(s_ - 0.1)), g2b(m(q + 0.25), m(YB + 0.035), m(s_ + 1.6)), g2b(m(p - 0.25), m(YB + 0.035), m(s_ + 1.6))]
                 ruins.soot_quad(vs, MAT["soot"])
         if windows and rs.random() < 0.75:
             bw = min(w - 0.6, 3.0)
             cx = (x0 + x1) / 2 + rs.uniform(-0.2, 0.2)
-            broken_slab("balcony", (cx, YB + 0.55, 3.72), bw, 1.1, 0.16, (0, rs.uniform(-0.04, 0.04), 0), MAT["conc"], seed, MAT["rust2"], 0.12, nre=5)
+            broken_slab("balcony", (cx, YB + 0.55, 3.72), bw, 1.1, 0.16, (0, rs.uniform(-0.04, 0.04), 0), RB.mat_slab(), seed, RB.mat_rebar(), 0.12, nre=5)
             for k in range(int(bw / 0.13)):
                 if rs.random() < 0.82:
                     raw_box(cx - bw / 2 + k * 0.13, YB + 1.02, 3.72, 0.018, 0.018, 0.9, MAT["rust2"], ry=rs.uniform(-0.05, 0.05))
             raw_box(cx, YB + 1.02, 4.62, bw, 0.05, 0.04, MAT["rust2"], ry=rs.uniform(-0.03, 0.03))
+            if name == "LOKANTA":
+                SX.banner("YARDIM", cx - 0.1, YB + 1.05, 4.62, 2.3, 1.02, 7)
         if rs.random() < 0.6:
             gm("exterior_aircon_unit", x0 + 0.7, YB + 0.32, 3.25, rot=0.0, ground=False)
         if glow:
@@ -341,8 +347,11 @@ def build(G):
     shop(20.8, 24.4, "pl_green", "KUAFÖR", "sg_white", "bent", 27, "steel_frame_shelves_01")
     shop(24.4, 28.2, "pl_grey", "ÇAY OCAĞI", "sg_red", "closed", 33)
     shop(28.2, 31.4, "pl_ochre", "", "sg_red", "boards", 37)
+    MAT["pipe"] = painted("st_pipe", (0.17, 0.175, 0.17), 0.62, 0.6)
+    for k, (xx, zt, zb, br) in enumerate(((5.4, 6.9, 0.35, True), (17.2, 7.1, 0.35, True), (20.8, 7.0, 3.6, False), (24.4, 7.1, 0.35, True), (28.2, 6.9, 0.35, False))):
+        SX.drainpipe(xx, YB, zt, zb, MAT["pipe"], 60 + k, br)
     # duvar yazıları ve karantina işaretleri
-    for (s_, x, z, sz, mt, a) in (("GAR >>>", 7.2, 3.35, 0.0, "pr", 0), ("YARDIM", 15.4, 3.5, 0.62, "pr", 0.05), ("SU YOK", 26.4, 1.0, 0.6, "pw", -0.04), ("X", 4.75, 0.7, 1.1, "pr", 0.1), ("X", 20.1, 0.6, 1.2, "pr", -0.1), ("KAPALI", 26.4, 1.75, 0.45, "pk", 0.03)):
+    for (s_, x, z, sz, mt, a) in (("GAR >>>", 7.2, 3.35, 0.0, "pr", 0), ("SU YOK", 26.4, 1.0, 0.6, "pw", -0.04), ("X", 4.75, 0.7, 1.1, "pr", 0.1), ("X", 20.1, 0.6, 1.2, "pr", -0.1), ("KAPALI", 26.4, 1.75, 0.45, "pk", 0.03)):
         if sz:
             text(s_, x, YB + 0.07, z, sz, MAT[mt], "PermanentMarker-Regular.ttf", rot=a)
 
@@ -366,10 +375,10 @@ def build(G):
     wreck_tram(18.6, -6.75, 0.045, {"red": MAT["tram_red"], "cream": MAT["tram_cream"], "roof": MAT["tram_roof"], "brass": MAT["brass2"], "dark": MAT["steel2"], "wood": MAT["timber"], "glass": MAT["shard"], "paint": MAT["pw"]}, lean=0.1, z=-0.12)
     for k in range(5):
         obst(15.0 + k * 1.8, -6.7, 1.35)
-    wreck_car(5.3, -7.35, 0.2, carm("carcass"), 11, burnt=True)
-    wreck_car(10.0, 8.35, math.pi + 0.25, carm("carcass"), 12, burnt=True)
-    wreck_car(22.4, 9.6, 0.12, carm("car_y"), 13, van=False, burnt=False, door=False)
-    wreck_car(26.2, -6.2, 2.75, carm("car_a"), 15, burnt=False)
+    CK.wreck_car(5.3, -7.35, 0.2, CK.mat_burnt(), 11, burnt=True)
+    CK.wreck_car(10.0, 8.35, math.pi + 0.25, CK.mat_burnt(), 12, burnt=True, hood="none", door="none")
+    CK.wreck_car(22.4, 9.6, 0.12, CK.mat_paint("cp_y", (0.36, 0.25, 0.075), 0.55), 13, burnt=False, door="shut")
+    CK.wreck_car(26.2, -6.2, 2.75, CK.mat_paint("cp_a", (0.10, 0.16, 0.21), 0.5), 15, burnt=False)
     for (x, y) in ((4.4, -7.4), (5.9, -7.2), (9.2, 8.2), (10.9, 8.5), (25.4, -6.0), (26.9, -6.4)):
         obst(x, y, 1.05)
     RB.hedgehog(2.9, -5.5, -0.15, 0.95, 1); RB.hedgehog(3.4, 5.5, -0.15, 0.95, 2); RB.hedgehog(13.8, 5.9, -0.1, 0.9, 3)
@@ -411,13 +420,15 @@ def build(G):
     for k in range(4):
         shroud(3.6 + k * 0.66 + (0.0, 0.05, -0.04, 0.12)[k], 7.35 + (0.0, 0.10, -0.03, 0.16)[k], 1.5 + (0.03, -0.09, 0.06, 0.24)[k], MAT["cloth"], 70 + k, (1.72, 1.6, 1.78, 1.5)[k])
     # kâğıt, gazete, el ilanı, boş kovan, tuğla kırığı
+    prs = random.Random(77); MAT["paper2"] = SX.mat_curtain("paper2", (0.50, 0.46, 0.37), 0.85)
     for k in range(150):
         x, y = R.uniform(-5, 29), R.uniform(-9, 12)
         if k % 3:
             continue
         z = -0.13 if RX0 < x and RY0 < y < RY1 else 0.015
         if R.random() < 0.35:
-            o = raw_mesh("paper", [(-0.1, -0.14, 0.0), (0.1, -0.14, R.uniform(0, 0.04)), (0.1, 0.14, 0.0), (-0.1, 0.14, R.uniform(0, 0.05))], [(0, 1, 2, 3)], MAT["paper"], ground_coll)
+            R.uniform(0, 1); R.uniform(0, 1)                    # rastgele dizinin sırası bozulmasın
+            o = SX.scrap_paper(prs, MAT["paper2"], ground_coll)
             put(o, x, y, z + 0.01, R.uniform(0, 6))
     for k in range(420):
         x = R.uniform(-5, 29)
@@ -445,7 +456,11 @@ def build(G):
     gm("dead_tree_trunk_02", 7.6, 12.6, 0.0, rot=1.2, ground=False)
 
     # tek ayakta sokak lambası (kaldırım, kuzey) ve devrik olanı
-    parts.make_lamp(m(8.9), m(-6.55), lit=True, cold=False, arms=2, broken=True)
+    MAT["lampiron"] = painted("st_lampiron", (0.030, 0.042, 0.036), 0.42, 0.62)
+    for (lx, ly, lz) in SX.street_lantern(8.9, -6.55, MAT["lampiron"], MAT["lamp_glow"], MAT["shard"]):
+        FXP.append({"kind": "lamp", "p": [m(lx), m(ly), m(lz)], "s": 1.0, "cold": False})
+        LIGHTS.append((m(lx), m(ly), m(lz) - m(0.02), (1.0, 0.66, 0.34), 480, "lamp"))
+    obst(8.9, -6.55, 0.35)
     gm("street_lamp_02", 15.6, 7.9, 0.1, rot=1.2, tilt=(1.45, 0.0), ground=False)
 
     # kuru ot: yalnız çatlak ve duvar diplerinde, seyrek
@@ -471,17 +486,18 @@ def build(G):
         for sl in o.material_slots:
             q = sl.material
             if q is not None and not q.name.startswith(("st_", "sk_", "pbr_")) and id(q) not in own:
-                siperkit.dusty(q, dust=0.5, sat=0.58, val=0.72)
+                own_dirt = q.name.startswith(("cp_", "car_", "cur", "banner"))        # kiri kendi malzemesinde olanlar az tozlanır
+                siperkit.dusty(q, dust=0.28 if own_dirt else 0.5, sat=0.85 if own_dirt else 0.58, val=0.88 if own_dirt else 0.72)
     siperkit.dusty(MAT["brick"], dust=0.5, sat=0.7, val=0.8)
 
 
 def flood_head(MAT, gm, x, y, z, yaw=0.0):
     """Direk tepesinde çift başlıklı gerçek ışıldak (düşmana, +x'e bakar)."""
     c, s = math.cos(yaw), math.sin(yaw)
-    gm("flood_lights", x, y, z, rot=math.pi / 2 + yaw, ground=False, part="^flood_lights_floor_double_a")
-    for q in (-0.2, 0.2):
-        o = cyl_obj("flood_glow", 0, 0, 0, 0.075, 0.006, MAT["flood"], "x")
-        o.location = (x + c * 0.13 - s * q, -(y + s * 0.13 + c * q), z + 0.27); o.rotation_euler = (0, 0.12, -yaw)
+    gm("flood_lights", x, y, z, rot=-math.pi / 2 + yaw - ROT, ground=False, scale=1.35, part="^flood_lights_floor_double_a")      # -ROT: kitaplık sahneyle birlikte bir kez daha döner
+    for q in (-0.27, 0.27):
+        o = cyl_obj("flood_glow", 0, 0, 0, 0.095, 0.006, MAT["flood"], "x")
+        o.location = (x + c * 0.172 - s * q, -(y + s * 0.172 + c * q), z + 0.275); o.rotation_euler = (0, math.pi / 2 + 0.10, -yaw)
 
 
 def flood_mast(MAT, gm, x, y, z0, h, yaw=0.0):
@@ -740,8 +756,9 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
             FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2])], "s": 0.5})
     raw_box(-5.4, -1.3, ZT, 0.09, 0.09, 2.65, MAT["timber"])
     # teras: gar cephesinden mevzilerin üstüne gerili lamba dizisi (adamlar karanlıkta kalmasın)
-    for (y0, y1, sag, nb) in ((-5.6, 0.6, 0.3, 3), (0.6, 5.2, 0.25, 3)):
-        P = lambda t: (-7.15 + 0.15 * math.sin(3 * t), y0 + (y1 - y0) * t, ZT + 2.45 - sag * 4 * t * (1 - t))
+    for (y0, y1, sag, nb) in ((-5.6, 0.6, 0.3, 3), (0.6, 5.6, 0.25, 3)):
+        xe = 0.2 if y1 > 5 else 0.0                                      # son ucu ışıldak direğine bağlı: ayrı direk yok
+        P = lambda t: (-7.15 + xe * t + 0.15 * math.sin(math.pi * t), y0 + (y1 - y0) * t, ZT + 2.45 - sag * 4 * t * (1 - t))
         tube("wire", [P(t) for t in np.linspace(0, 1, 14)], 0.009, MAT["cable"])
         for k in range(nb):
             q = P((k + 0.5) / nb)
@@ -749,7 +766,7 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
             cyl_obj("shade", q[0], q[1], q[2] - 0.05, 0.11, 0.05, MAT["rust2"])
             LIGHTS.append((m(q[0]), m(q[1]), m(q[2] - 0.2), (1.0, 0.72, 0.44), 150, "lamp"))
             FXP.append({"kind": "bulb", "p": [m(q[0]), m(q[1]), m(q[2] - 0.12)], "s": 0.55})
-    for y in (-5.6, 0.6, 5.2):
+    for y in (-5.6, 0.6):
         raw_box(-7.15, y, ZT, 0.07, 0.07, 2.5, MAT["timber"])
     # araçlar ve dükkânlar çoktan yanıp sönmüş: yangın yalnız oyunda olunca (molotof, patlama, kamyon) çıkar
     # işaret fişeğini oyunda kahraman atar (scripts/flares.gd): haritada sabit kırmızı ışık yok
