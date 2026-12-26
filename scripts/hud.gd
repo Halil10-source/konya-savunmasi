@@ -3,6 +3,7 @@
 ## aşınmış boyalı düğmeler, tehlike şeridi, şablon yazı (assets/ui, tools/make_ui.py).
 extends CanvasLayer
 
+const Lang = preload("res://scripts/lang.gd")
 const Menu = preload("res://scripts/menu.gd")
 const Coach = preload("res://scripts/coach.gd")
 const Pages = preload("res://scripts/pages.gd")
@@ -1002,7 +1003,7 @@ func _effect(uid: String, lv: int) -> String:
 	var nx := lv + 1
 	match uid:
 		"silah_hasar": return "Hasar %d → %d" % [int(D.HERO["dmg"] * (1 + 0.18 * lv)), int(D.HERO["dmg"] * (1 + 0.18 * nx))]
-		"silah_hiz": return "Atış/sn %.1f → %.1f" % [D.HERO["rate"] * (1 + 0.14 * lv), D.HERO["rate"] * (1 + 0.14 * nx)]
+		"silah_hiz": return Lang.dec("Atış/sn %.1f → %.1f" % [D.HERO["rate"] * (1 + 0.14 * lv), D.HERO["rate"] * (1 + 0.14 * nx)])
 		"sarjor": return "Şarjör %d → %d" % [D.HERO["mag"] + 10 * lv, D.HERO["mag"] + 10 * nx]
 		"kritik": return "Kritik şansı %%%d → %%%d" % [7 * lv, 7 * nx]
 		"siper": return "%s → %s" % [D.TIERS[lv]["name"], D.TIERS[mini(nx, D.TIERS.size() - 1)]["name"]]

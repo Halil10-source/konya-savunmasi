@@ -1,6 +1,7 @@
 ## Duraklatma, ayarlar, zorluk seçimi ve onay sayfaları. Açıkken oyun durur; geri tuşu bir önceki sayfaya döner.
 extends Control
 
+const Lang = preload("res://scripts/lang.gd")
 var hud
 var game
 var pages: Array = []            # açık sayfalar (Callable), en sondaki görünür
@@ -254,7 +255,7 @@ func endless_page() -> void:
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_theme_constant_override("separation", 0)
 		v.add_child(hud._center(hud._label(game.data.up(q["name"]), 28, hud.ON_TAB, "head")))
-		v.add_child(hud._center(hud._label("Puan x%s" % String.num(game.endless.SCORE_K[i], 1).replace(".", ","), 18, hud.PAPER, "bold")))
+		v.add_child(hud._center(hud._label("Puan x%s" % Lang.dec(String.num(game.endless.SCORE_K[i], 1)), 18, hud.PAPER, "bold")))
 		b.add_child(v)
 		b.pressed.connect(func():
 			close()

@@ -2,7 +2,7 @@
 ## metni parçalarına ayırıp parça parça çevirir. Böylece kodda birleştirilen yazılar da çevrilir.
 extends Translation
 
-const CUTS := ["\n", "   ·   ", "  ·  ", " · ", " — ", "   ", ". ", ", ", ": "]
+const CUTS := ["\n", "   ·   ", "  ·  ", " · ", " — ", "   ", ". ", ", ", ": ", " → "]
 const CACHE := 900
 
 var exact := {}

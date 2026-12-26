@@ -39,3 +39,8 @@ static func en() -> bool:
 ## Durağan işlevlerde ve sabit tablolarda tr() yerine.
 static func t(s: String) -> String:
 	return String(TranslationServer.translate(s)) if cur != "tr" else s
+
+
+## Ondalık sayı: Türkçede virgül, İngilizcede nokta.
+static func dec(s: String) -> String:
+	return s if cur == "en" else s.replace(".", ",")

@@ -2,6 +2,7 @@
 ## ayrıntısı. Her şey tek ekrana sığar, aşağı kaydırmak gerekmez.
 extends RefCounted
 
+const Lang = preload("res://scripts/lang.gd")
 var hud
 var game
 var gun := "rifle"
@@ -187,7 +188,7 @@ func _values(st: Dictionary) -> Control:
 	v.add_child(hud._stat_row("İsabet", st["acc"], 1.0, "%%%d" % int(st["acc"] * 100), hud.AMBER, 18))
 	v.add_child(hud._stat_row("Menzil", st["range"], 34.0, "%d m" % int(st["range"]), hud.AMBER, 18))
 	v.add_child(hud._stat_row("Şarjör", float(st["mag"]), 100.0, str(st["mag"]), hud.AMBER, 18))
-	v.add_child(hud._stat_row("Doldurma", 7.0 - float(st["reload"]), 6.0, "%.1f sn" % st["reload"], hud.AMBER, 18))
+	v.add_child(hud._stat_row("Doldurma", 7.0 - float(st["reload"]), 6.0, Lang.dec("%.1f sn" % st["reload"]), hud.AMBER, 18))
 	v.add_child(hud._stat_row("Can", st["hp"], D.SURVIVOR["hp"] * 1.75, str(int(st["hp"])), hud.GREEN, 18))
 	var d: Label = hud._label(D.WEAPONS[w]["desc"], 17, hud.DIM)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -340,7 +341,7 @@ func armory(strip: HBoxContainer, body: VBoxContainer) -> void:
 	r.add_child(hud._stat_row("İsabet", st["acc"], 1.0, "%%%d" % int(st["acc"] * 100), hud.AMBER, 18, 210))
 	r.add_child(hud._stat_row("Menzil", st["range"], 34.0, "%d m" % int(st["range"]), hud.AMBER, 18, 210))
 	r.add_child(hud._stat_row("Şarjör", float(st["mag"]), 100.0, str(st["mag"]), hud.AMBER, 18, 210))
-	r.add_child(hud._stat_row("Doldurma", 7.0 - float(st["reload"]), 6.0, "%.1f sn" % st["reload"], hud.AMBER, 18, 210))
+	r.add_child(hud._stat_row("Doldurma", 7.0 - float(st["reload"]), 6.0, Lang.dec("%.1f sn" % st["reload"]), hud.AMBER, 18, 210))
 	r.add_child(hud._stat_row("Dönüş", st["turn"], 430.0, "%d°/sn" % int(st["turn"]), hud.AMBER, 18, 210))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL

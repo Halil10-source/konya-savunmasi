@@ -1,6 +1,7 @@
 ## Sonsuz savunmanın kart ve bitiş ekranları, rekor tablosu, başarımlar ve kazanınca inen bildirim.
 extends RefCounted
 
+const Lang = preload("res://scripts/lang.gd")
 const TouchScroll = preload("res://scripts/touch_scroll.gd")
 const TIER_NAME := ["", "NADİR", "ÇOK NADİR"]
 const TIER_COL := [Color(0.62, 0.66, 0.68), Color(1.0, 0.72, 0.28), Color(1.0, 0.42, 0.22)]
@@ -21,7 +22,7 @@ static func dots(n: int) -> String:
 	var o := ""
 	for i in s.length():
 		if i > 0 and (s.length() - i) % 3 == 0:
-			o += "."
+			o += "," if Lang.en() else "."
 		o += s[i]
 	return ("-" if n < 0 else "") + o
 
@@ -101,7 +102,7 @@ func cards(animate := true) -> void:
 	var t := _box(-4, true)
 	t.add_child(hud._label("DALGA %d PÜSKÜRTÜLDÜ" % (w - 1), 38, hud.AMBER, "head"))
 	var left: int = E.free_left()
-	t.add_child(hud._label("Sandıktan %s kart seç. Dalga puanı +%s" % ["bir" if left == 1 else "iki", dots(int(s.get("last", 0)))] if left > 0 else "İstersen hurdayla bir kart daha al ya da siperi onar.", 19, hud.PAPER, "bold"))
+	t.add_child(hud._label(("Sandıktan bir kart seç. Dalga puanı +%s" if left == 1 else "Sandıktan iki kart seç. Dalga puanı +%s") % dots(int(s.get("last", 0))) if left > 0 else "İstersen hurdayla bir kart daha al ya da siperi onar.", 19, hud.PAPER, "bold"))
 	h.add_child(_exp(t))
 	for q in [["cup", dots(int(s["score"])), hud.AMBER], ["skull", dots(int(s["kills"])), hud.PAPER], ["crew", "%d/%d" % [game.defenders_tonight().size(), game.crew().size()], hud.PAPER], ["shield", "%%%d" % int(game.bar_frac() * 100), hud.PAPER], ["scrap", dots(int(s["scrap"])), hud.AMBER]]:
 		var ch: Array = hud._chip(q[0], q[1], q[2], 21)
@@ -270,7 +271,9 @@ const PHOTO := {"kritik": "kritik", "delici": "delici", "seri": "seri", "yanici"
 	"el_bombasi": "el_bombasi", "cephanelik": "el_bombasi", "molotof": "molotof", "can": "can", "cephane": "cephane",
 	"malzeme": "malzeme", "hurda": "malzeme", "hurdaci": "hurdaci", "zirh": "zirh", "egitim": "egitim", "talim": "egitim",
 	"tedavi": "tedavi", "ilac": "tedavi", "disiplin": "disiplin", "mg_hasar": "mg_hasar", "mg_hiz": "mg_hiz", "agl_hasar": "agl_hasar",
-	"agl_hiz": "agl_hiz", "silah_hasar": "silah_hasar", "silah_hiz": "silah_hiz", "sarjor": "sarjor"}
+	"agl_hiz": "agl_hiz", "silah_hasar": "silah_hasar", "silah_hiz": "silah_hiz", "sarjor": "sarjor",
+	"mg": "mg", "bombaatar": "bombaatar", "havan": "havan", "varil": "varil", "mayin": "mayin", "siper": "siper", "onar": "siper", "tel": "tel", "gar": "gar",
+	"kapasite": "kapasite"}
 
 
 ## Kartın resmi: silahın, mevzinin, siperin oyundaki görüntüsü ya da eşyanın fotoğrafı; karşılığı yoksa simge.
@@ -279,7 +282,7 @@ func _art(id: String, F: Dictionary) -> Control:
 	var u: Dictionary = D.UPGRADES.get(id, {})
 	if u.has("w") or u.has("hw"):
 		return hud._gun_pic(u.get("w", u.get("hw", "rifle")), Vector2(0, 110))
-	if id in ["kapasite", "adam"]:
+	if id == "adam":
 		var h := _box(6)
 		h.alignment = BoxContainer.ALIGNMENT_CENTER
 		var t := TextureRect.new()
@@ -299,30 +302,6 @@ func _art(id: String, F: Dictionary) -> Control:
 		ph.custom_minimum_size = Vector2(0, 110)
 		ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return ph
-	var cut := {}
-	match id:
-		"mg", "mg_hasar", "mg_hiz": cut = _turret("mg_2")
-		"bombaatar", "agl_hasar", "agl_hiz": cut = _turret("agl_2")
-		"havan": cut = _turret("mortar_2")
-		"varil": cut = _prop("barrel1")
-		"mayin": cut = _prop("mine1")
-		"siper", "onar":
-			var k: int = mini(game.lv("siper") + (1 if id == "siper" else 0), D.TIERS.size() - 1)
-			cut = _wall("%s_0_0" % D.TIERS[k]["id"])
-		"tel": cut = _wall("wire_0_1")
-		"gar": cut = {"tex": game.tex["front_day"], "r": Rect2(Vector2(game.tex["front_day"].get_size()) * Vector2(0.055, 0.06), Vector2(game.tex["front_day"].get_size()) * Vector2(0.24, 0.17)), "cover": true}
-	if not cut.is_empty() and cut["r"].size.x > 1.0:
-		var at := AtlasTexture.new()
-		at.atlas = cut["tex"]
-		at.region = cut["r"]
-		var t := TextureRect.new()
-		t.texture = at
-		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if cut.has("cover") else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		t.custom_minimum_size = Vector2(0, 110)
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		t.modulate = Color(1.25, 1.2, 1.1)
-		return t
 	var ic: String = F["icon"]
 	if ic == "":
 		ic = "wrench"
@@ -337,21 +316,6 @@ func _soft() -> ShaderMaterial:
 		_soft_m.shader = Shader.new()
 		_soft_m.shader.code = "shader_type canvas_item; void fragment(){ vec2 e = min(UV, 1.0 - UV); COLOR.a *= smoothstep(0.0, 0.16, e.x) * smoothstep(0.0, 0.08, UV.y); }"
 	return _soft_m
-
-
-func _turret(n: String) -> Dictionary:
-	var f: Dictionary = game.turret_meta["frames"].get(n, {})
-	return {} if f.is_empty() else {"tex": game.tex["turrets"], "r": Rect2(f["rect"][0], f["rect"][1], f["rect"][2], f["rect"][3])}
-
-
-func _prop(n: String) -> Dictionary:
-	var f: Dictionary = game.props_meta["frames"].get(n, {})
-	return {} if f.is_empty() else {"tex": game.tex["props"], "r": Rect2(f["rect"][0], f["rect"][1], f["rect"][2], f["rect"][3])}
-
-
-func _wall(n: String) -> Dictionary:
-	var f: Array = game.barricade_meta["frames"].get(n, [])
-	return {} if f.is_empty() else {"tex": game.tex["barricade"], "r": Rect2(f[0], f[1], f[2], f[3])}
 
 
 # ------------------------------------------------------------------ savunma bitti
