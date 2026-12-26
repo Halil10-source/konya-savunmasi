@@ -819,24 +819,66 @@ class Char2(Char):
             jn = J["joint-neck"]; m_ = cloth2(self.name + "_box", "hessian_230", s["courier"], 0.6, dirt=0.9, wear=0.7, blood=0.7, sheen=0.0, rough_mul=0.7, soot=0.5, stripes=[(jn.z - 0.27, jn.z - 0.225, (0.75, 0.73, 0.64))])
             k_ = plain_mat(self.name + "_trim", (0.03, 0.03, 0.03), 0.6, nz=0.4)
 
-            def slab(n, c, sz, mt, rx=0.0, rz=0.0, bev=0.018):
-                bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
-                bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=5, use_grid_fill=True)
+            sd = Vector((s["seed"] * 1.7, 3.1, 0))
+            pr_ = cloth2(self.name + "_print", "rough_linen", (0.60, 0.565, 0.47), 0.4, dirt=1.0, wear=0.8, blood=0.6, sheen=0.0, soot=0.6, grime=1.0)
+
+            def soft(c, sz, rx, rz, puff, dent, sag):
+                """Birim küp noktası -> kumaş kutunun yüzeyi: köşesi yuvarlak, yüzü şişkin, yer yer içeri göçmüş, altı sarkık."""
                 R3 = Euler((math.radians(rx), 0, math.radians(rz))).to_matrix()
-                for v in bm.verts:
-                    q = Vector((v.co.x * sz[0], v.co.y * sz[1], v.co.z * sz[2]))
-                    q += Vector((noise.noise(q * 9.0 + Vector((s["seed"], 0, 0))), noise.noise(q * 9.0 + Vector((0, s["seed"], 0))), noise.noise(q * 9.0))) * bev
-                    v.co = R3 @ q + c
-                me = bpy.data.meshes.new(self.name + n); bm.to_mesh(me); bm.free()
+
+                def f(u, off=0.0):
+                    u = Vector(u); q = Vector([max(-1.0, min(1.0, t * 2)) for t in u]); r = 0.86
+                    k = Vector([max(-r, min(r, t)) for t in q]); d = q - k
+                    if d.length > 1e-6:
+                        q = k + d.normalized() * (1 - r) * min(1.0, d.length / (1 - r))
+                    pil = (1 - q.x ** 2) * (1 - q.y ** 2) + (1 - q.y ** 2) * (1 - q.z ** 2) + (1 - q.x ** 2) * (1 - q.z ** 2)
+                    n = q.normalized(); v = Vector((q.x * sz[0], q.y * sz[1], q.z * sz[2])) * 0.5
+                    v += n * (puff * pil + off - dent * max(0.0, noise.noise(v * 7.5 + sd) - 0.05) * 2.2 + 0.006 * noise.noise(v * 26.0 + sd))
+                    v.x *= 1.0 + sag * max(0.0, -q.z); v.x += 0.018 * noise.noise(Vector((0, 0, v.z * 6.0)) + sd)
+                    return R3 @ v + c
+                return f
+
+            def emit(n, bm, mt):
+                me = bpy.data.meshes.new(self.name + n); bm.normal_update(); bm.to_mesh(me); bm.free()
                 for p_ in me.polygons:
-                    p_.use_smooth = False
+                    p_.use_smooth = True
                 me.materials.append(mt); o = bpy.data.objects.new(self.name + n, me); sc.collection.objects.link(o)
                 self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
-            y = jn.y + 0.27
-            slab("_box", Vector((0, y, jn.z - 0.2)), (0.36, 0.27, 0.37), m_, 4, 5)
-            slab("_lid", Vector((0.012, y + 0.035, jn.z + 0.035)), (0.375, 0.285, 0.03), m_, -17, 9, 0.012)
-            for z in (-0.375, -0.02):
-                slab("_tr%d" % int(-z * 100), Vector((0, y, jn.z + z)), (0.372, 0.282, 0.022), k_, 4, 5, 0.012)
+
+            def sack(n, f, mt, cuts=11):
+                bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+                bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
+                for v in bm.verts:
+                    v.co = f(v.co)
+                emit(n, bm, mt)
+
+            def seam(n, f, a, b, r=0.0065, off=0.002, mt=None):
+                a, b = Vector(a), Vector(b)
+                o = tube_mesh(self.name + n, [f(a.lerp(b, i / 12.0), off) for i in range(13)], r, mt or k_, 6, wob=0.12, seed=len(n))
+                self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
+            y = jn.y + 0.27; h = 0.5
+            bx = soft(Vector((0, y, jn.z - 0.2)), (0.36, 0.27, 0.37), 4, 5, 0.012, 0.030, 0.05)
+            sack("_box", bx, m_)
+            ld = soft(Vector((0.012, y + 0.035, jn.z + 0.035)), (0.375, 0.285, 0.032), -17, 9, 0.006, 0.020, 0.0)
+            sack("_lid", ld, m_, 9)
+            for i, (ax, ay) in enumerate(((-h, -h), (h, -h), (h, h), (-h, h))):       # biyeli dikişler
+                bx_, by_ = ((h, -h), (h, h), (-h, h), (-h, -h))[i]
+                seam("_sv%d" % i, bx, (ax, ay, -h), (ax, ay, h))
+                seam("_sb%d" % i, bx, (ax, ay, -h), (bx_, by_, -h)); seam("_st%d" % i, bx, (ax, ay, h), (bx_, by_, h), 0.0085)
+                seam("_sl%d" % i, ld, (ax, ay, 0), (bx_, by_, 0), 0.0095)
+            # arkadaki solmuş baskı: çoğu silinmiş açık bir levha, ortasında koyu şerit
+            for n, w0, z0, z1, mt, of in (("_pr", 0.36, -0.30, 0.10, pr_, 0.0035), ("_pb", 0.27, -0.16, -0.06, k_, 0.0050)):
+                bm = bmesh.new(); N = 14; g = [[bm.verts.new(bx((-w0 + 2 * w0 * i / N, h, z0 + (z1 - z0) * j / N), of)) for i in range(N + 1)] for j in range(N + 1)]
+                for j in range(N):
+                    for i in range(N):
+                        e = min(i, N - 1 - i, j, N - 1 - j); t = noise.noise(Vector((i * 0.33, j * 0.33, s["seed"] + 0.5)))
+                        if t > (0.10 if e < 2 else 0.30):
+                            continue                                               # yırtılıp dökülmüş yerler
+                        bm.faces.new((g[j][i + 1], g[j][i], g[j + 1][i], g[j + 1][i + 1]))
+                bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS"); emit(n, bm, mt)
+            for sx in (-0.26, 0.24):                                               # kapağın sallanan kayışları
+                p0 = ld((sx, h, 0), 0.004); pts = [p0 + Vector((0.010 * math.sin(i * 1.3 + sx * 9), 0.012 + 0.004 * i, -0.034 * i)) for i in range(6 if sx < 0 else 4)]
+                o = tube_mesh(self.name + "_ls%d" % int(sx * 100), pts, 0.0075, k_, 5); self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())
             for sx in (-1, 1):
                 pts = [Vector((sx * 0.1, jn.y + 0.13, jn.z - 0.04)), Vector((sx * 0.1, jn.y + 0.02, jn.z + 0.045)), Vector((sx * 0.105, jn.y - 0.1, jn.z - 0.03)), Vector((sx * 0.125, jn.y - 0.14, jn.z - 0.16)), Vector((sx * 0.16, jn.y - 0.06, jn.z - 0.3)), Vector((sx * 0.15, jn.y + 0.12, jn.z - 0.34))]
                 o = tube_mesh(self.name + "_bs%d" % sx, pts, 0.016, k_, 6); self._rest_attr(o); self.bone_obj(o, "spine_03", Matrix())

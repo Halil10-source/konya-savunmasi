@@ -9,6 +9,16 @@ from scipy.ndimage import gaussian_filter, maximum_filter, median_filter, minimu
 from snow_map import ss, fbm, ROOT
 
 
+def even(a, s=4.0, step=8, near=13):
+    """Yakın değerler kendi aralarında yumuşar, büyük sıçramalar yerinde kalır (satır satır oynama suda yatay çizgi olur)."""
+    n = int(a.max()) // step + 2; lv = []
+    for i in range(n):
+        w = (np.abs(a - i * step) < near).astype(np.float32); lv.append(gaussian_filter(a * w, s) / (gaussian_filter(w, s) + 1e-4))
+    lv = np.stack(lv); i = np.clip(a / step, 0, n - 1.001); k = i.astype(int); f = i - k; y, x = np.indices(a.shape)
+    g = lv[k, y, x] * (1 - f) + lv[k + 1, y, x] * f
+    return np.where(np.abs(g - a) < near, g, a).astype(np.float32)
+
+
 def one(d):
     J = json.load(open(d + "/front.json")); I = J["iso"]
     im = np.asarray(Image.open(d + "/depth.bin").convert("RGB")).astype(np.float32)
@@ -63,11 +73,14 @@ def one(d):
         off[hit] = k; left &= ~hit
     # ışın ince bir şeyin arkasından geçip hiçbir şeye vurmadıysa gökyüzü; tek tük delikler çevresinden dolar
     m = median_filter(off, size=(5, 9)); off = np.where((off == 0) | (np.abs(off.astype(int) - m) > 3), m, off)
+    # çukurun kendi iç kıyısı ve üç beş taş suda ayrı bir görüntü oluşturmaz: geniş çevrenin gördüğü şey geçerlidir
+    m = median_filter(off, size=(17, 27)); o = off.astype(int); off = np.where(((o < 9) & (m > 14)) | (np.abs(o - m) > 26), m, off)
     # taşın, molozun üstünde değer yoktur: en yakın zemininki taşınır ki kenarda çöp okunmasın; gökyüzüne de en yakın yansımanınki
     ii = distance_transform_edt(flat < 0.6, return_distances=False, return_indices=True); off = off[tuple(ii)]
     sky = gaussian_filter((off == 0).astype(np.float32), 0.8)
     ii = distance_transform_edt(off == 0, return_distances=False, return_indices=True); off = off[tuple(ii)].astype(np.float32)
-    g = gaussian_filter(off, 1.6); off = np.where(np.abs(g - off) < 5, g, off)
+    off = even(off)
+    sky = np.maximum(sky, ss(165, 250, off))        # yüksekler suda gökyüzüne karışarak biter, cetvelle kesilmiş gibi değil
     wetf = flat * expo
     out = np.dstack([P * 255 + 0.5, off + 0.5, (0.5 * expo + 0.5 * sky * ss(0.5, 1.0, wetf)) * 255 + 0.5, wetf * 255 + 0.5]).clip(0, 255).astype(np.uint8)
     out[..., 0][out[..., 0] < 70] = 0
