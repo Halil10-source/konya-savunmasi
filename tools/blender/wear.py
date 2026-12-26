@@ -189,13 +189,19 @@ def skin2(name, tone, zombie=0.0, rot=0.0, burnt=False, blood=1.0):
     return m
 
 
-def hair2(name, color, grey=0.0):
+def hair2(name, color, grey=0.0, matted=False):
     m, nb, b = new_mat(name)
     r = nb.rest()
     w = nb.noise(r, 60.0, 4.0, 0.6, 2.0)
     col = nb.mix(w, tuple(c * 0.45 for c in color), tuple(min(1.0, c * 2.1) for c in color))
     if grey:
         col = nb.mix(nb.math("MULTIPLY", nb.noise(r, 40.0), grey), col, (0.42, 0.4, 0.37))
+    if matted:       # aylardır yıkanmamış, kir ve kanla keçeleşmiş saç: koyu tutamlar, aralarda yağlı açık teller
+        sv = nb.node("ShaderNodeVectorMath", operation="MULTIPLY"); nb.link(r, sv.inputs[0]); sv.inputs[1].default_value = (1.0, 1.0, 0.30)
+        k1 = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(sv.outputs[0], 42.0, 3.0, 0.6, 0.6), 0.45, clamp=True), 7.0, None, True)
+        col = nb.mix(nb.math("MULTIPLY", k1, 0.72), col, (0.030, 0.024, 0.019))
+        k2 = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 13.0, 4.0, 0.62, 0.8), 0.50, clamp=True), 7.0, None, True)
+        col = nb.mix(nb.math("MULTIPLY", k2, 0.62), col, (0.060, 0.036, 0.026))
     col, rough = blood2(nb, col, 0.55, 0.7)
     nb.link(col, b.inputs["Base Color"]); nb.link(rough, b.inputs["Roughness"])
     bump = nb.node("ShaderNodeBump", i_Strength=0.7, i_Distance=0.008)
@@ -203,7 +209,7 @@ def hair2(name, color, grey=0.0):
     return m
 
 
-def flesh_mat(name="flesh", col=(0.26, 0.018, 0.014), rough=0.25):
+def flesh_mat(name="flesh", col=(0.20, 0.017, 0.014), rough=0.25):
     """Çiğ et: lifli, ıslak; koyu pıhtı ve sarımsı yağ benekleri."""
     m = bpy.data.materials.get(name)
     if m:
@@ -214,6 +220,9 @@ def flesh_mat(name="flesh", col=(0.26, 0.018, 0.014), rough=0.25):
     c = nb.mix(n1, tuple(x * 0.35 for x in col), tuple(min(1, x * 1.7) for x in col))
     f = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(v, 70.0, 3.0), 0.62, clamp=True), 5.0, None, True)
     c = nb.mix(nb.math("MULTIPLY", f, 0.6), c, (0.5, 0.33, 0.16))
+    # kurumuş, kararmış pıhtı: taze kırmızı yalnız aralarda kalır
+    k = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(v, 26.0, 5.0, 0.68, 0.7), 0.40, clamp=True), 6.0, None, True)
+    c = nb.mix(nb.math("MULTIPLY", k, 0.0 if name.startswith("flesh_g") else 0.80), c, (0.030, 0.0065, 0.0055))      # (kopan uzuvların kendi koyuluğu var)
     nb.link(c, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = rough
     bump = nb.node("ShaderNodeBump", i_Strength=0.8, i_Distance=0.01)
     nb.link(n1, bump.inputs["Height"]); nb.link(bump.outputs["Normal"], b.inputs["Normal"])
@@ -239,8 +248,10 @@ def gut_mat(name="gut"):
     m, nb, b = new_mat(name)
     tc = nb.node("ShaderNodeTexCoord"); v = tc.outputs["Object"]
     n1 = nb.noise(v, 22.0, 5.0, 0.6, 0.6)
-    c = nb.mix(n1, (0.2, 0.02, 0.018), (0.62, 0.27, 0.21))
-    nb.link(c, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.16
+    c = nb.mix(n1, (0.115, 0.016, 0.014), (0.36, 0.165, 0.125))
+    k = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(v, 30.0, 4.0, 0.66, 0.5), 0.48, clamp=True), 7.0, None, True)
+    c = nb.mix(nb.math("MULTIPLY", k, 0.7), c, (0.040, 0.012, 0.012))      # havasız kalıp morarmış, toz yapışmış
+    nb.link(c, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.24
     return m
 
 
@@ -299,7 +310,9 @@ class Char2(Char):
             # başı açık ölü: kafa derisi yırtılmış, altından kemik görünür
             J = self.h.joints; em = (J["joint-l-eye"] + J["joint-r-eye"]) / 2
             sd = 1 if int(s.get("seed", 3)) % 2 else -1
-            self.wounds.append((em + Vector((0.036 * sd, 0.055, 0.092)), 0.040))
+            # tek yuvarlak değil, tepeden enseye uzanan eğri bir yırtık
+            for dx, dy, dz, r_ in ((0.040, 0.022, 0.094, 0.015), (0.028, 0.052, 0.103, 0.022), (0.041, 0.086, 0.092, 0.017), (0.056, 0.110, 0.068, 0.012)):
+                self.wounds.append((em + Vector((dx * sd, dy, dz)), r_))
 
     # -- maskeler (numpy): kan, yara çekirdeği, alt kir, göz çukuru, saçlı deri, kıvrım
     def _masks(self, ob, cloth=False, fold=None):
@@ -545,7 +558,8 @@ class Char2(Char):
             self.shell("belt", self.face_in({"pelvis", "spine_01"}, self.waist - 0.015, self.waist + 0.035, need=0.3), bm_, 0.034, smooth=3, fold=0.0, thick=0.008)
         if s.get("boots"):
             col = s["boots"]; bt = max(0.1, s.get("boot_top", 0.3) if s.get("boot_top", 0.3) < 0.24 else ank + 0.21)
-            mat = cloth2(self.name + "_boot", "brown_leather", col, 0.2, dirt=0.42, wear=0.3, sheen=0.0, rough_mul=0.75, soot=0.25, stripes=[(-1.0, 0.026, (0.02, 0.018, 0.016))])
+            mat = cloth2(self.name + "_boot", "brown_leather", tuple(c * (0.62 if s.get("zombie") and max(col) > 0.3 else 1.0) for c in col), 0.2, dirt=0.95 if s.get("zombie") else 0.42, wear=0.3, sheen=0.0, rough_mul=0.75, soot=0.5 if s.get("zombie") else 0.25,
+                         grime=1.0 if s.get("zombie") else 0.0, blood=0.5 if s.get("zombie") else 0.0, stripes=[(-1.0, 0.026, (0.02, 0.018, 0.016))])
             fb = self.face_in(FOOT | CALF, -1, bt, need=0.3)
 
             def shoe(co, nrm):
@@ -672,8 +686,14 @@ class Char2(Char):
                         pts.append(p.copy()); p = p + Vector((0.03 * math.sin(i * 1.4 + k * 2), -0.012 if i < 2 else 0.008 * math.cos(i), -0.026))
                     o = tube_mesh(self.name + "_gut%d" % k, pts, [0.017 + 0.004 * math.sin(i * 2) for i in range(L_)], gt, 7); self.bone_obj(o, "pelvis" if k < 2 else "spine_01", Matrix())
             elif g == "neckhole":
-                p = J["joint-neck"] + Vector((0.055, -0.015, 0.02))
-                o = blob(self.name + "_nk", 0.045, (0.7, 0.9, 1.0), fl, 4.0); self.bone_obj(o, "neck_01", Matrix.Translation(p))
+                # ısırılıp koparılmış boyun: düzgün bir top değil, birbirine geçmiş kaslar, sinir telleri, açıkta omur
+                p = J["joint-neck"] + Vector((0.046, -0.012, 0.018))
+                for k, (dx, dy, dz, r_, sq) in enumerate(((0, 0, 0, 0.034, (0.62, 0.95, 1.1)), (0.004, -0.020, 0.022, 0.017, (0.6, 0.8, 1.5)), (0.002, 0.020, -0.016, 0.018, (0.6, 1.1, 0.9)), (0.006, 0.004, 0.030, 0.012, (0.7, 1.3, 0.8)))):
+                    o = blob(self.name + "_nk%d" % k, r_, sq, fl, 4.0); self.bone_obj(o, "neck_01", Matrix.Translation(p + Vector((dx, dy, dz))) @ Euler((0.3 * k, 0.2 * k, 0.5 * k)).to_matrix().to_4x4())
+                for k in range(4):
+                    a = p + Vector((0.018, -0.024 + 0.015 * k, 0.034 - 0.004 * k)); b_ = p + Vector((0.021 + 0.003 * (k % 2), -0.020 + 0.013 * k, -0.036))
+                    m_ = a.lerp(b_, 0.5) + Vector((-0.012 + 0.006 * (k % 2), 0.004 * k - 0.006, 0))
+                    o = tube_mesh(self.name + "_nt%d" % k, [a, m_, b_] if k % 2 else [a, m_], [0.0035, 0.0022, 0.0030][:3 if k % 2 else 2], bn if k == 1 else fl, 5); self.bone_obj(o, "neck_01", Matrix())
 
     def _kill_body(self, holes):
         me = self.body.data
@@ -692,7 +712,7 @@ class Char2(Char):
         hatz = s.get("hat_z", ez + 0.035)
         if s.get("hair") and not s.get("hood"):
             col, kind = s["hair"]
-            mat = hair2(self.name + "_hair2", col, s.get("grey", 0.0))
+            mat = hair2(self.name + "_hair2", col, s.get("grey", 0.0), bool(s.get("zombie")))
 
             cover = bool(s.get("helmet") or s.get("hat"))
 
@@ -710,7 +730,7 @@ class Char2(Char):
                 off *= 0.4
             if kind != "bald":
                 self.shell("hair", self.face_in({"head", "neck_01"}, -9, 9, pred, need=0.6), mat, off, smooth=3, fold=0.0, thick=0.004, src="body", sub=1,
-                           tuft={"short": 0.007, "medium": 0.02, "long": 0.018}[kind], tear=s.get("hairloss", 0.0) * 1.6)
+                           tuft={"short": 0.007, "medium": 0.02, "long": 0.018}[kind], tear=s.get("hairloss", (0.34 if kind == "short" else 0.18) if s.get("zombie") and not cover else 0.0) * 1.6)
             if kind == "long":
                 # omuza dökülen tutamlar
                 rs = random.Random(s.get("seed", 3) + 9)
@@ -1190,6 +1210,25 @@ def iron_mat(name, tint, rust=0.6, paint=None, scale=0.55, metal=0.6, rough=0.55
     return m
 
 
+def scuffed_mat(name, col, bare, rough=0.45, coat=0.0, blood=0.9, mud=1.0):
+    """Darbe görmüş sert plastik: çizikler, sürtünüp matlaşmış açık yerler, kuru çamur, kan sıçraması."""
+    m, nb, b = new_mat(name); r = nb.rest()
+    c = nb.mix(nb.noise(r, 16.0, 5.0, 0.65), tuple(x * 0.7 for x in col), tuple(x * 1.35 for x in col))
+    for sc_, vec, th, amt in ((46.0, (1.0, 0.10, 0.45), 0.640, 0.75), (58.0, (0.12, 1.0, 0.8), 0.655, 0.6), (15.0, (1.0, 1.0, 1.0), 0.570, 0.55)):
+        v = nb.node("ShaderNodeVectorMath", operation="MULTIPLY"); nb.link(r, v.inputs[0]); v.inputs[1].default_value = vec
+        k = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(v.outputs[0], sc_, 4.0, 0.66, 0.3), th, clamp=True), 16.0, None, True)
+        c = nb.mix(nb.math("MULTIPLY", k, amt), c, bare)
+    k = nb.math("MULTIPLY", nb.math("SUBTRACT", nb.noise(r, 8.0, 6.0, 0.70, 0.6), 0.49, clamp=True), 9.0, None, True)
+    c = nb.mix(nb.math("MULTIPLY", k, 0.62 * mud), c, (0.105, 0.083, 0.060))
+    rg = nb.math("MULTIPLY_ADD", k, 0.4, rough, True)
+    if blood > 0:
+        c, _r = blood2(nb, c, rough, blood)
+    nb.link(c, b.inputs["Base Color"]); nb.link(rg, b.inputs["Roughness"]); b.inputs["Coat Weight"].default_value = coat
+    bump = nb.node("ShaderNodeBump", i_Strength=0.35, i_Distance=0.004)
+    nb.link(nb.noise(r, 34.0, 5.0, 0.7), bump.inputs["Height"]); nb.link(bump.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
 class _Kit:
     """Gövdeye oturan sert parçalar. Ölçüler iskelet uzayında (ölçeksiz insan, metre)."""
 
@@ -1486,8 +1525,8 @@ def _butcher_gear(ch):
 def _riot_gear(ch):
     """Çevik kuvvet: vizörlü kask, enselik, omuz-kol-baldır korumaları, sol kola bağlı kırık kalkan."""
     K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist; hc = ch.headc; top = J["joint-head-2"]
-    PL = plain_mat("ri_plate", (0.022, 0.024, 0.028), 0.42, nz=0.5, scale=26, bumpv=0.2); HELM = plain_mat("ri_helm", (0.018, 0.022, 0.034), 0.42, nz=0.9, scale=14, bumpv=0.08, coat=0.12); EDGE = plain_mat("ri_edge", (0.05, 0.052, 0.056), 0.7, nz=0.4)
-    VIS = plain_mat("ri_visor", (0.05, 0.062, 0.066), 0.10, 0.15, nz=0.25, bumpv=0.02, coat=0.7); WHT = iron_mat("ri_shield", (0.05, 0.055, 0.06), 0.05, paint=(0.095, 0.105, 0.12), metal=0.1, rough=0.4, blood=1.0)
+    PL = plain_mat("ri_plate", (0.022, 0.024, 0.028), 0.42, nz=0.5, scale=26, bumpv=0.2); HELM = scuffed_mat("ri_helm", (0.020, 0.025, 0.040), (0.15, 0.155, 0.165), 0.46); EDGE = plain_mat("ri_edge", (0.05, 0.052, 0.056), 0.7, nz=0.4)
+    VIS = scuffed_mat("ri_visor", (0.045, 0.056, 0.060), (0.24, 0.25, 0.25), 0.20, 0.35, 1.2, 0.8); WHT = iron_mat("ri_shield", (0.05, 0.055, 0.06), 0.05, paint=(0.095, 0.105, 0.12), metal=0.1, rough=0.4, blood=1.0)
     c = Vector((0, hc.y + 0.012, top.z - 0.085))
     R_ = 0.142; vs = []; fs = []
     for j in range(9):                           # kubbe
