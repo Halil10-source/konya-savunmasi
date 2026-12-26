@@ -2745,7 +2745,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		if lvl("yanici") > 0 and rng.randf() < 0.12 * lvl("yanici") and z.burn <= 0.0:
 			_ignite(z, 4.0)
 		if lvl("patlayici") > 0 and shot_count % 10 == 0:
-			_explode(z.pos, m(1.0 + 0.3 * lvl("patlayici")), 30.0 + 20.0 * lvl("patlayici"), false)
+			d.kills += _explode(z.pos, m(1.0 + 0.3 * lvl("patlayici")), 30.0 + 20.0 * lvl("patlayici"), false)
 	if headshot:
 		stats["head"] += 1
 		amount *= (2.6 if z.boss == "boss_sea" else 1.8) if z.kind == "boss" else 3.2      # başlığı kırılan dalgıcın kafası açıktadır
@@ -2763,9 +2763,9 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 		# ağır isabet kolu koparabilir
 		if not z.maimed and (crit or snd == "sniper" or amount >= z.max_hp * 0.45) and rng.randf() < 0.5 and z.hp > amount:
 			_dismember(z, dirw, "arm")
-	if _hurt(z, amount, dirw) and not is_hero:
+	if _hurt(z, amount, dirw):
 		d.kills += 1
-		if not d.perch:
+		if not is_hero and not d.perch:
 			if z.kind == "brute" or z.kind == "soldier":
 				talk.say(d, "indirdim")
 			elif headshot:
@@ -2795,7 +2795,8 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			var rel: Vector2 = o.pos - z.pos
 			var along := rel.dot(dirw)
 			if along > 0.0 and along < m(6) and absf(rel.cross(dirw)) < o.r + m(0.25):
-				_hurt(o, amount * 0.7, dirw)
+				if _hurt(o, amount * 0.7, dirw):
+					d.kills += 1
 				gore.hit(o.pos, o.z, 14.0 if o.low() else 42.0, dirw, 0.8)
 				left -= 1
 
@@ -3011,7 +3012,7 @@ func _update_throws(delta: float) -> void:
 			th["spr"].queue_free()
 			fx.boom.end_trail(th["tr"])
 			if th["kind"] == "grenade":
-				_explode(th["to"], m(2.8), 230.0, true)
+				hero.kills += _explode(th["to"], m(2.8), 230.0, true)
 			else:
 				game.sfx.play("glass", -6.0)
 				_snd("flame", th["to"], height_at(th["to"]), -3.0, 0.05, 60)
