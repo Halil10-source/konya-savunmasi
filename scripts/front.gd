@@ -1439,37 +1439,14 @@ func _update_zombie(z, delta: float) -> void:
 					if z.pos.distance_to(target) < m(0.5) or (z.pos.x < bx + m(0.75) + z.r and absf(z.pos.y - ty) < m(1.0)):
 						z.target_seg = si
 						z.atk_cd = rng.randf_range(0.2, 0.8)
-						if z.spec.get("climb", false):
+						if z.spec.get("climb", false) and not z.legless and z.view.has("over"):
 							# tırmanıcı: siperi dövmez, tutunup üstünden aşar (o sırada açıkta kalır)
 							z.state = "climb"
-							z.t = 0.0
-							z.climb_x0 = z.pos.x
+							z.t = -1.0      # önce duvarın dibine sokulur
 						else:
 							z.state = "siege"
 		"climb":
-			z.t += delta * (1.45 if z.frenzy > 0.0 else 1.0)
-			z.face = Vector2(-1, 0)
-			var ct := 1.7
-			var e: float = clampf(z.t / ct, 0.0, 1.0)
-			var top := m(1.25 + 0.15 * bar.tier)
-			# yukarı tırman (kollar tutunur), üstte bir an dur, öbür yana atla
-			if e < 0.55:
-				z.z = height_at(z.pos) + top * smoothstep(0.0, 0.55, e)
-				zed.climb(z, delta)
-			else:
-				var k2: float = (e - 0.55) / 0.45
-				z.pos.x = lerpf(z.climb_x0, bx - m(0.9), k2)
-				z.z = height_at(z.pos) + top * (1.0 - k2 * k2)
-				zed.walk(z, delta * m(1.9))
-			if e >= 1.0:
-				z.z = height_at(z.pos)
-				z.state = "breach"
-				fx.dust(iso.screen(z.pos, z.z), z.view.z_index, Color(0.4, 0.37, 0.32), 0.6, 0.8)
-				_snd("thump", z.pos, z.z, -16.0, 0.2, 80)
-				if rng.randf() < 0.45:
-					zed.stumble(z, 0.35)      # öbür yana yuvarlanır, ellerinin üstünde doğrulur
-			elif rng.randf() < delta * 2.5:
-				_snd("climb", z.pos, z.z, -14.0, 0.1, 200)
+			_climb(z, delta, spd)
 			_place(z)
 			return
 		"siege":
@@ -1701,6 +1678,8 @@ func _constrain(z) -> void:
 		if p.x > g_bx - 0.6 * PM and not bar.passable(p.y):
 			if z.state != "breach" and z.state != "attack" and z.state != "climb":
 				p.x = g_bx + 0.45 * PM + r * 0.5
+			elif z.state != "climb" and absf(p.x - g_bx) < 0.5 * PM:      # gedikten geçerken kalabalık yandaki yığının içine itemez
+				p.y = bar.in_gap(p.y)
 		# teras duvarı ve merdiven yanakları
 		if p.x < g_xs and p.x > g_xt - 0.2 * PM:
 			if z.z > 0.12 * PM:
@@ -1718,8 +1697,52 @@ func _constrain(z) -> void:
 const HIT_T := 0.3
 
 
+## Tırmanıcının siperi aşması: dibine sokulur, ellerini torbalara atar, karnının üstünde asılır, öbür yana ellerinin üstüne düşer.
+## Kök yolu ve duvar yüksekliği çizimle aynı (tools/blender/clips.py OVER, z_over).
+const OVER_X := Vector2(0.62, -0.80)
+const OVER_T := 2.3
+
+
+func _climb(z, delta: float, spd: float) -> void:
+	z.face = Vector2(-1, 0)
+	var bx: float = L["barricade_x"]
+	z.z = height_at(z.pos)
+	if z.t < 0.0:
+		var x1: float = bx + m(OVER_X.x)
+		var st: float = minf(absf(z.pos.x - x1), maxf(spd, m(0.5)) * delta)
+		z.pos.x = move_toward(z.pos.x, x1, st)
+		zed.walk(z, st)
+		if absf(z.pos.x - x1) < 0.5:
+			z.t = 0.0
+			z.top = true
+			_snd("climb", z.pos, z.z, -13.0, 0.1, 120)
+		return
+	var t0: float = z.t
+	z.t += delta / OVER_T * (1.45 if z.frenzy > 0.0 else 1.0) * (0.3 if z.stagger > 0.0 else 1.0)
+	var u := clampf(z.t, 0.0, 1.0)
+	var e: float = u + 0.075 * sin(TAU * u)      # atılış hızlı, duvarın üstünde debelenirken yavaş, düşüş hızlı
+	z.pos.x = bx + m(lerpf(OVER_X.x, OVER_X.y, e))
+	zed.vault(z, e)
+	if e > 0.22 and e < 0.68 and bar.breached(bar.seg_at(z.pos.y)):      # altındaki parça çöktü: molozla birlikte iner
+		zed.fall_off(z, 20.0, 5.0)
+		return
+	if t0 < 0.42 and z.t >= 0.42:      # ağırlığı torbaların üstüne biner
+		fx.dust(iso.screen(Vector2(bx, z.pos.y), m(1.05)), z.view.z_index + 1, Color(0.4, 0.37, 0.32), 0.35, 0.5)
+		_snd("climb", z.pos, z.z, -15.0, 0.1, 120)
+	if t0 < 0.8 and z.t >= 0.8:      # elleri ve göğsü yere vurur
+		fx.dust(iso.screen(Vector2(z.pos.x - m(0.4), z.pos.y), z.z), z.view.z_index, Color(0.4, 0.37, 0.32), 0.6, 0.8)
+		_snd("thump", z.pos, z.z, -16.0, 0.2, 80)
+	if u >= 1.0:
+		z.top = false
+		z.state = "breach"
+		z.vel = Vector2.ZERO
+		zed.from_four(z)
+
+
 func _place(z) -> void:
 	z.view.place(iso, z.pos, z.z)
+	if z.top:      # siperin üstünde: duvar dilimlerinin önünde çizilir
+		z.view.z_index = maxi(z.view.z_index, bar.over_z(z.pos.y) + 1)
 	if z.burn_fx:      # yerine oturduktan sonra: alev bir kare geriden gelmesin
 		_burn_follow(z)
 
@@ -1744,7 +1767,8 @@ func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) 
 			# koşarken ya da sendelerken vurulan yere kapaklanabilir
 			if rng.randf() < (0.2 if z.spec["speed"] > 1.4 else 0.07):
 				zed.stumble(z)
-		_shove(z, dir * m(0.12) / z.spec["mass"])
+		if z.state != "climb":
+			_shove(z, dir * m(0.12) / z.spec["mass"])
 		if rng.randf() < 0.6:
 			zed.wound(z)
 	if z.hp <= 0.0:
@@ -1756,6 +1780,8 @@ func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) 
 func _kill(z, dir: Vector2, _silent: bool) -> void:
 	if z.burn > 0.0:
 		stats["burn"] += 1
+	if z.state == "climb" and z.top:      # siperin üstünde vurulan havada asılı kalmaz, düşer
+		zed.fall_off(z)
 	z.state = "dead"
 	z.dead_t = 0.0
 	if z.burn_fx:

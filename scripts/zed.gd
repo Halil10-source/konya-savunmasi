@@ -149,6 +149,39 @@ func climb(z, dt: float) -> void:
 	z.view.pose("climb" if z.view.has("climb") else "claw", z.anim, 180.0 + z.yaw_off, 0.12)
 
 
+## Siperi aşma: e 0..1 (front.gd _climb).
+func vault(z, e: float) -> void:
+	z.view.pose("over", e * 15.0, 180.0, 0.14)
+
+
+## Leğenin yerden yüksekliği (m), ayakta durana göre fazlası: clips.py z_over'daki yolla aynı.
+const LIFT := [0.0, 0.0, 0.1, 0.27, 0.31, 0.2, 0.0]
+
+
+## Siperin üstündeyken düşer: ağırlığı hangi yandaysa oraya. Ölü de diri de olabilir.
+func fall_off(z, sp := 58.0, up := 46.0) -> void:
+	var e: float = clampf((f.L["barricade_x"] + f.m(f.OVER_X.x) - z.pos.x) / f.m(f.OVER_X.x - f.OVER_X.y), 0.0, 1.0)
+	var i: float = e * 6.0
+	var out: bool = e < 0.42
+	z.z += f.m(lerpf(LIFT[int(i)], LIFT[mini(int(i) + 1, 6)], i - floorf(i)))
+	z.state = "walk"
+	throw_z(z, Vector2(1.0 if out else -1.0, rng.randf_range(-0.2, 0.2)).normalized(), sp, up)
+	# yan duvara takılmasın: düştüğü yandaki boşluktan başlar
+	z.pos.x = maxf(z.pos.x, f.L["barricade_x"] + f.m(0.2)) if out else minf(z.pos.x, f.L["barricade_x"] - f.m(0.1))
+	z.state = "walk" if out else "breach"
+	z.top = true
+
+
+## Siperi aşıp ellerinin üstüne düşen: dört ayaktan doğrulur.
+func from_four(z) -> void:
+	if not z.view.has("stumble"):
+		return
+	z.act = "stumble"
+	z.act_t = 0.62 * (2.5 if z.spec["speed"] < 1.4 else 1.55)
+	z.dusted = true
+	z.hit_t = 0.0
+
+
 ## Isabet sarsılması: yön ve vücut bölgesine göre.
 func jolt(z, dirw: Vector2, head := false) -> void:
 	z.hit_t = f.HIT_T
@@ -175,7 +208,7 @@ func wound(z) -> void:
 
 # ------------------------------------------------------------------ olaylar: tökezleme, savrulma
 func stumble(z, from := 0.0) -> void:
-	if z.act != "" or z.legless or not z.view.has("stumble") or z.kind == "boss":
+	if z.act != "" or z.legless or not z.view.has("stumble") or z.kind == "boss" or z.state == "climb":
 		return
 	z.act = "stumble"
 	z.act_t = from
@@ -216,6 +249,7 @@ func act_tick(z, dt: float) -> bool:
 					g.drop("drop", z.pos, gz, z.z - gz + 24.0, z.vel * rng.randf_range(0.25, 0.5), z.vz * 0.3, rng.randf_range(1.8, 4.6), 1.0, rng.randf_range(7, 14) if j == 0 else 0.0)
 			if z.z <= gz and z.vz < 0.0:
 				z.z = gz
+				z.top = false
 				z.act = "land"
 				z.act_t = 0.0
 				v.param("air", 0.0)
@@ -296,6 +330,9 @@ func _slide(z, d: Vector2) -> void:
 func throw_z(z, dirw: Vector2, sp: float, up: float) -> void:
 	if dirw == Vector2.ZERO:
 		dirw = Vector2(1, 0)
+	if z.state == "climb" and z.top:      # patlama siperin üstünde yakaladı
+		fall_off(z, maxf(sp, 58.0), up)
+		return
 	z.act = "air"
 	z.act_t = 0.0
 	z.hit_t = 0.0

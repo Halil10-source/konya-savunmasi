@@ -415,6 +415,14 @@ func passable(y: float) -> bool:
 	return gate_k > 0.55 and in_gate(y)
 
 
+## Açık parçada y'yi yarığın içine çeker; kapalı parçada olduğu gibi bırakır.
+func in_gap(y: float) -> float:
+	var s: Dictionary = segs[seg_at(y)]
+	if s["stage"] < OPEN:
+		return y
+	return clampf(y, s["cy"] - seg_px * 0.39, s["cy"] + seg_px * 0.39)
+
+
 func breached(i: int) -> bool:
 	return segs[i]["stage"] >= OPEN
 

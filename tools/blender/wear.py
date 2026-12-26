@@ -1591,12 +1591,52 @@ def _riot_gear(ch):
         K.tube([Vector(vs[i * m_ + j]) for j in range(m_)], 0.009, EDGE, "lowerarm_l", 6)
 
 
+def _raw_torso(ch):
+    """Ham gövde (giysi altındaki deri ch.body'den silinmiştir): vertex indeksleri ve ağırlıkları."""
+    from human import _load_base
+    ch.h.dominant_bone(); B = _load_base(); ids = sorted({i for fi in B["g"]["body"] for i in B["f"][fi][0]}); w8 = {i: [] for i in ids}
+    for bn, lst in ch.h._W.items():
+        for i, w in lst:
+            if i in w8:
+                w8[i].append((bn, w))
+    TOR = ("pelvis", "spine", "clavicle", "neck", "thigh")
+    return [i for i in ids if w8[i] and max(w8[i], key=lambda q: q[1])[0].startswith(TOR)], w8
+
+
+def _skin_to_body(ch, obs, rigid=False):
+    """Kemiğe katı bağlı kayış ve asılı parçaları en yakın gövde derisinin ağırlıklarıyla bağlar: beden bükülünce üstünde kalır, açıkta durmaz.
+    rigid: parça bükülmez, tek ağırlık takımıyla taşınır (karabina)."""
+    from mathutils.kdtree import KDTree
+    ids, w8 = _raw_torso(ch); co = ch.h.co
+    kd = KDTree(len(ids))
+    for i in ids:
+        kd.insert(co[i], i)
+    kd.balance()
+
+    def wts(p):
+        acc = {}
+        for _, i, d in kd.find_n(p, 10):
+            for b, w in w8[i]:
+                acc[b] = acc.get(b, 0.0) + w / (0.01 + d)
+        t = sum(acc.values()) or 1.0
+        return {b: w / t for b, w in acc.items() if w / t > 0.02}
+    for o in obs:
+        o["limb_bone"] = o.parent_bone; o.parent_type = "OBJECT"; o.parent_bone = ""; o.parent = ch.h.arm; o.matrix_parent_inverse = Matrix(); o.matrix_basis = Matrix()
+        vs = o.data.vertices; c = sum((v.co for v in vs), Vector()) / len(vs); W = wts(c) if rigid else None
+        for v in vs:
+            for b, w in (W or wts(v.co)).items():
+                (o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([v.index], w, "REPLACE")
+        m = o.modifiers.new("arm", "ARMATURE"); m.object = ch.h.arm
+
+
 def _rope_gear(ch):
     """Halatlı işçi: emniyet kemeri, omuzdan çapraz halat kangalı, karabinalar, arkadan sürünen kopuk halat."""
     K = _Kit(ch); J = K.J; jn = J["joint-neck"]; w = ch.waist
+    K.P = np.array([ch.h.co[i][:] for i in _raw_torso(ch)[0]])      # öndeki eller karın sanılmasın
     WEB = plain_mat("ro_web", (0.55, 0.20, 0.02), 0.75, nz=0.5, scale=40); DK = plain_mat("ro_dk", (0.05, 0.05, 0.055), 0.7, nz=0.5); ROPE = plain_mat("ro_rope", (0.42, 0.36, 0.25), 0.9, nz=0.8, scale=70, bumpv=0.5); STEEL = iron_mat("ro_st", (0.3, 0.3, 0.31), 0.2, metal=0.8, rough=0.35, blood=0.4)
-    K.tube(_loop(K, w + 0.01, 0.022, half=0.165), 0.016, WEB, "pelvis", 6)
-    K.tube(_loop(K, jn.z - 0.2, 0.02, half=0.165), 0.013, WEB, "spine_03", 6)
+    n0 = len(ch.objs)
+    K.tube(_loop(K, w + 0.01, 0.024, half=0.165), 0.016, WEB, "pelvis", 6)
+    K.tube(_loop(K, jn.z - 0.2, 0.022, half=0.165), 0.013, WEB, "spine_03", 6)
     for sx in (-1, 1):
         fr = []; bk = []
         for k in range(8):
@@ -1608,11 +1648,12 @@ def _rope_gear(ch):
         s_ = "l" if J["joint-l-knee"].x * sx > 0 else "r"; hp, kn = J["joint-%s-upper-leg" % s_] if ("joint-%s-upper-leg" % s_) in J else Vector((sx * 0.1, jn.y, w - 0.12)), J["joint-%s-knee" % s_]
         ab = (kn - hp).normalized(); x_ = ab.orthogonal().normalized(); y_ = ab.cross(x_); c = hp + ab * 0.11
         K.tube([c + (x_ * math.cos(a) + y_ * math.sin(a)) * 0.098 for a in [2 * math.pi * q / 16 for q in range(17)]], 0.012, WEB, "thigh_" + s_, 6)
+    _skin_to_body(ch, ch.objs[n0:]); n0 = len(ch.objs)
     # göğüste sekiz ve karabinalar
-    y = K.front(0, w + 0.03) - 0.04
     for (x, z, r_, m_) in ((0.0, w + 0.01, 0.028, STEEL), (0.13, w - 0.04, 0.026, STEEL), (0.165, w - 0.045, 0.026, DK), (-0.14, w - 0.04, 0.026, STEEL)):
-        yy = K.front(x * 0.9, w - 0.02) - 0.04
+        yy = K.front(x * 0.9, w - 0.02) - 0.034      # kemere asılı: bedene değer, açıkta durmaz
         K.tube([(x + r_ * 0.62 * math.sin(a), yy, z + r_ * 1.5 * math.cos(a)) for a in [2 * math.pi * q / 12 for q in range(13)]], 0.0055, m_, "pelvis", 6)
+    _skin_to_body(ch, ch.objs[n0:], True)
     # omuzdan çapraz kangal: beş tur halat
     for t in range(5):
         pts = []
@@ -1623,8 +1664,28 @@ def _rope_gear(ch):
             f_, b_ = K.front(xx, zz) - 0.03 - 0.008 * t, K.front(xx, zz, True) + 0.03 + 0.007 * t; m_ = 0.5 * (f_ + b_)
             pts.append((x, m_ + (f_ - m_ if v > 0 else b_ - m_) * min(1.0, abs(v) * 2.2), z))
         K.tube(pts, 0.0105, ROPE, "spine_02", 6)
-    bk = K.front(-0.05, w, True) + 0.03          # arkada sarkan kopuk uç
-    K.tube([(-0.05 + 0.03 * math.sin(k * 0.8), bk + 0.018 * k * 0.8, w - 0.09 * k) for k in range(9)], [0.0105] * 8 + [0.018], ROPE, "pelvis", 6)
+    # arkada sarkan kopuk uç: her pozda yerçekimiyle yeniden düşer; yere değince sürünür, siperi aşarken torbaların üstüne yatar
+    bk = K.front(-0.05, w, True) + 0.03; n, S_, r = 12, 6, 0.0105
+    a0 = Vector((-0.05, bk, w)); ob = tube_mesh(ch.name + "_tail", [a0 + Vector((0.03 * math.sin(k * 0.8), 0.012 * k, -0.07 * k)) for k in range(n + 1)], [r] * n + [0.018], ROPE, S_)
+    ch._rest_attr(ob); ch.objs.append(ob); ob["code"] = _limb_of(ch, "pelvis", a0)
+
+    def dyn(P):
+        k_ = ch.k; p = _bone_pt(ch, "pelvis", a0); root = P.get("_wall")
+        d = (ch.h.arm.matrix_world.to_3x3() @ (ch.rig.D["pelvis"] @ Vector((0.0, 1.0, -0.25)))).normalized(); pts = [p]
+        for i in range(n):
+            d = (d * 0.62 + Vector((0.05 * math.sin(i * 0.9), 0.05, -0.55))).normalized(); q = p + d * 0.07 * k_
+            if root is not None and abs(root - q.y) < 0.31 and q.z < 1.15:      # siperin üstü
+                q.z = 1.15; d = Vector((d.x, max(d.y, 0.35), 0.0)).normalized()
+            if q.z < 0.016:
+                q.z = 0.016; d = Vector((d.x, max(d.y, 0.3), 0.0)).normalized()
+            pts.append(q); p = q
+        up = Vector((0.13, 0.27, 0.95)).normalized(); me = ob.data; j = 0
+        for i, q in enumerate(pts):
+            t = (pts[min(n, i + 1)] - pts[max(0, i - 1)]).normalized(); x = t.cross(up).normalized(); y = t.cross(x)
+            for m_ in range(S_):
+                aa = 2 * math.pi * m_ / S_; me.vertices[j].co = q + (x * math.cos(aa) + y * math.sin(aa)) * (r if i < n else 0.018) * k_; j += 1
+        me.update(); ob.matrix_world = Matrix()
+    ch.dyn = dyn
 
 
 def _weld_gear(ch):

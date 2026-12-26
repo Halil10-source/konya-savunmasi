@@ -489,6 +489,46 @@ def z_crawl(t, sd):
     return P
 
 
+OVER = (-0.62, 0.80)      # siperi aşarken kökün duvar eksenine göre yolu (m): dışarıdan içeriye; oyundaki "climb" hâli bunu izler
+
+
+def z_over(ch, t, mirror=False):
+    """Göğüs hizasındaki siperi (tepesi 1.1 m, yarı kalınlığı ~0.3 m) aşma: ellerini torbaların üstüne atar, kendini çeker, karnının
+    üstüne asılır, bacağını aşırır, öbür yana baş aşağı devrilip ellerinin üstüne düşer. s duvar ekseninden uzaklık (+ içerisi)."""
+    r0 = ch.rig.head; pz, py, by = r0["pelvis"].z, r0["pelvis"].y, r0["ball_l"].y; root = OVER[0] + (OVER[1] - OVER[0]) * t
+
+    def K(pel, pitch, spine, neck, l, r, fl, fr, twist=0.0, roll=0.0):
+        P = {"_ps": pel[0], "_pz": pel[1], "pel.x": pitch, "spine_01.x": spine, "spine_02.x": spine, "spine_03.x": spine * 0.7, "neck_01.x": neck * 0.6, "head.x": neck,
+             "spine_02.z": twist, "spine_03.z": twist, "pel.y": roll, "head.y": -roll}
+        for q, h in (("l", l), ("r", r)):
+            P["_h%ss" % q], P[q + "h.z"], P[q + "h.x"] = h
+        for q, a in (("l", fl), ("r", fr)):
+            P["_f%ss" % q], P["f%s.z" % q], P["f%s.p" % q], P["f%s.x" % q], P["f%s.k" % q] = a
+        return P
+    seq = [
+        (0.00, K((-0.68, pz - 0.05), 9, 9, -14, (-0.20, 1.14, 0.24), (-0.14, 1.13, -0.22), (-0.52, 0, 0, 0.02, 0.05), (-0.78, 0, 18, -0.02, 0.05), 5)),
+        (0.13, K((-0.62, pz - 0.19), 20, 12, -26, (-0.10, 1.13, 0.25), (-0.04, 1.13, -0.23), (-0.52, 0, 8, 0.03, 0.1), (-0.70, 0, 30, -0.03, 0.1), -4)),
+        (0.29, K((-0.42, 1.10), 44, 12, -34, (0.08, 1.14, 0.27), (0.12, 1.13, -0.26), (-0.58, 0.42, 48, 0.03, 0.1), (-0.74, 0.28, 60, -0.03, 0.05), 5, 5)),
+        (0.44, K((-0.14, 1.27), 80, -4, -34, (0.60, 0.92, 0.22), (0.44, 1.06, -0.30), (-0.46, 1.17, 62, 0.26, 0.9), (-0.92, 0.84, 78, -0.03, 0.05), 9, 12)),
+        (0.58, K((0.12, 1.27), 103, 4, -22, (0.86, 0.50, 0.20), (0.70, 0.62, -0.24), (-0.18, 1.18, 70, 0.28, 1.0), (-0.70, 1.26, 88, -0.02, 0.1), 6, 10)),
+        (0.71, K((0.38, 1.02), 116, 10, -14, (1.08, 0.08, 0.24), (0.98, 0.08, -0.24), (0.04, 1.02, 88, 0.20, 0.6), (-0.30, 1.30, 104, -0.02, 0.2), -4, 4)),
+        (0.84, K((0.62, 0.66), 84, 10, -8, (1.34, 0.07, 0.27), (1.24, 0.07, -0.25), (0.34, 0.22, 74, 0.06, 0.2), (0.10, 0.66, 92, -0.03, 0.2), -7, -4)),
+        (1.00, K((0.90, pz - 0.52), 58, 8, 8, (1.56, 0.07, 0.26), (1.48, 0.07, -0.24), (0.42, 0, 74, -0.04, 0.05), (0.24, 0, 80, 0.04, 0.05), 0, 0))]
+    P = keys(seq, t)
+    P["pel.dy"] = -(P.pop("_ps") - root) - py; P["pel.dz"] = P.pop("_pz") - pz
+    for q in "lr":
+        P[q + "h.y"] = -(P.pop("_h%ss" % q) - root); P["f%s.y" % q] = -(P.pop("_f%ss" % q) - root) - by
+        P[q + "h.ik"] = 1; P[q + "h.free"] = 1; P[q + "h.out"] = 0.5
+    P["curl"] = 26; P["_wall"] = root      # duvar ekseninin köke uzaklığı: ip (wear._rope_gear) ona göre yatar
+    if mirror:
+        o = {}
+        for k, v in P.items():
+            k2 = k.replace("lh.", "#").replace("rh.", "lh.").replace("#", "rh.").replace("fl.", "#").replace("fr.", "fl.").replace("#", "fr.")
+            o[k2] = -v if k2[-2:] in (".y", ".z") and k2[:3] in ("spi", "pel", "hea") or k2.endswith("h.x") or k2 in ("fl.x", "fr.x") else v
+        P = o
+    return P
+
+
 def zombie_clips(ch):
     s = ch.s; name = ch.name
     g = dict(GAITS[s.get("gait2") or GAIT_OF.get(name, "limp")])
@@ -547,6 +587,8 @@ def zombie_clips(ch):
                 P["f%s.y" % s_] = -0.12; P["f%s.z" % s_] = 0.62 - 0.55 * ((u + 0.5) % 1.0 if False else v); P["f%s.k" % s_] = 0.4; P["f%s.x" % s_] = 0.0; P["f%s.p" % s_] = 34
             return P
         out["climb"] = N([clm(i / 8.0) for i in range(8)], dirs=D3, loop=True, ao=False)
+    if name in ("climber", "climber2"):      # siperi aşma: yalnız içeriye doğru
+        out["over"] = dict(poses=[(z_over(ch, i / 15.0, name == "climber2"), Matrix(), i in (0, 1, 2, 15)) for i in range(16)], dirs=[180], cell=1.5, ao_k=[1, 1, 0.8, 0.5, 0.3, 0.1, 0, 0, 0, 0, 0.2, 0.4, 0.6, 0.8, 1, 1])
     # --- ölümler
     P0 = W(0.15); P1 = W(0.62)
     rs = random.Random(sd * 13 + 5)
