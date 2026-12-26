@@ -12,6 +12,8 @@ var tab := PackedInt32Array()      # kare başına 6: x, y, w, h, ox*4, oy*4
 var pts := PackedInt32Array()      # kare başına nokta sayısı * 2 (1/16 oyun pikseli)
 var pt_i := {}
 var pt_n := 0
+var bulk := 1.0                    # iriliği: devlerin temas gölgesi de iri
+var foot_i := -1                   # taban noktalarının sırası (fl, fr, bt art arda)
 var axis := {}                     # nişan klipleri: omuz noktası ve silahın ekran açısı (human_view.gd doldurur)
 
 const DIR := "res://assets/characters/"
@@ -39,6 +41,8 @@ static func open(n: String) -> RefCounted:
 	s.pt_n = names.size()
 	for i in names.size():
 		s.pt_i[names[i]] = i
+	s.foot_i = int(s.pt_i.get("fl", -1))
+	s.bulk = clampf(float(js.get("boy", 60.0)) / 60.0, 0.9, 2.8)
 	for c in js["clips"]:
 		var q: Dictionary = js["clips"][c]
 		s.clips[c] = {"f0": int(q["f0"]), "n": int(q["n"]), "nd": int(q["nd"]), "a0": float(q["a0"]), "da": float(q["da"]), "loop": bool(q["loop"]), "stride": float(q.get("stride", 0.0))}

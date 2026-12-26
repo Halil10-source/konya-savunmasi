@@ -18,6 +18,8 @@ var fade_t := 0.0
 var fade_from := -1
 var cur_z := -99999.0
 var shadow_spr: Sprite2D
+var legs := [false, false]         # kopuk bacaklar: tabanının altına temas gölgesi düşmez (contact.gd)
+var lift := 0.0                    # yerden yükseklik (px): temas gölgesi açılır
 var over_spr: Sprite2D       # siperdeki adamın duvarın üstünde kalan yanı: baş, kollar, tüfek (over)
 var mat: ShaderMaterial
 var _ra := -2
@@ -349,5 +351,13 @@ func set_fade(a: float) -> void:
 		mat.set_shader_parameter("fade", a)
 
 
+func get_fade() -> float:
+	return _fade
+
+
 func param(n: String, v: Variant) -> void:
+	if n == "cut":
+		legs = [v.z < 0.9, v.w < 0.9]
+	elif n == "air":
+		lift = v
 	mat.set_shader_parameter(n, v)
