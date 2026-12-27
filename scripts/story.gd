@@ -116,7 +116,7 @@ func chapter(i: int, a: float, b: float, cb: Callable) -> void:
 	_begin()
 	var list: Array = []
 	if a != b:
-		list.append({"map": [a, b], "sfx": ["whistle", -12.0]})
+		list.append({"map": [a, b], "sfx": ["train_whistle", -9.0]})
 	list.append(cover(i))
 	cin.play(list, func():
 		game.sfx.music_stop()
@@ -153,7 +153,7 @@ func start_name(i: int) -> String:
 func travel(i: int, cb: Callable) -> void:
 	_begin()
 	var a := km()
-	cin.play([cover(i - 1), {"map": [a, Journey.km_of(ROUTE[i]["id"])], "sfx": ["whistle", -12.0]}, cover(i)], func():
+	cin.play([cover(i - 1), {"map": [a, Journey.km_of(ROUTE[i]["id"])], "sfx": ["train_whistle", -9.0]}, cover(i)], func():
 		game.sfx.music_stop()
 		cb.call()
 		cin.open_out())
@@ -165,7 +165,7 @@ func hit_road(i: int, leg: int, cb: Callable, hold: Callable) -> void:
 	var a := km()
 	var list: Array = [cover(i - 1)]
 	if leg == 0:
-		list.append({"map": [a, lerpf(a, Journey.km_of(ROUTE[i]["id"]), 0.25)], "sfx": ["whistle", -12.0]})
+		list.append({"map": [a, lerpf(a, Journey.km_of(ROUTE[i]["id"]), 0.25)], "sfx": ["train_whistle", -9.0]})
 	else:
 		list[0].erase("lines")
 	cin.play(list, func():
@@ -178,7 +178,9 @@ func reach(i: int, cb: Callable) -> void:
 	_begin()
 	var a := km()
 	var b := Journey.km_of(ROUTE[i]["id"])
-	cin.play([{"map": [lerpf(a, b, 0.7), b], "sfx": ["whistle", -12.0]}, cover(i)], func():
+	var c := cover(i)
+	c["sfx"] = ["train_brake", -7.0]
+	cin.play([{"map": [lerpf(a, b, 0.7), b], "sfx": ["train_whistle", -9.0]}, c], func():
 		game.sfx.music_stop()
 		cb.call()
 		cin.open_out())

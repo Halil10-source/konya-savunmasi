@@ -1891,7 +1891,7 @@ func _climb(z, delta: float, spd: float) -> void:
 		_snd("climb", z.pos, z.z, -15.0, 0.1, 120)
 	if t0 < 0.8 and z.t >= 0.8:      # elleri ve göğsü yere vurur
 		fx.dust(iso.screen(Vector2(z.pos.x - m(0.4), z.pos.y), z.z), z.view.z_index, Color(0.4, 0.37, 0.32), 0.6, 0.8)
-		_snd("thump", z.pos, z.z, -16.0, 0.2, 80)
+		_snd("bit_rubber", z.pos, z.z, -14.0, 0.2, 80)
 	if u >= 1.0:
 		z.top = false
 		z.state = "breach"
@@ -2240,7 +2240,7 @@ func _boss_skill(z, delta: float, spd: float) -> float:
 					return spd
 				if rng.randf() < delta * 11.0:
 					fx.dust(iso.screen(z.pos + Vector2(m(0.5), 0), z.z), z.view.z_index - 1, Color(0.42, 0.37, 0.31), 1.1, 1.0)
-					_snd("thump", z.pos, z.z, -10.0, 0.15, 170)
+					_snd("impact_kum", z.pos, z.z, -10.0, 0.15, 170)
 				for o in zombies:      # önüne çıkanı çiğner
 					if o != z and o.alive() and o.kind != "boss" and o.act == "" and o.pos.distance_to(z.pos) < z.r + m(0.35):
 						zed.stumble(o)
@@ -2617,7 +2617,10 @@ func _shotgun(d, steady: float) -> void:
 	var rng_m := m(float(d.ws["range"]))
 	var sgd: Vector2 = (iso.screen(d.target.pos, d.target.z) - iso.screen(d.pos, d.z)).normalized()
 	fx.muzzle(mp, sgd, mz, true, false)
-	game.sfx.play("shotgun", -8.0, 0.1)
+	if d == hero:
+		game.sfx.play("shotgun", -6.0, 0.06)
+	else:
+		_snd("shotgun", d.pos, d.z, -15.0, 0.06)
 	# pompa çekilince kırmızı fişek kovanı atılır
 	get_tree().create_timer(0.4).timeout.connect(func(): fx.casing(mp - sgd * 6, sgd, d.view.z_index + 1, "shell"))
 	var spread := deg_to_rad(float(d.ws["spread"])) * (2.0 - steady)
@@ -2880,7 +2883,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	if is_hero:
 		game.sfx.play(snd, -6.0, 0.06, 20)
 	else:
-		_snd(snd, d.pos, d.z, -8.0 if snd == "sniper" else -10.0, 0.06, 20)
+		_snd(snd, d.pos, d.z, -13.0 if snd == "sniper" else -15.0, 0.06, 20)      # yandakinin silahı: kahramanınkini örtmez
 	var k: float = BODY_K.get(z.kind, 1.0)
 	if z.legless:
 		k = BODY_K["crawler"]
@@ -3423,7 +3426,7 @@ func _update_turrets(delta: float) -> void:
 				tu["cd"] = rng.randf_range(0.5, 0.9)
 			var tgt: Vector2 = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-5, 5), -m(rng.randf_range(0.7, 1.3)) * iso.ce)
 			fx.muzzle(mp, (tgt - mp).normalized(), zi, true, true, false, iso.screen(tu["pos"], tu["z"] + m(0.86)), m(0.86) * iso.ce)
-			game.sfx.play("mg", -9.0, 0.1)
+			game.sfx.play("mg", -13.0, 0.06)
 			stats["shots"] += 1
 			if rng.randf() < data.MG["acc"] * (1.0 + 0.1 * lvl("egitim") + 0.08 * lvl("mg_hasar")):
 				stats["hits"] += 1

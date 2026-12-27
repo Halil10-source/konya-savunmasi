@@ -137,6 +137,7 @@ func leave() -> void:
 	root.queue_free()
 	root = null
 	rail = null
+	loco = null
 	f.decal_layer.position = Vector2.ZERO
 	f.fx.roll = Vector2.ZERO
 	f.gore.roll = Vector2.ZERO
@@ -408,6 +409,7 @@ func _carry(v, dx: float) -> void:
 		v.shadow_spr.position.x += dx
 
 
+var loco: AudioStreamPlayer = null
 var rail: AudioStreamPlayer = null      # rayın takırtısı ve gövdenin uğultusu
 
 
@@ -420,10 +422,17 @@ func _sounds(dt: float) -> void:
 		rail.bus = sf.amb.bus
 		rail.volume_db = -60.0
 		root.add_child(rail)
+		loco = AudioStreamPlayer.new()      # ilerideki lokomotifin soluğu
+		loco.stream = sf._loop("loco_run")
+		loco.bus = rail.bus
+		loco.volume_db = -60.0
+		root.add_child(loco)
 	if rail and rail.is_inside_tree():
 		if not rail.playing and not sf.muted:
 			rail.play()
+			loco.play()
 		var want := -60.0 if sf.muted else (-13.0 if f.gameover_t < 0.0 else -26.0)
+		loco.volume_db = move_toward(loco.volume_db, want + 3.0, dt * (60.0 if loco.volume_db < -30.0 else 14.0))
 		rail.volume_db = move_toward(rail.volume_db, want, dt * (60.0 if rail.volume_db < -30.0 else 14.0))
 	creak -= dt
 	if creak <= 0.0:

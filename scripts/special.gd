@@ -1003,7 +1003,7 @@ func _runners(dt: float) -> void:
 			_say(f.data.say("İKİ KİŞİ GARA KOŞUYOR! Peşlerindekileri indir."), Color(0.75, 0.9, 1.0), 4.5)
 		else:
 			_say(f.data.say("BİRİ GARA KOŞUYOR! Geçide sağ varırsa sipere geçer."), Color(0.75, 0.9, 1.0), 4.5)
-		f.game.sfx.play("whistle", -10.0, 0.05)
+		f.game.sfx.play("signal", -9.0, 0.05)
 		f.talk.runner(c0)
 		for i in runners.size():
 			_add_runner(runners[i], i)
@@ -1070,7 +1070,7 @@ func _guests(dt: float) -> void:
 			return
 		_next(1)
 		_say(f.data.say("CADDENİN UCUNDA YARALILAR VAR. Geçide kadar koru: kapı onlara açılacak, ama zombiye de açık kalır!"), Color(0.75, 0.9, 1.0), 5.0)
-		f.game.sfx.play("whistle", -10.0, 0.05)
+		f.game.sfx.play("signal", -9.0, 0.05)
 		for i in GUESTS.size():
 			_add_guest(i)
 	for g in guests:

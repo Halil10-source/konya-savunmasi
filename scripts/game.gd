@@ -1275,7 +1275,7 @@ func _leg_end(won: bool) -> void:
 		state["leg"] = leg
 		state["wagon"] = front.ride.rest_frac()
 		save()
-		sfx.play("whistle", -10.0)
+		sfx.play("train_whistle", -8.0)
 		hud.wait_lbl.text = "TÜNEL"
 		hud.fade_through(Color(0, 0, 0), func(): _begin_leg(rd, leg), 1.8, front.settle)
 		return

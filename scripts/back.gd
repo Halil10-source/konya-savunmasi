@@ -366,8 +366,8 @@ func _run_fx(list: Array, delta: float) -> void:
 				fx.flicker(f["node"], t)
 				f["next"] -= delta
 				if f["next"] <= 0.0:
-					f["next"] = rng.randf_range(1.6, 5.5)
-					game.sfx.play_at("camp_fire", f["pos"], 0.0, -31.0, 0.2, 600)
+					f["next"] = rng.randf_range(4.0, 11.0)
+					game.sfx.play_at("camp_fire", f["pos"], 0.0, -14.0, 0.15, 1500)
 			"lamp":
 				# kabloda hafif salınım + cılız titreme
 				var g: Sprite2D = f["node"]
@@ -382,7 +382,7 @@ func _run_fx(list: Array, delta: float) -> void:
 					if f["next"] <= 0.0:
 						f["until"] = t + rng.randf_range(0.5, 1.5)
 						f["next"] = rng.randf_range(1.8, 4.5)
-						game.sfx.play_at("camp_weld", f["pos"], 0.0, -27.0, 0.1, 500)
+						game.sfx.play_at("camp_weld", f["pos"], 0.0, -13.0, 0.08, 2600)
 					if t < float(f["until"]):
 						_arc(f["pos"], int(f["z"]), delta, 1.0)
 
@@ -856,6 +856,7 @@ func _process(delta: float) -> void:
 		_check()
 	if boarding:
 		return
+	_life(delta)
 	sync_t -= delta
 	if sync_t <= 0.0:
 		sync_t = 1.0
@@ -865,6 +866,40 @@ func _process(delta: float) -> void:
 		var target := 1.12 if id == hover else 1.0
 		lb.scale = lb.scale.lerp(Vector2(target, target), minf(1.0, delta * 10.0))
 	sel.queue_redraw()
+
+
+## Yaşam sesleri: sürekli uğultu yok; birkaç saniyede bir, sesi çıkaran kişinin ya da yerin olduğu yönden kısa bir ses.
+var life_t := 3.0
+var life_last := ""
+
+
+func _life(delta: float) -> void:
+	life_t -= delta
+	if life_t > 0.0:
+		return
+	life_t = rng.randf_range(4.5, 11.0)
+	var opts: Array = []
+	for p in people:
+		var at: Vector2 = (p["view"] as Node2D).position
+		if p["mode"] == "go":
+			opts.append(["camp_steps", at, -12.0])
+			continue
+		if p["mode"] != "work":
+			continue
+		match String(p["place"]):
+			"ates": opts.append(["camp_pots", at, -12.0])
+			"tren": opts.append(["camp_shovel", at, -12.0])
+			"atolye": opts.append(["camp_saw", at, -12.0])
+			"revir": opts.append(["camp_cough", at, -12.0])
+			"depo", "su": opts.append(["camp_steps", at, -12.0])
+		if p["role"] == "talk" and not _listener(p).is_empty():
+			opts.append(["camp_talk", at, -12.0])
+	for i in opts.size():
+		var o: Array = opts[rng.randi() % opts.size()]
+		if o[0] != life_last:
+			life_last = o[0]
+			game.sfx.play_at(o[0], o[1], 0.0, o[2], 0.05, 3000)
+			return
 
 
 ## Deneme kipi: engel içinde yürüyen ya da birbirine giren kişileri bildirir.
@@ -1101,7 +1136,7 @@ func _work(p: Dictionary, delta: float) -> void:
 				if f == 4 and p["last_f"] != int(meta["hammer"]) + 4:
 					var hp: Vector2 = iso.screen(hand, p["z"] + 34.0)
 					fx.sparks(hp, v.z_index + 2, 0.25)
-					game.sfx.play_at("camp_hammer", hp, 0.0, -29.0, 0.08, 120)
+					game.sfx.play_at("camp_hammer", hp, 0.0, -12.0, 0.05, 120)
 				_set_frame(p, int(meta["hammer"]) + f)
 		"weld":
 			var on := fmod(p["ph"], 5.2) < 3.4
@@ -1110,7 +1145,7 @@ func _work(p: Dictionary, delta: float) -> void:
 				var wp_: Vector2 = iso.screen(hand + (p["face"] as Vector2) * 4.0, p["z"] + 26.0)
 				_arc(wp_, v.z_index + 2, delta, 0.85)
 				if rng.randf() < delta * 0.7:
-					game.sfx.play_at("camp_weld", wp_, 0.0, -28.0, 0.1, 700)
+					game.sfx.play_at("camp_weld", wp_, 0.0, -13.0, 0.08, 2600)
 		"wrench":
 			var n := int(meta["wrench_n"])
 			if fmod(p["ph"], 7.0) > 5.2:
@@ -1118,7 +1153,7 @@ func _work(p: Dictionary, delta: float) -> void:
 			else:
 				_set_frame(p, int(meta["wrench"]) + int(fmod(p["ph"], 1.3) / 1.3 * n))
 				if rng.randf() < delta * 0.16 and p["place"] in ["tren", "atolye"]:
-					game.sfx.play_at("camp_wrench", v.position, 0.0, -31.0, 0.12, 900)
+					game.sfx.play_at("camp_wrench", v.position, 0.0, -11.0, 0.08, 1800)
 		"talk":
 			var n := int(meta["talk_n"])
 			var alone := _listener(p).is_empty()
@@ -1343,11 +1378,11 @@ func play_departure(done: Callable) -> void:
 	cocks.scale_amount_min = 0.7 * fx.SMOKE_K
 	cocks.scale_amount_max = 1.3 * fx.SMOKE_K
 	cocks.emitting = false
-	game.sfx.weather("train_idle", -17.0)
+	game.sfx.weather("train_idle", -12.0)
 	var tw := create_tween()
 	tw.tween_interval(6.2)
 	tw.tween_callback(func():
-		game.sfx.play("horn", -3.0)
+		game.sfx.play("horn", -4.0)
 		cocks.emitting = true)
 	tw.tween_interval(1.7)
 	tw.tween_callback(func():

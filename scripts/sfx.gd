@@ -1,4 +1,4 @@
-## Ses motoru. Sesler tools/gen_sfx.py ile çevrimdışı sentezlenir (assets/sfx): her sesin birkaç çeşidi vardır,
+## Ses motoru. Silahlar gerçek kayıttan (tools/gen_guns_real.py), öbür efektler tools/gen_sfx_real.py ile kurulur (assets/sfx): her sesin birkaç çeşidi vardır,
 ## art arda aynısı çalmaz. Dünyadaki sesler (zombi, kovan, sekme) konumlarına göre sağa/sola dağılır ve uzaklıkla
 ## kısılır. Ortam döngüsü (gece/gündüz), hava döngüsü (yağmur, fırtına) ve üç katmanlı müzik (drone, nabız,
 ## gerilim) aynı anda başlar; katmanlar gecenin gerginliğine göre yumuşakça açılıp kapanır.
@@ -118,6 +118,14 @@ func _gate(n: String, ms: int) -> bool:
 	return true
 
 
+## Biri konuşurken silahlar biraz geri çekilir: söz anlaşılsın.
+const LOUD := ["rifle", "rifle2", "smg", "mg", "shotgun", "sniper", "explosion", "explosion_small", "thump", "mortar", "flame"]
+
+
+func _duck(n: String) -> float:
+	return 6.0 if vox != null and vox.playing and n in LOUD else 0.0
+
+
 ## Merkezde (kahramanın kulağında) çalan ses.
 func play(n: String, db := 0.0, pitch_var := 0.0, gap_ms := 28) -> void:
 	if muted or not streams.has(n) or not _gate(n, gap_ms):
@@ -125,7 +133,7 @@ func play(n: String, db := 0.0, pitch_var := 0.0, gap_ms := 28) -> void:
 	var p := players[next]
 	next = (next + 1) % players.size()
 	p.stream = _pick(n)
-	p.volume_db = db
+	p.volume_db = db - _duck(n)
 	p.pitch_scale = 1.0 + rng.randf_range(-pitch_var, pitch_var)
 	p.play()
 
@@ -159,7 +167,7 @@ func play_at(n: String, gpos: Vector2, dist_m: float, db := 0.0, pitch_var := 0.
 	next2 = (next2 + 1) % players2d.size()
 	p.stream = _pick(n)
 	p.global_position = gpos
-	p.volume_db = db - drop
+	p.volume_db = db - drop - _duck(n)
 	p.pitch_scale = 1.0 + rng.randf_range(-pitch_var, pitch_var)
 	p.play()
 

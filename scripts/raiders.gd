@@ -451,7 +451,7 @@ func _shot(z, q: Dictionary, c: Dictionary) -> void:
 		tp = f.iso.screen(at, h)
 	var dir := (tp - mp).normalized()
 	f.fx.muzzle(mp, dir, zi, c["snd"] == "mg", false)
-	f._snd(c["snd"], z.pos, 0.0, -11.0, 0.08, 24)
+	f._snd(c["snd"], z.pos, 0.0, -15.0, 0.08, 24)
 	f.fx.tracer(mp, tp, zi, Color(1.0, 0.72, 0.42, 0.9), 1.0, 0.6)
 	if who != null:
 		if f.rng.randf() < 0.42 * (0.55 if who.is_hero else 1.0):

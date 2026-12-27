@@ -355,7 +355,7 @@ func run_over(r: Dictionary, rank: int, best: int) -> void:
 			game.to_title())
 	bh.add_child(m)
 	v.add_child(bh)
-	game.sfx.play("whistle" if top else "power_down", -8.0)
+	game.sfx.play("train_whistle" if top else "power_down", -8.0)
 
 
 func _stat(icon: String, name: String, val: String) -> Control:

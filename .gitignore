@@ -9,3 +9,11 @@ tools/blender/tex
 # gizli anahtarlar: asla depoya girmez
 .env
 .env.*
+
+# Play dosyaları ve yükleme anahtarı: asla depoya girmez
+*.aab
+*.p12
+*.jks
+*.keystore
+*.pepk
+*parola*.txt
