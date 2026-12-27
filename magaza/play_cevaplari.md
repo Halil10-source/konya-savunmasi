@@ -24,7 +24,7 @@ Cevaplar oyunun bugünkü koduna göre hazırlandı. **SOR** yazanlar oyunun sah
 ## Uygulama içeriği
 | Bölüm | Cevap |
 |---|---|
-| Gizlilik politikası | `gizlilik.html` metninin yayımlandığı adres (aşağıya bakın) |
+| Gizlilik politikası | https://docs.google.com/document/d/1Mu0RIzfTnI_9sntCHZQYDUkc2Fi1s-b1tVigCKPS4is/preview |
 | Uygulama erişimi | Bütün işlevler özel erişim olmadan kullanılabilir; giriş ya da hesap yok |
 | Reklamlar | **Hayır, reklam içermiyor.** AdMob sürümü yüklenmeden önce “Evet” yapılır. |
 | Reklam kimliği | Hayır, kullanmıyor. AdMob ile “Evet – reklamcılık” olur. |
@@ -70,10 +70,11 @@ Kategori: **Oyun**. E-posta: oyunun sahibi yazar.
 Beklenen sonuç yüksek yaş sınırıdır (PEGI 16–18, ESRB Mature gibi); kesin sonucu anket verir.
 
 ## Gizlilik politikasının adresi
-1. **Öneri: Google Sites.** Oyunun sahibinin Google hesabıyla ücretsiz bir sayfa açılır, `gizlilik.html` içindeki metin yapıştırılır, “Herkes” görebilir yapılıp yayımlanır. Depodan bağımsız olduğu için depo gizliye alınsa da bozulmaz.
-2. GitHub Pages: sayfa hazır olduğundan hızlıdır, ama depo herkese açık kalmak zorundadır ve adreste GitHub kullanıcı adı görünür.
+https://docs.google.com/document/d/1Mu0RIzfTnI_9sntCHZQYDUkc2Fi1s-b1tVigCKPS4is/preview
 
-**SOR:** Oyunun deposu şu an herkese açık. Kod, çizimler ve sesler indirilebilir. Oyun para kazanacağı için yayından önce gizliye alınması önerilir.
+Google Dokümanlar sayfası: bağlantıyı bilen herkes okuyabilir, kimse değiştiremez. Metin `gizlilik.html` ile aynıdır. AdMob sürümünden önce ikisi birlikte güncellenir.
+
+**Depo:** Yayından önce gizliye alınır (GitHub → Settings → General → Danger Zone → Change repository visibility).
 
 ## Yayın kanalı
 Kapalı test. 13 Kasım 2023’ten sonra açılan kişisel hesaplarda üretime başvurmak için en az 12 testçinin 14 gün kesintisiz katılması gerekir. Testçi listesini oyunun sahibi kurar.
