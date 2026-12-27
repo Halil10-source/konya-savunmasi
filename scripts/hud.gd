@@ -388,7 +388,7 @@ func _build_top() -> void:
 
 func set_top(phase: String) -> void:
 	lbl_phase.text = phase
-	top_phase_icon.texture = _tex("res://assets/ui/i_%s.png" % ("inf" if game.endless.on() else ("moon" if phase.begins_with("GECE") or phase.begins_with("SON") else "sun")))
+	top_phase_icon.texture = _tex("res://assets/ui/i_%s.png" % ("inf" if game.endless.on() else "train" if phase.begins_with("YOL") else ("moon" if phase.begins_with("GECE") or phase.begins_with("SON") else "sun")))
 	lbl_scrap.text = str(int(game.state["scrap"]))
 	lbl_parts.text = str(int(game.state.get("parts", 0)))
 	lbl_crew.text = "%d/%d" % [game.crew().size(), game.capacity()]

@@ -23,7 +23,7 @@ const RIDES := {
 		{"name": "BOĞAZ", "sub": "Raylar vadiye giriyor, tren yavaş. İki yandan atlayabilirler.", "biome": "bogaz", "night": 0.62, "moon": Vector3(0.40, 0.44, 0.56), "tint": Vector3(1.0, 0.84, 0.72), "wx": "rain", "hard": 12, "leap": [[19.0, 2], [36.0, 3], [53.0, 4]],
 			"waves": [[0.0, 8, {"runner": 0.8, "climber": 0.2}], [12.0, 13, {"runner": 0.7, "climber": 0.3}], [27.0, 16, {"runner": 0.7, "climber": 0.3}], [44.0, 20, {"runner": 0.7, "climber": 0.3}]],
 			"raid": [[8.0, "moto"], [9.5, "moto"], [22.0, "araba"], [38.0, "moto"], [39.0, "moto"], [50.0, "araba"]]},
-		{"name": "BOZKIR", "sub": "Son düzlük. Eskişehir'e az kaldı.", "biome": "bozkir", "night": 0.94, "moon": Vector3(0.30, 0.35, 0.49), "tint": Vector3(1, 1, 1), "wx": "clear", "hard": 14,
+		{"name": "BOZKIR", "sub": "Son düzlük. Eskişehir'e az kaldı.", "biome": "bozkir", "night": 0.94, "moon": Vector3(0.42, 0.48, 0.64), "tint": Vector3(1, 1, 1), "wx": "clear", "hard": 14,
 			"waves": [[0.0, 9, {"runner": 0.7, "climber": 0.3}], [12.0, 14, {"runner": 0.7, "climber": 0.3}], [27.0, 18, {"runner": 0.65, "climber": 0.35}], [44.0, 23, {"runner": 0.7, "climber": 0.3}]],
 			"raid": [[6.0, "moto"], [7.5, "moto"], [18.0, "araba"], [31.0, "dresin"], [42.0, "moto"], [44.0, "moto"], [55.0, "araba"]]},
 	],
