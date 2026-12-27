@@ -188,7 +188,7 @@ func difficulty_page() -> void:
 	first = 0
 	var st: Array = game.story.starts()
 	if st.size() > 1:
-		_choice("Nereden başlayalım?", st.map(func(i): return game.data.up(game.story.ROUTE[i]["place"])), 0, func(k): first = st[k])
+		_choice("Nereden başlayalım?", st.map(func(i): return game.story.start_name(i)), 0, func(k): first = st[k])
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
 	for i in game.data.DIFFS.size():

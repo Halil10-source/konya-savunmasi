@@ -844,11 +844,12 @@ func start_at(i: int, diff := 1) -> void:
 		c["weapon"] = KIT_GUNS[k]
 		c["xp"] = 60 + 30 * k
 		state["crew"].append(c)
-	state["at"] = maxi(0, i - 2)
+	var ride: bool = Story.ROUTE[i]["kind"] == "ride"
+	state["at"] = maxi(0, i - (1 if ride else 2))
 	state["road"] = true
 	set_difficulty(diff, false)
 	save()
-	hud.fade_through(Color(0, 0, 0), travel)
+	hud.fade_through(Color(0, 0, 0), travel if ride else func(): story.reach(i, _arrived.bind(i)))
 
 
 func continue_game() -> void:

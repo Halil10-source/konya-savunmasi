@@ -139,7 +139,14 @@ func ready(i: int) -> bool:
 
 ## Yeni oyunun başlayabileceği duraklar. Deneme sürümünde hazır olan her durak açık; mağaza sürümünde yalnız varılanlar.
 func starts() -> Array:
-	return range(ROUTE.size()).filter(func(i): return ROUTE[i]["kind"] == "stand" and ready(i) and (i == 0 or ALL_OPEN or int(game.prefs.d.get("reach", 0)) >= i))
+	return range(ROUTE.size()).filter(func(i):
+		var open: bool = ready(i) if ROUTE[i]["kind"] == "stand" else ready(i + 1) and game.Ride.ready(ROUTE[i]["id"])
+		return open and (i == 0 or ALL_OPEN or int(game.prefs.d.get("reach", 0)) >= i))
+
+
+## Başlangıç seçeneğinin yazısı: durak ya da iki durak arasındaki yol.
+func start_name(i: int) -> String:
+	return "YOL SAVAŞI" if ROUTE[i]["kind"] == "ride" else game.data.up(ROUTE[i]["place"])
 
 
 ## İki şehir arası: yolun kapağı, haritada ilerleyen tren, varılan şehrin kapağı. Perde kapalıyken çağrılır.
