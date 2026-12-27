@@ -2,7 +2,8 @@
 extends RefCounted
 
 var is_hero := false
-var perch := false      # binada sabit nişancı: zombiler ulaşamaz
+var perch := false      # yüksekte sabit nişancı: zombiler ulaşamaz
+var window := false     # yeri bir pencere: denizliğe dayanıp dışarı sarkar (Haydarpaşa)
 var sheet := "survivor1_rifle"
 var pos := Vector2.ZERO
 var z := 0.0

@@ -545,7 +545,7 @@ func enter_day() -> void:
 		if not hurt:
 			i += 1
 	var folk := ["civilian", "survivor1", "survivor3", "survivor2"]
-	var past := maxi(0, int(game.state["night"]) - 1)
+	var past: int = maxi(0, game.day_n() - 1)
 	var need := clampi(int(past * FOLK_NIGHT), 0, maxi(2, MIN_PEOPLE - cast.size()))
 	for k in need:
 		# küçük ekipte halk da işe koşulur ki tren başı ve atölye boş kalmasın
@@ -1044,13 +1044,18 @@ const LINES := {
 }
 
 
+## Yalnız Haydarpaşa'da söylenenler
+const HOME := ["Tren kalkınca ilk iş denizi göreceğim.", "Raylar Gebze'ye kadar sağlam mı acaba?"]
+
+
 ## O sabah gerçekten söylenebilecek sözler.
 func _lines(p: Dictionary, kind: String) -> Array:
 	var step := int(game.train()["step"])
-	var night := int(game.state["night"])
-	var out := []
+	var night: int = game.day_n()
+	var here: Dictionary = game.data.C.get("day", {})
+	var out: Array = (here.get(kind, []) as Array).duplicate()
 	for l: Array in LINES["yalniz" if people.size() < 2 else kind]:
-		if step < int(l[0]) or step > int(l[1]):
+		if step < int(l[0]) or step > int(l[1]) or (not here.is_empty() and (int(l[1]) < 23 or int(l[0]) > 1 or String(l[2]) in HOME)):
 			continue
 		if String(l[2]).ends_with("!") and _listener(p, 220.0).is_empty():      # emir ancak yanında biri varken
 			continue

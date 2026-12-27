@@ -78,7 +78,7 @@ def one(d):
     far = (flat > 0.3) & (ly < -335)
     lab, k = label(far); area = np.bincount(lab.ravel())
     flat = np.where(far & (area[lab] < 9000), 0, flat)
-    if J.get("perch"):                                           # nişancının odası
+    if J.get("perch") and not J.get("city"):                     # nişancının odası (öteki şehirlerde yeri açık havadadır)
         px, py, pz = J["perch"]["p"]
         flat = np.where((np.hypot(lx - px, ly - py) < 95) & (np.abs(h - pz) < 16), 0, flat)
     tram = [o["c"] for o in J["obstacles"] if o["kind"] == "circle" and abs(o["c"][1] + 268) < 6]
@@ -94,7 +94,8 @@ def one(d):
     # saçak altı: rüzgâr karı içeri savurur, sınır cetvelle çizilmiş gibi durmaz
     F *= flat * (1 - ss(0.30, 0.92, gaussian_filter(cov, 7) + 0.13 * hi + 0.12 * lo) * (0.35 + 0.65 * gaussian_filter(cov, 3)))
     # ateş varilinin çevresi ve kahramanla ekibin gezindiği yer erir, çiğnenir
-    for (gx, gy, z, rad, k) in [(-110, -14, 0, 62, 1.0)] + [(p["p"][0], p["p"][1], p["p"][2], 26, 0.55) for p in J["posts"]] + [(*J["hero"], 34, 0.7)] + [(*q["p"], 64, 0.9) for q in J["nests"]]:
+    fire = next((q["p"] for q in J["fx"] if q["kind"] == "fire"), (-110, -14))
+    for (gx, gy, z, rad, k) in [(fire[0], fire[1], 0, 62, 1.0)] + [(p["p"][0], p["p"][1], p["p"][2], 26, 0.55) for p in J["posts"]] + [(*J["hero"], 34, 0.7)] + [(*q["p"], 64, 0.9) for q in J["nests"]]:
         u0, v0 = [t for t in iso(gx, gy, rot)]
         dd = np.hypot(X - u0, V - v0) / rad
         F -= k * (1 - ss(0.55, 1.15, dd + 0.10 * hi)) * (np.abs(h - z) < 40)

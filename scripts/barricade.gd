@@ -158,9 +158,17 @@ func _apply_tier() -> void:
 		_set_frame(s["shd"], meta["tier_shadows"][tid()], "0_%d" % s["i"], Vector2(meta["anchor"][0], meta["anchor"][1]) * 0.5)
 
 
+var shown := ""                  # atlası yüklü kademe
+
+
 func tid() -> String:
 	var id: String = data.TIERS[tier]["id"]
 	return id if meta["tier_frames"].has(id) else "kum"      # atlası olmayan kademe kum torbasıyla görünür
+
+
+## Vuruş sesi: malzemenin kendi sesi yoksa ona en yakını (city.gd "snd").
+func snd_id() -> String:
+	return data.TIERS[tier].get("snd", data.TIERS[tier]["id"])
 
 
 ## Kareyi uygula: sıkıştırılmış atlasta her kare kırpılmıştır, [x, y, w, h, ox, oy] -> kaydırma çapaya eklenir.
@@ -171,10 +179,10 @@ func _set_frame(spr: Sprite2D, frames: Dictionary, name: String, anchor := Vecto
 
 
 func set_state(p_tier: int, p_wire: int, hps: Array = [], wire_hps: Array = []) -> void:
-	var fresh := p_tier != tier
 	tier = p_tier
 	wire_level = p_wire
-	if fresh:
+	if shown != tid():      # kademe ya da şehir değişti
+		shown = tid()
 		_apply_tier()
 	sweep()
 	gate_k = 0.0

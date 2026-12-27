@@ -77,7 +77,7 @@ def webp(img, p, lossy):
 MAPS = (("day", True), ("night", True), ("depth", False), ("ground", False))
 
 
-def light(st, im, j):
+def light(st, im, j, src=None, drum=CF.DRUM):
     """Karakterlerin gece ışığı (light.bin, dörtte bir boy): gece ışıkları altındaki gri boş zemin (light.png), güneş altındaki
     aynı kartın rengine bölünür; kök(oran / 1.6) olarak yazılır. Kartın gündüz rengi caddenin gölgesiz yerinden ölçülür:
     gece/gündüz oranı ile kartın oranı orada birebir aynıdır. Oran renklidir: ateşin yanı turuncu, projektörün altı beyaz."""
@@ -86,7 +86,7 @@ def light(st, im, j):
     small = lambda a: np.stack([np.asarray(Image.fromarray(a[:ROWS, :, c].astype(np.float32)).resize((w, h), Image.BOX)) for c in range(3)], -1)
     yer = (np.abs(dec(im["depth"]) - dec(im["ground"])) <= DEPTH_EPS)[..., None].astype(np.float32)
     bl = lambda a, s: ndi.gaussian_filter(a, (s, s, 0))
-    q = np.asarray(Image.open(os.path.join(FR, "s%d" % st, "light.png")).convert("RGB"), np.float32)[:h, :w] / 255.0
+    q = np.asarray(Image.open(os.path.join(src or os.path.join(FR, "s%d" % st), "light.png")).convert("RGB"), np.float32)[:h, :w] / 255.0
     k = small(np.repeat(yer, 3, -1))
     ref = bl(small(im["night"] / 255.0 * yer), 5) / np.maximum(bl(small(im["day"] / 255.0 * yer), 5), 1e-3)
     ok = np.zeros((h, w), bool); ok[150:300, 330:640] = True      # cadde
@@ -101,7 +101,7 @@ def light(st, im, j):
         out = bl(q * ka, s) / np.maximum(kk, 1e-3) / kart * t + out * (1 - t)
     # varilin alevi (compose_front.lantern ile haritaya eklenen sıcak ışık) karakterlere de vurur
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) * 4
-    u, v, r, g = CF.DRUM
+    u, v, r, g = drum
     f = np.clip(1 - np.hypot((xx / SCALE + SX0 - u) / r, (yy / SCALE + SY0 - v) / (r * 0.66)), 0, 1) ** 1.4 * g
     out += f[..., None] * np.array([1.0, 0.74, 0.44], np.float32)
     # merdiven: basamağın kendi yüzü loştur, üstündeki adam ise iki uçtaki lambadan ve ateşten ışık alır

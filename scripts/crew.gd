@@ -55,7 +55,7 @@ func begin(d) -> void:
 
 ## Siperin yüksekliği duruşu belirler: korkuluk ve sağlam duvar göğüs hizasındadır, tüfek üstüne dayanır; duvar ufalanınca adam çöker.
 func _cover(d) -> void:
-	var kind := ""
+	var kind := "high" if d.perch else ""
 	d.wall = false
 	if d.post_i >= 0:
 		var ps: Dictionary = f.L["posts"][d.post_i]
@@ -72,7 +72,7 @@ func _go(d, st: String, dur := 0.0) -> void:
 
 ## Ateş edebilir mi? (yalnız siperden kalkmış, nişan almış)
 func exposed(d) -> bool:
-	return d.perch or d.is_hero or d.st == "aim"
+	return d.window or d.is_hero or d.st == "aim"
 
 
 func _clip(d, n: String) -> String:
@@ -81,7 +81,7 @@ func _clip(d, n: String) -> String:
 
 func shot(d) -> void:
 	d.fire_t = 0.0
-	if d.perch and d.view.has("perch_fire"):
+	if d.window and d.view.has("perch_fire"):
 		d.view.pose("perch_fire", 0.0, _deg(d), 0.03)
 	else:
 		d.view.pose(_clip(d, "fire"), 0.0, _deg(d), 0.03)
@@ -92,7 +92,7 @@ func _deg(d) -> float:
 
 
 func muzzle(d) -> Variant:
-	return d.view.point_at("mz", "perch_fire" if d.perch and d.view.has("perch_fire") else _clip(d, "fire"), 0, _deg(d))
+	return d.view.point_at("mz", "perch_fire" if d.window and d.view.has("perch_fire") else _clip(d, "fire"), 0, _deg(d))
 
 
 ## Atış klibinin kesirli karesi; -1: bitti. İlk dört kare tepme, sonrası pompa/sürgü çekişi.
@@ -124,7 +124,7 @@ func update(d, dt: float) -> void:
 	d.view.tick(dt)
 	if d.is_hero:
 		_hero(d, dt)
-	elif d.perch:
+	elif d.window:
 		_perch(d, dt)
 	else:
 		_man(d, dt)
@@ -160,7 +160,7 @@ func _sight(d, dt: float) -> void:
 			va = clampf(angle_difference(d.ang, f.iso.ground(s).angle()), -0.45, 0.45)
 	d.va = move_toward(d.va, va, dt * 2.6)
 	v.aim_k = move_toward(v.aim_k, 1.0 if on else 0.0, dt * 7.0)
-	if not d.perch:
+	if not d.window:
 		v.aim_k = minf(v.aim_k, d.up * d.up)      # doğrulurken tüfek hizaya yavaş yavaş girer
 
 

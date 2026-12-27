@@ -3,34 +3,36 @@
 ## açılıp iki kanallı (RG8) dokuya çevrilir; shader'lar 16 bitlik değeri bu iki kanaldan okur. light: karakterlerin gece ışığı.
 extends RefCounted
 
-const DIR := "res://assets/scenes/front/"
+static var dir := "res://assets/scenes/front/"      # bulunulan şehrin haritası (city.gd "front")
 const RAW := ["depth", "ground", "light"]
 const BIN := ["depth", "ground", "snow", "wet", "light"]      # içe aktarılmadan okunanlar
 const TEX := ["day", "night"]
 
 var _k := 0
+var _dir := ""
 var _job := -1
 var _out: Array = [null, null, null]
 
 
 static func exists(k: int) -> bool:
-	return FileAccess.file_exists(DIR + "s%d/depth.bin" % k)
+	return FileAccess.file_exists(dir + "s%d/depth.bin" % k)
 
 
 static func path(k: int, map: String) -> String:
-	return DIR + "s%d/%s.%s" % [k, map, "bin" if BIN.has(map) else "webp"]
+	return dir + "s%d/%s.%s" % [k, map, "bin" if BIN.has(map) else "webp"]
 
 
 ## Dokuları arka planda hazırlamaya başlar.
 func start(k: int, urgent := false) -> void:
 	_k = k
+	_dir = dir
 	for m in TEX:
 		ResourceLoader.load_threaded_request(path(k, m))
 	_job = WorkerThreadPool.add_group_task(_one, RAW.size(), -1, urgent, "cephe haritası")
 
 
 func is_for(k: int) -> bool:
-	return _k == k
+	return _k == k and _dir == dir
 
 
 func ready() -> bool:

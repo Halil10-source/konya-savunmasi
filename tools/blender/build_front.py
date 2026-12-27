@@ -20,6 +20,7 @@ ap.add_argument("--scale", type=float, default=2.0)
 ap.add_argument("--samples", type=int, default=64)
 ap.add_argument("--only", default="day,dusk,night,depth")
 ap.add_argument("--stage", type=int, default=0, help="garın onarım kademesi 0..3")
+ap.add_argument("--parts", type=int, default=0, help="gündüz ve gece yan yana N dilimde çizilir; bitmiş dilim atlanır (yarıda kesilen çizim sürer)")
 ap.add_argument("--crop", default="", help="deneme: u0,v0,u1,v1 oyun pikseli")
 ap.add_argument("--city", default="", help="başka durak: eskisehir (boş: Haydarpaşa)")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
@@ -343,6 +344,32 @@ def set_night():
         ob.data.energy *= k
 
 
+def strips(mode, n):
+    """Haritayı n dilim hâlinde çizer ve birleştirir; diskte duran dilim yeniden çizilmez."""
+    from PIL import Image
+    w = (SX1 - SX0) // n
+    H, W = int(round((SY1 - SY0) * args.scale)), int(round((SX1 - SX0) * args.scale))
+    full = np.zeros((H, W, 3), np.float32); wt = np.zeros((1, W, 1), np.float32)
+    for k in range(n):
+        p = os.path.join(args.out, "%s_p%d.png" % (mode, k))
+        a, b = max(SX0, SX0 + k * w - 10), min(SX1, SX0 + (k + 1) * w + 10 if k < n - 1 else SX1)
+        if not os.path.exists(p):
+            bpy.data.objects.remove(sc.camera)
+            setup_camera(a, SY0, float(b - a), float(SY1 - SY0), args.scale)
+            render(p[:-4] + "_yarim.png", args.samples)
+            os.replace(p[:-4] + "_yarim.png", p)
+        im = np.asarray(Image.open(p).convert("RGB")).astype(np.float32)[:H]
+        x = int(round((a - SX0) * args.scale)); im = im[:, :W - x]; mm = im.shape[1]
+        ram = np.ones(mm, np.float32); r = np.clip((np.arange(mm) - 8.5) / 18.0 + 0.5, 0.0, 1.0)
+        if a > SX0: ram = np.minimum(ram, r)
+        if b < SX1: ram = np.minimum(ram, r[::-1])
+        ram = ram[None, :, None] + 1e-4
+        full[:im.shape[0], x:x + mm] += im * ram; wt[:, x:x + mm] += ram
+    Image.fromarray(np.clip(full / wt + 0.5, 0, 255).astype(np.uint8)).save(os.path.join(args.out, mode + ".png"))
+    bpy.data.objects.remove(sc.camera)
+    setup_camera(SX0, SY0, float(SX1 - SX0), float(SY1 - SY0), args.scale)
+
+
 # kadraj: oyun görünümü (FRONT_VIEW) ve geniş/yüksek ekran payı; sahne her yönden taşar
 SX0, SX1, SY0, SY1 = -480, 960, -400, 376
 info = setup_camera(SX0, SY0, float(SX1 - SX0), float(SY1 - SY0), args.scale)
@@ -373,6 +400,8 @@ for mode, fn in (("day", set_day), ("dusk", set_dusk), ("night", set_night)):
             bpy.data.objects.remove(sc.camera)
             setup_camera(c[0], c[1], float(c[2] - c[0]), float(c[3] - c[1]), args.scale)
             render(os.path.join(args.out, "%s_c%d.png" % (mode, k)), args.samples)
+    elif args.parts:
+        strips(mode, args.parts)
     else:
         render(os.path.join(args.out, mode + ".png"), args.samples)
 if "light" in only:

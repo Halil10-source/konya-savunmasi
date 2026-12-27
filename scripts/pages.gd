@@ -78,7 +78,7 @@ func crew(strip: HBoxContainer, body: VBoxContainer) -> void:
 	var D = game.data
 	var cr: Array = game.crew()
 	if cr.is_empty():
-		body.add_child(hud._info_line("bed", "Ekipte kimse yok. Işığımızı gören sağ kalanlar gece gara koşar; geçide varan ekibe katılır."))
+		body.add_child(hud._info_line("bed", game.data.say("Ekipte kimse yok. Işığımızı gören sağ kalanlar gece gara koşar; geçide varan ekibe katılır.")))
 		return
 	var sel: Dictionary = cr[0]
 	for c in cr:

@@ -146,6 +146,18 @@ func _send(man, down: bool) -> bool:
 
 func _route(d, tp: Vector2, tz: float) -> Array:
 	var r: Array = []
+	if f.on_wagon(d.pos) != f.on_wagon(tp):      # rampa ile savaş vagonu arasında köprüden geçilir
+		var v: Array = f.g_via
+		if f.on_wagon(tp):
+			if d.post_z < 1.0 and d.pos.x > f.g_xs:
+				r.append_array([Vector2(d.pos.x - f.m(0.72), d.pos.y), Vector2(f.L["stair_x"] + f.m(0.25), f.stair_mid()), Vector2(f.L["terrace_x"] - f.m(0.6), f.stair_mid())])
+			r.append_array([f.aisle(-1.0), v[0], v[1], tp])
+		else:
+			r.append_array([v[1], v[0]])
+			if tz < 1.0:
+				r.append_array([f.aisle(-1.0), Vector2(f.L["terrace_x"] - f.m(0.6), f.stair_mid()), Vector2(f.L["stair_x"] + f.m(0.25), f.stair_mid())])
+			r.append(tp)
+		return r
 	var bx: float = d.pos.x - f.m(0.72)
 	if absf(d.post_z - tz) < 20.0:
 		if absf(d.pos.y - tp.y) > f.m(0.8):
@@ -299,7 +311,7 @@ func victory() -> void:
 		var key := "buruk" if lost != "" and k == 0 else "zafer"
 		f.talk.later(0.5 + k * 1.15, func(): f.talk.say(d, key, true, lost))
 	if rng.randf() < 0.35:
-		f.talk.later(1.6, func(): f.talk.radio(f.talk.Radio.pick(f.talk.Radio.MORNING, rng)))
+		f.talk.later(1.6, func(): f.talk.radio(f.talk.Radio.pick(f.talk.own("morning", f.talk.Radio.MORNING), rng)))
 
 
 ## Sahne bitti mi?

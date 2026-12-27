@@ -218,9 +218,17 @@ func setup(p_game) -> void:
 	add_child(laser)
 	beams = Beams.new()
 	add_child(beams)
-	beams.setup(iso, L)
+	beams.setup(iso, data.C["beams"])
 	_setup_weather()
 	rebuild_fx()
+
+
+## Şehir değişti: yerleşim, ışıldak huzmeleri ve siper hattı yeni haritaya göre kurulur (perde kapalıyken).
+func relayout() -> void:
+	L = game.front_layout
+	_cache_layout()
+	map_spr.scale = Vector2.ONE / iso.img_scale
+	beams.setup(iso, data.C["beams"])
 
 
 ## Haritadaki sürekli ışıklar ve ateşler (gar onarıldıkça sayısı ve yeri değişir).
@@ -279,6 +287,10 @@ var g_by1 := 0.0
 var g_quay := 0.0
 var g_facade := 0.0
 var g_obs := PackedVector3Array()      # engeller: x, y, yarıçap
+var g_decks: Array[Rect2] = []      # yüksek döşemeler (0 vagon, 1 köprü, 2 kule), yükseklikleri g_dz
+var g_dz: Array[float] = []
+var g_via: Array[Vector2] = []      # rampadan vagona geçiş
+var g_ty := -INF                    # rampanın kuzey kenarı
 
 
 ## Açılış ekranında arkada boş bir gar önü değil, oyuncunun kaydındaki siper durur (kayıt yoksa ilk günkü hurda siper).
@@ -304,12 +316,40 @@ func _cache_layout() -> void:
 	g_quay = float(L["quay_x"]) - m(0.2)
 	g_facade = float(L["facade_x"]) + m(0.5)
 	g_obs.clear()
+	g_dz.clear()
 	for o in L["obstacles"]:
 		if o["kind"] == "circle":
 			g_obs.append(Vector3(o["c"][0], o["c"][1], o["r"]))
+	# yüksek döşemeler (Eskişehir): savaş vagonu, ona geçilen köprü, kömür kulesi
+	g_decks.clear()
+	g_via.clear()
+	g_ty = -INF
+	for k in L.get("decks", []):
+		g_decks.append(Rect2(k[0], k[2], k[1] - k[0], k[3] - k[2]))
+		g_dz.append(float(k[4]))
+	g_dz.resize(g_decks.size())
+	if g_decks.size() > 2:
+		g_ty = g_decks[1].end.y      # rampanın kuzey kenarı: ötesi ray
+		for ps in L["posts"]:
+			for v in ps.get("via", []):
+				g_via.append(Vector2(v[0], v[1]))
+
+
+## Kapıdan siperlere giden yolun dönemeci: teras boyunca iç yol.
+func aisle(y: float) -> Vector2:
+	var a: Array = data.C.get("aisle", [])
+	return Vector2(hero.post.x - m(0.9), signf(y) * m(0.9)) if a.is_empty() else Vector2(a[0], a[1])
+
+
+## Savaş vagonunun döşemesinde mi? (oraya köprüden geçilir: g_via)
+func on_wagon(p: Vector2) -> bool:
+	return not g_via.is_empty() and g_decks[0].has_point(p)
 
 
 func height_at(p: Vector2) -> float:
+	for i in g_decks.size():
+		if g_decks[i].has_point(p):
+			return g_dz[i]
 	if p.x <= g_xt:
 		return g_zt
 	if p.x < g_xs:
@@ -458,7 +498,7 @@ func _prepare_sheets(crew_names: Array) -> void:
 		if k == "boss":                    # gecenin devleri belli bir sırayla gelir (data.gd)
 			var bs: Array = data.bosses_endless(night_n) if game.endless.on() else data.bosses_of(night_n)
 			if game.state.get("final", false):
-				bs = data.FINAL_BOSS
+				bs = data.final_boss()
 			elif special.boss_sheet() != "":
 				bs = [special.boss_sheet()]
 			boss_list = bs.duplicate()
@@ -586,7 +626,8 @@ func sweep() -> void:
 
 func start_night(n: int) -> void:
 	night_n = n
-	hard_n = game.endless.hard(n) if game.endless.on() else n
+	var last: bool = game.state.get("final", false)
+	hard_n = game.endless.hard(n) if game.endless.on() else data.hard(n, last)
 	_cache_layout()
 	apply_globals()
 	t = 0.0
@@ -594,7 +635,7 @@ func start_night(n: int) -> void:
 	ending = false
 	gameover_t = -1.0
 	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0, "head": 0, "boom": 0, "burn": 0, "hero": 0, "wall": 100, "combo": 0, "points": 0, "multi": 0, "giants": []}
-	goal = data.goal_of(n, game.lv)
+	goal = data.goal_of(event_n(), game.lv)
 	goal_done = false
 	combo = 0
 	best_combo = 0
@@ -605,14 +646,14 @@ func start_night(n: int) -> void:
 	var wk: String = OS.get_environment("ST_WX")
 	aim_settle = 0.0
 	settle_target = null
-	plan = Events.scale_plan(game.endless.plan(n, rng) if game.endless.on() else data.night_plan(n, rng), Events.mod(game, "count"), rng)
-	if game.state.get("final", false):
+	plan = Events.scale_plan(game.endless.plan(n, rng) if game.endless.on() else data.night_plan(n, rng, {"final": last}), Events.mod(game, "count"), rng)
+	if last:
 		plan = plan.filter(func(e): return e[0] != "boss")      # son gece: üç bölge devi arka arkaya
 		var tl: float = plan[-1][1]
-		for i in data.FINAL_BOSS.size():
+		for i in data.final_boss().size():
 			plan.append(["boss", tl + 2.0 + 9.0 * i])
 	plan = special.plan(n, plan)
-	set_weather(wk if wk != "" else special.weather(data.weather_of(n + int(game.state.get("sky", 0)) if n > 1 else 1, game.state.get("final", false))))
+	set_weather(wk if wk != "" else special.weather(data.weather_of(n + int(game.state.get("sky", 0)) if n > 1 else 1, last)))
 	plan_i = 0
 	total_enemies = plan.size() + special.pending()
 	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can, "brute,soldier" = sırayla)
@@ -718,9 +759,9 @@ func _man(c: Dictionary, i: int) -> Defender:
 	d.max_hp = d.ws["hp"]
 	d.hp = d.max_hp
 	d.dmg = d.ws["dmg"]
-	d.acc = d.ws["acc"] * (1.1 if lvl("gar") >= 3 else 1.0) * Events.mod(game, "acc")
+	d.acc = d.ws["acc"] * (1.1 if game.fort_k() >= 3 else 1.0) * Events.mod(game, "acc")
 	d.rate = d.ws["rate"]
-	d.rng_px = m(d.ws["range"] + (2.0 if lvl("gar") >= 3 else 0.0)) * (0.72 if weather == "fog" else 1.0)
+	d.rng_px = m(d.ws["range"] + (2.0 if game.fort_k() >= 3 else 0.0)) * (0.72 if weather == "fog" else 1.0)
 	d.ammo = int(d.ws["mag"])
 	if i >= 0:
 		_set_post(d, i)
@@ -736,8 +777,10 @@ func _set_post(d, i: int) -> void:
 
 ## Nişancı pencerede: haritadaki açıklığın çizgileri (sol pervaz, eğimli denizlik); tüfek torbanın üstünden uzanır.
 func _seat_perch(d) -> void:
-	d.post_z = L["perch"]["p"][2]
-	d.post = iso.ground(Vector2(-288.0, -162.0), d.post_z)      # haritadaki pencere açıklığının ortası (ekran)
+	var pc: Array = L["perch"]["p"]
+	var out: bool = data.C.has("foot")      # açık havada, torbaların ardında (kömür kulesi): pencere çizgisi yok
+	d.post_z = pc[2]
+	d.post = Vector2(pc[0], pc[1]) if out else iso.ground(Vector2(-288.0, -162.0), d.post_z)      # haritadaki pencere açıklığının ortası (ekran)
 	d.max_hp = 999.0
 	d.hp = d.max_hp
 	d.rate = d.ws["rate"] * 0.8
@@ -746,10 +789,23 @@ func _seat_perch(d) -> void:
 	d.z = d.post_z
 	d.path = []
 	d.view.param("min_light", 0.62)
-	d.view.param("sill", Vector4(-307.8, -178.8, -0.407, -287.0))
-	d.view.set_shadow(false)
+	d.window = not out
+	if not out:
+		d.view.param("sill", Vector4(-307.8, -178.8, -0.407, -287.0))
+	d.view.set_shadow(out)
 	d.view.set_fade(1.0)
 	d.view.visible = false
+
+
+## Nişancının yerine çıkarken gözden kaybolduğu nokta: gar kapısı ya da kulenin merdiven dibi.
+func perch_door() -> Vector2:
+	var a: Array = data.C.get("foot", L["door"])
+	return Vector2(a[0], a[1])
+
+
+## Olayların ve ödüllerin büyüklüğü: sonsuz savunmada dalga, şehirlerde gecenin zorluğu.
+func event_n() -> int:
+	return night_n if game.endless.on() else hard_n
 
 
 ## Sokaktan koşan (special.gd): sahada giysisi ve silahıyla görünür, henüz savunmacı değildir.
@@ -780,7 +836,7 @@ func join(d, from: Vector2) -> void:
 	var up := [Vector2(L["stair_x"] + m(0.4), sm), Vector2(L["terrace_x"] - m(0.35), sm)]
 	d.path = []
 	if d.perch:
-		d.path = up + [Vector2(L["door"][0], L["door"][1])]
+		d.path = up + [perch_door()]
 	else:
 		var used := {}
 		for o in defenders:
@@ -791,7 +847,9 @@ func join(d, from: Vector2) -> void:
 			i += 1
 		_set_post(d, i)
 		if d.post_z >= 1.0:
-			d.path = up + [Vector2(hero.post.x - m(0.9), signf(d.post.y) * m(0.9))]
+			d.path = up + ([] if g_ty > -INF and d.post.y > sm else [aisle(d.post.y)])
+			if on_wagon(d.post):
+				d.path += g_via
 		else:
 			d.path = [Vector2(d.post.x - m(0.45), clampf(d.post.y, -m(1.2), m(1.2))), Vector2(d.post.x - m(0.45), d.post.y)]
 		d.path.append(d.post)
@@ -804,8 +862,12 @@ func _spawn_defender(d, delay: float) -> void:
 	d.z = height_at(d.pos)
 	d.path = []
 	if d.post_z >= 1.0 and not d.is_hero:
-		d.path.append(Vector2(hero.post.x - m(0.9), signf(d.post.y) * m(0.9)))
+		d.path.append(aisle(d.post.y))
+		if on_wagon(d.post):
+			d.path += g_via
 	if d.post_z < 1.0:
+		if g_ty > -INF:
+			d.path.append(aisle(0.0))
 		# dar merdivenden tek sıra inilir, sonra siper hattı boyunca mevziye
 		var sm := stair_mid()
 		d.path.append(Vector2(L["terrace_x"] - m(0.6), sm))
@@ -1142,18 +1204,14 @@ func clear_weather() -> void:
 	set_weather("clear")
 
 
-## Sisi içinden aydınlatan ışıklar (kule ışıldağı, caddedeki ışık havuzu, teras lambası, ateş varili): yerleri ekrana göre.
-const FOG_LAMPS := [[Vector2(-60, -262), 0.20, 0.34, Color(1.0, 0.86, 0.62)], [Vector2(330, 0), 0.52, 0.17, Color(0.94, 0.93, 0.86)],
-	[Vector2(-262, -40), 0.16, 0.22, Color(0.9, 0.93, 1.0)], [Vector2(-98, -40), 0.17, 0.26, Color(1.0, 0.55, 0.22)]]
-
-
+## Sisi içinden aydınlatan ışıklar (kule ışıldağı, caddedeki ışık havuzu, teras lambası, ateş varili): yerleri ekrana göre, city.gd "fog_lamps".
 func _fog_lamps() -> void:
 	var fm := game.fog.material as ShaderMaterial
 	var sz := get_viewport_rect().size
 	var xf := get_viewport_transform() * global_transform
 	var v: Array[Vector4] = []
 	var c: Array[Color] = []
-	for q in FOG_LAMPS:
+	for q in data.C["fog_lamps"]:
 		var p: Vector2 = xf * (q[0] as Vector2)
 		v.append(Vector4(p.x / sz.x, p.y / sz.y, float(q[1]) * xf.get_scale().x * 594.0 / sz.y, q[2]))
 		c.append(q[3])
@@ -1464,7 +1522,7 @@ func _update_zombie(z, delta: float) -> void:
 					if z.kind == "boss":
 						fx.shake(3.0 if z.phase >= 2 else 1.5)
 						fx.dust(iso.screen(z.pos + Vector2(-m(0.6), 0), z.z), z.view.z_index + 2, Color(0.42, 0.38, 0.33), 1.4, 1.3)
-					_snd("impact_" + str(data.TIERS[bar.tier]["id"]), z.pos, z.z, -9.0, 0.15, 40)
+					_snd("impact_" + bar.snd_id(), z.pos, z.z, -9.0, 0.15, 40)
 				_separate(z)
 				_place(z)
 				return
@@ -1570,7 +1628,11 @@ func _path_to(z, tp: Vector2, tz: float) -> Vector2:
 	var xs: float = L["stair_x"]
 	var xt: float = L["terrace_x"]
 	var sm := stair_mid()
-	if tz > m(1.0) and z.pos.x > xt:
+	if not g_via.is_empty() and z.z > g_zt * 0.8 and tz > m(1.0) and on_wagon(z.pos) != on_wagon(tp):      # rampa ile vagon arası: köprüden
+		var a: Vector2 = g_via[0] if on_wagon(tp) else g_via[1]
+		var b: Vector2 = g_via[1] if on_wagon(tp) else g_via[0]
+		return b if absf(z.pos.x - a.x) < m(0.35) and (z.pos.y - a.y) * (b.y - a.y) > -m(8.0) else a
+	if tz > m(1.0) and z.pos.x > xt and not on_wagon(z.pos):
 		# merdivenin altına gel, hizalan, sonra çık
 		if z.z < m(0.15) and (z.pos.x > xs + m(0.5) or absf(z.pos.y - sm) > m(0.35)):
 			return Vector2(xs + m(0.35), sm)
@@ -1674,6 +1736,11 @@ func _constrain(z) -> void:
 	var r: float = z.r
 	p.y = clampf(p.y, g_by0 + r * 0.6, g_by1 - r * 0.6)
 	p.x = minf(p.x, g_quay)
+	if not g_decks.is_empty() and p.x < g_xs:
+		p = _decks(p, r, z.z > g_zt * 0.8)
+		if on_wagon(p) and z.z > g_zt * 0.8:
+			z.pos = p
+			return
 	if p.x < g_bx + 0.45 * PM + r * 0.5:      # siper hattı ve gerisi
 		if p.x > g_bx - 0.6 * PM and not bar.passable(p.y):
 			if z.state != "breach" and z.state != "attack" and z.state != "climb":
@@ -1692,6 +1759,26 @@ func _constrain(z) -> void:
 		if p.x < g_facade:
 			p.x = g_facade
 	z.pos = p
+
+
+## Yüksek döşemeler: yerdeki zombi vagonun ve kulenin içine giremez; rampadaki, vagona yalnız köprüden geçer ve kenardan düşmez.
+func _decks(p: Vector2, r: float, up: bool) -> Vector2:
+	var w := g_decks[0]
+	var br := g_decks[1]
+	for i in ([2] if up else [0, 2]):
+		var q: Rect2 = g_decks[i].grow(r)
+		if q.has_point(p):
+			var ey := q.end.y - p.y if i == 0 else p.y - q.position.y      # açık yanları: vagonun güneyi, kulenin kuzeyi
+			if q.end.x - p.x < ey:
+				p.x = q.end.x
+			else:
+				p.y = q.end.y if i == 0 else q.position.y
+	if up and p.y < g_ty:
+		if p.y > (w.end.y + br.end.y) * 0.5 and (p.x < br.position.x or p.x > br.end.x):
+			p.y = g_ty
+		elif p.x < br.position.x or p.x > br.end.x or p.y < w.end.y:
+			p = p.clamp(w.position + Vector2(r, r) * 0.6, Vector2(w.end.x - r * 0.6, w.end.y - 1.0))
+	return p
 
 
 const HIT_T := 0.3
@@ -2113,7 +2200,7 @@ func _boss_ram(z) -> void:
 	fx.shake(8.0)
 	fx.dust(sp, z.view.z_index + 2, Color(0.42, 0.38, 0.33), 2.6, 2.0)
 	_boss_say(z, "SİPERE TOSLADI")
-	_snd("impact_" + str(data.TIERS[bar.tier]["id"]), z.pos, z.z, 0.0, 0.05, 10)
+	_snd("impact_" + bar.snd_id(), z.pos, z.z, 0.0, 0.05, 10)
 	_snd("explosion_small", z.pos, z.z, -9.0, 0.1, 10)
 	crew.scare(z.pos, m(3.2))
 	game.prefs.buzz(120, 0.8)
@@ -2230,7 +2317,7 @@ func _hurt_def(d, amount: float, z) -> void:
 		special.hurt_guest(d, amount)
 		return
 	# tek vuruş kahramanı deviremez: dev terasa çıktığında oyuncunun üç vuruşluk zamanı vardır
-	d.hp -= minf(amount * (1.0 - 0.1 * lvl("gar")), d.max_hp * (0.36 if d.is_hero else 0.75))
+	d.hp -= minf(amount * (1.0 - 0.1 * game.fort_k()), d.max_hp * (0.36 if d.is_hero else 0.75))
 	d.flash = 0.12
 	var sp: Vector2 = iso.screen(d.pos, d.z)
 	var hd: Vector2 = (d.pos - z.pos).normalized() if z != null else Vector2(0, -1)
@@ -2298,7 +2385,7 @@ func _update_defender(d, delta: float) -> void:
 				d.ang = d.face.angle()
 			d.z = height_at(d.pos)
 			if d.perch and d.path.size() <= 1:
-				d.view.set_fade(clampf((d.pos.distance_to(Vector2(L["door"][0], L["door"][1])) - m(0.1)) / m(0.6), 0.0, 1.0))
+				d.view.set_fade(clampf((d.pos.distance_to(perch_door()) - m(0.1)) / m(0.6), 0.0, 1.0))
 			d.anim += step / m(1.875) * 8.0
 			d.view.pose("run", d.anim, rad_to_deg(d.ang), 0.14)
 			d.view.tick(delta)
@@ -2306,7 +2393,7 @@ func _update_defender(d, delta: float) -> void:
 		return
 	d.shoot_t = maxf(0.0, d.shoot_t - delta)
 	d.cd -= delta
-	if lvl("gar") >= 2 and d.hp < d.max_hp:
+	if game.fort_k() >= 2 and d.hp < d.max_hp:
 		d.hp = minf(d.max_hp, d.hp + d.max_hp * 0.006 * delta)
 	if d.is_hero:
 		_hero_fire(d, delta)

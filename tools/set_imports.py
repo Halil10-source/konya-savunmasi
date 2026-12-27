@@ -15,7 +15,7 @@ def setp(path, **kv):
 
 
 # cephe haritasının gündüz ve gecesi (tools/pack_front.py): ekran kartında sıkışık; derinlik ve zemin .bin olarak kalır
-maps = glob.glob("assets/scenes/front/s?/*.webp.import")
+maps = glob.glob("assets/scenes/*/s?/*.webp.import")
 # üs: durağan kamp (base), 25 tren adımı katmanı (tNN), kalkış katmanı (loco)
 maps += ["assets/scenes/back/base.png.import", "assets/scenes/back/loco.png.import"] + glob.glob("assets/scenes/back/t[0-9][0-9].png.import")
 for f in maps:

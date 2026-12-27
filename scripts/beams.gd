@@ -5,15 +5,16 @@ const SHADER = preload("res://shaders/beam.gdshader")
 var mats: Array[ShaderMaterial] = []
 
 
-func setup(iso, layout: Dictionary) -> void:
+## list: şehrin ışıldakları (city.gd "beams"). Şehir değişince yeniden kurulur.
+func setup(iso, list: Array) -> void:
 	z_index = 3000
 	z_as_relative = false
+	for c in get_children():
+		c.queue_free()
+	mats.clear()
 	var pm: float = iso.px_per_m
-	for n in layout.get("nests", []):
-		if n.get("tower", false):
-			var t: Array = n["p"]
-			_beam(iso, Vector3(t[0] + 1.1 * pm, t[1] + 0.9 * pm, t[2] + 2.2 * pm), Vector3(9.5, -1.0, 0) * pm, 3.4 * pm, Color(1.0, 0.9, 0.74), 0.2)
-	_beam(iso, Vector3(-6.9, 5.6, 5.0) * pm, Vector3(7.5, 3.6, 0) * pm, 3.2 * pm, Color(0.86, 0.93, 1.0), 0.13)
+	for b in list:
+		_beam(iso, b[0] * pm, b[1] * pm, b[2] * pm, b[3], b[4])
 
 
 ## Elde taşınan fenerin huzmesi: birim uzunlukta, kökü dar, ucu 1 birim yarıçaplı; döndürülüp ölçeklenir.

@@ -6,7 +6,7 @@ extends RefCounted
 ## need: scrap, meds (en az), room (ekipte yer), crew (en az kişi), hurt (yaralı var). min: en erken gece.
 ## Cevap: t (düğme), fx (etki), say (sonuç); p varsa zar atılır: tutmazsa fx2/say2.
 const LIST := [
-	{"id": "yabanci", "tag": "KAPIDA", "title": "Kapıya dayanan adam", "min": 2, "need": {"room": true},
+	{"id": "yabanci", "tag": "KAPIDA", "title": "Kapıya dayanan adam", "city": ["haydarpasa", "eskisehir"], "min": 2, "need": {"room": true},
 		"text": "Şafakta peronun ucunda biri belirdi. Üstü başı çamur, omzunda eski bir tüfek. “Bir tas çorbaya nöbet tutarım,” diyor.",
 		"opts": [
 			{"t": "İçeri al", "need": {"scrap": 20}, "fx": {"scrap": -20, "member": 14}, "say": "{n} ekibe katıldı. Gece üç saat konuşmadan siperi izledi; bu işi daha önce de yapmış."},
@@ -27,7 +27,7 @@ const LIST := [
 		"opts": [
 			{"t": "Dalıp çıkar", "p": 0.65, "fx": {"gren": 3}, "say": "{a} sandığı sırtında getirdi: üç el bombası, kupkuru.", "fx2": {"gren": 1, "injure": 2}, "say2": "Sandık çıktı ama {a} bacağından yaralandı. İki gün yatacak."},
 			{"t": "Dokunma", "fx": {}, "say": "Bazı kapaklar kapalı kalmalı."}]},
-	{"id": "kavga", "tag": "GARDA", "title": "Son konserve", "min": 3, "need": {"crew": 2},
+	{"id": "kavga", "tag": "GARDA", "title": "Son konserve", "city": ["haydarpasa", "eskisehir"], "min": 3, "need": {"crew": 2},
 		"text": "{a} ile {b} bir kutu fasulye yüzünden birbirine girdi. Kimse uyumadı, herkes taraf tutuyor.",
 		"opts": [
 			{"t": "Sofra kur", "need": {"scrap": 35}, "fx": {"scrap": -35, "mod": {"acc": 1.12}}, "say": "Kazan kaynadı, biri türkü söyledi. Bu gece herkes omuz omuza duracak."},
@@ -37,7 +37,7 @@ const LIST := [
 		"opts": [
 			{"t": "Üst geçidi yık", "need": {"scrap": 40}, "fx": {"scrap": -40, "mod": {"count": 0.75}}, "say": "Beton gürültüyle indi. Yarısı öte yanda kaldı."},
 			{"t": "Gelsinler", "fx": {"mod": {"count": 1.2, "loot": 1.45}}, "say": "Üstlerindekiler işimize yarar. Şarjörleri doldurun."}]},
-	{"id": "jenerator", "tag": "GARDA", "title": "Jeneratör öksürüyor", "min": 4,
+	{"id": "jenerator", "tag": "GARDA", "title": "Jeneratör öksürüyor", "city": ["haydarpasa", "eskisehir"], "min": 4,
 		"text": "Projektörleri besleyen jeneratör tekliyor. {a} başında: “Ya şimdi açarım içini ya da gece ışıkları kısarız.”",
 		"opts": [
 			{"t": "Tamir et", "need": {"scrap": 30}, "fx": {"scrap": -30, "mod": {"acc": 1.1}}, "say": "Motor bir horladı, sonra düzeldi. Bu gece cadde gündüz gibi olacak."},
@@ -57,16 +57,49 @@ const LIST := [
 		"opts": [
 			{"t": "Siperi berkit", "need": {"scrap": 25}, "fx": {"scrap": -25, "bar": 0.4}, "say": "Bütün gün halat gerip torba yığdık. Siper dimdik ayakta."},
 			{"t": "Sahili tara", "fx": {"scrap": 40}, "say": "Dalga ne getirdiyse topladık: zincir, bidon, bir sandalın yarısı."}]},
-	{"id": "ambar", "tag": "GARDA", "title": "Kilitli ambar", "min": 2,
+	{"id": "ambar", "tag": "GARDA", "title": "Kilitli ambar", "city": ["haydarpasa", "eskisehir"], "min": 2,
 		"text": "3 numaralı ambarın kilidini sonunda kırdık. Tavan çökmek üzere; içeriden tek seferde ne taşıyabilirsek o.",
 		"opts": [
 			{"t": "Makine parçaları", "fx": {"parts": 2}, "say": "Yağlı kâğıda sarılı iki parça. Arkamızdan tavan indi."},
 			{"t": "Bakır kablolar", "fx": {"scrap": 65}, "say": "Makaraları yuvarlayarak çıkardık. Arkamızdan tavan indi."}]},
-	{"id": "kopek", "tag": "GARDA", "title": "Peronda bir köpek", "min": 3, "once": true,
+	{"id": "kopek", "tag": "GARDA", "title": "Peronda bir köpek", "city": ["haydarpasa", "eskisehir"], "min": 3, "once": true,
 		"text": "Üç bacaklı bir sokak köpeği kazanın yanına kıvrıldı. Uzaktan gelen her sese kulak kabartıyor.",
 		"opts": [
 			{"t": "Besle, adı Makas", "need": {"scrap": 15}, "fx": {"scrap": -15, "dog": true}, "say": "Makas artık bizimle. Sürü yaklaşınca önce o havlar: ekip her gece biraz daha isabetli."},
 			{"t": "Kovala", "fx": {}, "say": "Gitti. Akşam herkes biraz daha sessizdi."}]},
+	# --- Eskişehir
+	{"id": "tornaci", "tag": "KAPIDA", "title": "Emekli tornacı", "min": 2, "city": ["eskisehir"], "need": {"scrap": 30},
+		"text": "Bastonlu, yetmişlik bir usta kapıya dayandı. “O tezgâhları ben kurdum,” diyor. “Bana biraz demir verin, bakın neler çıkarıyorum.”",
+		"opts": [
+			{"t": "Lokomotife parça", "need": {"scrap": 45}, "fx": {"scrap": -45, "parts": 2}, "say": "Tezgâh kırk yıllık arkadaşını tanıdı. Akşama iki parça hazırdı, ikisi de ayna gibi."},
+			{"t": "Sipere kazık", "need": {"scrap": 30}, "fx": {"scrap": -30, "bar": 0.4}, "say": "Eski raylardan kazık kesti. Siper bir karış daha yere saplandı."},
+			{"t": "Çay ver, gönder", "fx": {"mod": {"acc": 1.05}}, "say": "Bardağı bitirene kadar fabrikanın eski günlerini anlattı. Herkes işini bırakıp dinledi."}]},
+	{"id": "hamam", "tag": "KEŞİF", "title": "Hamamın buharı", "min": 2, "city": ["eskisehir"], "need": {"crew": 2},
+		"text": "Eski hamamın kaynağı hâlâ akıyor, buharı sokağa vuruyor. Leyla baktı: yerin çok altından geliyor, temiz. Haftalardır kimse sıcak su görmedi.",
+		"opts": [
+			{"t": "Herkes sırayla", "fx": {"mod": {"acc": 1.12, "count": 1.1}}, "say": "Kırk dakika boyunca kimse savaştan konuşmadı. Buhar uzaktan da görünmüş, bu gece biraz kalabalık olacak."},
+			{"t": "Yaralıları götür", "fx": {"heal": true}, "say": "Yaralar yıkandı, sargılar kaynatıldı. Leyla ilk defa gülümsedi."}]},
+	{"id": "luleci", "tag": "KAPIDA", "title": "Lületaşı ustası", "min": 3, "city": ["eskisehir"], "need": {"scrap": 40},
+		"text": "Sırtında tahta sandık, bir ihtiyar. Üst gözde beyaz taştan pipolar, alt gözde ilaç kutuları. “Dünya bitti, pipo bitmedi,” diyor.",
+		"opts": [
+			{"t": "İlaç al", "need": {"scrap": 40}, "fx": {"scrap": -40, "meds": 2}, "say": "İki kutu, mühürleri sağlam. Yanına bir de pipo bıraktı: “Kazandığınız gün yakarsınız.”"},
+			{"t": "Fitilli kutuyu sor", "need": {"scrap": 55}, "fx": {"scrap": -55, "gren": 3}, "say": "Sandığın dibinde taş ocağından kalma üç lokum dinamit varmış. Nereden bulduğunu sormadık."},
+			{"t": "Bir şey alma", "fx": {}, "say": "Omuz silkti, sandığını sırtladı. Köşeyi dönerken hâlâ kendi kendine gülüyordu."}]},
+	{"id": "hangar", "tag": "TELSİZ", "title": "Hangardaki ses", "min": 4, "city": ["eskisehir"], "need": {"crew": 2},
+		"text": "Hava üssünden biri çağırıyor: hangarda kilitli kalmış, yanında iki sandık cephane var. {a} yolu biliyor.",
+		"opts": [
+			{"t": "Hangara git", "p": 0.65, "fx": {"gren": 3, "member": 20}, "say": "{a} kapıyı söktü. {n} dışarı çıkınca önce gökyüzüne baktı, sonra sandıkları gösterdi.", "fx2": {"gren": 1, "injure": 2}, "say2": "Hangarın kapısı açıktı, içeride kimse yoktu. {a} dönüşte pusuya düştü; bir bombayla sıyrıldı."},
+			{"t": "Cevap verme", "fx": {"mod": {"acc": 0.94}}, "say": "Telsiz bir saat daha konuştu, sonra sustu. Kimse düğmeye uzanamadı."}]},
+	{"id": "bugday", "tag": "BULUNTU", "title": "Buğday vagonu", "min": 2, "city": ["eskisehir"],
+		"text": "Kör hattın ucunda mühürlü bir vagon: içi çuval çuval buğday. Çuvallar sipere de olur, kazana da.",
+		"opts": [
+			{"t": "Sipere yığ", "fx": {"bar": 0.5}, "say": "Buğdayı döküp balast doldurduk. Siper bir gecede kabardı; serçeler günlerce ayrılmadı."},
+			{"t": "Ekmek yap", "fx": {"mod": {"acc": 1.12}}, "say": "Fırın yandı, koku bütün avluyu sardı. Kimse nöbete aç gitmedi."}]},
+	{"id": "cocuklar", "tag": "FABRİKADA", "title": "Lokomotifin adı", "min": 3, "once": true, "city": ["eskisehir"],
+		"text": "Sığınaktaki çocuklar lokomotifin çevresini sardı. Adı olmayan tren yola çıkmazmış. Ellerinde tebeşir var, bizi bekliyorlar.",
+		"opts": [
+			{"t": "Adı “Karakız” olsun", "fx": {"mod": {"acc": 1.15}}, "say": "Kazanın yanına kocaman harflerle yazdılar. Rıfat usta silmeye kıyamadı, üstünden boyayla geçti."},
+			{"t": "Siz seçin", "fx": {"scrap": 30, "mod": {"acc": 1.08}}, "say": "Yarım saat tartıştılar, sonunda “Yıldız” dediler. Üstüne bir de topladıkları cıvataları hediye ettiler."}]},
 ]
 
 
@@ -98,7 +131,7 @@ static func roll(g) -> void:
 	var seen: Array = g.state.get("ev_seen", [])
 	var pool := []
 	for e in LIST:
-		if int(g.state["night"]) >= int(e["min"]) and not seen.has(e["id"]) and _ok(g, e.get("need", {})):
+		if g.day_n() >= int(e["min"]) and (g.data.city == "haydarpasa" if not e.has("city") else (e["city"] as Array).has(g.data.city)) and not seen.has(e["id"]) and _ok(g, e.get("need", {})):
 			pool.append(e["id"])
 	if pool.is_empty():
 		return
@@ -193,6 +226,7 @@ static func pick(g, i: int) -> Array:
 			s["crew"].append(c)
 			nm = c["name"]
 		else:
+			nm = "Nöbetçi"
 			s["scrap"] = int(s["scrap"]) + 30      # yer yoksa komşu gara gönderilir, karşılığı hurda
 	if fx.has("bar"):
 		for k in s["bar_hp"].size():

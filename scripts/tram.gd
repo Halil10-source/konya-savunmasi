@@ -45,7 +45,7 @@ func front_of(i: int, d := 0.3) -> Vector2:
 
 
 func show(state: Dictionary, night: int) -> void:
-	mask = int(state.get("tram_glass", 127 if night <= LAST else 0))
+	mask = int(state.get("tram_glass", 127 if night <= LAST else 0)) if f.data.city == "haydarpasa" else 0
 	crack = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	if panes.is_empty() and mask != 0:
 		mat = ShaderMaterial.new()

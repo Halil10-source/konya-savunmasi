@@ -80,6 +80,12 @@ func play_opening(cb: Callable) -> void:
 ## Haydarpaşa'nın son gecesi kazanıldı: Nazlı sandalla geldi, kapı dışarıdan kapanıyor. Seçim yapılana dek kayıt burada bekler.
 func fork() -> void:
 	_begin()
+	if game.data.city != "haydarpasa":      # öteki şehirlerin sonu: seçim yok, tren kalkar
+		cin.play([game.data.C["end"]], func():
+			game.sfx.music_stop()
+			game.depart()
+			cin.open_out())
+		return
 	cin.play([
 		{"pic": "nazli", "lines": "st_nazli", "fx": "toz"},
 		{"pic": "kapi", "lines": "st_kapi", "fx": "toz", "pick": [
@@ -113,6 +119,25 @@ func chapter(i: int, a: float, b: float, cb: Callable) -> void:
 	cin.play(list, func():
 		game.sfx.music_stop()
 		cb.call())
+
+
+## Sıradaki savunulacak şehir; oyunda henüz yoksa -1.
+func next_stand() -> int:
+	for i in range(at() + 1, ROUTE.size()):
+		if ROUTE[i]["kind"] == "stand":
+			var c: Dictionary = game.City.CITIES.get(ROUTE[i]["id"], {})
+			return i if not c.is_empty() and FileAccess.file_exists(c["front"] + "s0/front.json") else -1
+	return -1
+
+
+## İki şehir arası: yolun kapağı, haritada ilerleyen tren, varılan şehrin kapağı. Perde kapalıyken çağrılır.
+func travel(i: int, cb: Callable) -> void:
+	_begin()
+	var a := km()
+	cin.play([cover(i - 1), {"map": [a, Journey.km_of(ROUTE[i]["id"])], "sfx": ["whistle", -12.0]}, cover(i)], func():
+		game.sfx.music_stop()
+		cb.call()
+		cin.open_out())
 
 
 ## Tren sayfasındaki düğme: haritaya bakıp dönmek.

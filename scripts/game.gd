@@ -3,6 +3,7 @@
 extends Node2D
 
 const Iso = preload("res://scripts/iso.gd")
+const City = preload("res://scripts/city.gd")
 const Data = preload("res://scripts/data.gd")
 const Front = preload("res://scripts/front.gd")
 const Back = preload("res://scripts/back.gd")
@@ -57,19 +58,17 @@ func _ready() -> void:
 			shots_dir = a.substr(8)
 			auto = true
 	data = Data.new()
-	front_layout = _json("res://assets/scenes/front/s0/front.json")
 	back_layout = _json("res://assets/scenes/back/back.json")
 	barricade_meta = _json("res://assets/barricade/barricade.json")
 	props_meta = _json("res://assets/props/props.json")
 	turret_meta = _json("res://assets/props/turrets.json")
 	char_meta = _json("res://assets/characters/characters.json")
-	front_layout["road_dz"] = -0.15
 	iso_front = Iso.new()
-	iso_front.load_dict(front_layout["iso"])
 	iso_back = Iso.new()
 	iso_back.load_dict(back_layout["iso"])
 	var kept: Dictionary = _read_save() if has_save() else {}
-	_load_front_stage(clampi(int(kept.get("lv", {}).get("gar", 0)), 0, 3))      # açılışta oyuncunun kendi garı görünür
+	use_city(kept)
+	_load_front_stage(gar_stage(kept))      # açılışta oyuncunun kendi garı görünür
 	tex["barricade"] = load("res://assets/barricade/barricade.png")
 	tex["props"] = load("res://assets/props/props.png")
 	tex["turrets"] = load("res://assets/props/turrets.png")
@@ -254,8 +253,49 @@ func sheet_name(body: String, weapon: String) -> String:
 	return "survivor1_rifle"
 
 
-## Trenin bitmiş adım sayısı (0..24): üs sahnesindeki tren katmanını seçer.
+## Kayıttaki durağın şehrine geçer: tablolar (data.gd), cephe haritası ve yerleşim o şehrinkiyle değişir.
+## Görüntü değiştiği için perde kapalıyken çağrılır.
+func use_city(st: Dictionary) -> void:
+	Data.set_city(city_of(st), int(st.get("base_night", 1)))
+	if Maps.dir == Data.C["front"] and not front_layout.is_empty():
+		return
+	_drop_maps()
+	Maps.dir = Data.C["front"]
+	front_layout = _json(Maps.dir + "s0/front.json")
+	if not front_layout.has("road_dz"):
+		front_layout["road_dz"] = -0.15
+	iso_front.load_dict(front_layout["iso"])
+	front_stage_loaded = -1
+	if front:
+		front.relayout()
+
+
+func city_of(st: Dictionary) -> String:
+	var nd: Dictionary = Story.ROUTE[clampi(int(st.get("at", 0)), 0, Story.ROUTE.size() - 1)]
+	return "haydarpasa" if st.get("endless", false) else String(nd["id"] if nd["kind"] == "stand" else nd["from"])
+
+
+## Gar kademesinin haritadaki görünüşü.
+func gar_stage(st: Dictionary) -> int:
+	var a: Array = Data.C["stage"]
+	return a[clampi(int(st.get("lv", {}).get("gar", 0)), 0, a.size() - 1)]
+
+
+## Onarımın savunmaya katkısı, Haydarpaşa'nın kademesi cinsinden (0..3).
+func fort_k() -> int:
+	return lv("gar") * int(Data.C["fort"])
+
+
+## Bu şehirde kaçıncı gün (sonsuz savunmada dalga).
+func day_n() -> int:
+	var n := int(state.get("night", 1))
+	return n if endless.on() else Data.here(n)
+
+
+## Trenin bitmiş adım sayısı (0..24): üs sahnesindeki tren katmanını seçer. Haydarpaşa'dan sonra tren tamdır.
 func back_step() -> int:
+	if Data.city != "haydarpasa":
+		return (back_layout["steps"] as Array).size() - 1
 	return int(state.get("train", {}).get("step", 0)) if not state.is_empty() else 0
 
 
@@ -269,7 +309,7 @@ func _load_front_stage(k: int) -> void:
 		return
 	if not Maps.exists(k):
 		k = 0
-	var fj := _json("res://assets/scenes/front/s%d/front.json" % k)
+	var fj := _json(Maps.dir + "s%d/front.json" % k)
 	if maps_next == null or not maps_next.is_for(k):
 		_drop_maps()
 		maps_next = Maps.new()
@@ -291,7 +331,7 @@ var maps_next: RefCounted
 
 
 func _prepare_maps() -> void:
-	var k: int = lv("gar")
+	var k := gar_stage(state)
 	if not Maps.exists(k) or k == front_stage_loaded or (maps_next and maps_next.is_for(k)):
 		return
 	_drop_maps()
@@ -361,7 +401,7 @@ func lv(id: String) -> int:
 
 
 func capacity() -> int:
-	return 1 + lv("kapasite") + (1 if lv("gar") >= 1 else 0)
+	return mini(8, 1 + lv("kapasite") + (1 if lv("gar") >= 1 else 0))
 
 
 # ------------------------------------------------------------------ ekip
@@ -566,7 +606,7 @@ func _expedition_morning(extra: Array) -> void:
 	if randf() < float(E["recruit"]) and crew().size() < capacity():
 		var nc := _new_member(int(state.get("crew_seq", 0)))
 		state["crew"].append(nc)
-		extra.append("Seferciler yolda bir sağ kalan buldu: %s garda." % nc["name"])
+		extra.append(data.say("Seferciler yolda bir sağ kalan buldu: %s garda.") % nc["name"])
 
 
 ## Sabah: yaralılar bir gün iyileşir; revir ve ilaç süreyi kısaltır.
@@ -635,7 +675,7 @@ func _train_morning(extra: Array) -> void:
 		var ph: Dictionary = data.TRAIN_PHASES[int(tr["step"]) / data.STEPS_PER_PHASE - 1]
 		extra.append("EVRE BİTTİ: %s. Tren artık başka görünüyor." % ph["name"])
 	if train_done():
-		extra.append("Tren hazır! Son gece Anadolu'ya kalkış.")
+		extra.append(data.C["done2"])
 
 
 func bar_frac() -> float:
@@ -733,7 +773,32 @@ func new_game(diff := 1) -> void:
 	hud.fade_through(Color(0, 0, 0), func():
 		story.play_opening(func():
 			_enter_day()
-			hud.toast("Haydarpaşa Garı. Gece gelmeden siperi güçlendir.", Color(1, 0.85, 0.6), 4.0)))
+			hud.toast(data.C["hello"], Color(1, 0.85, 0.6), 4.0)))
+
+
+## Bölüm seçimi: yolculuğa ileri bir duraktan başlanır. Oraya gelmiş birinin elinde ne olurdu: orta karar bir ekip ve silahlar.
+const KIT := {"silah_hasar": 4, "silah_hiz": 3, "sarjor": 3, "kritik": 2, "delici": 1, "seri": 1, "el_bombasi": 2, "molotof": 1, "can": 2, "tedavi": 1, "malzeme": 2,
+	"cephane": 1, "kapasite": 5, "egitim": 2, "zirh": 1, "disiplin": 1, "w_shotgun": 1, "w_smg": 1, "w_lmg": 1, "w_sniper": 1, "wl_rifle": 1, "wl_shotgun": 1}
+const KIT_GUNS := ["rifle", "shotgun", "lmg", "rifle", "smg"]
+
+
+func start_at(i: int, diff := 1) -> void:
+	state = _default_state()
+	state["lv"] = KIT.duplicate()
+	state["scrap"] = 160
+	state["parts"] = 2
+	state["night"] = 24
+	state["perch"] = true
+	for k in KIT_GUNS.size():
+		var c := _new_member(k)
+		c["weapon"] = KIT_GUNS[k]
+		c["xp"] = 60 + 30 * k
+		state["crew"].append(c)
+	state["at"] = maxi(0, i - 2)
+	state["road"] = true
+	set_difficulty(diff, false)
+	save()
+	hud.fade_through(Color(0, 0, 0), travel)
 
 
 func continue_game() -> void:
@@ -748,6 +813,8 @@ func continue_game() -> void:
 	hud.fade_through(Color(0, 0, 0), func():
 		if state.get("fork", false):      # son gece atlatılmış, kapıdaki seçim bekliyor
 			story.fork()
+		elif state.get("road", false):      # şehirden çıkılmış, tren yolda
+			travel()
 		else:
 			_enter_day())
 
@@ -799,6 +866,8 @@ func to_title() -> void:
 		back.visible = false
 		back.drop_tex()
 		front.sweep()
+		use_city(state)
+		_load_front_stage(gar_stage(state))
 		front.visible = true
 		front.set_process(true)
 		front.clear_weather()
@@ -818,9 +887,10 @@ func enter_cards() -> void:
 		back.active = false
 		back.visible = false
 		front.sweep()
+		use_city(state)
 		front.visible = true
 		front.set_process(true)
-		_load_front_stage(lv("gar"))
+		_load_front_stage(gar_stage(state))
 		front.apply_globals()
 		set_night_look(0.6)
 		RenderingServer.global_shader_parameter_set("night_amount", 0.6)
@@ -895,6 +965,7 @@ func go_day() -> void:
 
 func _enter_day() -> void:
 	mode = "day"
+	use_city(state)
 	front.running = false
 	front.visible = false
 	front.set_process(false)
@@ -929,15 +1000,17 @@ func start_night() -> void:
 ## Geceye (sonsuz savunmada dalgaya) geçiş: ekran kararır, harita ve sayfalar hazır olunca açılır.
 func _begin_night() -> void:
 	hud.wait_lbl.text = "SIRADAKİ DALGA" if endless.on() else "GECE ÇÖKÜYOR"
-	front.prefetch_crew()
-	_prepare_maps()
+	if Data.city == city_of(state):      # başka şehrin haritası açılacaksa perde kapanınca yüklenir
+		front.prefetch_crew()
+		_prepare_maps()
 	hud.fade_through(Color(0, 0, 0), func():
 		mode = "night"
+		use_city(state)
 		back.active = false
 		back.visible = false
 		front.visible = true
 		front.set_process(true)
-		_load_front_stage(lv("gar"))
+		_load_front_stage(gar_stage(state))
 		front.apply_globals()
 		back.drop_tex()
 		_fit()
@@ -969,7 +1042,7 @@ func _on_night_end(won: bool) -> void:
 			d["scrap"] = int(d.get("scrap", 0)) + kept
 			d["mercy"] = int(d.get("mercy", 0)) + 1
 			_write_save(d)
-		hud.show_gameover(n, kept)
+		hud.show_gameover(data.here(n), kept)
 		return
 	state.erase("mercy")
 	var st: Dictionary = front.stats.duplicate()
@@ -996,10 +1069,10 @@ func _on_night_end(won: bool) -> void:
 	if front.special.perch_in:
 		state["perch"] = true
 	# ekip geceleri sokaktan gelenlerle büyür; tek başına kalana sabah biri kapıyı çalar, yaralı grubundan biri silah ister
-	if crew().size() < capacity() and ((crew().is_empty() and n >= 2) or (front.special.kind == "yarali" and front.special.won > 0)):
+	if crew().size() < capacity() and ((crew().is_empty() and data.here(n) >= 2) or (front.special.kind == "yarali" and front.special.won > 0)):
 		var nc := _new_member(int(state.get("crew_seq", 0)))
 		state["crew"].append(nc)
-		extra.append(("Sabah %s garın kapısına geldi (%s)." if front.special.kind != "yarali" else "Yaralılardan %s silah istedi (%s).") % [nc["name"], data.TRADES.get(nc["body"], "")])
+		extra.append((data.say("Sabah %s garın kapısına geldi (%s).") if front.special.kind != "yarali" else "Yaralılardan %s silah istedi (%s).") % [nc["name"], data.TRADES.get(nc["body"], "")])
 	# tren parçası: her sabah 1, hurdacı ekibi şansı, gece düşen parçalar
 	var pg: int = 1 + int(front.stats.get("parts", 0))
 	for k in lv("hurdaci"):
@@ -1018,7 +1091,7 @@ func _on_night_end(won: bool) -> void:
 	state.erase("mod")      # geceye özgü hâller sabah biter
 	Events.roll(self)
 	mode = "results"
-	hud.show_results(n, st, extra)
+	hud.show_results(data.here(n), st, extra)
 	save()
 
 
@@ -1077,35 +1150,63 @@ func _leave_front() -> void:
 
 
 ## Trene binildi: şafakta ekip vagonlara geçer, tren raylardan kayıp gider. Perde kapalıyken çağrılır.
+## Kayıt artık yoldadır (state["road"]): oyun burada kapansa da sıradaki şehre varılır.
 func depart() -> void:
-	var n: int = state["night"]
 	mode = "ending"
 	state.erase("fork")
-	career.departed(difficulty() >= 2)
-	career.check()
-	career.save()
-	Store.erase(SAVE)
-	_departure(n)
+	state["road"] = true
+	if Data.city == "haydarpasa":
+		career.departed(difficulty() >= 2)
+	save()
+	_departure()
 
 
-func _departure(n: int) -> void:
-	var kills: int = int(state.get("kills", 0))
-	var men: int = crew().size()
+## Yol: harita, bölüm kapakları ve sıradaki şehir. Hazır olan son şehir geçildiyse yolculuk orada bekler.
+## Perde kapalıyken çağrılır.
+func travel() -> void:
+	var to: int = story.next_stand()
+	if to < 0:
+		mode = "win"
+		hud.show_road()
+		return
+	story.travel(to, func():
+		arrive(to)
+		_enter_day()
+		hud.toast(data.C["hello"], Color(1, 0.85, 0.6), 5.0))
+
+
+## Yeni şehre varış: kaleye ait ne varsa geride kaldı, siper sıfırdan kurulur. Ekip, silahlar ve beceriler trenle geldi;
+## yaralılar yolda iyileşti.
+func arrive(i: int) -> void:
+	for k in City.FORT:
+		state["lv"].erase(k)
+	for k in City.STATE:
+		state.erase(k)
+	var n := int(state["night"]) + 1
+	state.merge({"at": i, "night": n, "base_night": n, "bar_hp": [], "wire_hp": [], "final": false, "train": {"step": 0, "work": -1, "days": 0}}, true)
+	for c in crew():
+		c.erase("injured")
+	use_city(state)
+	var gift: Dictionary = data.C.get("gift", {})
+	for k in gift:
+		state[k] = int(state.get(k, 0)) + int(gift[k])
+
+
+func _departure() -> void:
 	_leave_front()
 	back.visible = true
 	back.load_tex()
-	back.set_step(data.TRAIN_STEPS.size())
+	back.set_step((back_layout["steps"] as Array).size() - 1)
 	back.apply_globals()
 	set_night_look(0.0)
 	_fit()
 	hud.show_ending()
 	sfx.ambience(false)
-	hud.ending_caption("ŞAFAK", "Son gece bitti. %d kişi trene biniyor." % (men + 1))
+	hud.ending_caption("ŞAFAK", "Son gece bitti. %d kişi trene biniyor." % (crew().size() + 1))
 	back.play_departure(func():
 		hud.fade_through(Color(0, 0, 0), func():
-			mode = "win"
 			sfx.ambience(false)
-			hud.show_win(n, kills), 1.6))
+			travel(), 1.6))
 
 
 func buy(uid: String) -> void:
@@ -1125,7 +1226,7 @@ func buy(uid: String) -> void:
 	elif uid == "tel":
 		state["wire_hp"] = []
 	elif uid == "kapasite":
-		hud.toast("Yatak hazır. Işığımızı gören biri bu gece gara koşabilir.", Color(0.9, 0.95, 1.0), 3.0)
+		hud.toast(data.say("Yatak hazır. Işığımızı gören biri bu gece gara koşabilir."), Color(0.9, 0.95, 1.0), 3.0)
 	elif u.has("w") and uid.begins_with("w_"):
 		hud.toast("Yeni silah: %s. Koğuştan ekibe dağıt." % data.WEAPONS[u["w"]]["name"], Color(1, 0.85, 0.5), 3.0)
 	hud.bought = uid
@@ -1294,7 +1395,7 @@ func _process(delta: float) -> void:
 			elif q[0] == "yenilgi":
 				hud.show_gameover(5, 84)
 			elif q[0] == "kazanma":
-				hud.show_win(24, 1312)
+				hud.show_road()
 			elif q[0] == "yarali":
 				for i in 3:
 					state["crew"][i]["injured"] = i + 1
@@ -1317,7 +1418,7 @@ func _process(delta: float) -> void:
 				_:
 					var bi := int(what.substr(4))      # "b2": iki numaralı bölümün haritası ve kapağı
 					var ra: Dictionary = story.ROUTE[bi]
-					story.chapter(bi, story.Journey.km_of(story.ROUTE[maxi(0, bi - 1)].get("from", "haydarpasa")), story.Journey.km_of(ra["id"] if ra["kind"] == "stand" else ra["from"]), func(): hud.show_win(3, 3))
+					story.chapter(bi, story.Journey.km_of(story.ROUTE[maxi(0, bi - 1)].get("from", "haydarpasa")), story.Journey.km_of(ra["id"] if ra["kind"] == "stand" else ra["from"]), func(): hud.show_road())
 		if what.begins_with("sh_"):
 			_shot(what.substr(3).replace(".", "_"))
 		if what.begins_with("s_b_"):
@@ -1328,6 +1429,9 @@ func _process(delta: float) -> void:
 			"title": _shot("01_title")
 			"new":
 				state = _default_state()
+				if OS.get_environment("ST_CITY") != "":      # denemede başka şehir: ST_CITY=2 (Story.ROUTE sırası)
+					state["at"] = int(OS.get_environment("ST_CITY"))
+					state["perch"] = true
 				state["scrap"] = 2000
 				state["lv"] = {"siper": int(OS.get_environment("ST_TIER") if OS.get_environment("ST_TIER") != "" else "0"), "mayin": 1, "varil": 1, "kapasite": 6, "mg": 2, "bombaatar": 1, "havan": 1, "mg_hiz": 1, "agl_hasar": 1, "el_bombasi": 1, "tel": int(OS.get_environment("ST_WIRE") if OS.get_environment("ST_WIRE") != "" else "0")}
 				var nm := int(OS.get_environment("ST_MEN")) if OS.get_environment("ST_MEN") != "" else 5
@@ -1380,7 +1484,7 @@ func _process(delta: float) -> void:
 			"quit": get_tree().quit()
 			"end":
 				state["train"] = {"step": data.TRAIN_STEPS.size(), "work": -1, "days": 0}
-				_departure(int(state["night"]))
+				_departure()
 			"e1": _shot("20_end_a")
 			"e2": _shot("21_end_b")
 			"e3": _shot("22_end_c")

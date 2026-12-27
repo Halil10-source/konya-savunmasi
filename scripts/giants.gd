@@ -319,7 +319,7 @@ func _hooking(z, delta: float) -> float:
 	if z.charge_t >= PULL_T:
 		f._boss_say(z, "SİPERİ SÖKTÜ")
 		f.bar.damage(z.gd["seg"], maxf(s["max"] * 0.42, z.dmg * 4.0), s["cy"])
-		f._snd("impact_" + str(f.data.TIERS[f.bar.tier]["id"]), h["at"], 0.0, 1.0, 0.05, 10)
+		f._snd("impact_" + f.bar.snd_id(), h["at"], 0.0, 1.0, 0.05, 10)
 		f._snd("explosion_small", h["at"], 0.0, -9.0, 0.1, 10)
 		fx.shake(8.0)
 		fx.dust(iso.screen(h["at"], f.m(0.4)), iso.sort_z(h["at"], 0.0) + 20, Color(0.42, 0.38, 0.33), 2.8, 2.0)

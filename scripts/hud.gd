@@ -579,7 +579,8 @@ const NIGHT_SUB := ["Bu gece yalnızsın. Gün doğana kadar siperi tut.", "Hava
 	"Gün doğana kadar kimse siperi geçmesin."]
 
 
-func show_night(n: int) -> void:
+func show_night(sum: int) -> void:
+	var n: int = game.day_n()
 	_hide_all()
 	top.visible = true
 	chip_parts.visible = false
@@ -598,7 +599,7 @@ func show_night(n: int) -> void:
 		"soldier": "Zırhlı askerler: yelek kurşunu emer, kafaya nişan al.", "climber": "Tırmanıcılar: siperi dövmez, üstünden aşar.", "charred": "Yanıklar: kömürleşmiş deri ateş tutmaz; molotof işlemez, kurşunla indir."}
 	var news: Array = []
 	for k in data_types_from():
-		if int(data_types_from()[k]) == n and not endless:
+		if int(data_types_from()[k]) == sum and not endless and game.data.city == "haydarpasa":
 			news.append(THREAT.get(k, ""))
 	if news.size() > 0:
 		sub = "YENİ TEHDİT\n" + "\n".join(news)
@@ -607,7 +608,7 @@ func show_night(n: int) -> void:
 		sub = wtxt + "\n" + sub
 	var sp: Dictionary = game.data.SPECIALS.get(game.front.special.kind, {})
 	if not sp.is_empty():
-		sub = String(sp["name"]) + "\n" + String(sp["tip"]) + "\n" + sub
+		sub = String(sp["name"]) + "\n" + game.data.say(sp["tip"]) + "\n" + sub
 	if not game.front.goal.is_empty():
 		sub += "\nGÖREV: %s  (+%d hurda)" % [game.front.goal["text"], game.front.goal["scrap"]]
 	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" or not sp.is_empty() else 2.2)
@@ -730,7 +731,7 @@ func show_day() -> void:
 
 
 func refresh_day() -> void:
-	set_top("GÜN %d" % int(game.state["night"]))
+	set_top("GÜN %d" % game.day_n())
 	var fr: float = game.bar_frac()
 	lbl_siper.text = "SİPER %%%d" % int(round(fr * 100))
 	siper_bar.value = fr
@@ -741,7 +742,7 @@ func refresh_day() -> void:
 	var tr: Dictionary = game.train()
 	var D = game.data
 	if game.train_done():
-		lbl_train.text = "TREN HAZIR. Son gece: Anadolu'ya kalkış."
+		lbl_train.text = D.C["done"]
 		btn_night.text = "SON GECE"
 	else:
 		var step: int = tr["step"]
@@ -752,13 +753,13 @@ func refresh_day() -> void:
 		else:
 			s += "Sıradaki iş: %s" % D.TRAIN_STEPS[step]["name"]
 		lbl_train.text = s
-		btn_night.text = "GECE %d" % int(game.state["night"])
+		btn_night.text = "GECE %d" % game.day_n()
 		var bs: Array = D.bosses_of(int(game.state["night"]))
 		if not bs.is_empty():
 			lbl_train.text += "\nBu gece dev bekleniyor: " + " ve ".join(bs.map(func(b): return D.BOSSES[b]["name"]))
 		var spk: String = D.special_of(int(game.state["night"]))
 		if spk != "":
-			lbl_train.text += "\n" + String(D.SPECIALS[spk]["day"])
+			lbl_train.text += "\n" + D.say(D.SPECIALS[spk]["day"])
 	var dw: float = dock.get_combined_minimum_size().x
 	dock.offset_left = -dw / 2.0
 	dock.offset_right = dw / 2.0
@@ -958,9 +959,9 @@ func _fill_panel(id: String) -> void:
 					var tier: int = game.lv("siper")
 					panel_body.add_child(_info_line("shield", "Şu anki siper: %s — %s" % [D.TIERS[tier]["name"], D.TIERS[tier]["desc"]]))
 					var gs: int = game.lv("gar")
-					panel_body.add_child(_info_line("shield", "Gar binası: %s — %s" % [D.GAR[gs]["name"], D.GAR[gs]["desc"]]))
+					panel_body.add_child(_info_line("shield", D.say("Gar binası: %s — %s") % [D.GAR[gs]["name"], D.GAR[gs]["desc"]]))
 			if id == "kogus":
-				panel_body.add_child(_info_line("bed", "Yatak: %d / %d. Boş yatak varken gece sokaktan biri gara koşar; geçide sağ varırsa ekibe katılır." % [game.crew().size(), game.capacity()]))
+				panel_body.add_child(_info_line("bed", D.say("Yatak: %d / %d. Boş yatak varken gece sokaktan biri gara koşar; geçide sağ varırsa ekibe katılır.") % [game.crew().size(), game.capacity()]))
 			_fill_upgrades(id, gr)
 			if id == "revir":
 				pages.patients(panel_body)
@@ -1224,7 +1225,7 @@ func _fill_expedition() -> void:
 		h.add_child(cb)
 		panel_body.add_child(card)
 		return
-	var night: int = int(game.state["night"])
+	var night: int = game.day_n()
 	for id in D.EXPEDITION_ORDER:
 		var E: Dictionary = D.EXPEDITIONS[id]
 		var locked: bool = night < int(E["from"])
@@ -1410,7 +1411,7 @@ func _fill_train() -> void:
 		var v := VBoxContainer.new()
 		p.add_child(v)
 		v.add_child(_label("TREN HAZIR", 30, AMBER, "head"))
-		v.add_child(_label("Kazan basınçta, vagonlar bağlı. Son gece siperi tut; şafakta Anadolu'ya kalkıyoruz.", 17, PAPER))
+		v.add_child(_label(D.C["last"], 17, PAPER))
 		var go := _button("SON GECEYE GİR", 22, "primary", "moon")
 		go.custom_minimum_size = Vector2(0, 64)
 		go.pressed.connect(func():
@@ -1721,7 +1722,7 @@ func _event_done(e: Dictionary, i: int) -> void:
 func show_gameover(n: int, kept := 0) -> void:
 	_hide_all()
 	var v := _screen_box(0.78)
-	v.add_child(_center(_label("HAYDARPAŞA DÜŞTÜ", 50, RED, "head")))
+	v.add_child(_center(_label(game.data.C["fall"], 50, RED, "head")))
 	v.add_child(_hazard(8))
 	v.add_child(_center(_label("Kahraman %d. gecede hattı tutamadı." % n, 20, PAPER)))
 	if kept > 0:
@@ -1785,9 +1786,10 @@ func ending_caption(title: String, sub: String) -> void:
 	tw.tween_callback(v.queue_free)
 
 
-func show_win(n: int, kills: int) -> void:
-	_end_page("SON TREN KALKTI", "Lokomotif düdük çaldı; zırhlı vagonlar sarsılarak Haydarpaşa'dan ayrıldı.\nArkada sessiz bir gar, önde günün yeni ağardığı Anadolu ovası. Raylar hâlâ sağlam.\n\n%d gece · %d leş · trende %d kişi" % [n, kills, game.crew().size() + 1], [
-		["GARDA KAL: SONSUZ SAVUNMA", "inf", "primary", func(): menu.open(menu.endless_page)], ["YENİ OYUN", "sun", "normal", func(): menu.open(menu.difficulty_page)], ["ANA MENÜ", "train", "normal", func(): game.to_title()]])
+## Hazır olan son şehir de geçildi: tren yolda, kayıt duruyor. Yeni şehir oyuna eklenince DEVAM ET oraya varır.
+func show_road() -> void:
+	_end_page("YOL SÜRÜYOR", "Eskişehir'in ışıkları arkada kaldı. Önde bozkır, bozkırın ucunda Ankara var.\nYolculuğun devamı hazırlanıyor. Kaydın burada bekliyor.\n\n%d gece · %d leş · trende %d kişi" % [int(game.state["night"]), int(game.state.get("kills", 0)), game.crew().size() + 1], [
+		["SONSUZ SAVUNMA", "inf", "primary", func(): menu.open(menu.endless_page)], ["ANA MENÜ", "train", "normal", func(): game.to_title()]])
 
 
 ## Kapıyı tutmayı seçen: tren onsuz gider. Kayıt seçimde durur, dilerse döner ve trene biner.

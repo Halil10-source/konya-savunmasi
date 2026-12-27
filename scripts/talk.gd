@@ -146,11 +146,25 @@ func begin() -> void:
 	if not on:
 		return
 	var g = hud.game
-	var id := Radio.endless(f.night_n) if g.endless.on() else Radio.opening(f.night_n, bool(g.state.get("final", false)))
+	var id := Radio.endless(f.night_n) if g.endless.on() else _opening(g)
 	radio(id, 2.6)
 	news_t = rng.randf_range(38.0, 70.0) if id == "" and not g.endless.on() and rng.randf() < 0.55 else INF
 	if L.has(f.weather) and rng.randf() < 0.5:
 		later(rng.randf_range(16.0, 24.0), func(): shout(f.weather))
+
+
+## Gecenin açılış konuşması; her şehrin kendi konuşmaları vardır (city.gd "radio").
+func _opening(g) -> String:
+	var last: bool = g.state.get("final", false)
+	var r: Dictionary = g.data.C.get("radio", {})
+	if r.is_empty():
+		return Radio.opening(f.night_n, last)
+	return r["final"] if last else String(r["open"].get(g.day_n(), ""))
+
+
+## Şehrin kendi konuşma listesi (run, boss, morning); yoksa Haydarpaşa'nınki.
+func own(k: String, base: Array) -> Array:
+	return hud.game.data.C.get("radio", {}).get(k, base)
 
 
 func toggle(v: bool) -> void:
@@ -222,7 +236,7 @@ func _look() -> void:
 					later(3.0, func(): shout("boss_ek"))
 					if not r_said.has("boss"):
 						r_said["boss"] = true
-						radio(z.boss if Radio.CONV.has(z.boss) else Radio.pick(Radio.BOSS, rng), 5.0)
+						radio(z.boss if Radio.CONV.has(z.boss) and hud.game.data.city == "haydarpasa" else Radio.pick(own("boss", Radio.BOSS), rng), 5.0)
 				else:
 					var k: String = z.kind
 					later(rng.randf_range(0.3, 1.0), func(): shout(k))
@@ -264,11 +278,11 @@ func news(wait := 0.0) -> void:
 func runner(c: Dictionary) -> void:
 	var g = hud.game
 	if not c.has("id"):
-		radio("perch", 0.8)
+		radio(hud.game.data.C.get("radio", {}).get("perch", "perch"), 0.8)
 	elif g.crew().is_empty():
-		radio("run0", 0.8)
+		radio(own("run", Radio.RUN)[0], 0.8)
 	elif rng.randf() < 0.4 and r_lines.is_empty():
-		radio(Radio.pick(Radio.RUN, rng), 0.8)
+		radio(Radio.pick(own("run", Radio.RUN), rng), 0.8)
 
 
 func _chat() -> bool:
@@ -282,7 +296,8 @@ func _chat() -> bool:
 			b = d
 	if b == null:
 		return false
-	var c: Array = CHAT[rng.randi() % CHAT.size()]
+	var cs: Array = hud.game.data.C.get("chat", CHAT)
+	var c: Array = cs[rng.randi() % cs.size()]
 	if used.has(c[0]):
 		return false
 	last["chat"] = clock
@@ -339,7 +354,7 @@ func say(d, key: String, force := false, ad := "") -> bool:
 			return false
 	var md := mood(d)
 	var pool := []
-	for s: String in e[3]:
+	for s: String in hud.game.data.C.get("shout", {}).get(key, e[3]):
 		var txt := s
 		if s.length() > 2 and s[1] == ":":
 			if s[0] != md:
@@ -490,7 +505,7 @@ func _radio_next() -> void:
 	var e: Array = r_lines[0]
 	var en: int = 1 if Lang.en() else 0
 	var txt: String = e[1 + en]
-	r_from.text = Radio.WHO[e[0]][en]
+	r_from.text = (own("gar", Radio.WHO["gar"]) if e[0] == "gar" else Radio.WHO[e[0]])[en]
 	r_txt.text = txt
 	r_txt.visible_characters = 0
 	r_t = 0.0

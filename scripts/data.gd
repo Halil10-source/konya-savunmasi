@@ -2,6 +2,7 @@
 extends RefCounted
 
 const Lang = preload("res://scripts/lang.gd")
+const City = preload("res://scripts/city.gd")
 
 const M := 40.0   # metre başına piksel (sahne json'u ile aynı)
 
@@ -21,8 +22,59 @@ const ZOMBIES := {
 	"boss": {"sheets": ["boss"], "hp": 3000.0, "speed": 0.55, "dmg": 80.0, "rate": 2.0, "reward": 140, "r": 0.85, "mass": 12.0},
 }
 
+## Bulunulan şehir (city.gd) ve o şehrin ilk gecesi: gecenin zorluğu, devleri ve özel olayları buna göre seçilir.
+static var city := "haydarpasa"
+static var night0 := 1
+static var C: Dictionary = City.CITIES["haydarpasa"]
+## Oyunun okuduğu tablolar: Haydarpaşa'nınkiler aşağıda (…_0), öteki şehirler bunların üstüne kendi farkını yazar.
+static var UPGRADES: Dictionary = UPGRADES_0
+static var TIERS: Array = TIERS_0
+static var GAR: Array = GAR_0
+static var TRAIN_PHASES: Array = TRAIN_PHASES_0
+static var TRAIN_STEPS: Array = TRAIN_STEPS_0
+static var STEPS_PER_PHASE := 4
+static var EXPEDITIONS: Dictionary = EXPEDITIONS_0
+static var EXPEDITION_ORDER: Array = EXPEDITION_ORDER_0
+
+
+static func set_city(id: String, first_night := 1) -> void:
+	city = id if City.CITIES.has(id) else "haydarpasa"
+	night0 = first_night if city != "haydarpasa" else 1
+	C = City.CITIES[city]
+	UPGRADES = UPGRADES_0
+	if C.has("up"):
+		UPGRADES = UPGRADES_0.duplicate(true)
+		for k in C["up"]:
+			(UPGRADES[k] as Dictionary).merge(C["up"][k], true)
+	TIERS = C.get("tiers", TIERS_0)
+	GAR = C.get("gar", GAR_0)
+	TRAIN_PHASES = C.get("train_phases", TRAIN_PHASES_0)
+	TRAIN_STEPS = C.get("train_steps", TRAIN_STEPS_0)
+	STEPS_PER_PHASE = int(C.get("per_phase", 4))
+	EXPEDITIONS = C.get("trips", EXPEDITIONS_0)
+	EXPEDITION_ORDER = EXPEDITIONS.keys() if C.has("trips") else EXPEDITION_ORDER_0
+
+
+## Şehre göre değişen söz: "gara koşuyor" Eskişehir'de "fabrikaya koşuyor" olur (city.gd "say").
+static func say(s: String) -> String:
+	return C.get("say", {}).get(s, s)
+
+
+## Bu şehirdeki kaçıncı gece.
+static func here(n: int) -> int:
+	return maxi(1, n - night0 + 1)
+
+
+## Gecenin zorluğu Haydarpaşa'nın hangi gecesine denk: yeni şehirde kale sıfırdan başlar, sürü de bir adım geri gelir.
+static func hard(n: int, final := false) -> int:
+	if not C.has("hard"):
+		return n
+	var h: Array = C["hard"]
+	return int(h[2]) if final else mini(int(h[2]) + here(n) / 6, int(round(float(h[0]) + float(h[1]) * (here(n) - 1))))
+
+
 # siper kademeleri: ad, segment canı, açıklama
-const TIERS := [
+const TIERS_0 := [
 	{"id": "hurda", "name": "Hurda siper", "hp": 160.0, "desc": "Lastik, kalas, kapı, sac: eldeki ne varsa."},
 	{"id": "tahta", "name": "Tahta perde", "hp": 320.0, "desc": "Kazıklara çakılmış kalaslar, dipte lastik ve torba."},
 	{"id": "kum", "name": "Kum torbası", "hp": 560.0, "desc": "Beş sıra kum torbası; kurşunu ve dişi durdurur."},
@@ -82,7 +134,7 @@ const TRADES := {"survivor1": "Eski asker", "survivor2": "Demiryolu ustası", "s
 const GROUP_SHORT := {"Silah": "Tüfek", "Kahraman silahı": "Yeni silah", "Vuruş": "Mermi", "Otomatik": "Mevziler"}
 
 ## Yükseltmeler: bina, ad, açıklama, en fazla seviye, fiyatlar (her seviye)
-const UPGRADES := {
+const UPGRADES_0 := {
 	# atölye: silah
 	"silah_hasar": {"b": "atolye", "g": "Silah", "name": "Namlu ve mermi", "desc": "Kahramanın tüfeği +%18 hasar.", "max": 6, "cost": [40, 70, 115, 180, 270, 400]},
 	"silah_hiz": {"b": "atolye", "g": "Silah", "name": "Tetik mekanizması", "desc": "Atış hızı +%14.", "max": 5, "cost": [50, 90, 150, 240, 360]},
@@ -142,7 +194,7 @@ const UPGRADES := {
 }
 
 ## Garın onarım kademeleri: haritadaki görünüm ve etkisi.
-const GAR := [
+const GAR_0 := [
 	{"name": "Yıkık", "desc": "Delik duvarlar, dökülmüş burç, açık çatı."},
 	{"name": "Temizlenmiş", "desc": "Moloz atıldı, delikler tahtayla kapandı, iskele kuruldu. +1 yatak, ekip %10 az hasar alır."},
 	{"name": "Örülmüş", "desc": "Duvarlar örüldü, çelik siperlikler takıldı. Ekip %20 az hasar alır, siperde yavaş yavaş iyileşir."},
@@ -160,7 +212,7 @@ const BUILDINGS := {
 
 ## Tren: hurda yığınından zırhlı trene uzun yol. Her evre dört iş; her iş hurda + tren parçası ister ve
 ## gün alır (aynı anda tek iş yürür, iş sabahları ilerler). Her evre bitince üs görüntüsü değişir.
-const TRAIN_PHASES := [
+const TRAIN_PHASES_0 := [
 	{"name": "Enkaz temizliği", "desc": "Pası sök, molozu at, lokomotifi yeniden raya oturt."},
 	{"name": "Kazan ve ocak", "desc": "Delik kazanı yamala, ocağı ör, bacayı dik."},
 	{"name": "Yürüyen aksam", "desc": "Silindirler, biyel kolları, frenler: tekerlekler yeniden dönsün."},
@@ -168,33 +220,32 @@ const TRAIN_PHASES := [
 	{"name": "Zırh", "desc": "Çelik levhalar, kar küreği, mazgallar ve taret."},
 	{"name": "Sefer hazırlığı", "desc": "Vagonları bağla, erzakı yükle, basınç testi: kalkışa hazır."},
 ]
-const TRAIN_STEPS := [
+const TRAIN_STEPS_0 := [
 	{"name": "Pas ve moloz", "desc": "Lokomotifin üstündeki moloz ve pas kabuğu sökülür.", "cost": 90, "parts": 0, "days": 1},
 	{"name": "Kriko ve takoz", "desc": "Devrik gövde krikolarla kaldırılıp takozlanır.", "cost": 140, "parts": 0, "days": 1},
-	{"name": "Tekerlek takımları", "desc": "Sökülmüş dingiller yeniden takılır.", "cost": 200, "parts": 1, "days": 2},
-	{"name": "Şasi kaynağı", "desc": "Çatlak şasi kaynakla birleştirilir; gövde raya oturur.", "cost": 260, "parts": 1, "days": 2},
-	{"name": "Kazan boruları", "desc": "Çürümüş alev boruları değiştirilir.", "cost": 320, "parts": 2, "days": 2},
-	{"name": "Kazan sacı yamaları", "desc": "Mermi delikleri perçinli yamalarla kapatılır.", "cost": 380, "parts": 1, "days": 2},
-	{"name": "Ocak tuğlası", "desc": "Ocağın ateş tuğlası yeniden örülür.", "cost": 420, "parts": 2, "days": 2},
+	{"name": "Tekerlek takımları", "desc": "Sökülmüş dingiller yeniden takılır.", "cost": 200, "parts": 1, "days": 1},
+	{"name": "Şasi kaynağı", "desc": "Çatlak şasi kaynakla birleştirilir; gövde raya oturur.", "cost": 260, "parts": 1, "days": 1},
+	{"name": "Kazan boruları", "desc": "Çürümüş alev boruları değiştirilir.", "cost": 320, "parts": 2, "days": 1},
+	{"name": "Kazan sacı yamaları", "desc": "Mermi delikleri perçinli yamalarla kapatılır.", "cost": 380, "parts": 1, "days": 1},
+	{"name": "Ocak tuğlası", "desc": "Ocağın ateş tuğlası yeniden örülür.", "cost": 420, "parts": 2, "days": 1},
 	{"name": "Baca ve duman kutusu", "desc": "Kırık baca yerine yenisi dikilir.", "cost": 460, "parts": 1, "days": 1},
-	{"name": "Silindirler", "desc": "Buhar silindirleri honlanır, segmanlar yenilenir.", "cost": 520, "parts": 2, "days": 2},
-	{"name": "Biyel kolları", "desc": "Eğilmiş biyeller düzeltilir, burçlar dökülür.", "cost": 580, "parts": 2, "days": 2},
-	{"name": "Frenler", "desc": "Buhar freni ve pabuçlar elden geçer.", "cost": 620, "parts": 1, "days": 2},
+	{"name": "Silindirler", "desc": "Buhar silindirleri honlanır, segmanlar yenilenir.", "cost": 520, "parts": 2, "days": 1},
+	{"name": "Biyel kolları", "desc": "Eğilmiş biyeller düzeltilir, burçlar dökülür.", "cost": 580, "parts": 2, "days": 1},
+	{"name": "Frenler", "desc": "Buhar freni ve pabuçlar elden geçer.", "cost": 620, "parts": 1, "days": 1},
 	{"name": "Kum sandığı ve yağlama", "desc": "Patinaj kumu ve yağlayıcılar hazırlanır.", "cost": 660, "parts": 1, "days": 1},
-	{"name": "Kabin sacları", "desc": "Makinist kabini yeniden kapatılır.", "cost": 720, "parts": 2, "days": 2},
-	{"name": "Manometre ve vanalar", "desc": "Basınç göstergeleri ve emniyet ventilleri takılır.", "cost": 780, "parts": 3, "days": 2},
-	{"name": "Tender tamiri", "desc": "Kömür ve su vagonunun deliği kapatılır.", "cost": 840, "parts": 2, "days": 2},
+	{"name": "Kabin sacları", "desc": "Makinist kabini yeniden kapatılır.", "cost": 720, "parts": 2, "days": 1},
+	{"name": "Manometre ve vanalar", "desc": "Basınç göstergeleri ve emniyet ventilleri takılır.", "cost": 780, "parts": 3, "days": 1},
+	{"name": "Tender tamiri", "desc": "Kömür ve su vagonunun deliği kapatılır.", "cost": 840, "parts": 2, "days": 1},
 	{"name": "Kömür ve su", "desc": "Tender doldurulur; ocak ilk kez yakılır.", "cost": 900, "parts": 1, "days": 1},
-	{"name": "Kar küreği", "desc": "Öne çelik kırıcı: raydaki enkazı ve sürüyü yarar.", "cost": 980, "parts": 3, "days": 2},
-	{"name": "Zırh levhaları", "desc": "Kazan ve kabine çelik levhalar kaynatılır.", "cost": 1080, "parts": 3, "days": 3},
-	{"name": "Mazgallar ve projektör", "desc": "Atış delikleri ve gece projektörü.", "cost": 1160, "parts": 2, "days": 2},
-	{"name": "Tender tareti", "desc": "Tenderin üstüne kum torbalı makineli yuvası.", "cost": 1240, "parts": 3, "days": 2},
-	{"name": "Vagon bağlantıları", "desc": "Koğuş ve depo vagonları trene bağlanır.", "cost": 1320, "parts": 2, "days": 2},
-	{"name": "Vagon zırhı", "desc": "Yolcu vagonlarının pencereleri sacla kapatılır.", "cost": 1420, "parts": 3, "days": 2},
+	{"name": "Kar küreği", "desc": "Öne çelik kırıcı: raydaki enkazı ve sürüyü yarar.", "cost": 980, "parts": 3, "days": 1},
+	{"name": "Zırh levhaları", "desc": "Kazan ve kabine çelik levhalar kaynatılır.", "cost": 1080, "parts": 3, "days": 1},
+	{"name": "Mazgallar ve projektör", "desc": "Atış delikleri ve gece projektörü.", "cost": 1160, "parts": 2, "days": 1},
+	{"name": "Tender tareti", "desc": "Tenderin üstüne kum torbalı makineli yuvası.", "cost": 1240, "parts": 3, "days": 1},
+	{"name": "Vagon bağlantıları", "desc": "Koğuş ve depo vagonları trene bağlanır.", "cost": 1320, "parts": 2, "days": 1},
+	{"name": "Vagon zırhı", "desc": "Yolcu vagonlarının pencereleri sacla kapatılır.", "cost": 1420, "parts": 3, "days": 1},
 	{"name": "Erzak ve cephane", "desc": "Yolculuk için erzak, su ve cephane yüklenir.", "cost": 1500, "parts": 2, "days": 1},
-	{"name": "Basınç testi", "desc": "Kazan tam basınçta denenir. Düdük çalınca son gece başlar.", "cost": 1600, "parts": 4, "days": 2},
+	{"name": "Basınç testi", "desc": "Kazan tam basınçta denenir. Düdük çalınca son gece başlar.", "cost": 1600, "parts": 4, "days": 1},
 ]
-const STEPS_PER_PHASE := 4
 
 ## Gecenin düşman listesi: [tip, gecikme] çiftleri (dalga dalga).
 ## Türkçe büyük harf: i → İ, ı → I (Godot'un to_upper'ı i'yi I yapar).
@@ -238,17 +289,18 @@ static func goal_of(n: int, lv: Callable) -> Dictionary:
 
 
 ## o: sonsuz savunmanın kısa dalgaları için: waves dalga sayısı, k kalabalık çarpanı, boss dev sayısı.
-static func night_plan(n: int, rng: RandomNumberGenerator, o := {}) -> Array:
+static func night_plan(night: int, rng: RandomNumberGenerator, o := {}) -> Array:
 	var plan := []
+	var n := night if o.has("boss") else hard(night)
 	var waves: int = o.get("waves", 3 if n < 4 else (4 if n < 12 else 5))
-	var bosses: int = o.get("boss", bosses_of(n).size())
+	var bosses: int = o.get("boss", bosses_of(night).size())
 	var total := mini(170, 14 + int(minf(n, 11.0 + (n - 11.0) * 0.45) * 7 * float(tune["count"])))      # 11. geceden sonra kalabalık daha yavaş artar, tür ve can ağırlaşır
 	total = int(total * float(o.get("k", 1.0)))
 	var t := 2.0
 	for w in waves:
 		var cnt := int(total / waves * (0.8 + 0.2 * w))
 		if bosses > 0 and w == waves - 1:
-			cnt = int(cnt * ((0.85 if n < 10 else 0.62) if n % 5 == 0 or o.has("boss") else 0.72))      # son dalgada dev var: yanındaki sürü daha seyrek
+			cnt = int(cnt * ((0.85 if n < 10 else 0.62) if (n % 5 == 0 and not C.has("boss")) or o.has("boss") else 0.72))      # son dalgada dev var: yanındaki sürü daha seyrek
 		var gap := maxf(0.35, 1.6 - n * 0.09 - w * 0.12)
 		# dalganın ortasında sürü: üçte biri (gece ilerledikçe yarısı) omuz omuza gelir
 		var horde := int(cnt * clampf(0.2 + n * 0.025, 0.2, 0.5)) if n > 1 else 0
@@ -318,6 +370,8 @@ const ENDLESS_BOSS := ["boss_stoker", "boss_rail", "boss_hook", "boss_sea", "bos
 
 ## Gecenin devleri (geliş sırasıyla); boşsa dev yok.
 static func bosses_of(n: int) -> Array:
+	if C.has("boss"):
+		return (C["boss"] as Dictionary).get(here(n), ["boss"] if here(n) > 14 and here(n) % 3 == 2 else [])
 	if n % 5 == 2 and n >= 7:
 		return [NEW_BOSS[(n / 5 - 1) % 3]] if n < 27 else [NEW_BOSS[(n / 5 - 1) % 3], OLD_BOSS[n / 5 % 3]]
 	if n % 5 != 0 or n < 5:
@@ -335,6 +389,9 @@ static func bosses_endless(w: int) -> Array:
 static func weather_of(n: int, final: bool) -> String:
 	if final:
 		return "storm"
+	if C.has("weather"):
+		var w: Array = C["weather"]
+		return w[(here(n) - 1) % w.size()]
 	if n <= 1:
 		return "clear"
 	return WEATHER_ORDER[(n - 2) % WEATHER_ORDER.size()]
@@ -350,7 +407,14 @@ const SPECIALS := {
 const SPECIAL_NIGHTS := {4: "tramvay", 6: "yarali", 8: "kamyon", 11: "sisdev", 13: "yarali", 14: "tramvay", 16: "kamyon", 18: "sisdev", 19: "yarali"}
 
 
+## Son gecenin devleri, geliş sırasıyla.
+static func final_boss() -> Array:
+	return C.get("final", FINAL_BOSS)
+
+
 static func special_of(n: int) -> String:
+	if C.has("special"):
+		return (C["special"] as Dictionary).get(here(n), "")
 	if SPECIAL_NIGHTS.has(n):
 		return SPECIAL_NIGHTS[n]
 	if n > 20 and n % 5 in [1, 3]:
@@ -416,7 +480,7 @@ static func cost_of(id: String, level: int) -> int:
 
 ## Yağma seferleri: gündüz seçilir, ekip o gece siperde olmaz, sabah ganimetle (ya da yarayla) döner.
 ## risk: kişi başı yaralanma olasılığı (kalabalık ekip ve rütbe düşürür); ölüm bunun dörtte biri kadar.
-const EXPEDITIONS := {
+const EXPEDITIONS_0 := {
 	"kadikoy": {"name": "Kadıköy çarşısı", "desc": "Yağmalanmış dükkânlar, devrik tezgâhlar: hurda, konserve, belki bir el bombası.",
 		"risk": 0.16, "min": 1, "max": 2, "scrap": [55, 110], "parts": [0, 1], "gren": [0, 1], "meds": [0, 1], "recruit": 0.12, "from": 1},
 	"liman": {"name": "Liman depoları", "desc": "Haydarpaşa rıhtımındaki konteyner yığınları: tren parçası ve makine yağı.",
@@ -428,7 +492,7 @@ const EXPEDITIONS := {
 	"selimiye": {"name": "Selimiye Kışlası", "desc": "Dev avlu, çökmüş kuleler. Ağır tren parçası ve büyük ganimet; dönmeyen de olur.",
 		"risk": 0.52, "min": 3, "max": 4, "scrap": [140, 240], "parts": [3, 5], "gren": [1, 2], "meds": [1, 2], "recruit": 0.35, "from": 6},
 }
-const EXPEDITION_ORDER := ["kadikoy", "liman", "numune", "karakol", "selimiye"]
+const EXPEDITION_ORDER_0 := ["kadikoy", "liman", "numune", "karakol", "selimiye"]
 
 
 ## Ekip büyüklüğü ve rütbelere göre kişi başı yaralanma olasılığı.

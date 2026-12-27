@@ -173,7 +173,9 @@ func sheets() -> Array:
 ## Dev sayfası: sisteki dev her zaman aynı.
 ## Sisteki dev: 11. gecede dev, 18. gecede yol ustası, sonra sırayla.
 func boss_sheet() -> String:
-	return ["boss", "boss_rail", "boss_sea"][f.night_n / 7 - 1 if f.night_n < 21 else f.night_n % 3] if kind == "sisdev" else ""
+	if kind != "sisdev":
+		return ""
+	return f.data.C.get("fog_boss", ["boss", "boss_rail", "boss_sea"][clampi(f.night_n / 7 - 1, 0, 2) if f.night_n < 21 else f.night_n % 3])
 
 
 ## Saha kurulduktan sonra.
@@ -989,9 +991,9 @@ func _runners(dt: float) -> void:
 		if c0["weapon"] == "sniper":
 			_say("SIRTINDA DÜRBÜNLÜ TÜFEKLE BİRİ KOŞUYOR! Önünü aç, geçide ulaşsın.", Color(0.75, 0.9, 1.0), 4.5)
 		elif runners.size() > 1:
-			_say("İKİ KİŞİ GARA KOŞUYOR! Peşlerindekileri indir.", Color(0.75, 0.9, 1.0), 4.5)
+			_say(f.data.say("İKİ KİŞİ GARA KOŞUYOR! Peşlerindekileri indir."), Color(0.75, 0.9, 1.0), 4.5)
 		else:
-			_say("BİRİ GARA KOŞUYOR! Geçide sağ varırsa sipere geçer.", Color(0.75, 0.9, 1.0), 4.5)
+			_say(f.data.say("BİRİ GARA KOŞUYOR! Geçide sağ varırsa sipere geçer."), Color(0.75, 0.9, 1.0), 4.5)
 		f.game.sfx.play("whistle", -10.0, 0.05)
 		f.talk.runner(c0)
 		for i in runners.size():
@@ -1031,7 +1033,7 @@ func _add_runner(c: Dictionary, i: int) -> void:
 	g.pos = Vector2(f.g_quay - f.m(0.3), clampf(g.lane, f.m(-1.6), f.m(1.8)))
 	g.t = -i * 1.3
 	g.speed = f.m(2.35 + 0.15 * i)
-	g.max_hp = 80.0 + 8.0 * f.night_n
+	g.max_hp = 80.0 + 8.0 * f.event_n()
 	g.hp = g.max_hp
 	g.view = d.view
 	g.view.set_fade(0.0)
@@ -1058,7 +1060,7 @@ func _guests(dt: float) -> void:
 		if not _due():
 			return
 		_next(1)
-		_say("CADDENİN UCUNDA YARALILAR VAR. Geçide kadar koru: kapı onlara açılacak, ama zombiye de açık kalır!", Color(0.75, 0.9, 1.0), 5.0)
+		_say(f.data.say("CADDENİN UCUNDA YARALILAR VAR. Geçide kadar koru: kapı onlara açılacak, ama zombiye de açık kalır!"), Color(0.75, 0.9, 1.0), 5.0)
 		f.game.sfx.play("whistle", -10.0, 0.05)
 		for i in GUESTS.size():
 			_add_guest(i)
@@ -1072,16 +1074,16 @@ func _guests(dt: float) -> void:
 		var n: int = guests.size()
 		if won <= 0:
 			_say("KİMSE KURTULAMADI", Color(1.0, 0.45, 0.35), 3.5)
-			result.append("Yaralı gruptan kimse gara ulaşamadı.")
+			result.append(f.data.say("Yaralı gruptan kimse gara ulaşamadı."))
 			return
-		var gain: int = won * (18 + 3 * f.night_n)
+		var gain: int = won * (18 + 3 * f.event_n())
 		f.stats["scrap"] += gain
-		result.append("Yaralı gruptan %d / %d kişi gara ulaştı: +%d hurda." % [won, n, gain])
+		result.append(f.data.say("Yaralı gruptan %d / %d kişi gara ulaştı: +%d hurda.") % [won, n, gain])
 		f.game.state["meds"] = int(f.game.state.get("meds", 0)) + (2 if won == n else 1)
 		result.append("Yanlarındaki çantadan ilaç çıktı: +%d ilaç." % (2 if won == n else 1))
 		if won == n:
 			f.stats["parts"] += 1
-		_say("%d KİŞİ GARDA   +%d hurda  +%d ilaç%s" % [won, gain, 2 if won == n else 1, "  +1 tren parçası" if won == n else ""], Color(0.62, 0.86, 0.42), 4.0)
+		_say(f.data.say("%d KİŞİ GARDA   +%d hurda  +%d ilaç%s") % [won, gain, 2 if won == n else 1, "  +1 tren parçası" if won == n else ""], Color(0.62, 0.86, 0.42), 4.0)
 
 
 func _add_guest(i: int) -> void:
@@ -1093,7 +1095,7 @@ func _add_guest(i: int) -> void:
 	g.t = -i * 0.9                      # peş peşe çıkarlar
 	g.lane = f.m([-2.2, -0.6, 2.4, 1.0][i])
 	g.speed = f.m([1.0, 1.22, 1.08, 0.94][i])
-	g.max_hp = 90.0 + 9.0 * f.night_n
+	g.max_hp = 90.0 + 9.0 * f.event_n()
 	g.hp = g.max_hp
 	g.view = f._new_view(nm)
 	g.view.set_fade(0.0)
@@ -1219,11 +1221,15 @@ func _guest(g, dt: float) -> void:
 		"in":      # avludan merdivene, terastan gar kapısına; içeri girince gözden kaybolur
 			var sm: float = f.stair_mid()
 			var door := Vector2(f.L["door"][0], f.L["door"][1])
-			var way := [Vector2(f.g_xs + f.m(0.4), sm), Vector2(f.g_xt - f.m(0.35), sm), door]
-			if g.pos.distance_to(way[g.leg]) < f.m(0.22) and g.leg < 2:
+			var way := [Vector2(f.g_xs + f.m(0.4), sm), Vector2(f.g_xt - f.m(0.35), sm)]
+			if f.g_ty > -INF:
+				way.append(f.aisle(0.0))
+			way.append(door)
+			var end := way.size() - 1
+			if g.pos.distance_to(way[g.leg]) < f.m(0.22) and g.leg < end:
 				g.leg += 1
 			_go(g, way[g.leg], 1.3, dt)
-			var left: float = g.pos.distance_to(door) if g.leg == 2 else INF
+			var left: float = g.pos.distance_to(door) if g.leg == end else INF
 			v.set_fade(clampf((left - f.m(0.15)) / f.m(0.6), 0.0, 1.0))
 			if left < f.m(0.2):
 				g.state = "gone"

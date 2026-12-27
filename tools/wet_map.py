@@ -45,7 +45,7 @@ def one(d):
     wxx, wyy = (X + V) * A, (V - X) * A
     lx, ly = wxx * np.cos(rot) + wyy * np.sin(rot), -wxx * np.sin(rot) + wyy * np.cos(rot)
     dry = np.zeros_like(D)
-    if J.get("perch"):
+    if J.get("perch") and not J.get("city"):
         px, py, pz = J["perch"]["p"]; dry = np.maximum(dry, (np.hypot(lx - px, ly - py) < 95) & (np.abs(h - pz) < 16))
     tram = [o["c"] for o in J["obstacles"] if o["kind"] == "circle" and abs(o["c"][1] + 268) < 6]
     if tram:
