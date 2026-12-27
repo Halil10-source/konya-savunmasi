@@ -24,11 +24,13 @@ def rule(f):
     """(sıkıştırma gücü, saydamlıkla ağırlıklı mı)"""
     if "/characters/" in f:
         return (0, False) if f.endswith("_a.png") else (40, True)
+    if "/scenes/ride/" in f:
+        return (40, f.endswith(("raiders.webp", "wheel.webp", "train.webp")))      # yol: hep akar
     if "/scenes/" in f:
-        return (12, False)      # harita: bütün ekranı kaplar
+        return (20, False)      # harita: bütün ekranı kaplar
     if "/fx/" in f and "truck" not in f:
         return (15, False)      # önçarpılmış alfa: renk saydamlıkla zaten azalır
-    return (20, True)
+    return (40, True)
 
 
 def astc(png, out, w, h, args):
@@ -93,6 +95,8 @@ def main():
         if not m or "high_quality=true" not in t:
             continue
         if struct.unpack("<I", open(m[1], "rb").read(52)[48:])[0] != ASTC4:      # tek kanallı maskeler 8x8 blokla içe aktarılır: zaten küçük
+            continue
+        if "mipmaps/generate=true" in t and any(v % 4 for v in Image.open(src).size):      # Godot küçük kademeleri dörde tamamlanmış boydan türetir: olduğu gibi kalsın
             continue
         key = hashlib.md5((VER + str(rule(src)) + t.split("[params]")[1]).encode() + open(src, "rb").read()).hexdigest()
         jobs.append((src, m[1], os.path.join(CACHE, os.path.basename(src) + "-" + key + ".ctex")))

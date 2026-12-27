@@ -75,7 +75,7 @@ def main():
         n.save(os.path.join(OUT, "g_%s_n.webp" % b), quality=92, method=6)
         m = rd(os.path.join(gr, "g_%s_m.png" % b), "L"); wet = np.asarray(m).mean() > 1.0
         if wet:
-            m.resize((W // 4, im.height // 4), Image.BOX).save(os.path.join(OUT, "g_%s_m.webp" % b), quality=90, method=6)
+            m.resize((W // 4, H // 16 * 4), Image.BOX).save(os.path.join(OUT, "g_%s_m.webp" % b), quality=90, method=6)
         rows = np.asarray(im.resize((1, 64), Image.BOX), np.float32)[:, 0] / 255.0
         j["biome"][b] = {"h": H / k, "w": W, "water": bool(wet), "rows": [[round(float(v), 3) for v in r] for r in rows]}
     json.dump(j, open(p, "w"), ensure_ascii=False, indent=1)

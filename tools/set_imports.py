@@ -25,7 +25,7 @@ for f in maps:
         small = re.search(r"back\w*/(t\d\d|loco)\.png", f)
         # sokağın gündüz hali gece yalnız ışık hesabında okunur: ETC2 yeter, yarı yer tutar
         hq = "false" if f.endswith("/day.webp.import") else "true"
-        setp(f, **{"compress/mode": 1 if small else 2, "compress/lossy_quality": 0.82 if WEB else 0.95, "compress/high_quality": hq, "mipmaps/generate": "true"})
+        setp(f, **{"compress/mode": 1 if small else 2, "compress/lossy_quality": 0.82 if WEB else 0.9, "compress/high_quality": hq, "mipmaps/generate": "true"})
 for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.glob("assets/scenes/**/ground.png.import", recursive=True):
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 if os.path.exists("assets/scenes/back/loco_d.png.import"):
@@ -87,6 +87,11 @@ for f in glob.glob("assets/fx/*.png.import"):
 # hikâye resimleri ve yolculuk haritası: tam ekran, birer birer açılır
 for f in glob.glob("assets/ui/story/*.webp.import"):
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "false"})
+
+# olay, kart ve sefer fotoğrafları: kaynağı zaten sıkışık fotoğraf, kayıpsız saklamak dört kat yer yer
+for d in ("events", "cards", "places"):
+    for f in glob.glob("assets/ui/%s/*.webp.import" % d):
+        setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": "false"})
 
 # sesler: kısa sesler QOA sıkıştırmalı WAV, döngüler/müzik döngülü OGG
 for f in glob.glob("assets/sfx/*.wav.import"):
