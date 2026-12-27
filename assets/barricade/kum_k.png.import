@@ -3,22 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://btm0jlpjfis53"
-path.bptc="res://.godot/imported/kum_k.png-13c8483c37ee646bea9c2a578e13f369.bptc.ctex"
-path.astc="res://.godot/imported/kum_k.png-13c8483c37ee646bea9c2a578e13f369.astc.ctex"
+path="res://.godot/imported/kum_k.png-13c8483c37ee646bea9c2a578e13f369.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/barricade/kum_k.png"
-dest_files=["res://.godot/imported/kum_k.png-13c8483c37ee646bea9c2a578e13f369.bptc.ctex", "res://.godot/imported/kum_k.png-13c8483c37ee646bea9c2a578e13f369.astc.ctex"]
+dest_files=["res://.godot/imported/kum_k.png-13c8483c37ee646bea9c2a578e13f369.ctex"]
 
 [params]
 
-compress/mode=2
-compress/high_quality=true
+compress/mode=0
+compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -17,6 +17,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 ENC, GODOT = os.environ.get("ASTCENC", "astcenc-avx2"), os.environ.get("GODOT", "godot")
 CACHE = os.path.join(ROOT, "build", "astc")
 VER = "3"
+ASTC4 = 35      # Image.FORMAT_ASTC_4x4
 
 
 def rule(f):
@@ -90,6 +91,8 @@ def main():
         t = open(im).read()
         m = re.search(r'^path\.astc="res://(.*?)"', t, re.M)
         if not m or "high_quality=true" not in t:
+            continue
+        if struct.unpack("<I", open(m[1], "rb").read(52)[48:])[0] != ASTC4:      # tek kanallı maskeler 8x8 blokla içe aktarılır: zaten küçük
             continue
         key = hashlib.md5((VER + str(rule(src)) + t.split("[params]")[1]).encode() + open(src, "rb").read()).hexdigest()
         jobs.append((src, m[1], os.path.join(CACHE, os.path.basename(src) + "-" + key + ".ctex")))

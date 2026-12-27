@@ -3,22 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cjqi0glylcsck"
-path.bptc="res://.godot/imported/hurda_k.png-389c925681e0d7d69752de7e0a55ab23.bptc.ctex"
-path.astc="res://.godot/imported/hurda_k.png-389c925681e0d7d69752de7e0a55ab23.astc.ctex"
+path="res://.godot/imported/hurda_k.png-389c925681e0d7d69752de7e0a55ab23.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/barricade/hurda_k.png"
-dest_files=["res://.godot/imported/hurda_k.png-389c925681e0d7d69752de7e0a55ab23.bptc.ctex", "res://.godot/imported/hurda_k.png-389c925681e0d7d69752de7e0a55ab23.astc.ctex"]
+dest_files=["res://.godot/imported/hurda_k.png-389c925681e0d7d69752de7e0a55ab23.ctex"]
 
 [params]
 
-compress/mode=2
-compress/high_quality=true
+compress/mode=0
+compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
