@@ -24,6 +24,7 @@ var iso_front
 var iso_back
 var front_layout: Dictionary
 var back_layout: Dictionary
+var back_dir := ""
 var barricade_meta: Dictionary
 var props_meta: Dictionary
 var turret_meta: Dictionary
@@ -58,14 +59,12 @@ func _ready() -> void:
 			shots_dir = a.substr(8)
 			auto = true
 	data = Data.new()
-	back_layout = _json("res://assets/scenes/back/back.json")
 	barricade_meta = _json("res://assets/barricade/barricade.json")
 	props_meta = _json("res://assets/props/props.json")
 	turret_meta = _json("res://assets/props/turrets.json")
 	char_meta = _json("res://assets/characters/characters.json")
 	iso_front = Iso.new()
 	iso_back = Iso.new()
-	iso_back.load_dict(back_layout["iso"])
 	var kept: Dictionary = _read_save() if has_save() else {}
 	use_city(kept)
 	_load_front_stage(gar_stage(kept))      # açılışta oyuncunun kendi garı görünür
@@ -257,6 +256,7 @@ func sheet_name(body: String, weapon: String) -> String:
 ## Görüntü değiştiği için perde kapalıyken çağrılır.
 func use_city(st: Dictionary) -> void:
 	Data.set_city(city_of(st), int(st.get("base_night", 1)))
+	_use_back()
 	if Maps.dir == Data.C["front"] and not front_layout.is_empty():
 		return
 	_drop_maps()
@@ -268,6 +268,29 @@ func use_city(st: Dictionary) -> void:
 	front_stage_loaded = -1
 	if front:
 		front.relayout()
+
+
+## Gündüz üssü: şehrinki hazırsa onun yerleşimi, yoksa Haydarpaşa'nınki. Üs sahnesi yeni yerleşimle baştan kurulur.
+func _use_back() -> void:
+	var d: String = Data.C["back"]
+	if not FileAccess.file_exists(d + "back.json"):
+		d = Back.HOME
+	if d == back_dir:
+		return
+	back_dir = d
+	back_layout = _json(d + "back.json")
+	iso_back.load_dict(back_layout["iso"])
+	if back == null:
+		return
+	var old: Node = back
+	old.drop_tex()
+	back = Back.new()
+	world.add_child(back)
+	world.move_child(back, old.get_index())
+	back.setup(self)
+	back.visible = false
+	back.process_mode = Node.PROCESS_MODE_PAUSABLE
+	old.queue_free()
 
 
 func city_of(st: Dictionary) -> String:
@@ -292,11 +315,13 @@ func day_n() -> int:
 	return n if endless.on() else Data.here(n)
 
 
-## Trenin bitmiş adım sayısı (0..24): üs sahnesindeki tren katmanını seçer. Haydarpaşa'dan sonra tren tamdır.
+## Üs sahnesindeki tren katmanı: Haydarpaşa'da bitmiş adım sayısı (0..24); sonraki şehirlerde tren tamdır, çevresindeki iş değişir (city.gd "train_look").
 func back_step() -> int:
-	if Data.city != "haydarpasa":
-		return (back_layout["steps"] as Array).size() - 1
-	return int(state.get("train", {}).get("step", 0)) if not state.is_empty() else 0
+	var k := int(state.get("train", {}).get("step", 0)) if not state.is_empty() else 0
+	var look: Array = Data.C.get("train_look", [])
+	if look.is_empty():
+		return k
+	return (back_layout["steps"] as Array).size() - 1 if back_dir == Back.HOME else int(look[clampi(k, 0, look.size() - 1)])
 
 
 ## Gar binası onarıldıkça cephe haritası değişir: 0 yıkık, 1 temizlenmiş, 2 örülmüş, 3 kale.

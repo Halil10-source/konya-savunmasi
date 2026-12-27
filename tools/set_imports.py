@@ -17,12 +17,12 @@ def setp(path, **kv):
 # cephe haritasının gündüz ve gecesi (tools/pack_front.py): ekran kartında sıkışık; derinlik ve zemin .bin olarak kalır
 maps = glob.glob("assets/scenes/*/s?/*.webp.import")
 # üs: durağan kamp (base), 25 tren adımı katmanı (tNN), kalkış katmanı (loco)
-maps += ["assets/scenes/back/base.png.import", "assets/scenes/back/loco.png.import"] + glob.glob("assets/scenes/back/t[0-9][0-9].png.import")
+maps += glob.glob("assets/scenes/back*/base.png.import") + ["assets/scenes/back/loco.png.import"] + glob.glob("assets/scenes/back*/t[0-9][0-9].png.import")
 for f in maps:
     if os.path.exists(f):
         # ekran kartında sıkışık (ASTC 4x4 / BC7): bellek dörtte bir, sahne geçişinde WebP çözme beklemesi yok
         # tren katmanları (aynı anda yalnız biri bellekte) dosyada yer kaplamasın: yüksek nitelikli WebP
-        small = re.search(r"back/(t\d\d|loco)\.png", f)
+        small = re.search(r"back\w*/(t\d\d|loco)\.png", f)
         # sokağın gündüz hali gece yalnız ışık hesabında okunur: ETC2 yeter, yarı yer tutar
         hq = "false" if f.endswith("/day.webp.import") else "true"
         setp(f, **{"compress/mode": 1 if small else 2, "compress/lossy_quality": 0.82 if WEB else 0.95, "compress/high_quality": hq, "mipmaps/generate": "true"})
@@ -31,7 +31,7 @@ for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.g
 if os.path.exists("assets/scenes/back/loco_d.png.import"):
     setp("assets/scenes/back/loco_d.png.import", **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 # üs derinlikleri oyunda işlemcide birleştirilir (Image.blit_rect): doku değil Image olarak içe aktarılır
-for f in glob.glob("assets/scenes/back/base_d.webp") + glob.glob("assets/scenes/back/t[0-9][0-9]_d.webp"):
+for f in glob.glob("assets/scenes/back*/base_d.webp") + glob.glob("assets/scenes/back*/t[0-9][0-9]_d.webp"):
     im = f + ".import"
     if not os.path.exists(im) or 'importer="image"' not in open(im).read():
         open(im, "w").write('[remap]\n\nimporter="image"\ntype="Image"\n\n[deps]\n\nsource_file="res://%s"\n\n[params]\n' % f)

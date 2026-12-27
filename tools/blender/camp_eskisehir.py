@@ -44,7 +44,7 @@ def apply():
     C.YARDS = [(-2.0, -1.6, 6.0, 2.2), (3.5, 8.4, 8.0, 1.8), (8.0, -1.8, 4.5, 1.3)]
     C.STEPS_AT = [(420, 0.55, (-1.5, 4.0), (-1.6, 1.3)), (0, 0.45, (3.0, 5.0), (8.4, 0.8))]
     C.SPURS = [(9.9, -14.4, -6.6), (12.9, -14.0, -6.8)]
-    C.GROUND = {"base": (1.20, 1.06, 0.90), "dirt": (1.12, 0.98, 0.82), "grass": (0.74, 0.76, 1.15), "mud": (1.02, 0.86, 0.68), "ballast": (1.08, 1.02, 0.98), "wet": 0.18}
+    C.GROUND = {"base": (1.20, 1.06, 0.90), "dirt": (1.12, 0.98, 0.82), "grass": (0.98, 0.90, 1.30), "grass_k": 0.42, "mud": (1.02, 0.86, 0.68), "ballast": (1.08, 1.02, 0.98), "wet": 0.18}
     C.LOOSE = False
     C.todo = todo; C.dress = dress; C.spots = spots
     train.build_full = train.build; train.build = build_train; train.work = work
@@ -325,7 +325,7 @@ def props(S):
     T = train.T; ty = camp.T1; rs = random.Random(900 + S); M = mats(); H = lambda x, y: 0.03
     g = Geo("pr", T["wood_dk"], bevel=0.008, seg=1)
     if S == 0:
-        train.scaffold(3.1, 8.2, ty + 1.62, ty + 2.45, (1.45,), rs)
+        train.scaffold(3.1, 8.2, ty + 1.62, ty + 2.45, [1.45], rs)
         for (x, y) in ((9.6, 7.7), (12.0, 7.75)):
             train.trestle(g, x, y, 0.62, 0.95)
         for k in range(14):                 # sökülen alev boruları sehpada

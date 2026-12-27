@@ -461,7 +461,7 @@ def mat_ground():
         nh = b.node("ShaderNodeMix", data_type="FLOAT"); b.link(m_, nh.inputs[0]); b.link(s.h, nh.inputs[2]); b.link(b.math("MULTIPLY", L["h"], hk), nh.inputs[3]); s.h = nh.outputs[0]
         return m_
     lay(dirt, _r(b, n1, 0.3, 0.72), 0.5)
-    lay(gr, b.math("MULTIPLY", grass, 0.8), 0.6, 1.4)
+    lay(gr, b.math("MULTIPLY", grass, GROUND.get("grass_k", 0.8)), 0.6, 1.4)
     mb = lay(ba, bal, 0.6, 2.2)
     mm = lay(mu, mud, 0.3, 0.9)
     lay(bu, ash, 0.4)

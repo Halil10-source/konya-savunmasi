@@ -7,7 +7,8 @@ extends Node2D
 const ActorView = preload("res://scripts/actor_view.gd")
 const FXScript = preload("res://scripts/fx.gd")
 const ACTOR_SHADER = preload("res://shaders/actor.gdshader")
-const DIR := "res://assets/scenes/back/"
+const HOME := "res://assets/scenes/back/"      # Haydarpaşa; kalkış katmanı (loco) her şehirde bunun
+var DIR := HOME
 
 ## Üs güneşi ön saldırı sahnesinden alçak: gölge sola-geriye ve uzun düşer (build_back.light ile aynı yön).
 const SHADOW_ROT := -0.946
@@ -61,6 +62,7 @@ func setup(p_game) -> void:
 	game = p_game
 	iso = game.iso_back
 	L = game.back_layout
+	DIR = game.back_dir
 	map_spr = _map_sprite(null, Vector2(iso.sx0, iso.sy0), -4096)
 	train_spr = _map_sprite(null, Vector2.ZERO, -4095)
 	decal_layer = Node2D.new()
@@ -1045,7 +1047,7 @@ const LINES := {
 
 
 ## Yalnız Haydarpaşa'da söylenenler
-const HOME := ["Tren kalkınca ilk iş denizi göreceğim.", "Raylar Gebze'ye kadar sağlam mı acaba?"]
+const FAR_TALK := ["Tren kalkınca ilk iş denizi göreceğim.", "Raylar Gebze'ye kadar sağlam mı acaba?"]
 
 
 ## O sabah gerçekten söylenebilecek sözler.
@@ -1055,7 +1057,7 @@ func _lines(p: Dictionary, kind: String) -> Array:
 	var here: Dictionary = game.data.C.get("day", {})
 	var out: Array = (here.get(kind, []) as Array).duplicate()
 	for l: Array in LINES["yalniz" if people.size() < 2 else kind]:
-		if step < int(l[0]) or step > int(l[1]) or (not here.is_empty() and (int(l[1]) < 23 or int(l[0]) > 1 or String(l[2]) in HOME)):
+		if step < int(l[0]) or step > int(l[1]) or (not here.is_empty() and (int(l[1]) < 23 or int(l[0]) > 1 or String(l[2]) in FAR_TALK)):
 			continue
 		if String(l[2]).ends_with("!") and _listener(p, 220.0).is_empty():      # emir ancak yanında biri varken
 			continue
@@ -1272,7 +1274,7 @@ func play_departure(done: Callable) -> void:
 	for id in labels:
 		(labels[id] as Control).visible = false
 	sel.visible = false
-	if not L.has("loco") or not ResourceLoader.exists(DIR + "loco.png"):
+	if not L.has("loco") or not ResourceLoader.exists(HOME + "loco.png"):
 		done.call()
 		return
 	var J: Dictionary = L["loco"]
@@ -1312,12 +1314,12 @@ func play_departure(done: Callable) -> void:
 	var ly: float = float(J["y"]) * pm
 	var dxv: Vector2 = iso.screen(Vector2(pm, ly)) - iso.screen(Vector2(0, ly))
 	var base: Vector2 = Vector2(iso.sx0, iso.sy0) + Vector2(J["crop"][0], J["crop"][1]) / float(iso.img_scale)
-	var spr := _map_sprite(load(DIR + "loco.png"), base, 0)
+	var spr := _map_sprite(load(HOME + "loco.png"), base, 0)
 	# yolcular trenin önünde yürür: tren hattın derinliğinde sıralanır
 	spr.z_index = iso.sort_z(Vector2(-4.0 * pm, 6.6 * pm)) - 60
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/loco.gdshader")
-	mat.set_shader_parameter("loco_depth", load(DIR + "loco_d.png"))
+	mat.set_shader_parameter("loco_depth", load(HOME + "loco_d.png"))
 	mat.set_shader_parameter("ddepth", iso.depth(Vector2(pm, 0)) - iso.depth(Vector2.ZERO))
 	spr.material = mat
 	depart_spr = spr

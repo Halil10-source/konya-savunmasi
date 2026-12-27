@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 Q = 4
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets/scenes/back")
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets/scenes", sys.argv[1] if len(sys.argv) > 1 else "back")
 a0 = b0 = 0
 for f in sorted(glob.glob(root + "/base_d.png") + glob.glob(root + "/t[0-9][0-9]_d.png")):
     a = np.array(Image.open(f).convert("RGB")); v = a[..., 0].astype(int) * 256 + a[..., 1]

@@ -227,5 +227,7 @@ J = {"iso": {"elev_deg": 35.0, "rot_deg": math.degrees(ROT), "sx0": SX0, "sy0": 
      "steps": steps}
 if os.path.exists(os.path.join(D, "loco.json")):
     J["loco"] = load("loco.json")
+elif CITY != "haydarpasa":           # kalkış katmanı aynı tren, aynı hat, aynı ışık: Haydarpaşa'nınki kullanılır
+    J["loco"] = json.load(open(os.path.join(OUT, "..", "back", "back.json")))["loco"]
 json.dump(J, open(os.path.join(OUT, "back.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 print("back.json", os.path.getsize(os.path.join(OUT, "back.json")) // 1024, "KB", {k: len(v) for k, v in spots_all.items()}, "adım", have)

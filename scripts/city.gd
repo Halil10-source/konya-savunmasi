@@ -19,7 +19,7 @@ const CITIES := {
 		"fog_lamps": [[Vector2(-60, -262), 0.20, 0.34, Color(1.0, 0.86, 0.62)], [Vector2(330, 0), 0.52, 0.17, Color(0.94, 0.93, 0.86)],
 			[Vector2(-262, -40), 0.16, 0.22, Color(0.9, 0.93, 1.0)], [Vector2(-98, -40), 0.17, 0.26, Color(1.0, 0.55, 0.22)]]},
 	"eskisehir": {
-		"front": "res://assets/scenes/eskisehir/", "back": "res://assets/scenes/back/", "fall": "ESKİŞEHİR DÜŞTÜ",
+		"front": "res://assets/scenes/eskisehir/", "back": "res://assets/scenes/back_eskisehir/", "fall": "ESKİŞEHİR DÜŞTÜ",
 		"stage": [0, 1],                 # gar kademesi -> haritanın görünüşü
 		"fort": 2,                       # tek onarım iki gar kademesi kadar korur
 		"hello": "Eskişehir, lokomotif fabrikası. Siper sıfırdan kurulacak: gece gelmeden rampayı berkit.",
@@ -108,6 +108,7 @@ const CITIES := {
 			{"name": "Ankara makası", "desc": "Paslı makas elle çevrilip takozlanır. Düdük çalınca son gece başlar.", "cost": 640, "parts": 3, "days": 1},
 		],
 		"per_phase": 3,
+		"train_look": [0, 0, 1, 1, 2, 2, 2],      # biten iş sayısı -> üs sahnesindeki tren katmanı
 		"trips": {
 			"odunpazari": {"name": "Odunpazarı evleri", "desc": "Ahşap evlerin kilerleri: hurda, erişte, belki saklanan biri. Sokaklar dar, köşeler kör.",
 				"risk": 0.18, "min": 1, "max": 2, "scrap": [80, 150], "parts": [0, 1], "gren": [0, 1], "meds": [0, 1], "recruit": 0.15, "from": 1},
