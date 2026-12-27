@@ -57,10 +57,6 @@ func in_gate(_y: float) -> bool:
 	return false
 
 
-func in_gap(y: float) -> float:
-	return y
-
-
 func any_gap() -> bool:
 	return false
 

@@ -40,6 +40,7 @@ var voice_cd := 1.0
 var phase := 0           # dev: 0 normal, 1 öfke (çevresini kışkırtır), 2 kudurma (siperi yıkar)
 var frenzy := 0.0        # dev kükremesiyle kışkırmış: hızlı ve sık vurur (kalan süre)
 var legless := false     # patlamada bacakları kopmuş, sürünüyor
+var side := 0           # siperin hangi yanında: 1 dışarıda, -1 içeride (yalnız gedikten, kapıdan ya da üstünden geçince değişir)
 var top := false         # siperin üstünden aşıyor ya da oradan düşüyor: duvarın önünde çizilir
 # bölge devleri (front.gd _boss_skill, giants.gd)
 var boss := ""           # "boss", "boss_rail", "boss_sea", "boss_stoker", "boss_hook", "boss_horn"

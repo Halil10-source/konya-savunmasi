@@ -1773,6 +1773,17 @@ func _separate(z) -> void:
 	z.pos = p
 
 
+## Son söz: sağlam bölümün içinden kimse geçmez. Yan yalnız gedikte, açık kapıda ya da siperin üstünde değişir.
+func _hold_side(z) -> void:
+	var s := 1 if z.pos.x >= bar.x else -1
+	if s == z.side:
+		return
+	if z.side == 0 or z.top or z.state == "climb" or bar.passable(z.pos.y):
+		z.side = s
+	else:
+		z.pos.x = bar.x + z.side
+
+
 ## Vuruş ve patlama itmesi: sağlam siperin öbür yanına geçiremez.
 func _shove(z, d: Vector2) -> void:
 	var to: Vector2 = z.pos + d
@@ -1794,11 +1805,14 @@ func _constrain(z) -> void:
 			z.pos = p
 			return
 	if p.x < g_bx + 0.45 * PM + r * 0.5:      # siper hattı ve gerisi
-		if p.x > g_bx - 0.6 * PM and not bar.passable(p.y):
-			if z.state != "breach" and z.state != "attack" and z.state != "climb":
+		if p.x > g_bx - 0.6 * PM and z.state != "climb" and not bar.passable(p.y):
+			var gp: float = bar.near_gap(p.y) if z.side < 0 or z.state == "breach" else INF
+			if gp != INF and p.x < g_bx + 0.5 * PM:      # gedikten geçerken kalabalık yandaki yığının içine itemez
+				p.y = gp
+			elif z.side < 0:
+				p.x = g_bx - 0.6 * PM
+			else:
 				p.x = g_bx + 0.45 * PM + r * 0.5
-			elif z.state != "climb" and absf(p.x - g_bx) < 0.5 * PM:      # gedikten geçerken kalabalık yandaki yığının içine itemez
-				p.y = bar.in_gap(p.y)
 		# teras duvarı ve merdiven yanakları
 		if p.x < g_xs and p.x > g_xt - 0.2 * PM:
 			if z.z > 0.12 * PM:
@@ -1886,6 +1900,8 @@ func _climb(z, delta: float, spd: float) -> void:
 
 
 func _place(z) -> void:
+	if not ride.on:
+		_hold_side(z)
 	z.view.place(iso, z.pos, z.z)
 	if z.top:      # siperin üstünde: duvar dilimlerinin önünde çizilir
 		z.view.z_index = maxi(z.view.z_index, bar.over_z(z.pos.y) + 1)
