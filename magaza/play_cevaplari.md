@@ -16,7 +16,7 @@ Cevaplar oyunun bugünkü koduna göre hazırlandı. **SOR** yazanlar oyunun sah
 ## Mağaza ayarları
 | Alan | Cevap |
 |---|---|
-| Kategori | Oyun → Strateji. **SOR:** Aksiyon da olur; tahkimat ve kaynak yönetimi ağır bastığı için Strateji öneriliyor. |
+| Kategori | **Oyun → Strateji** (karar verildi). Tahkimat, ekip ve kaynak yönetimi ağır basıyor. |
 | Etiketler | Kule savunması, Zombi, Hayatta kalma, Çevrimdışı, Tek oyunculu (Console’daki listede hangileri varsa) |
 | İletişim e-postası | **SOR:** Oyunun sahibi kendisi yazar; mağaza sayfasında herkese görünür. |
 | Web sitesi, telefon | Boş bırakılabilir |
@@ -28,7 +28,7 @@ Cevaplar oyunun bugünkü koduna göre hazırlandı. **SOR** yazanlar oyunun sah
 | Uygulama erişimi | Bütün işlevler özel erişim olmadan kullanılabilir; giriş ya da hesap yok |
 | Reklamlar | **Hayır, reklam içermiyor.** AdMob sürümü yüklenmeden önce “Evet” yapılır. |
 | Reklam kimliği | Hayır, kullanmıyor. AdMob ile “Evet – reklamcılık” olur. |
-| Hedef kitle | **SOR:** Öneri yalnız 18 yaş ve üzeri. Kan, uzuv kopması ve insan düşmanlar var. |
+| Hedef kitle | **Yalnız 18 yaş ve üzeri** (karar verildi). Kan, uzuv kopması ve insan düşmanlar var. |
 | Çocukların ilgisini çekebilir mi | Hayır |
 | Haber uygulaması | Hayır |
 | Devlet uygulaması | Hayır |
