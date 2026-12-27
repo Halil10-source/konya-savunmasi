@@ -1,5 +1,6 @@
 ## Akıcılık ölçümü: seçilen geceyi robotla oynar, kare başına işlemci süresini yazar.
-## godot --headless --fixed-fps 60 --path . -s tools/perf.gd -- --night=6 --men=5 [--sec=60] [--gar=1] [--wx=rain] [--tier=3]
+## godot --headless --fixed-fps 60 --path . -s tools/perf.gd -- --night=6 --men=5 [--sec=60] [--gar=1] [--wx=rain] [--tier=3] [--at=2]
+## --at: durak sırası (Story.ROUTE); 0 Haydarpaşa, 2 Eskişehir
 ## Süreler bu bilgisayarındır; orta sınıf telefon işlemcisi kabaca 4-5 kat yavaştır.
 extends "res://tools/balance.gd"
 
@@ -8,6 +9,7 @@ var men := 5
 var sec := 60.0
 var gar := 1
 var tier := 3
+var at := 0
 var last_us := 0
 var ft: PackedFloat32Array = []
 var zs := 0
@@ -25,6 +27,7 @@ func _initialize() -> void:
 			"--sec": sec = float(v)
 			"--gar": gar = int(v)
 			"--tier": tier = int(v)
+			"--at": at = int(v)
 	g = load("res://main.tscn").instantiate()
 	root.add_child(g)
 
@@ -48,6 +51,9 @@ func _process(delta: float) -> bool:
 			c["weapon"] = ["rifle", "shotgun", "lmg", "glauncher", "smg", "sniper", "flame", "rifle"][i % 8]
 			s["crew"].append(c)
 		s["night"] = night
+		s["at"] = at
+		s["base_night"] = 1
+		g.use_city(s)
 		g.prefs.d["tips"] = false
 		g.sfx.set_muted(true)
 		g._enter_day()
