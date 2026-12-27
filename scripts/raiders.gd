@@ -11,10 +11,10 @@ const DIR := "res://assets/scenes/ride/"
 const KINDS := {
 	"moto": {"looks": ["moto", "moto2"], "hp": 105.0, "mass": 6.0, "r": 0.62, "half": 1.1, "w": 0.4, "speed": 4.2, "armor": 0.0, "hull": 1.7, "crew": 5.0, "rate": 9.0, "burst": [4, 7], "rest": [1.1, 2.2],
 		"snd": "smg", "reward": 14, "lanes": [5.1, 6.4, 7.8, -3.35], "ram": 0.0, "far": 14.0, "loop": "moto_run", "db": -15.0, "size_k": 1.4},
-	"araba": {"looks": ["araba"], "hp": 470.0, "mass": 14.0, "r": 0.95, "half": 2.35, "w": 0.9, "speed": 3.2, "armor": 0.35, "hull": 2.3, "crew": 6.0, "rate": 10.0, "burst": [7, 12], "rest": [1.6, 2.8],
-		"snd": "mg", "reward": 32, "lanes": [5.6, 7.2], "ram": 42.0, "far": 14.0, "loop": "car_run", "db": -12.0, "size_k": 1.5},
-	"dresin": {"looks": ["dresin"], "hp": 1500.0, "mass": 30.0, "r": 1.05, "half": 2.75, "w": 1.1, "speed": 2.4, "armor": 0.35, "hull": 2.6, "crew": 6.0, "rate": 10.0, "burst": [11, 17], "rest": [1.5, 2.4],
-		"snd": "mg", "reward": 120, "lanes": [0.0], "ram": 60.0, "far": 12.0, "loop": "car_run", "db": -10.0, "size_k": 1.6},
+	"araba": {"looks": ["araba"], "hp": 470.0, "mass": 14.0, "r": 0.95, "half": 2.35, "w": 0.9, "speed": 3.2, "armor": 0.35, "hull": 1.8, "crew": 6.0, "rate": 10.0, "burst": [7, 12], "rest": [1.6, 2.8],
+		"snd": "mg", "reward": 32, "lanes": [5.6, 7.2], "ram": 34.0, "far": 14.0, "loop": "car_run", "db": -12.0, "size_k": 1.5},
+	"dresin": {"looks": ["dresin"], "hp": 1050.0, "mass": 30.0, "r": 1.05, "half": 2.75, "w": 1.1, "speed": 2.4, "armor": 0.35, "hull": 1.6, "crew": 5.0, "rate": 10.0, "burst": [9, 15], "rest": [2.0, 3.0],
+		"snd": "mg", "reward": 120, "lanes": [0.0], "ram": 40.0, "far": 12.0, "loop": "car_run", "db": -10.0, "size_k": 1.6},
 }
 const MAN_T := [0.05, 0.14, 0.24, 0.35, 0.48, 0.64, 0.85, 1.5]
 
@@ -596,7 +596,7 @@ func dead(z, dt: float) -> void:
 			if o != z and not o.veh and o.alive() and o.pos.distance_to(z.pos) < f.m(2.4) and not ride.aboard(o.pos):
 				f._hurt(o, 140.0, (o.pos - z.pos).normalized())
 		z.view.param("char_k", 0.55 if z.kind == "moto" else 0.8)
-		q["fire"] = f.fx.fire(foot + Vector2(0, -10), z.view.z_index + 3, {"moto": 0.7, "araba": 1.15, "dresin": 1.3}[z.kind], null, {"as": "corpse" if z.kind == "moto" else "wreck", "at": Vector3(z.pos.x, z.pos.y, 0.0), "free": true})
+		q["fire"] = f.fx.fire(foot + Vector2(0, -10), z.view.z_index + 3, {"moto": 0.42, "araba": 0.62, "dresin": 0.74}[z.kind], null, {"as": "corpse" if z.kind == "moto" else "wreck", "at": Vector3(z.pos.x, z.pos.y, 0.0), "free": true})
 		q["nodes"].append(q["fire"])
 		if q.has("plume"):
 			f.fx.plume_stop(q["plume"])
@@ -604,8 +604,14 @@ func dead(z, dt: float) -> void:
 		q["plume"].direction = Vector2(0.4, -1)
 		q["plume"].gravity = Vector2(20, -8)
 	if q.has("fire") and is_instance_valid(q["fire"]):
-		q["fire"].position = foot + Vector2(-half * 0.25 if z.kind == "araba" else 0.0, -f.m(0.35))
-		q["fire"].z_index = 0
+		var hood := Vector2.ZERO      # açılan kaputun altı: araba dönerken onunla döner
+		if z.kind == "araba":
+			var a := deg_to_rad(lerpf(10.0, 70.0, minf(1.0, pow(u / dur, 0.8))))
+			hood = -Vector2(cos(a), sin(a) * 0.5736) * half * 0.62
+		q["fire"].position = foot + hood + Vector2(0.0, -f.m({"moto": 0.25, "araba": 0.62, "dresin": 0.9}[z.kind]))
+		for pt in q["fire"].get_meta("parts"):
+			if is_instance_valid(pt[0]):
+				pt[0].z_index = z.view.z_index + 3 + int(pt[1])
 		f.fx.flicker(q["fire"], f.t)
 	if q.has("plume") and is_instance_valid(q["plume"]):
 		q["plume"].position = foot + Vector2(-half * 0.3, -f.m(0.8))

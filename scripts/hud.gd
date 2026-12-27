@@ -425,8 +425,8 @@ func _build_night() -> void:
 	lbl_ammo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	am.add_child(lbl_ammo)
 	reload_bar = _bar(AMBER, 62, 6)
-	reload_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	reload_bar.position = Vector2(0, 9)
+	reload_bar.anchor_left = 0.5; reload_bar.anchor_right = 0.5; reload_bar.anchor_top = 0.5; reload_bar.anchor_bottom = 0.5
+	reload_bar.offset_left = -31; reload_bar.offset_right = 31; reload_bar.offset_top = -3; reload_bar.offset_bottom = 3
 	reload_bar.visible = false
 	am.add_child(reload_bar)
 	v.add_child(r3)
@@ -1754,11 +1754,11 @@ func _event_done(e: Dictionary, i: int) -> void:
 func show_gameover(n: int, kept := 0) -> void:
 	_hide_all()
 	var v := _screen_box(0.78)
-	v.add_child(_center(_label(game.data.C["fall"], 50, RED, "head")))
-	v.add_child(_hazard(8))
 	var road: bool = game.front.ride.on
+	v.add_child(_center(_label("TREN DURDU" if road else game.data.C["fall"], 50, RED, "head")))
+	v.add_child(_hazard(8))
 	if road:
-		v.add_child(_center(_label("Tren yolda durduruldu." if game.front.bar.total_frac() <= 0.0 else "Kahraman yolda düştü.", 20, PAPER)))
+		v.add_child(_center(_label("Vagonu parçaladılar." if game.front.bar.total_frac() <= 0.0 else "Kahraman yolda düştü.", 20, PAPER)))
 	else:
 		v.add_child(_center(_label("Kahraman %d. gecede hattı tutamadı." % n, 20, PAPER)))
 	if kept > 0:

@@ -1254,7 +1254,6 @@
 "TÜNEL": "TUNNEL",
 "YOL %d/%d": "ROAD %d/%d",
 "Yol %d/%d · %s": "Road %d/%d · %s",
-"Tren yolda durduruldu.": "The train was stopped on the road.",
 "Kahraman yolda düştü.": "The hero fell on the road.",
 "Toplanan hurdanın yarısı kurtarıldı: +%d. Vagonu onarıp yeniden dene.": "Half of the collected scrap was saved: +%d. Repair the wagon and try again.",
 "YOLA DEVAM ET": "BACK ON THE ROAD",
@@ -1273,5 +1272,7 @@
 "Bunlar ölü değil, ateş ediyorlar!": "These aren't the dead, they're shooting!",
 "İnsan bunlar! Bize ateş ediyorlar!": "They're people! They're shooting at us!",
 "Raydan bir şey geliyor! Zırhlı!": "Something's coming up the rails! It's armoured!",
-"Dresinle geliyorlar, kafanızı eğin!": "They've got a railcar, keep your heads down!"
+"Dresinle geliyorlar, kafanızı eğin!": "They've got a railcar, keep your heads down!",
+"TREN DURDU": "THE TRAIN IS STOPPED",
+"Vagonu parçaladılar.": "They tore the wagon apart."
 }

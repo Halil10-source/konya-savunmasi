@@ -98,7 +98,7 @@ func pause_page() -> void:
 		_endless_pause()
 		return
 	var night: bool = game.mode == "night"
-	body.add_child(hud._center(hud._label("Yol %d/%d · %s" % [game.front.ride.k + 1, game.front.ride.legs(), game.data.DIFFS[game.difficulty()]["name"]] if night and game.front.ride.on else "Gece %d · %s" % [game.day_n(), game.data.DIFFS[game.difficulty()]["name"]] if night else "Gün %d · %s" % [game.day_n(), game.data.DIFFS[game.difficulty()]["name"]], 17, hud.DIM, "bold")))
+	body.add_child(hud._center(hud._label("Yol %d/%d · %s" % [game.front.ride.k + 1, game.front.ride.legs().size(), game.data.DIFFS[game.difficulty()]["name"]] if night and game.front.ride.on else "Gece %d · %s" % [game.day_n(), game.data.DIFFS[game.difficulty()]["name"]] if night else "Gün %d · %s" % [game.day_n(), game.data.DIFFS[game.difficulty()]["name"]], 17, hud.DIM, "bold")))
 	_wide("DEVAM ET", "primary", "check", close)
 	_wide("AYARLAR", "normal", "gear", func(): push(settings_page))
 	if night and game.front.ride.on:

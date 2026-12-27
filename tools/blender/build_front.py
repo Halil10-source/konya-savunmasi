@@ -426,9 +426,24 @@ if "light" in only:
         bpy.data.objects.remove(sc.camera)
         c = crops[-1]; setup_camera(c[0], c[1], float(c[2] - c[0]), float(c[3] - c[1]), args.scale)
 if "depth" in only:
-    if len(crops) > 1:      # derinlik son yamanın kadrajıyla değil, tam kadrajla çizilir
+    if len(crops) > 1 or "light" in only:      # derinlik son yamanın ya da çeyrek boy ışığın kadrajıyla değil, tam kadrajla çizilir
         bpy.data.objects.remove(sc.camera)
         setup_camera(SX0, SY0, float(SX1 - SX0), float(SY1 - SY0), args.scale)
-    render_depth("depth", False, args.out)
-    render_depth("ground", True, args.out)
+    if args.parts > 1:      # tek parça 8,5 GB bellek ister: dilimler tam piksele denk gelir, ek yeri olmaz
+        from PIL import Image
+        w = (SX1 - SX0) // args.parts
+        for nm, hide in (("depth", False), ("ground", True)):
+            row = []
+            for k in range(args.parts):
+                p = os.path.join(args.out, "%s_p%d.png" % (nm, k))
+                if not os.path.exists(p):
+                    bpy.data.objects.remove(sc.camera)
+                    setup_camera(SX0 + k * w, SY0, float(w), float(SY1 - SY0), args.scale)
+                    render_depth(nm + "_yarim", hide, args.out)
+                    os.replace(os.path.join(args.out, nm + "_yarim.png"), p)
+                row.append(np.asarray(Image.open(p).convert("RGB")))
+            Image.fromarray(np.concatenate(row, 1)).save(os.path.join(args.out, nm + ".png"))
+    else:
+        render_depth("depth", False, args.out)
+        render_depth("ground", True, args.out)
 print("DONE", flush=True)
