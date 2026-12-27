@@ -5,3 +5,7 @@ assets/characters/_tmp/
 __pycache__/
 *.apk
 tools/blender/tex
+
+# gizli anahtarlar: asla depoya girmez
+.env
+.env.*
