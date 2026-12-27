@@ -1194,9 +1194,8 @@ func _dark_fires(on: bool) -> void:
 
 ## Karın tutunma ve yağmurun birikme haritaları yalnız o havada bellektedir.
 func _ground_tex(map: String, fmt: Image.Format) -> void:
-	var im := Image.new()
-	if im.load_webp_from_buffer(FileAccess.get_file_as_bytes(game.Maps.path(game.front_stage_loaded, map))) == OK:
-		im.convert(fmt)
+	var im: Image = game.Maps.image(game.front_stage_loaded, map, fmt)
+	if im:
 		(map_spr.material as ShaderMaterial).set_shader_parameter(map + "_map", ImageTexture.create_from_image(im))
 
 

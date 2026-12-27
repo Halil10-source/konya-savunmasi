@@ -453,10 +453,10 @@ func _build_radio() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	box.offset_left = 346.0
-	box.offset_right = 346.0
-	box.offset_top = -40.0
-	box.offset_bottom = -40.0
+	box.offset_left = 262.0
+	box.offset_right = 262.0
+	box.offset_top = -14.0
+	box.offset_bottom = -14.0
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 1)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -530,7 +530,7 @@ func _radio_tick(dt: float) -> void:
 	r_t += dt
 	box.modulate.a = minf(1.0, box.modulate.a + dt * 5.0)
 	# devin can çubuğu çıkınca telsiz onun üstüne kayar
-	var up: float = move_toward(box.offset_bottom, -96.0 if hud.boss_box.visible else -40.0, dt * 220.0)
+	var up: float = move_toward(box.offset_bottom, -96.0 if hud.boss_box.visible else -14.0, dt * 220.0)
 	box.offset_bottom = up
 	box.offset_top = up
 	r_txt.visible_characters = int(r_t / maxf(0.1, r_len) * r_txt.text.length())

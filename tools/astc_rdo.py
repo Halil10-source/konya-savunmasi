@@ -23,7 +23,7 @@ ASTC4 = 35      # Image.FORMAT_ASTC_4x4
 def rule(f):
     """(sıkıştırma gücü, saydamlıkla ağırlıklı mı)"""
     if "/characters/" in f:
-        return (0, False) if f.endswith("_a.png") else (25, True)
+        return (0, False) if f.endswith("_a.png") else (40, True)
     if "/scenes/" in f:
         return (12, False)      # harita: bütün ekranı kaplar
     if "/fx/" in f and "truck" not in f:

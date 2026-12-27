@@ -17,6 +17,17 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 FLOW_K = 0.25        # bir birim = 0.25 kare pikseli
+
+
+def kaba_u(a):
+    """Uzuv kodunun uzuv boyunca yeri (0..35) ikişer adımla: kesik yeri en çok 1/35 kayar, dosya dörtte bir küçülür."""
+    c = a.astype(int) - 1; l = c // 36; t = c - l * 36
+    return np.where(a == 0, 0, l * 36 + np.minimum((t + 1) // 2 * 2, 35) + 1).astype(np.uint8)
+
+
+def kaba_f(a):
+    """Akış yarım piksellik adımlarla (oyun arasını süzgeçle doldurur)."""
+    return np.clip(128 + np.round((a.astype(int) - 128) / 2.0) * 2, 0, 255).astype(np.uint8)
 PTS_CREW = ["mz", "lz"]
 PTS_Z = ["neck", "head", "chest", "waist", "al", "ar", "ll", "lr"]
 PT_NAMES = ["neck", "head", "chest", "waist", "al", "ar", "ll", "lr", "mz", "lz"]
@@ -194,9 +205,9 @@ def sheet(name, files, out, K=0.0):
         t[:] = (x, y, w, h, round(ox * 4), round(oy * 4))
     Image.fromarray(im).save(os.path.join(out, name + ".png"), optimize=False, compress_level=6)
     ia = np.asarray(sade(ia))      # uzuv kodu ayrı dosyada: normaller ekran kartında sıkışabilir, kod bozulmaz
-    Image.fromarray(ia[..., 2]).save(os.path.join(out, name + "_u.png"), compress_level=6)
+    Image.fromarray(kaba_u(ia[..., 2])).save(os.path.join(out, name + "_u.png"), compress_level=6)
     Image.fromarray(temiz(ia[..., 0], ia[..., 1], ia[..., 3], ia[..., 2])).save(os.path.join(out, name + "_a.png"), compress_level=6)
-    Image.fromarray(fi).save(os.path.join(out, name + "_f.png"), compress_level=6)
+    Image.fromarray(kaba_f(fi)).save(os.path.join(out, name + "_f.png"), compress_level=6)
     names = list(PTS_CREW if crew else PTS_Z)
     k_ = max(q.shape[1] for q in pts_all)      # eski klipler dev noktaları (fx1..3) olmadan kaydedilmiş olabilir
     P0 = np.concatenate([np.pad(q, ((0, 0), (0, k_ - q.shape[1]), (0, 0)), constant_values=9999.0) for q in pts_all])

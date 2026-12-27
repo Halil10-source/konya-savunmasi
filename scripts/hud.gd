@@ -400,39 +400,52 @@ func _build_night() -> void:
 	night_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	night_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(night_box)
-	var bl := _plate("plate", 14)
+	# sol alt: can, siper ve şarjör tek ince şeritte; harita görünsün diye üst şeritteki kutular kadar yer tutar
+	var bl := PanelContainer.new()
+	bl.add_theme_stylebox_override("panel", _tsb("inset", 8, 8))
 	bl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bl.position = Vector2(12, -150)
+	bl.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bl.offset_left = 12.0
+	bl.offset_right = 12.0
+	bl.offset_top = -14.0
+	bl.offset_bottom = -14.0
 	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	var v := HBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
 	bl.add_child(v)
-	var r1 := HBoxContainer.new()
-	r1.add_theme_constant_override("separation", 8)
-	r1.add_child(_icon("heart", 18, RED))
-	hp_bar = _bar(Color(0.72, 0.15, 0.1), 200, 14)
-	hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	r1.add_child(hp_bar)
-	v.add_child(r1)
-	var r2 := HBoxContainer.new()
-	r2.add_theme_constant_override("separation", 8)
-	r2.add_child(_icon("shield", 18, Color(0.85, 0.72, 0.45)))
-	bar_bar = _bar(Color(0.7, 0.56, 0.28), 200, 14)
-	bar_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	r2.add_child(bar_bar)
-	v.add_child(r2)
 	var r3 := HBoxContainer.new()
-	r3.add_theme_constant_override("separation", 10)
-	r3.add_child(_icon("ammo", 26, AMBER))
-	lbl_ammo = _label("30 / 30", 28, PAPER, "head")
-	lbl_ammo.custom_minimum_size.y = ceilf(lbl_ammo.get_theme_font("font").get_height(28))      # yazı küçülünce satır, dolayısıyla panel oynamaz
+	r3.add_theme_constant_override("separation", 5)
+	r3.add_child(_icon("ammo", 18, AMBER))
+	var am := Control.new()                # yazı ile doldurma çubuğu aynı yerde: şerit oynamaz
+	am.custom_minimum_size = Vector2(62, 24)
+	am.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r3.add_child(am)
+	lbl_ammo = _label("30/30", 19, PAPER, "head")
+	lbl_ammo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lbl_ammo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	r3.add_child(lbl_ammo)
-	reload_bar = _bar(AMBER, 40, 6)
-	reload_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	reload_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r3.add_child(reload_bar)
+	am.add_child(lbl_ammo)
+	reload_bar = _bar(AMBER, 62, 6)
+	reload_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	reload_bar.position = Vector2(0, 9)
+	reload_bar.visible = false
+	am.add_child(reload_bar)
 	v.add_child(r3)
+	var bars := VBoxContainer.new()
+	bars.add_theme_constant_override("separation", 4)
+	bars.alignment = BoxContainer.ALIGNMENT_CENTER
+	for q in [["heart", RED, Color(0.72, 0.15, 0.1)], ["shield", Color(0.85, 0.72, 0.45), Color(0.7, 0.56, 0.28)]]:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 5)
+		r.add_child(_icon(q[0], 11, q[1]))
+		var br0 := _bar(q[2], 88, 7)
+		br0.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(br0)
+		bars.add_child(r)
+		if q[0] == "heart":
+			hp_bar = br0
+		else:
+			bar_bar = br0
+	v.add_child(bars)
 	night_box.add_child(bl)
 	var tr := HBoxContainer.new()
 	tr.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -525,14 +538,14 @@ func update_night(f) -> void:
 	if f.hero:
 		hp_bar.value = clampf(f.hero.hp / f.hero.max_hp, 0.0, 1.0)
 	bar_bar.value = f.bar.total_frac()
-	if reload_bar.visible != (f.reload_t > 0.0):
-		reload_bar.visible = f.reload_t > 0.0
-		lbl_ammo.add_theme_font_size_override("font_size", 20 if reload_bar.visible else 28)
-	if f.reload_t > 0.0:
-		lbl_ammo.text = "DOLDURUYOR"
+	var filling: bool = f.reload_t > 0.0
+	if reload_bar.visible != filling:
+		reload_bar.visible = filling
+		lbl_ammo.visible = not filling
+	if filling:
 		reload_bar.value = 1.0 - f.reload_t / f.hero_stats["reload"]
 	else:
-		lbl_ammo.text = "%d / %d" % [f.ammo, f.hero_stats["mag"]]
+		lbl_ammo.text = "%d/%d" % [f.ammo, f.hero_stats["mag"]]
 	lbl_left.text = "Kalan %d" % f.remaining()
 	if not f.goal.is_empty():
 		var cur: int = int(f.stats[f.goal["key"]])
