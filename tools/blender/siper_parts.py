@@ -794,3 +794,149 @@ def rebar_p(rs):
     for k in range(5):
         pts.append((pts[-1][0] + rs.uniform(-0.1, 0.1), pts[-1][1] + rs.uniform(-0.08, 0.08), pts[-1][2] + rs.uniform(0.12, 0.25)))
     return Piece([curve_obj("rebar", pts, 0.008, MAT["rust"])], pts[-1][2], 0.01, "metal")
+
+# ------------------------------------------------------------------ demiryolu malzemesi (Eskişehir siperi)
+MAT["creosote"] = pbr("creosote", "rough_wood", 1.1, (0.50, 0.42, 0.35), objtint=True, bump=1.0, grime=0.5)      # katranlı travers
+MAT["railrust"] = pbr("railrust", "rusty_metal_02", 0.55, (0.34, 0.255, 0.215), metal=0.45, bump=0.6, grime=0.35)      # ray gövdesi: koyu pas
+MAT["railtop"] = pbr("railtop", "rusty_metal_02", 0.7, (0.55, 0.50, 0.47), metal=0.55, rough_mul=0.75, bump=0.4)       # rayın ezilmiş parlak üstü
+OXIDE = [(0.33, 0.13, 0.085), (0.30, 0.115, 0.08), (0.27, 0.12, 0.09), (0.31, 0.14, 0.10), (0.34, 0.12, 0.08), (0.24, 0.25, 0.24)]      # yük vagonu: oksit kırmızısı, tek tük gri
+
+
+def lathe(name, prof, mat, seg=36, axis="y"):
+    """(yarıçap, eksen) kesitini döndürür."""
+    bm = bmesh.new(); rings = []
+    for r, t in prof:
+        rings.append([bm.verts.new((r * math.cos(2 * math.pi * k / seg), t, r * math.sin(2 * math.pi * k / seg))) for k in range(seg)])
+    for a, b in zip(rings[:-1], rings[1:]):
+        for k in range(seg):
+            bm.faces.new((a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k]))
+    for r in (rings[0], rings[-1]):
+        if (r[0].co - r[seg // 2].co).length > 1e-4:
+            bm.faces.new(r)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = mesh_obj(name, bm, mat, True)
+    if hasattr(o.data, "set_sharp_from_angle"):
+        o.data.set_sharp_from_angle(angle=math.radians(35))
+    return o
+
+
+def rail_mesh(name, L, along="y", tip=0.0):
+    """Vinyol ray: mantar baş, gövde, taban. along 'z' ise dikine durur; tip>0: şaloma ile verev kesilmiş uç."""
+    pr = [(-0.062, 0.0), (0.062, 0.0), (0.062, 0.010), (0.012, 0.026), (0.009, 0.100), (0.033, 0.112), (0.034, 0.138), (0.026, 0.148),
+          (-0.026, 0.148), (-0.034, 0.138), (-0.033, 0.112), (-0.009, 0.100), (-0.012, 0.026), (-0.062, 0.010)]
+    bm = bmesh.new(); e = []
+    for end in (0, 1):
+        vs = []
+        for x, h in pr:
+            t = L * end - (tip * (1 - h / 0.148) if end else 0.0)
+            vs.append(bm.verts.new((x, t - L / 2, h) if along == "y" else (h - 0.074, x, t)))
+        e.append(vs)
+    n = len(pr)
+    for k in range(n):
+        bm.faces.new((e[0][k], e[0][(k + 1) % n], e[1][(k + 1) % n], e[1][k]))
+    bm.faces.new(e[0]); bm.faces.new(e[1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = mesh_obj(name, bm, MAT["railrust"])
+    top = None
+    if along == "y":
+        top = cube("railshine", 0.050, L - 0.002, 0.0025, MAT["railtop"], loc=(0, 0, 0.1475))
+    return [o] + ([top] if top else [])
+
+
+def sleeper_p(rs, L, stand=False):
+    """Katranlı ahşap travers: yarılmış uçlar, üstünde seletler ve tirfonlar. stand: dikine (z boyunca)."""
+    w, h = rs.uniform(0.225, 0.255), rs.uniform(0.145, 0.165)
+    g = rs.uniform(0.75, 1.25); c = (g, g * rs.uniform(0.92, 1.0), g * rs.uniform(0.84, 0.96), 1)
+    objs = []
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if abs(e.verts[0].co.y - e.verts[1].co.y) > 0.5], cuts=7)
+    for v in bm.verts:
+        v.co.x = v.co.x * w + rs.uniform(-0.007, 0.007); v.co.z = (v.co.z + 0.5) * h + rs.uniform(-0.006, 0.006); v.co.y = v.co.y * L + (rs.uniform(-0.018, 0.018) if abs(v.co.y) > 0.49 else 0)
+    o = mesh_obj("sleeper", bm, MAT["creosote"]); md = o.modifiers.new("bv", "BEVEL"); md.width = 0.012; md.segments = 2; md.angle_limit = 0.9; o.color = c
+    objs.append(o)
+    for s in (-1, 1):       # uçtaki kuruma çatlakları
+        for _ in range(rs.randint(1, 3)):
+            objs.append(cube("crack", rs.uniform(0.004, 0.009), rs.uniform(0.10, 0.42), 0.004, MAT["s_black"], loc=(rs.uniform(-w * 0.35, w * 0.35), s * (L / 2 - 0.12), h - 0.001), rot=(0, 0, rs.uniform(-0.05, 0.05))))
+        objs.append(cube("crackv", 0.007, 0.006, h * rs.uniform(0.5, 0.9), MAT["s_black"], loc=(rs.uniform(-w * 0.3, w * 0.3), s * (L / 2 + 0.004), 0.004), rot=(0, rs.uniform(-0.25, 0.25), 0)))
+    for y in ((-0.72, 0.72) if L > 1.9 else (rs.uniform(-0.25, 0.25) * L,)):
+        if rs.random() < 0.8:
+            objs.append(cube("selet", 0.17, 0.30, 0.016, MAT["rust"], bevel=0.003, loc=(0, y, h - 0.002)))
+            for a, b in ((-0.055, -0.11), (0.055, 0.11), (-0.055, 0.11), (0.055, -0.11)):
+                if rs.random() < 0.75:
+                    objs.append(cyl("tirfon", 0.017, 0.026, MAT["darkiron"], seg=6, loc=(a, y + b, h + 0.012)))
+    if stand:
+        for o in objs:
+            o.matrix_basis = Matrix(((0, 0, 1, -h / 2), (1, 0, 0, 0), (0, 1, 0, L / 2), (0, 0, 0, 1))) @ o.matrix_basis
+    return Piece(objs, L if stand else h, h / 2, "wood")
+
+
+def railbar_p(rs, L):
+    """Yatay ray parçası."""
+    return Piece(rail_mesh("raily", L), 0.148, 0.07, "metal", fall="slide")
+
+
+def railpost_p(rs, h, tip=0.0):
+    """Dikine çakılmış ray kazık; tip: verev kesik sivri uç."""
+    return Piece(rail_mesh("railz", h, "z", tip), h, 0.07, "metal")
+
+
+def wheelset_p(rs):
+    """Vagon teker takımı: budenli iki teker, aks, muylular. Aks hat boyunca (y) uzanır; tekerler yere basar."""
+    R = 0.44
+    pr = [(0.10, -0.095), (0.115, -0.088), (0.118, -0.05), (0.145, -0.030), (0.30, 0.004), (0.355, 0.000), (0.365, -0.052), (0.375, -0.060), (R - 0.010, -0.060), (R, -0.050), (R + 0.004, 0.030),
+          (R + 0.012, 0.042), (R + 0.032, 0.052), (R + 0.034, 0.064), (R + 0.020, 0.074), (0.375, 0.074), (0.365, 0.066), (0.352, 0.032), (0.30, 0.030), (0.145, 0.060), (0.118, 0.085), (0.10, 0.088)]
+    objs = []
+    gauge = 0.60           # tekerler arası kısaltılmış: siperin bir bölümüne sığar
+    for s in (-1, 1):
+        w = lathe("wheel", [(r, -t * s) for r, t in pr], MAT["darkiron"], 44); w.location = (0, s * gauge, R + 0.03); objs.append(w)
+        t = lathe("tread", [(R - 0.002, s * 0.046), (R + 0.0015, s * 0.044), (R + 0.0052, -s * 0.028), (R + 0.001, -s * 0.030)], MAT["railtop"], 44); t.location = (0, s * gauge, R + 0.03); objs.append(t)
+        j = lathe("journal", [(0.0, s * 0.0), (0.062, s * 0.0), (0.062, s * 0.16), (0.074, s * 0.165), (0.074, s * 0.19), (0.0, s * 0.19)], MAT["railtop"], 20); j.location = (0, s * (gauge + 0.085), R + 0.03); objs.append(j)
+    a = lathe("axle", [(0.0, -gauge), (0.088, -gauge), (0.088, -gauge * 0.8), (0.074, -gauge * 0.6), (0.074, gauge * 0.6), (0.088, gauge * 0.8), (0.088, gauge), (0.0, gauge)], MAT["rust"], 22)
+    a.location = (0, 0, R + 0.03); objs.append(a)
+    return Piece(objs, 2 * R, 0.25, "metal", fall="none")
+
+
+def wagonside_p(rs, w, h, kind="plank", color=None):
+    """Yük vagonunun yan duvarından kesilmiş pano: boyalı ahşap lata ya da pres nervürlü sac; U demir çerçeve, dikmeler, perçin."""
+    c = color or rs.choice(OXIDE)
+    objs = []; nd = max(1, int(round(w / 0.62)))
+    if kind == "plank":
+        z = 0.05
+        m = max(c)
+        c2 = lambda k: tuple(min(1.0, (q / m * 0.92 + 0.04) * k) for q in c)       # ahşabın kendi dokusu üstünde solmuş boya
+        while z < h - 0.06:
+            b = min(rs.uniform(0.135, 0.155), h - 0.05 - z)
+            if rs.random() > 0.05:
+                k = rs.uniform(0.75, 1.2)
+                objs.append(cube("lata", 0.028, w - rs.uniform(0.01, 0.03), b - 0.006, MAT["wood2"] if rs.random() < 0.18 else MAT["wood4"], bevel=0.004, loc=(rs.uniform(-0.003, 0.003), 0, z), color=c2(k)))
+            z += b
+    else:
+        objs.append(cube("sac", 0.010, w, h, MAT["paint"], bevel=0.002, color=c))
+        n = max(2, int(w / 0.30))
+        for k in range(n):       # pres nervürler
+            y = -w / 2 + (k + 0.5) * w / n
+            objs.append(cube("nervur", 0.036, 0.085, h - 0.24, MAT["paint"], bevel=0.015, seg=3, loc=(0.012, y, 0.12), color=c))
+    fc = tuple(q * 0.8 for q in c)
+    for zz, hh in ((0.0, 0.075), (h - 0.07, 0.07)):          # alt ve üst kuşak
+        objs.append(cube("kusak", 0.055, w, hh, MAT["paint"], bevel=0.005, loc=(0.03, 0, zz), color=fc))
+    bm = bmesh.new()
+    for k in range(nd + 1):
+        y = -w / 2 + 0.045 + k * (w - 0.09) / nd
+        objs.append(cube("dikme", 0.012, 0.085, h - 0.02, MAT["paint"], loc=(0.034, y, 0.01), color=fc))
+        for s in (-1, 1):
+            objs.append(cube("dikmey", 0.052, 0.009, h - 0.02, MAT["paint"], loc=(0.052, y + s * 0.022, 0.01), color=fc))
+        for q in np.arange(0.10, h - 0.05, 0.15):
+            for s in (-1, 1):
+                r = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=5, radius=0.0125); bmesh.ops.translate(bm, verts=r["verts"], vec=(0.041, y + s * 0.034, q))
+    objs.append(mesh_obj("rivets", bm, MAT["s_rust2"], True))
+    if w > 0.9 and rs.random() < 0.7:       # çapraz gergi
+        a = math.atan2(w - 0.16, h - 0.16) * rs.choice((-1, 1)); L = math.hypot(w - 0.16, h - 0.16)
+        o = cube("gergi", 0.010, 0.060, L, MAT["paint"], loc=(0.047, math.sin(a) * L / 2, 0.08), rot=(a, 0, 0), color=fc); objs.append(o)
+    return Piece(objs, h, 0.05, "wood" if kind == "plank" else "metal")
+
+
+def buffer_p(rs):
+    """Vagon tamponu: kovan, mil, yassı tabla (x yönüne bakar)."""
+    o = lathe("tampon", [(0.0, 0.0), (0.14, 0.0), (0.14, 0.03), (0.095, 0.04), (0.085, 0.30), (0.05, 0.31), (0.05, 0.44), (0.20, 0.455), (0.215, 0.47), (0.205, 0.50), (0.0, 0.515)], MAT["darkiron"], 30)
+    o.rotation_euler = (0, 0, -math.pi / 2); o.location = (0, 0, 0.21)
+    return Piece([o], 0.42, 0.2, "metal", fall="slide")

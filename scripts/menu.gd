@@ -7,6 +7,7 @@ var game
 var pages: Array = []            # açık sayfalar (Callable), en sondaki görünür
 var body: VBoxContainer
 var plate: PanelContainer
+var first := 0                   # yeni oyunun ilk durağı (story.ROUTE sırası)
 
 
 func setup(p_hud) -> void:
@@ -180,6 +181,10 @@ func difficulty_page() -> void:
 	_title("ZORLUK SEÇ")
 	if game.has_save():
 		body.add_child(hud._center(hud._label("Yeni oyun eski kaydın üzerine yazılır.", 17, hud.RED, "bold")))
+	first = 0
+	var st: Array = game.story.starts()
+	if st.size() > 1:
+		_choice("Nereden başlayalım?", st.map(func(i): return game.data.up(game.story.ROUTE[i]["place"])), 0, func(k): first = st[k])
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
 	for i in game.data.DIFFS.size():
@@ -199,7 +204,10 @@ func difficulty_page() -> void:
 		b.add_child(v)
 		b.pressed.connect(func():
 			close()
-			game.new_game(i))
+			if first > 0:
+				game.start_at(first, i)
+			else:
+				game.new_game(i))
 		h.add_child(b)
 	body.add_child(h)
 	body.add_child(hud._center(hud._label("Zorluğu sonra ayarlardan değiştirebilirsin.", 16, hud.DIM)))

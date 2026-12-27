@@ -19,6 +19,8 @@ const ROUTE := [
 	{"id": "kars", "kind": "stand", "name": "KURTULUŞ", "place": "Kars", "pic": "kars", "fx": "kar"},
 ]
 
+const ALL_OPEN := true      # deneme sürümü: bütün hazır duraklar yeni oyunda seçilebilir
+
 var game
 var cin: Cinema
 
@@ -125,9 +127,19 @@ func chapter(i: int, a: float, b: float, cb: Callable) -> void:
 func next_stand() -> int:
 	for i in range(at() + 1, ROUTE.size()):
 		if ROUTE[i]["kind"] == "stand":
-			var c: Dictionary = game.City.CITIES.get(ROUTE[i]["id"], {})
-			return i if not c.is_empty() and FileAccess.file_exists(c["front"] + "s0/front.json") else -1
+			return i if ready(i) else -1
 	return -1
+
+
+## Durağın haritası oyunda var mı?
+func ready(i: int) -> bool:
+	var c: Dictionary = game.City.CITIES.get(ROUTE[i]["id"], {})
+	return not c.is_empty() and FileAccess.file_exists(c["front"] + "s0/front.json")
+
+
+## Yeni oyunun başlayabileceği duraklar. Deneme sürümünde hazır olan her durak açık; mağaza sürümünde yalnız varılanlar.
+func starts() -> Array:
+	return range(ROUTE.size()).filter(func(i): return ROUTE[i]["kind"] == "stand" and ready(i) and (i == 0 or ALL_OPEN or int(game.prefs.d.get("reach", 0)) >= i))
 
 
 ## İki şehir arası: yolun kapağı, haritada ilerleyen tren, varılan şehrin kapağı. Perde kapalıyken çağrılır.

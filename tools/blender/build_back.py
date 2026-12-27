@@ -29,8 +29,14 @@ ap.add_argument("--parts", default="all")
 ap.add_argument("--name", default="")
 ap.add_argument("--steps", default="", help="virgüllü adım listesi (üretim)")
 ap.add_argument("--lock", default="", help="paylaşılan render kilidi dosyası (iş başına alınır)")
+ap.add_argument("--city", default="haydarpasa")
 ap.add_argument("--full", action="store_true", help="artımlı çizim yok: adımın bütün kutusu çizilir")
 args = ap.parse_args(sys.argv[1:])
+LAST = 24                     # trenin son hali
+if args.city != "haydarpasa":
+    import importlib
+    CITY = importlib.import_module("camp_" + args.city)
+    CITY.apply(); LAST = CITY.LAST
 args_hdr = float(os.environ.get("ST_HDR", "0.0"))
 os.makedirs(args.out, exist_ok=True)
 only = args.only.split(",")
@@ -110,7 +116,7 @@ def nav_cost(H):
             x, y = NX0 + (i + 0.5) * CELL, NY0 + (j + 0.5) * CELL
             d = min(min(math.hypot(x - q[0], y - q[1]) for q in p) for p in paths)
             v = 1 if d < 0.6 else (2 if d < 1.2 else 3)
-            if math.hypot((x - 1.0) / 6.5, (y + 3.2) / 2.6) < 1.0:
+            if math.hypot((x - camp.YARDS[0][0]) / camp.YARDS[0][2], (y - camp.YARDS[0][1]) / camp.YARDS[0][3]) < 1.0:
                 v = min(v, 2)
             if min(abs(y - camp.T1), abs(y - camp.T2)) < 1.5 and d > 0.7:
                 v = 4
@@ -283,7 +289,7 @@ if "boxes" in only:         # render yok: her adımda değişen yerin büyüklü
     import train
     H = camp.build(args.parts); light(); apply_rotation(); setup_camera(*VIEW, args.scale)
     before = set(bpy.data.objects); prev = None
-    for k in range(25):
+    for k in range(LAST + 1):
         camp.FXP[:] = []; train.PROPS[:] = []
         train.build(k, camp); rotate_new(before); q = new_parts(before)
         full = fit_box(list(q.values()))
@@ -301,7 +307,7 @@ if "nav" in only:
     solid = nav_scan(H); cost = nav_cost(H)
     rows = ["".join("#" if solid[j, i] else str(cost[j, i]) for i in range(NW)) for j in range(NH)]
     json.dump({"cell": CELL, "x0": NX0, "y0": NY0, "w": NW, "h": NH, "rows": rows}, open(os.path.join(args.out, "_nav.json"), "w"))
-    json.dump({"fx": base_fx, "spots": camp.spots(H)}, open(os.path.join(args.out, "_camp.json"), "w"), ensure_ascii=False)
+    json.dump({"fx": base_fx, "spots": camp.spots(H), "lay": camp.LAY}, open(os.path.join(args.out, "_camp.json"), "w"), ensure_ascii=False)
     print("nav", int(solid.sum()), flush=True)
     if only == ["nav"]:
         sys.exit()

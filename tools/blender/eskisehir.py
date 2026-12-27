@@ -460,6 +460,21 @@ def mat_plank(name, asset, tint):
     b.set("Base Color", c); b.set("Roughness", b.math("MINIMUM", b.math("MULTIPLY", L["rough"], 1.05), 1.0)); b.bump(b.math("ADD", L["h"], b.math("MULTIPLY", n2, 0.35)), 1.0, 0.016); return b.mat
 
 
+def works_mats(M):
+    """Fabrika cephesinin malzemeleri (gece avlusu ile gündüz kampı paylaşır)."""
+    soot = {"asset": "burned_ground_01", "size": 1.8, "tint": (0.30, 0.28, 0.27), "scale": 0.35, "lo": 0.50, "hi": 0.68, "amount": 0.7}
+    M["brick"] = mat_layered("es_brick", ("red_brick_03", 0.72, (0.98, 0.80, 0.70)), [
+        {"asset": "castle_brick_broken_06", "size": 1.75, "tint": (0.50, 0.52, 0.55), "scale": 0.45, "lo": 0.52, "hi": 0.60, "bump": 1.5},
+        {"asset": "worn_mossy_plasterwall", "size": 2.2, "tint": (0.62, 0.60, 0.56), "scale": 0.4, "lo": 0.63, "hi": 0.68, "amount": 0.85}, soot], grime=0.7, normal=1.5)
+    M["brick_v"] = mat_pbr("es_brick_v", "hacked_concrete", 0.7, (0.46, 0.24, 0.185), 0.6, normal=1.2)
+    M["coping"] = mat_layered("es_coping", ("cracked_concrete_02", 1.9, (0.95, 0.92, 0.86)), [{"asset": "rebar_reinforced_concrete", "size": 1.5, "tint": (0.7, 0.68, 0.64), "scale": 0.7, "lo": 0.60, "hi": 0.66, "bump": 1.6}, soot], grime=0.6)
+    M["sash"] = mat_worn("es_sash", (0.055, 0.075, 0.070), ("rusty_metal_04", 1.0, (0.50, 0.38, 0.30)), 0.6, rough=0.8, dust=0.3)
+    M["pane_d"] = mat_worn("es_pane", (0.055, 0.066, 0.066), ("dirt", 1.0, (0.5, 0.46, 0.4)), 0.42, edge=0.0, rough=0.22, under_metal=0.0)
+    M["pane_l"] = mat_emit("es_pane_l", (1.0, 0.56, 0.24), 0.02, 1.2); M["tinp"] = M["corr_b"]
+    M["sign_ink"] = mat_simple("es_ink", (0.014, 0.014, 0.018), 0.5, noise_amt=0.3); M["stencil"] = street.paint_mat("es_stencil", (0.52, 0.50, 0.45), 0.55, 3.0); M["stencil_r"] = street.paint_mat("es_stencil_r", (0.30, 0.02, 0.015), 0.25, 4.0)
+    return soot
+
+
 def materials(MAT, m):
     street.materials(MAT, m, {"burn": [], "rubble": []})
     camp.materials()
@@ -468,22 +483,13 @@ def materials(MAT, m):
     train.STEP = 24; train.tmats(); M = ride_train.mats(); M.update({"steel_old": train.T["steel_old"], "crust": train.T["crust"], "scraped": train.T["scraped"]})
     M["rail"] = CK.mat_rail_steel() if hasattr(CK, "mat_rail_steel") else M["steel"]
     M["rail_t"] = mat_steel("es_rail_t", (0.30, 0.27, 0.24), 0.42, 0.8)
-    soot = {"asset": "burned_ground_01", "size": 1.8, "tint": (0.30, 0.28, 0.27), "scale": 0.35, "lo": 0.50, "hi": 0.68, "amount": 0.7}
-    M["brick"] = mat_layered("es_brick", ("red_brick_03", 0.72, (0.98, 0.80, 0.70)), [
-        {"asset": "castle_brick_broken_06", "size": 1.75, "tint": (0.50, 0.52, 0.55), "scale": 0.45, "lo": 0.52, "hi": 0.60, "bump": 1.5},
-        {"asset": "worn_mossy_plasterwall", "size": 2.2, "tint": (0.62, 0.60, 0.56), "scale": 0.4, "lo": 0.63, "hi": 0.68, "amount": 0.85}, soot], grime=0.7, normal=1.5)
-    M["brick_v"] = mat_pbr("es_brick_v", "hacked_concrete", 0.7, (0.46, 0.24, 0.185), 0.6, normal=1.2)
-    M["coping"] = mat_layered("es_coping", ("cracked_concrete_02", 1.9, (0.95, 0.92, 0.86)), [{"asset": "rebar_reinforced_concrete", "size": 1.5, "tint": (0.7, 0.68, 0.64), "scale": 0.7, "lo": 0.60, "hi": 0.66, "bump": 1.6}, soot], grime=0.6)
+    soot = works_mats(M)
     M["ringstone"] = mat_layered("es_ring", ("damaged_concrete_floor_02", 1.6, (1.15, 1.16, 1.14)), [{"asset": "cracked_concrete_02", "size": 1.8, "tint": (0.66, 0.64, 0.6), "scale": 0.8, "lo": 0.5, "hi": 0.58}, dict(soot, amount=0.5)], grime=0.55)
     M["rampa"] = mat_layered("es_rampa", ("cracked_concrete_02", 2.6, (0.98, 0.95, 0.89)), [
         {"asset": "concrete_floor_damaged_01", "size": 2.4, "tint": (2.4, 2.36, 2.28), "scale": 0.4, "lo": 0.50, "hi": 0.58}, {"asset": "dirt", "size": 2.2, "tint": (0.85, 0.80, 0.74), "scale": 0.5, "lo": 0.54, "hi": 0.72, "amount": 0.7},
         {"asset": "tarred_gravel", "size": 1.4, "tint": (1.0, 0.97, 0.94), "scale": 0.6, "lo": 0.62, "hi": 0.66, "bump": 1.8}, dict(soot, amount=0.6)], grime=0.5, cracks=[(0.5, 0.018, 0.38), (1.7, 0.009, 0.46)])
     M["deckw"] = mat_plank("es_deckw", "weathered_planks", (1.25, 1.16, 1.06)); M["deckw2"] = mat_plank("es_deckw2", "old_planks_02", (0.80, 0.73, 0.65))
     M["plate_tr"] = mat_layered("es_plate_tr", ("metal_grate_rusty", 0.50, (0.40, 0.375, 0.365)), [{"asset": "rusty_metal_04", "size": 1.2, "tint": (0.42, 0.33, 0.28), "scale": 0.9, "lo": 0.5, "hi": 0.62}, {"asset": "dirt", "size": 1.5, "tint": (0.9, 0.82, 0.72), "scale": 0.8, "lo": 0.5, "hi": 0.72, "amount": 0.7}], grime=0.5, metal=0.3, normal=2.6)
-    M["sash"] = mat_worn("es_sash", (0.055, 0.075, 0.070), ("rusty_metal_04", 1.0, (0.50, 0.38, 0.30)), 0.6, rough=0.8, dust=0.3)
-    M["pane_d"] = mat_worn("es_pane", (0.055, 0.066, 0.066), ("dirt", 1.0, (0.5, 0.46, 0.4)), 0.42, edge=0.0, rough=0.22, under_metal=0.0)
-    M["pane_l"] = mat_emit("es_pane_l", (1.0, 0.56, 0.24), 0.02, 1.2); M["tinp"] = M["corr_b"]
-    M["sign_ink"] = mat_simple("es_ink", (0.014, 0.014, 0.018), 0.5, noise_amt=0.3); M["stencil"] = street.paint_mat("es_stencil", (0.52, 0.50, 0.45), 0.55, 3.0); M["stencil_r"] = street.paint_mat("es_stencil_r", (0.30, 0.02, 0.015), 0.25, 4.0)
     M["burnt"] = mat_worn("es_burnt", ("burned_ground_01", 1.4, (0.30, 0.28, 0.28)), ("rusty_metal_04", 1.0, (0.50, 0.36, 0.29)), 0.52, rough=0.95, dust=0.4)
     M["burnt_r"] = mat_worn("es_burnt_r", ("rust_coarse_01", 1.2, (0.44, 0.31, 0.25)), ("burned_ground_01", 1.0, (0.34, 0.31, 0.30)), 0.42, rough=0.95, dust=0.5)
     return M

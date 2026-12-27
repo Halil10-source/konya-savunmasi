@@ -1182,6 +1182,8 @@ func arrive(i: int) -> void:
 		state["lv"].erase(k)
 	for k in City.STATE:
 		state.erase(k)
+	if int(prefs.d.get("reach", 0)) < i:      # varılan durak yeni oyunda da seçilebilir
+		prefs.put("reach", i)
 	var n := int(state["night"]) + 1
 	state.merge({"at": i, "night": n, "base_night": n, "bar_hp": [], "wire_hp": [], "final": false, "train": {"step": 0, "work": -1, "days": 0}}, true)
 	for c in crew():

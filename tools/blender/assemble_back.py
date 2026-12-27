@@ -17,8 +17,9 @@ ROT, ELEV = math.radians(float(os.environ.get("SONTREN_ROT", "-24"))), math.radi
 A = math.sqrt(0.5)
 load = lambda n: json.load(open(os.path.join(D, n)))
 nav, camp = load("_nav.json"), load("_camp.json")
+CITY = sys.argv[3] if len(sys.argv) > 3 else "haydarpasa"
 cell, x0, y0, nw, nh = nav["cell"], nav["x0"], nav["y0"], nav["w"], nav["h"]
-STEPS = 25
+STEPS = {"haydarpasa": 25, "eskisehir": 3}[CITY]
 
 
 def screen(x, y, z=0.0):
@@ -167,7 +168,7 @@ for n in ("base", "base_d", "ground"):
     if newer(os.path.join(D, n + ".png"), os.path.join(OUT, n + ".png")):
         Image.open(os.path.join(D, n + ".png")).convert("RGB").save(os.path.join(OUT, n + ".png"), optimize=True)
 BASE = np.asarray(Image.open(os.path.join(OUT, "base.png"))); BASE_D = np.asarray(Image.open(os.path.join(OUT, "base_d.png")))
-have = [k for k in range(25) if os.path.exists(os.path.join(D, "t%02d.png" % k))]
+have = [k for k in range(STEPS) if os.path.exists(os.path.join(D, "t%02d.png" % k))]
 crops = json.load(open(os.path.join(D, "_crops.json"))) if os.path.exists(os.path.join(D, "_crops.json")) else {}
 for k in have:
     src = os.path.join(D, "t%02d.png" % k)
@@ -175,7 +176,7 @@ for k in have:
         crops[str(k)] = [layer(k, load("_t%02d.json" % k)["crop"]), os.path.getmtime(src)]
         print("katman", k, crops[str(k)][0], os.path.getsize(os.path.join(OUT, "t%02d.png" % k)) // 1024, "KB")
 json.dump(crops, open(os.path.join(D, "_crops.json"), "w"))
-near_k = {k: min(have, key=lambda q: abs(q - k)) for k in range(25)}
+near_k = {k: min(have, key=lambda q: abs(q - k)) for k in range(STEPS)}
 for k, q in near_k.items():
     if q != k:
         for e in ("", "_d"):
@@ -211,11 +212,14 @@ for k in range(STEPS):
 for id_ in spots_all:
     keep = [s if (s and i in allow[id_]) else None for i, s in enumerate(spots_all[id_])]
     spots_all[id_] = [s for s in keep if s]
-L = {"kogus": (-11.7, -5.0, -5.7, -2.7, 0.1, 3.75), "revir": (-2.6, 2.2, -9.3, -5.7, 0.0, 2.9), "atolye": (5.1, 11.0, -7.1, -3.4, 0.0, 3.1), "silahhane": (-9.8, -7.1, 9.2, 12.5, 0.0, 2.9),
-     "depo": (4.4, 10.8, -11.2, -8.4, 0.1, 3.8), "lokomotif": (-6.0, 10.6, 4.0, 6.7, 0.0, 4.3)}
+Y = camp.get("lay") or {"kogus": {"x0": -11.4, "x1": -5.2, "y": -4.3}, "revir": {"x0": -2.4, "x1": 2.0, "y0": -9.3, "y1": -5.9}, "atolye": {"x0": 5.5, "x1": 10.7, "y0": -6.9, "y1": -3.7},
+                        "depo": {"x0": 4.6, "x1": 10.6, "y": -9.8}, "silahhane": {"x0": -9.7, "x1": -7.26, "y0": 9.3, "y1": 12.3}}
+box = lambda n, a, b, c, d, z0, z1: (Y[n]["x0"] - a, Y[n]["x1"] + b, Y[n].get("y0", Y[n].get("y")) - c, Y[n].get("y1", Y[n].get("y")) + d, z0, z1)
+L = {"kogus": box("kogus", 0.3, 0.2, 1.4, 1.6, 0.1, 3.75), "revir": box("revir", 0.2, 0.2, 0.0, 0.2, 0.0, 2.9), "atolye": box("atolye", 0.4, 0.3, 0.2, 0.3, 0.0, 3.1), "silahhane": box("silahhane", 0.1, 0.16, 0.1, 0.2, 0.0, 2.9),
+     "depo": box("depo", 0.2, 0.2, 1.4, 1.4, 0.1, 3.8), "lokomotif": (-6.0, 10.6, 4.0, 6.7, 0.0, 4.3)}
 b = []
 for id_, (a0, a1, b0, b1, z0, z1) in L.items():
-    lx, ly = screen({"lokomotif": 3.4, "kogus": -7.2}.get(id_, (a0 + a1) / 2), (b0 + b1) / 2, z1)
+    lx, ly = screen({"lokomotif": 3.4, "kogus": Y["kogus"]["x0"] + 4.2}.get(id_, (a0 + a1) / 2), (b0 + b1) / 2, z1)
     b.append({"id": id_, "x0": a0 * PX, "x1": a1 * PX, "y0": b0 * PX, "y1": b1 * PX, "z0": z0 * PX, "z1": z1 * PX, "label": [round(lx, 1), round(ly - 6, 1)]})
 J = {"iso": {"elev_deg": 35.0, "rot_deg": math.degrees(ROT), "sx0": SX0, "sy0": SY0, "width": W, "height": H, "scale": SCALE, "dmin": -3000.0, "dmax": 3000.0, "px_per_m": PX},
      "view_h": 640.0, "view_w": 1480.0, "buildings": b, "spots": spots_all, "fx": [fxpx(f) for f in camp["fx"]],

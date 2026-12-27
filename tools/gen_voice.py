@@ -22,6 +22,8 @@ CAST = {
     # hikâye (story_text.gd): kahraman kulağımızın dibinden anlatır (-2); yanındakiler peronda (-1); Makasçı ve uzaktakiler telsizde
     "ben": (5, 0.93, 0.92, -2), "nazli": (1, 0.98, 0.97, -1), "rifat": (9, 0.96, 1.0, -1), "reis": (8, 0.94, 0.88, -1), "leyla": (2, 0.95, 0.96, -1),
     "makasci": (7, 0.88, 0.83, 0.7), "sef": (6, 1.0, 1.03, 0.6), "kule": (8, 0.92, 0.88, 0.6),
+    # Eskişehir: Nazlı su kulesinde, Rıfat usta fabrikanın telsizinde; tornacı ile lületaşı ustası kapıda, hangardaki telsizde
+    "su": (1, 1.0, 0.97, 0.88), "usta": (9, 0.96, 1.0, 0.8), "tornaci": (8, 0.98, 0.93, -1), "luleci": (7, 0.9, 0.92, -1), "hangar": (0, 1.04, 1.0, 0.45),
     "zonguldak": (9, 0.96, 0.94, 0.3), "sinop": (6, 1.02, 1.1, 0.4), "kars": (8, 0.92, 0.96, 0.3), "edirne": (3, 1.0, 0.93, 0.4),
 }
 SR = 24000

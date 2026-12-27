@@ -39,7 +39,7 @@ N, GATE = (args.ek, -9) if args.ek else (7, 3)
 K0 = 7 if args.ek else 0  # ilk bölümün hattaki sırası
 STAGES = 6
 GATE_FRAMES = 6
-TIERS = ["hurda", "tahta", "kum", "beton", "celik"]
+TIERS = ["hurda", "tahta", "kum", "beton", "celik", "travers", "vagon"]      # son ikisi Eskişehir'in
 YC = lambda i: (i + K0 - 3) * SEG
 LOOSE = [0.0, 0.12, 0.28, 0.47, 0.70, 1.01]
 GY = 0.62                 # geçidin yarı genişliği
@@ -74,6 +74,7 @@ class Line:
     def __init__(self, tier):
         self.tier = tier
         self.items, self.bags, self.fallen, self.junk = [], [], [], []
+        self.wheels = []
         self.coll = bpy.data.collections.new(tier); sc.collection.children.link(self.coll)
         self.rs = random.Random(4100 + TIERS.index(tier) * 77 + 13 * K0)
         self.leaf = None
@@ -114,6 +115,8 @@ BERM = {   # kademe: (çekirdek yüksekliği aşama aşama, çekirdek yarı geni
     "kum": ([0.05, 0.05, 0.08, 0.13, 0.18, 0.20], 0.40, [0.09, 0.10, 0.13, 0.17, 0.20, 0.20], 1.05),
     "beton": ([0.50, 0.46, 0.40, 0.32, 0.25, 0.18], 0.36, [0.14, 0.15, 0.18, 0.21, 0.23, 0.22], 1.0),
     "celik": ([0.30, 0.28, 0.26, 0.24, 0.20, 0.15], 0.40, [0.10, 0.11, 0.13, 0.16, 0.18, 0.18], 1.0),
+    "travers": ([0.80, 0.75, 0.64, 0.48, 0.33, 0.20], 0.32, [0.15, 0.17, 0.21, 0.25, 0.27, 0.25], 1.0),
+    "vagon": ([0.34, 0.32, 0.29, 0.25, 0.21, 0.16], 0.40, [0.11, 0.12, 0.14, 0.17, 0.19, 0.19], 1.0),
 }
 
 
@@ -218,11 +221,12 @@ def lay(L, o, i, x, y, heap, rz, lift=0.0, tilt=0.25, raise_=0.0):
 def rubble(L, st, heap):
     """Döküntü: iri betondan çakıla kadar taş, tuğla, kıymık, sac, teneke, kâğıt, boş kovan. Aşama arttıkça çoğalır."""
     rs = random.Random(900 + TIERS.index(L.tier) + 13 * K0)
-    dens = {"hurda": 1.0, "tahta": 1.1, "kum": 0.55, "beton": 1.5, "celik": 0.9}[L.tier]
+    dens = {"hurda": 1.0, "tahta": 1.1, "kum": 0.55, "beton": 1.5, "celik": 0.9, "travers": 1.9, "vagon": 1.1}[L.tier]
     n = int(N * SEG * (95 + 40 * st) * dens)
     kinds = ("stone", "chunk", "brick", "splinter", "shred", "can", "paper", "casing", "rag")
     wt = {"hurda": (20, 5, 3, 4, 1.6, 1.2, 0.7, 2, 0.8), "tahta": (18, 4, 2.4, 8, 0.4, 0.5, 0.3, 3, 0.3), "kum": (14, 2, 1, 1.6, 0.3, 0.7, 0.3, 7, 0.3),
-          "beton": (24, 12, 3, 1, 0.4, 0.4, 0.3, 4, 0.2), "celik": (16, 4, 1.4, 1, 2.2, 0.5, 0.2, 6, 0.2)}[L.tier]
+          "beton": (24, 12, 3, 1, 0.4, 0.4, 0.3, 4, 0.2), "celik": (16, 4, 1.4, 1, 2.2, 0.5, 0.2, 6, 0.2),
+          "travers": (44, 2.5, 0.7, 3.5, 0.5, 0.4, 0.2, 3, 0.3), "vagon": (20, 2.5, 1.0, 3, 1.8, 0.5, 0.2, 6, 0.2)}[L.tier]
     for k in range(n):
         y = rs.uniform(Y0 - 0.05, Y1 + 0.05)
         x = rs.gauss(0.08, 0.52 + 0.05 * st)
@@ -233,8 +237,8 @@ def rubble(L, st, heap):
             continue
         i = seg_of(y)
         if kind == "stone":
-            s = 0.012 + 0.032 * big ** 3
-            lay(L, rock_obj(rs, s, ("block", "concrete", "s_conc", "brick")), i, x, y, heap, rz, s * 0.2)
+            s = 0.012 + 0.032 * big ** 3 if L.tier != "travers" else 0.018 + 0.022 * big      # balast: hep aynı elekten geçmiş kırma taş
+            lay(L, rock_obj(rs, s, ("block", "concrete", "s_conc", "brick" if L.tier != "travers" else "block")), i, x, y, heap, rz, s * 0.2)
         elif kind == "chunk":
             s = 0.04 + 0.10 * big ** 2.5
             lay(L, rock_obj(rs, s, ("s_conc", "concrete", "concrete2", "s_conc")), i, x, y, heap, rz, s * 0.18)
@@ -348,12 +352,14 @@ def gate_posts(L):
         y = s * (GY + 0.07)
         if t in ("hurda", "tahta", "kum"):
             p = post_p(rs, 1.55 + rs.uniform(-0.1, 0.12), 0.085)
+        elif t in ("travers", "vagon"):
+            p = railpost_p(rs, 1.6 + rs.uniform(-0.05, 0.1))
         else:
             p = ibeam_p(rs, 1.6)
         L.add(p, -0.05, y, -0.05, 0, rs.uniform(-0.03, 0.03), rs.uniform(-0.1, 0.1), mass=40, brk=0.15, tough=0.35, seg=GATE)
         # yan perde: yığını geçitten uzak tutan kalaslar / sac
         for k, zz in enumerate(np.arange(0.24, 1.1, 0.225)):
-            pl = Piece([cube("side", rs.uniform(0.85, 1.05), 0.045, 0.2, MAT[rs.choice(WOODS)] if t != "celik" else MAT["s_rust2"], bevel=0.006, color=wood_tint(rs), loc=(0, 0, -0.1))], 0.2, 0.03, "wood" if t != "celik" else "metal")
+            pl = Piece([cube("side", rs.uniform(0.85, 1.05), 0.045, 0.2, MAT["creosote" if t == "travers" else rs.choice(WOODS)] if t not in ("celik", "vagon") else MAT["s_rust2"], bevel=0.006, color=wood_tint(rs), loc=(0, 0, -0.1))], 0.2, 0.03, "wood" if t not in ("celik", "vagon") else "metal")
             L.add(pl, -0.04 + rs.uniform(-0.06, 0.06), y + s * 0.10, zz - 0.02, rs.uniform(-0.02, 0.02), rs.uniform(-0.04, 0.04), 0, mass=12, tough=0.2, seg=GATE)
 
 
@@ -397,6 +403,18 @@ def gate_leaf(L):
             piece(hplank_p(rs, W * 1.02, 0.13, 0.03), 0.085, W / 2, zz, 0, 0, 0)
         for k in range(4):
             piece(stake_p(rs, 0.62), 0.05, 0.14 + k * 0.29, 0.62, 0, 0.95, 0)
+    elif t == "travers":
+        y = 0.02
+        while y < W - 0.04:
+            w = min(rs.uniform(0.13, 0.19), W - y)
+            piece(plank_p(rs, H * rs.uniform(0.95, 1.08), w, 0.036), 0.045, y + w / 2, 0.06, rs.uniform(-0.012, 0.012), rs.uniform(-0.02, 0.02))
+            y += w + 0.006
+        for zz in (0.30, 0.86):       # ray tabanından kesilmiş lama kuşaklar
+            piece(Piece([cube("lama", 0.012, W * 1.01, 0.09, MAT["rust"], bevel=0.003)] + [cyl("civata", 0.018, 0.02, MAT["darkiron"], seg=6, loc=(0.006, -W / 2 + 0.1 + q * W / 5, 0.045), rot=(0, 1.5708, 0)) for q in range(5)], 0.09, 0.01, "metal"), 0.068, W / 2, zz)
+    elif t == "vagon":
+        piece(wagonside_p(rs, W, H, "sac", SP.OXIDE[0]), 0.045, W / 2, 0.06, 0, -0.02)
+        for k in range(4):
+            piece(Piece([cyl("spike", 0.013, 0.34, MAT["rust"], seg=8, r2=0.002)], 0.3, 0.01, "metal"), 0.09, 0.16 + k * 0.28, 0.62 + 0.10 * (k % 2), 0, 1.35, 0)
     elif t == "kum":
         piece(sheet_p(rs, W, H * 0.98, "s_tin"), 0.05, W / 2, 0.07)
         for zz in (0.3, 0.75, 1.12):
@@ -468,6 +486,14 @@ def lean(L, x, kinds, wts, hh, ln=-0.72, wmin=0.5, wmax=0.95, tuck=0.0):
                 L.add(pallet_p(rs), xx, cy, 0.03, J(0.08), l_, J(0.18), mass=16, brk=0.4)
             elif k == "plate":
                 L.add(plate_p(rs, w + 0.06, h, slit=rs.random() < 0.3), xx, cy, 0.0, J(0.03), l_, J(0.05), mass=60, brk=0.05, tough=0.15)
+            elif k == "sleepers":
+                y = cy - w / 2 + 0.13
+                while y < cy + w / 2:
+                    if rs.random() > 0.10:
+                        L.add(sleeper_p(rs, h * rs.uniform(0.85, 1.2), True), xx + J(0.05), y, 0.0, J(0.07), l_ + J(0.06), J(0.12), mass=45, brk=0.35, tough=0.05)
+                    y += rs.uniform(0.27, 0.40)
+            elif k in ("lata", "sac"):
+                L.add(wagonside_p(rs, w + 0.05, h, "plank" if k == "lata" else "sac"), xx, cy, 0.0, J(0.03), l_, J(0.05), mass=70, brk=0.12, tough=0.12)
             elif k == "container":
                 L.add(container_panel_p(rs, w + 0.08, h), xx, cy, 0.0, J(0.04), l_, J(0.07), mass=40, brk=0.05, tough=0.1)
 
@@ -668,6 +694,103 @@ def tier_celik(L, heap):
                 L.add(wire_tangle_p(rs, rs.uniform(1.0, 1.7)), 0.0, cy, 1.30, 0, 0, J(0.06), mass=3)
 
 
+def clear_wheels(L):
+    """Teker takımının üstüne binen etek torbaları kalkar."""
+    L.bags = [b for b in L.bags if not (b.x > 0.6 and any(abs(b.y - w) < 0.95 for w in L.wheels))]
+
+
+def tier_travers(L, heap):
+    """Sökülmüş traverslerden sandık duvar: boyuna ve enine sıralar, içi balast; ray kazıklar tutar. Önde yaslanmış traversler,
+    verev kesilmiş raylar, sökülmüş teker takımları."""
+    rs = L.rs
+    J = lambda a: rs.uniform(-a, a)
+    for a, b in SIDES:
+        for x, top in ((-0.60, (1.15, 1.45)), (0.52, (0.95, 1.2))):
+            for cy, w in spans(rs, a, b, 0.8, 1.15):
+                L.add(railpost_p(rs, rs.uniform(*top)), x + J(0.02), cy - w / 2 + 0.06, 0, J(0.04), J(0.05), J(0.25), mass=70, tough=0.25, brk=0.0)
+        z = 0.0
+        for row in range(6):
+            if row % 2 == 0:             # boyuna
+                for x in (-0.44, 0.34):
+                    y = a - rs.uniform(0, 0.5)
+                    while y < b:
+                        ln_ = min(rs.uniform(1.15, 1.85), b - y + 0.08)
+                        if ln_ < 0.35:
+                            break
+                        if not (row == 4 and rs.random() < 0.14):
+                            L.add(sleeper_p(rs, ln_), x + J(0.025), y + ln_ / 2, z + J(0.006), J(0.010), J(0.03), J(0.022), mass=60, brk=0.28, tough=0.05)
+                        y += ln_ + rs.uniform(0.0, 0.06)
+            else:                        # enine: başları iki yüzden taşar
+                for cy, w in spans(rs, a + 0.12, b - 0.05, 0.42, 0.78):
+                    if not (row == 5 and rs.random() < 0.30):
+                        L.add(sleeper_p(rs, rs.uniform(1.0, 1.28)), -0.05 + J(0.07), cy, z + J(0.006), J(0.02), J(0.012), 1.5708 + J(0.10), mass=45, brk=0.30)
+            z += 0.157
+        for cy, w in spans(rs, a, b, 1.2, 2.1):         # tepede ray parçaları
+            if rs.random() < 0.8:
+                L.add(railbar_p(rs, min(1.8, w * rs.uniform(0.8, 1.05))), rs.choice((-0.30, 0.02, 0.24)) + J(0.05), cy, 0.94, J(0.03), J(0.25), J(0.10), mass=55, brk=0.0)
+    lean(L, 0.98, ("sleepers", "lata", "tin", "gap"), (6, 0.7, 0.6, 1.6), (0.95, 1.30), -0.82)
+    for a, b in SIDES:
+        for cy, w in spans(rs, a, b, 0.55, 1.05):       # düşmana çevrilmiş kesik raylar
+            if rs.random() < 0.8:
+                L.add(railpost_p(rs, rs.uniform(1.05, 1.45), 0.22), 0.42 + J(0.06), cy, 0.12 + J(0.05), J(0.16), rs.uniform(0.78, 1.05), J(0.15), mass=30, brk=0.0, tough=0.05)
+        for cy, w in spans(rs, a, b, 2.2, 3.4):
+            if w > 1.6 and rs.random() < 0.62:
+                L.wheels.append(cy)
+                L.add(wheelset_p(rs), 1.02 + J(0.05), cy, 0.0, 0, 0, J(0.10), mass=300, tough=0.35, brk=0.0)
+        for cy, w in spans(rs, a, b, 0.9, 1.8):         # siperin içinde
+            k = rs.random()
+            if k < 0.35:
+                L.add(mdl(rs.choice(("wooden_crate_01", "wooden_military_crate", "metal_toolbox", "ammo_box")), rs, rot=1.5708 + J(0.4), height=0.35, kind="wood"), -0.98, cy, 0, mass=15)
+            elif k < 0.6:
+                L.add(sleeper_p(rs, rs.uniform(0.8, 1.2)), -0.95, cy, 0, 0, 0, J(0.2), mass=40)
+        L.bagrow(6, -0.30, False, a, b, 0.50)
+        L.bagrow(7, -0.10, True, a, b, 0.62)
+        L.bagrow(0, 0.92, True, a, b, 0.6)
+    clear_wheels(L)
+
+
+def tier_vagon(L, heap):
+    """Ray kazıklara perçinlenmiş yük vagonu yanları; üstte bindirme sac, arkada torba, önde teker takımları ve tamponlar."""
+    rs = L.rs
+    J = lambda a: rs.uniform(-a, a)
+    for a, b in SIDES:
+        for cy, w in spans(rs, a, b, 0.8, 1.05):
+            L.add(railpost_p(rs, rs.uniform(1.30, 1.60)), -0.08, cy - w / 2 + 0.08, 0, J(0.03), J(0.04), J(0.08), mass=70, tough=0.35, brk=0.0)
+            L.add(railpost_p(rs, 1.25), -0.98, cy - w / 2 + 0.16, 0, J(0.02), 0.72, 0, mass=60, tough=0.2, brk=0.0)
+    lean(L, 0.84, ("sac", "lata"), (3, 2.4), (1.10, 1.32), -0.66, 0.95, 1.65)
+    for a, b in SIDES:
+        for cy, w in spans(rs, a, b, 0.7, 1.3):          # üst yaka: bindirilmiş saclar
+            r = rs.random()
+            if r < 0.55:
+                L.add(wagonside_p(rs, w - 0.02, rs.uniform(0.40, 0.55), "sac"), 0.04 + J(0.03), cy, 0.90 + J(0.04), J(0.04), -0.26 + J(0.07), J(0.05), mass=35, brk=0.05)
+            elif r < 0.85:
+                L.add(plate_p(rs, w - 0.02, rs.uniform(0.40, 0.55), "s_rust2", slit=False), 0.04 + J(0.03), cy, 0.90 + J(0.04), J(0.05), -0.28 + J(0.08), J(0.06), mass=35, brk=0.05)
+        for r, (x, al, sk) in enumerate(((-0.44, 0, 0), (-0.50, 1, 0.0), (-0.40, 0, 0.05), (-0.42, 1, 0.12), (-0.36, 0, 0.2), (-0.36, 1, 0.45))):
+            L.bagrow(r + 1, x, al, a, b, sk)
+        for cy, w in spans(rs, a, b, 0.9, 1.7):           # sırtta boydan boya raylar
+            if rs.random() < 0.6:
+                L.add(railbar_p(rs, w), -0.02 + J(0.03), cy, 1.27 + J(0.03), J(0.03), 0.3 + J(0.3), J(0.03), mass=50, brk=0.0)
+        for cy, w in spans(rs, a, b, 1.9, 2.9):
+            k = rs.random()
+            if w > 1.6 and k < 0.6:
+                L.wheels.append(cy)
+                L.add(wheelset_p(rs), 1.10 + J(0.04), cy, 0, 0, 0, J(0.08), mass=300, tough=0.35, brk=0.0)
+            else:
+                L.add(hedgehog_p(rs), 1.15, cy, 0, 0, 0, J(3), mass=90, tough=0.3, brk=0.0)
+        for cy, w in spans(rs, a, b, 1.3, 2.4):
+            if rs.random() < 0.5:
+                L.add(buffer_p(rs), 0.62 + J(0.05), cy, 0.42 + J(0.06), J(0.1), J(0.12), J(0.15), mass=60, brk=0.0)
+        L.bagrow(0, 0.98, True, a, b, 0.6)
+        for cy, w in spans(rs, a, b, 0.55, 1.5):          # verev kesik ray dikenler: seyrek, her biri başka boyda
+            if rs.random() < 0.78:
+                L.add(railpost_p(rs, rs.uniform(0.55, 1.10), rs.uniform(0.12, 0.26)), 0.30 + J(0.10), cy + J(0.12), 0.58 + J(0.16), J(0.34), 1.08 + J(0.24), J(0.3), mass=22, brk=0.0)
+        for cy, w in spans(rs, a, b, 1.6, 3.0):
+            L.add(mdl(rs.choice(("ammo_box", "wooden_military_crate", "metal_toolbox")), rs, rot=J(3), height=0.35), -0.86, cy, 0, mass=14)
+            if rs.random() < 0.5:
+                L.add(wire_tangle_p(rs, rs.uniform(1.0, 1.7)), 0.0, cy, 1.32, 0, 0, J(0.06), mass=3)
+    clear_wheels(L)
+
+
 # ------------------------------------------------------------------ aşama kurma
 def clear_junk(L):
     for i, o in L.junk:
@@ -756,7 +879,7 @@ def build_stage(L, st):
         L.solid = None
         if not args.ek:
             gate_posts(L)
-        {"hurda": tier_hurda, "tahta": tier_tahta, "kum": tier_kum, "beton": tier_beton, "celik": tier_celik}[L.tier](L, heap)
+        {"hurda": tier_hurda, "tahta": tier_tahta, "kum": tier_kum, "beton": tier_beton, "celik": tier_celik, "travers": tier_travers, "vagon": tier_vagon}[L.tier](L, heap)
         if not args.ek:
             gate_leaf(L)
         L.rank()

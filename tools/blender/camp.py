@@ -46,6 +46,20 @@ PUDDLES = [(1.9, -4.6, 0.95, 0.6, 0.3), (-7.0, 0.3, 1.3, 0.55, 0.2), (12.9, -0.2
 ASH = [(FIRE[0], FIRE[1], 1.5), (5.2, -3.2, 1.0), (-13.5, -9.0, 3.5), (14.8, -9.0, 1.6), (9.6, 11.2, 1.0), (1.0, -11.5, 1.8)]
 OIL = [(3.0, 5.3, 2.4), (7.5, 5.3, 2.2), (-3.0, 5.3, 2.0), (7.8, -4.4, 1.7), (0.5, 7.6, 1.0), (6.0, 7.9, 0.9)]
 
+# --- şehre göre değişenler (camp_eskisehir.apply() bunları yeniden yazar)
+T2_X0 = -99.0                       # arka hattın başladığı yer
+HOIST = (4.35, -4.7)                # üç ayaklı vinç
+RAIN = (2.1, 0.4)                   # yağmur toplayıcının su deposuna göre yeri; None: yok
+LINE_DX = 3.2                       # çamaşır direğinin koğuşa uzaklığı
+CAMP_POLES = [(-4.4, -6.9, 4.1), (3.1, -5.2, 3.7)]
+CAMP_RUNS = [((-4.4, -6.9, 4.05), (3.1, -5.2, 3.65), 0.55, 7), ((3.1, -5.2, 3.65), (5.5, -3.7, 3.1), 0.2, 2), ((-4.4, -6.9, 4.05), (-6.6, -4.4, 3.85), 0.15, 0)]
+GENERATOR = (-4.6, 9.7)
+YARDS = [(1.0, -3.2, 6.5, 2.6), (3.5, 8.4, 8.0, 1.9)]                 # çiğnenmiş avlular: ortası, yarı boyları
+STEPS_AT = [(420, 0.55, (1.0, 4.0), (-3.2, 1.5)), (0, 0.45, (3.0, 5.0), (8.4, 0.8))]
+SPURS = []                          # kör hatlar: (y, x0, x1)
+GROUND = {"base": (0.92, 0.84, 0.74), "dirt": (0.74, 0.68, 0.60), "grass": (0.72, 0.78, 1.35), "mud": (0.66, 0.56, 0.46), "ballast": (0.95, 0.92, 0.90), "wet": 1.0}
+LOOSE = True                        # ön sağdaki sökülmüş raylar ve travers istifi
+
 MAT = {}
 FXP, SPOTS, LAMPS = [], {}, []
 KIT = None      # ruins.Kit (moloz, ot): build() kurar, train.py de kullanır
@@ -311,18 +325,22 @@ def terrain(res=0.045):
         d0 = np.abs(np.abs(_dist_poly(x, y, pts)) - 0.33)
         z -= 0.018 * (1 - _smooth(d0, 0.04, 0.11)) * k * (fbm(x, y, 0.5, 3, 44) > 0.5)
     # açık avlu: çiğnenmiş toprak
-    yard = 1 - _smooth(np.hypot((x - 1.0) / 6.5, (y + 3.2) / 2.6) + warp * 0.4, 0.7, 1.15)
-    yard = np.maximum(yard, 1 - _smooth(np.hypot((x - 3.5) / 8.0, (y - 8.4) / 1.9) + warp * 0.4, 0.7, 1.15))
+    yard = np.zeros_like(x)
+    for (yx, yy, ax, ay) in YARDS:
+        yard = np.maximum(yard, 1 - _smooth(np.hypot((x - yx) / ax, (y - yy) / ay) + warp * 0.4, 0.7, 1.15))
     mud = np.maximum(mud, yard * 0.75)
     # balast sırtları
     bal = np.zeros_like(x)
     for (ty, hgt) in ((T1, 0.10), (T2, 0.08)):
         d = np.abs(y - ty) + warp * 0.35
         k = 1 - _smooth(d, 1.35, 2.15)
+        if ty == T2:
+            k = k * _smooth(x, T2_X0 - 1.6, T2_X0)
         z = z * (1 - k * 0.8) + k * hgt + k * (fbm(x, y, 7.0, 3, 61) - 0.5) * 0.05
         bal = np.maximum(bal, k)
-    k3 = 1 - _smooth(np.abs(y - LAY["kogus"]["y"]) + warp * 0.4, 1.2, 1.9); k3 = k3 * _smooth(x, -16.5, -15.0) * (1 - _smooth(x, -4.8, -3.8))
-    z += k3 * 0.05; bal = np.maximum(bal, k3 * 0.85)
+    for (ty, a0, a1) in [(LAY["kogus"]["y"], LAY["kogus"]["x0"] - 4.4, LAY["kogus"]["x1"] + 1.0)] + SPURS:
+        k3 = 1 - _smooth(np.abs(y - ty) + warp * 0.4, 1.2, 1.9); k3 = k3 * _smooth(x, a0 - 0.7, a0 + 0.8) * (1 - _smooth(x, a1 - 0.6, a1 + 0.4))
+        z += k3 * 0.05; bal = np.maximum(bal, k3 * 0.85)
     cross = 1 - _smooth(np.abs(x - 12.5) + warp * 0.3, 0.8, 1.4)       # hemzemin geçit: çiğnenmiş
     mud = np.maximum(mud, cross * bal * 0.8)
     # su çukurları
@@ -360,10 +378,9 @@ def terrain(res=0.045):
                         px, py = a[0] + dx * t / L - math.sin(ang) * off, a[1] + dy * t / L + math.cos(ang) * off
                         stamp(px, py, ang + rs.gauss(0, 0.25), 0.155, 0.062, rs.uniform(0.018, 0.034))
                 t += 0.34
-    for k in range(420):
-        px, py = rs.gauss(1.0, 4.0), rs.gauss(-3.2, 1.5)
-        if rs.random() < 0.45:
-            px, py = rs.gauss(3.0, 5.0), rs.gauss(8.4, 0.8)
+    for k in range(STEPS_AT[0][0]):
+        q = STEPS_AT[1] if rs.random() < STEPS_AT[1][1] else STEPS_AT[0]
+        px, py = rs.gauss(*q[2]), rs.gauss(*q[3])
         stamp(px, py, rs.uniform(0, 6.3), 0.155, 0.062, rs.uniform(0.014, 0.028))
     # çimen/ot, kül, yağ maskeleri
     grass = _smooth(fbm(x, y, 0.35, 5, 71), 0.47, 0.6) * (1 - mud) * (1 - 0.65 * bal) * (1 - wet)
@@ -424,11 +441,11 @@ def mat_ground():
     mud, bal, grass, wet = attr("mA")
     ash, oil, yard, _ = attr("mB")
     from common import _tex_layer
-    base = _tex_layer(b, vec, "brown_mud_rocks_01", 2.0, (0.92, 0.84, 0.74))
-    dirt = _tex_layer(b, vec, "brown_mud", 2.3, (0.74, 0.68, 0.6), 0.6)
-    gr = _tex_layer(b, vec, "sparse_grass", 1.5, (0.72, 0.78, 1.35), 1.1)
-    mu = _tex_layer(b, vec, "brown_mud_02", 2.1, (0.66, 0.56, 0.46), 0.3)
-    ba = _tex_layer(b, vec, "leaf_scattered_gravel", 0.9, (0.95, 0.92, 0.9), 0.2)
+    base = _tex_layer(b, vec, "brown_mud_rocks_01", 2.0, GROUND["base"])
+    dirt = _tex_layer(b, vec, "brown_mud", 2.3, GROUND["dirt"], 0.6)
+    gr = _tex_layer(b, vec, "sparse_grass", 1.5, GROUND["grass"], 1.1)
+    mu = _tex_layer(b, vec, "brown_mud_02", 2.1, GROUND["mud"], 0.3)
+    ba = _tex_layer(b, vec, "leaf_scattered_gravel", 0.9, GROUND["ballast"], 0.2)
     bu = _tex_layer(b, vec, "burned_ground_01", 1.8, (0.6, 0.58, 0.56), 0.9)
     n1 = b.noise(vec, 0.55, 6.0, 0.6); n2 = b.noise(vec, 2.6, 6.0, 0.65)
 
@@ -455,7 +472,7 @@ def mat_ground():
     # büyük ölçekli ton farkı
     g = b.mix(0.55, s.c, b.ramp(b.noise(vec, 0.16, 4), [(0.35, (0.62, 0.6, 0.6)), (0.65, (1.18, 1.12, 1.02))])); g.node.blend_type = "MULTIPLY"; s.c = g
     # ıslaklık: çamurda ve su kenarında koyu + parlak
-    wt = b.math("MINIMUM", b.math("ADD", b.math("MULTIPLY", wet, 0.95), b.math("MULTIPLY", mm, _r(b, n1, 0.38, 0.6))), 1.0)
+    wt = b.math("MINIMUM", b.math("ADD", b.math("MULTIPLY", wet, 0.95), b.math("MULTIPLY", b.math("MULTIPLY", mm, _r(b, n1, 0.38, 0.6)), GROUND["wet"])), 1.0)
     s.c = b.mix(b.math("MULTIPLY", wt, 0.5), s.c, (0.018, 0.013, 0.009))
     rg = b.math("MULTIPLY", s.r, b.math("SUBTRACT", 1.0, b.math("MULTIPLY", wt, 0.62)))
     rg = b.math("SUBTRACT", rg, b.math("MULTIPLY", oo, 0.3))
@@ -489,7 +506,8 @@ def ballast(H):
     """Ray aralarında tek tek balast taşı (tek ağ, numpy ile): kenara doğru seyrelir."""
     rs = np.random.RandomState(8)
     P_ = []
-    for (ty, x0, x1, n, wd) in ((T1, -26, 27, 19000, 1.75), (T2, -26, 27, 8000, 1.6), (LAY["kogus"]["y"], -15.8, -4.0, 1700, 1.4)):
+    c = LAY["kogus"]
+    for (ty, x0, x1, n, wd) in [(T1, -26, 27, 19000, 1.75), (T2, max(-26, T2_X0), 27, int(8000 * (27 - max(-26, T2_X0)) / 53), 1.6), (c["y"], c["x0"] - 4.4, c["x1"] + 1.2, 1700, 1.4)] + [(q[0], q[1], q[2], int(150 * (q[2] - q[1])), 1.4) for q in SPURS]:
         x = rs.uniform(x0, x1, n); y = ty + rs.normal(0, wd * 0.62, n)
         k = in_view(x, y, 0.3) & (np.abs(y - ty) < wd * 1.5)
         P_.append(np.stack([x[k], y[k]], 1))
@@ -531,7 +549,8 @@ def mat_stones():
 
 def tracks(H):
     rs = random.Random(12)
-    for (ty, z0, x0, x1, live) in ((T1, 0.07, -26, 27, True), (T2, 0.05, -26, 27, False), (LAY["kogus"]["y"], 0.02, -15.8, -4.2, False)):
+    c = LAY["kogus"]
+    for (ty, z0, x0, x1, live) in [(T1, 0.07, -26, 27, True), (T2, 0.05, max(-26, T2_X0), 27, False), (c["y"], 0.02, c["x0"] - 4.4, c["x1"] + 1.0, False)] + [(q[0], 0.02, q[1], q[2], False) for q in SPURS]:
         gs = Geo("sleepers", MAT["sleeper"], bevel=0.018, coll=ground_coll)
         gp = Geo("plates", MAT["rust_dk"], coll=ground_coll)
         x = x0
@@ -552,6 +571,8 @@ def tracks(H):
                 rail(gr, x0, x1, ty + s, z0 + 0.055, bend=lambda x: (0.05 * math.sin(x * 0.7 + s), 0))
         gr.flush()
     ballast(H)
+    if not LOOSE:
+        return
     # sökülmüş ray parçaları ve travers istifleri
     g = Geo("loose_rails", MAT["rust"], coll=ground_coll)
     for (x, y, L, a) in ((14.6, 11.4, 5.0, 0.12), (15.0, 11.75, 4.6, 0.1), (14.4, 12.1, 5.4, 0.15)):
@@ -791,7 +812,7 @@ def kogus(H):
     model("wooden_bucket_01", c["x0"] + 3.4, f + 0.35, 0.0, 1.0)
     model("pot_enamel_01", c["x0"] + 2.3, f + 0.3, 0.47, 1.0)
     # çamaşır ipi: vagondan direğe
-    px, py = c["x0"] - 3.2, c["y"] + 1.9
+    px, py = c["x0"] - LINE_DX, c["y"] + 1.9
     g = Geo("k_pole", MAT["wood_dk"], bevel=0.01); g.beam((px, py, -0.2), (px + 0.06, py, 2.5), 0.09, 0.09); g.beam((px - 0.4, py, 2.3), (px + 0.45, py, 2.32), 0.05, 0.05); g.flush()
     a, b_ = Vector((px + 0.05, py, 2.33)), Vector((c["x0"] + 0.02, c["y"] + 1.33, 2.5))
     pts = cable(a, b_, 0.14, 0.007, MAT["rope"], 20)
@@ -1318,8 +1339,11 @@ def water_tank(H):
     g.tube([(x + 0.35, y + 1.15, 1.02), (x + 0.36, y + 1.24, 0.6), (x + 0.3, y + 1.4, 0.08)] + [(x - 0.1 + math.cos(k * 0.55) * (0.42 - k * 0.006), y + 1.65 + math.sin(k * 0.55) * (0.36 - k * 0.005), 0.05 + 0.007 * k) for k in range(26)], 0.03, 8)
     g.flush()
     text("SU", (x + 0.32, y + r + 0.012, zt + 0.85), (1, -0.33, 0), (0, 0, 1), 0.46, MAT["paint_w"], "Oswald-Bold.ttf", 0.2, 3)
+    model("plastic_jerrycan", x - 1.35, y + 1.15, 0.0, 0.3, 1.1); model("wooden_bucket_01", x - 1.0, y + 1.4, 0.0, 0.3); model("metal_jerrycan", x - 1.62, y + 0.95, 0.0, 1.2)
+    if RAIN is None:
+        return
     # yağmur toplayıcı: branda huni + varil
-    bx, by = x + 2.1, y + 0.4
+    bx, by = x + RAIN[0], y + RAIN[1]
     barrel(bx, by, 0.0, "blue", lid=False)
     P0 = CK.surf(lambda u, v: Vector((bx - 0.9 + 1.8 * u, by - 0.8 + 1.6 * v, 1.78 - 0.62 * (16 * u * (1 - u) * v * (1 - v)) ** 0.9 - 0.10 * (1 - 16 * u * (1 - u) * v * (1 - v)) * math.sin(PI * u) - 0.10 * math.sin(PI * v))), 40, 38)
     CK.lay("rain_funnel", P0, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.5, 0.5)), [], MAT["tarp_blue"], 3, 50, 0.05, tatter=0.03, wr=0.006)
@@ -1327,7 +1351,6 @@ def water_tank(H):
     for (sx, sy) in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         g.beam((bx + sx * 0.92, by + sy * 0.82, -0.1), (bx + sx * 0.9, by + sy * 0.8, 1.8), 0.05, 0.05)
     g.flush()
-    model("plastic_jerrycan", x - 1.35, y + 1.15, 0.0, 0.3, 1.1); model("wooden_bucket_01", x - 1.0, y + 1.4, 0.0, 0.3); model("metal_jerrycan", x - 1.62, y + 0.95, 0.0, 1.2)
 
 
 def graves(H):
@@ -1506,13 +1529,12 @@ def wreck_coach(H):
 
 def poles_cables(H):
     """Kamp aydınlatması: vagon-çadır-sundurma arasında ampullü kablo; kenarda iki ahşap direk."""
-    pl = [(-4.4, -6.9, 4.1), (3.1, -5.2, 3.7)]
+    pl = CAMP_POLES
     g = Geo("cpoles", MAT["wood_dk"], bevel=0.01)
     for (x, y, h) in pl:
         g.cyl((x, y, -0.3), (x + 0.04, y, h), 0.06, 0.045, 9); g.beam((x - 0.3, y, h - 0.15), (x + 0.32, y, h - 0.13), 0.05, 0.05)
     g.flush()
-    runs = [((-4.4, -6.9, 4.05), (3.1, -5.2, 3.65), 0.55, 7), ((3.1, -5.2, 3.65), (5.5, -3.7, 3.1), 0.2, 2), ((-4.4, -6.9, 4.05), (-6.6, -4.4, 3.85), 0.15, 0)]
-    for (a, b_, sag, n) in runs:
+    for (a, b_, sag, n) in CAMP_RUNS:
         pts = cable(a, b_, sag, 0.008, MAT["cable"], 24)
         for k in range(n):
             p = pts[int((k + 0.7) * 23 / n) % 24]
@@ -1520,12 +1542,12 @@ def poles_cables(H):
             if k % 2 == 1:
                 FXP.append({"kind": "lamp", "p": [p.x, p.y, p.z - 0.11], "s": 0.5}); lamp(p.x, p.y, p.z - 0.2, power=14)
     # projektör ve jeneratör trenin yanında
-    model("portable_generator", -4.6, 9.7, 0.0, 0.3, 1.0)
+    model("portable_generator", GENERATOR[0], GENERATOR[1], 0.0, 0.3, 1.0)
 
 
 def hoist(H):
     """Üç ayaklı vinç: caraskalda motor bloğu; atölyenin önünde."""
-    x, y = 4.35, -4.7
+    x, y = HOIST
     ap_ = Vector((x, y, 3.0))
     g = Geo("tripod", MAT["rust_dk"], sharp=40)
     for a in (0.7, 2.75, 4.9):
@@ -1580,9 +1602,18 @@ def dress(H, K):
             c, s = math.cos(a), math.sin(a); o = (k - (n - 1) / 2) * 0.27
             g.box(x - s * o + rs.gauss(0, 0.03), y + c * o, H(x, y) * 0.3 + 0.045 + rs.gauss(0, 0.006), rs.uniform(1.7, 2.3), 0.22, 0.04, Euler((rs.gauss(0, 0.03), rs.gauss(0, 0.012), a + rs.gauss(0, 0.05))).to_matrix())
     g.flush()
-    # alçak döküntü
+    scatter(H, K, rs)
+
+
+def solids():
+    """Binaların yerdeki izi: ot ve döküntü buraya düşmez."""
+    return [(c["x0"] - 0.3, c["x1"] + 0.3, c.get("y0", c.get("y", 0) - 1.5) - 0.3, c.get("y1", c.get("y", 0) + 1.5) + 0.3) for c in LAY.values()]
+
+
+def scatter(H, K, rs):
+    """Alçak döküntü, kâğıt, ot, çalı."""
     paths = [smooth_path(p) for (p, w, d) in PATHS]
-    solid = [(c["x0"] - 0.3, c["x1"] + 0.3, c.get("y0", c.get("y", 0) - 1.5) - 0.3, c.get("y1", c.get("y", 0) + 1.5) + 0.3) for c in LAY.values()]
+    solid = solids()
 
     def clear(x, y, pad=0.0):
         for (a, b_, c, d) in solid:
@@ -1677,6 +1708,11 @@ def dead_tree(x, y, h, seed):
 
 
 # ------------------------------------------------------------------
+def todo():
+    return {"tracks": tracks, "kogus": kogus, "fire": campfire, "revir": revir, "atolye": atolye, "silahhane": silahhane, "depo": depo, "water": water_tank,
+            "graves": graves, "fence": fence, "station": station, "wreck": wreck_coach, "poles": poles_cables, "hoist": hoist}
+
+
 def build(parts="all"):
     """Durağan kampı kurar. parts: 'all' ya da virgüllü bölüm adları (hızlı önizleme)."""
     materials(); MAT["rail"] = CK.mat_rail_steel()
@@ -1693,9 +1729,7 @@ def build(parts="all"):
     MAT["brick"] = mat_pbr("camp_brick", "castle_brick_broken_06", 0.9, (0.56, 0.42, 0.35), 0.35)
     K.chunk_mats = [MAT["chunk"], MAT["chunk2"], MAT["pebble"], MAT["brick"], MAT["brick"], MAT["pebble"]]
     H, _ = terrain(0.045 if parts == "all" else 0.09)
-    todo = {"tracks": tracks, "kogus": kogus, "fire": campfire, "revir": revir, "atolye": atolye, "silahhane": silahhane, "depo": depo, "water": water_tank,
-            "graves": graves, "fence": fence, "station": station, "wreck": wreck_coach, "poles": poles_cables, "hoist": hoist}
-    for k, fn in todo.items():
+    for k, fn in todo().items():
         if parts == "all" or k in parts.split(","):
             fn(H); print("kamp:", k, flush=True)
     if parts == "all" or "dress" in parts:
@@ -1714,7 +1748,7 @@ def spots(H):
                   S(k["x0"] - 1.2, k["y"] + 1.75, k["x0"] - 1.2, k["y"] + 0.5, "talk", tag="çamaşır"), S(k["x1"] - 0.5, k["y"] + 2.45, k["x1"] - 0.95, k["y"] + 1.6, "hammer", tag="odun")],
         "revir": [S((r["x0"] + r["x1"]) / 2 - 0.55, r["y1"] - 0.2, 0.4, 0.0, "sit"), S(r["x1"] - 0.2, r["y1"] + 0.35, r["x1"] - 0.6, r["y1"] - 1, "wrench"), S(r["x0"] + 0.3, r["y1"] + 0.5, r["x0"] + 1.2, r["y1"] + 0.6, "idle"),
                   S(r["x0"] + 1.5, r["y1"] + 0.55, r["x0"] + 0.4, r["y1"] + 0.5, "sit")],
-        "atolye": [S(a["x0"] + 1.1, a["y1"] - 0.3, a["x0"] + 1.15, a["y1"] - 0.95, "hammer", tag="örs"), S(a["x0"] + 3.0, a["y0"] + 1.35, a["x0"] + 3.0, a["y0"] + 0.5, "wrench"), S(4.35, -3.75, 4.35, -4.7, "wrench", tag="motor"),
+        "atolye": [S(a["x0"] + 1.1, a["y1"] - 0.3, a["x0"] + 1.15, a["y1"] - 0.95, "hammer", tag="örs"), S(a["x0"] + 3.0, a["y0"] + 1.35, a["x0"] + 3.0, a["y0"] + 0.5, "wrench"), S(HOIST[0], HOIST[1] + 0.95, HOIST[0], HOIST[1], "wrench", tag="motor"),
                    S(a["x1"] + 0.4, a["y1"] + 0.75, a["x1"] + 1.05, a["y1"] - 0.3, "weld", tag="hurda")],
         "silahhane": [S((s["x0"] + s["x1"]) / 2 - 0.1, s["y1"] - 0.75, s["x0"], s["y1"] - 1.0, "wrench"), S(s["x0"] + 0.2, s["y1"] + 1.25, s["x1"] + 1.0, s["y1"] + 1.6, "idle", tag="nöbet"), S(s["x1"] - 0.4, s["y1"] + 0.75, s["x1"] - 1.0, s["y1"] - 0.6, "talk")],
         "depo": [S((d["x0"] + d["x1"]) / 2 - 0.1, d["y"] + 3.4, (d["x0"] + d["x1"]) / 2 - 0.1, d["y"], "carry"), S(d["x0"] - 1.2, d["y"] + 2.0, d["x0"] - 1.4, d["y"] + 0.5, "wrench"), S(d["x1"] + 0.2, d["y"] + 2.3, d["x1"] + 0.9, d["y"] + 0.8, "idle")],

@@ -8,12 +8,16 @@ const SHADOW = preload("res://shaders/siper_shadow.gdshader")
 const DIR := "res://assets/barricade/"
 const OPEN := 5                                      # yarılmış bölüm: geçilir
 const CUTS := [0.84, 0.66, 0.46, 0.24, 0.0]          # aşama sınırları (kalan canın oranı)
-const KINDS := {"hurda": ["rubber", "wood", "metal"], "tahta": ["wood"], "kum": ["sand"], "beton": ["concrete", "sand"], "celik": ["metal", "concrete"]}
-const DUST := {"hurda": Color(0.4, 0.36, 0.3), "tahta": Color(0.5, 0.42, 0.32), "kum": Color(0.66, 0.57, 0.4), "beton": Color(0.62, 0.61, 0.58), "celik": Color(0.45, 0.44, 0.42)}
+const KINDS := {"hurda": ["rubber", "wood", "metal"], "tahta": ["wood"], "kum": ["sand"], "beton": ["concrete", "sand"], "celik": ["metal", "concrete"],
+	"travers": ["wood", "concrete"], "vagon": ["metal", "wood"]}
+const DUST := {"hurda": Color(0.4, 0.36, 0.3), "tahta": Color(0.5, 0.42, 0.32), "kum": Color(0.66, 0.57, 0.4), "beton": Color(0.62, 0.61, 0.58), "celik": Color(0.45, 0.44, 0.42),
+	"travers": Color(0.44, 0.40, 0.35), "vagon": Color(0.47, 0.42, 0.37)}
 const BITS := {"hurda": ["plank", "tin", "tyre", "crate", "brick", "chunk2", "brick"], "tahta": ["plank", "log", "plank", "sheet", "brick", "plank"],
-	"kum": ["bag", "bag", "bag", "plank"], "beton": ["chunk", "chunk2", "brick", "chunk2", "bag"], "celik": ["plate", "chunk2", "beam", "sheet", "bag"]}
-const SMALL := {"hurda": ["brick", "chunk2"], "tahta": ["plank"], "kum": [], "beton": ["chunk2", "chunk2", "brick"], "celik": ["chunk2"]}
-const SANDY := {"kum": 1.0, "beton": 0.35, "celik": 0.4, "hurda": 0.0, "tahta": 0.25}
+	"kum": ["bag", "bag", "bag", "plank"], "beton": ["chunk", "chunk2", "brick", "chunk2", "bag"], "celik": ["plate", "chunk2", "beam", "sheet", "bag"],
+	"travers": ["log", "plank", "chunk2", "log", "beam", "chunk2"], "vagon": ["plate", "plank", "beam", "sheet", "bag"]}
+const SMALL := {"hurda": ["brick", "chunk2"], "tahta": ["plank"], "kum": [], "beton": ["chunk2", "chunk2", "brick"], "celik": ["chunk2"],
+	"travers": ["chunk2", "chunk2", "plank"], "vagon": ["plank", "chunk2"]}
+const SANDY := {"kum": 1.0, "beton": 0.35, "celik": 0.4, "hurda": 0.0, "tahta": 0.25, "travers": 0.15, "vagon": 0.4}
 const BIT_MAX := 46
 
 var iso

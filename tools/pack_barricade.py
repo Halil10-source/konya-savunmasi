@@ -185,6 +185,8 @@ for t in sys.argv[3:] or meta["tiers"]:
     if sh:
         shadows[t] = pack(sh, [t + "_s"])
 it = []
+if not any(f.startswith("wire_") for f in files):      # yalnız kademe çizimi: tel, kopan parça ve menü atlası olduğu gibi kalır
+    files = set()
 for f in sorted(files):
     if (f.startswith("wire_") or f.startswith("bit_")) and f.endswith("_d.png") and f[:-6] + "_n.png" in files:
         ims = [load(f[:-6], m) for m in "dn"]
