@@ -3,7 +3,7 @@
 shader_type canvas_item;
 global uniform float night_amount;
 global uniform vec4 map_rect;
-global uniform sampler2D map_lit : filter_linear, repeat_disable;
+uniform sampler2D lamp : filter_linear, repeat_disable;      // map_lit'in kesirli ve yumuşak hâli: 8 bitlik haritanın eğimi basamaklıdır, ışığın solduğu yerde zemin kare kare görünür
 #include "res://shaders/weather.gdshaderinc"
 #include "res://shaders/fxlight.gdshaderinc"
 uniform sampler2D strip : filter_linear_mipmap, repeat_enable;
@@ -19,7 +19,7 @@ varying vec2 p;
 
 void vertex() { p = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
 
-vec3 lit(vec2 q) { vec3 l = textureLod(map_lit, (q - map_rect.xy) / map_rect.zw, 0.0).rgb; return max(l * l * 1.6 - moon, vec3(0.0)); }      // haritada ay da vardır
+vec3 lit(vec2 q) { return max(textureLod(lamp, (q - map_rect.xy) / map_rect.zw, 0.0).rgb - moon, vec3(0.0)); }      // haritada ay da vardır
 
 void fragment() {
 	vec2 uv = vec2((p.x - off) / len, UV.y);

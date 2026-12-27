@@ -67,6 +67,66 @@ const LIST := [
 		"opts": [
 			{"t": "Besle, adı Makas", "need": {"scrap": 15}, "fx": {"scrap": -15, "dog": true}, "say": "Makas artık bizimle. Sürü yaklaşınca önce o havlar: ekip her gece biraz daha isabetli."},
 			{"t": "Kovala", "fx": {}, "say": "Gitti. Akşam herkes biraz daha sessizdi."}]},
+	{"id": "metro", "tag": "KEŞİF", "title": "Metronun ağzı", "min": 4, "need": {"crew": 2},
+		"text": "Ayrılık Çeşmesi’nin merdivenlerinden uğultu geliyor. {a} kulak verdi: “Aşağıda bir kalabalık var, yukarı çıkacak yer arıyorlar.”",
+		"opts": [
+			{"t": "Girişi çökert", "need": {"scrap": 35}, "fx": {"scrap": -35, "mod": {"count": 0.78}}, "say": "Merdiven boşluğu toza boğuldu. Uğultu bir daha yüzeye çıkmadı."},
+			{"t": "Turnikeleri sök", "p": 0.6, "fx": {"scrap": 45, "parts": 1}, "say": "{a} turnike motorlarını tek tek söktü. Aşağıdakiler başını bile kaldırmadı.", "fx2": {"scrap": 15, "mod": {"count": 1.15}}, "say2": "Bir tornavida düştü. Yankısı bütün tüneli dolaştı."}]},
+	{"id": "vinc", "tag": "KEŞİF", "title": "Limandaki vinç", "min": 5,
+		"text": "Rıhtımdaki dev vinç rüzgârda gıcırdıyor. Bir ayağı çürümüş, bomu tam sahil yolunun üstünde.",
+		"opts": [
+			{"t": "Yola devir", "need": {"scrap": 45}, "fx": {"scrap": -45, "mod": {"count": 0.72}}, "say": "Ayağı kestik. Vinç bir an düşündü, sonra bütün sahil yolunu kapattı."},
+			{"t": "Motorunu sök", "fx": {"parts": 2, "mod": {"acc": 0.94}}, "say": "Kırk metre yukarıda sekiz saat. İnenlerin elleri hâlâ titriyor ama iki parça sağlam."}]},
+	{"id": "kopru", "tag": "KEŞİF", "title": "Dere üstündeki köprü", "min": 6, "need": {"crew": 2},
+		"text": "Sürü Kurbağalıdere’nin öte yakasında birikmiş. Suya girmiyorlar; geçebilecekleri tek yer o dar köprü.",
+		"opts": [
+			{"t": "Köprüyü at", "need": {"scrap": 30}, "fx": {"scrap": -30, "mod": {"count": 0.76}}, "say": "Dört fitil, tek kibrit. Köprü dizlerinin üstüne çöktü, onlar karşıda kaldı."},
+			{"t": "Köprüde pusu kur", "p": 0.6, "fx": {"scrap": 70, "mod": {"count": 0.9}}, "say": "Dar yerde sayıları işe yaramadı. Çıkan hurdayı iki seferde taşıdık.", "fx2": {"scrap": 25, "injure": 2}, "say2": "{a} korkuluktan düştü. Bacağı tutmuyor, iki gün yatacak."}]},
+	{"id": "silo", "tag": "KEŞİF", "title": "Silodaki toz", "min": 7,
+		"text": "Limandaki silonun içinde un gibi bir toz asılı duruyor; tek kıvılcıma bakar. Sürünün yolu da tam dibinden geçiyor.",
+		"opts": [
+			{"t": "Havaya uçur", "need": {"scrap": 35}, "fx": {"scrap": -35, "mod": {"count": 0.68, "acc": 0.95}}, "say": "Önce ışık, sonra ses, sonra gökten yağan buğday. Kulaklarımız akşama kadar çınladı."},
+			{"t": "Buğdayı kurtar", "fx": {"mod": {"acc": 1.12}}, "say": "On çuval çıkardık. Akşama ekmek vardı, herkes iki dilim aldı."}]},
+	{"id": "uyuyan", "tag": "GARDA", "title": "Nöbette uyuyan", "min": 3, "city": ["haydarpasa", "eskisehir"], "need": {"crew": 2},
+		"text": "{b} gece yarısı nöbet yerine baktı: {a} uyuyordu. Geçit yarım saat gözcüsüz kalmış. Şimdi herkes sana bakıyor.",
+		"opts": [
+			{"t": "Nöbetleri kısalt", "need": {"scrap": 20}, "fx": {"scrap": -20, "mod": {"acc": 1.1}}, "say": "Meğer üç gündür kimse doğru dürüst uyumamış. Bu gece gözler açık olacak."},
+			{"t": "Torba taşısın", "fx": {"bar": 0.35, "mod": {"acc": 0.95}}, "say": "Akşama kadar torba taşıdı. Siper kabardı, {a} kimseyle konuşmadı."}]},
+	{"id": "soba", "tag": "GARDA", "title": "Sobanın yanı", "min": 2, "city": ["haydarpasa", "eskisehir"], "need": {"crew": 2},
+		"text": "Koğuşta tek soba var, yanında da tek kişilik yer. {a} ile {b} iki gecedir aynı köşe için didişiyor.",
+		"opts": [
+			{"t": "İkinci soba yap", "need": {"scrap": 40}, "fx": {"scrap": -40, "mod": {"acc": 1.12}}, "say": "Eski bir varil, iki karış boru. Artık iki sıcak köşe var, didişecek bir şey kalmadı."},
+			{"t": "Sıraya koy", "fx": {"mod": {"acc": 1.03}}, "say": "Duvara liste astık. İlk gün kimse uymadı, akşama herkes uydu."}]},
+	{"id": "turku", "tag": "GARDA", "title": "Gece türküsü", "min": 3, "city": ["haydarpasa", "eskisehir"], "need": {"crew": 2},
+		"text": "{a} her gece siperde aynı türküyü söylüyor. Güzel de söylüyor. Ama ses uzağa gidiyor.",
+		"opts": [
+			{"t": "Söylesin", "fx": {"mod": {"acc": 1.14, "count": 1.15}}, "say": "Bu gece nakarata herkes katılacak. Yolun ucundan da dinleyen var."},
+			{"t": "Fısıldasın", "fx": {"mod": {"count": 0.95}}, "say": "Dudakları kıpırdıyor, ses çıkmıyor. Yine de herkes hangi türkü olduğunu biliyor."}]},
+	{"id": "ilac", "tag": "GARDA", "title": "Yastığın altı", "min": 4, "city": ["haydarpasa", "eskisehir"], "need": {"crew": 2},
+		"text": "{b} yatakları toplarken saklanmış iki kutu ilaç buldu. Yatağın sahibi {a}. “Kardeşim için,” diyor. Kardeşi haftalardır kayıp.",
+		"opts": [
+			{"t": "İkisini de revire al", "fx": {"meds": 2, "mod": {"acc": 0.93}}, "say": "Kimse bağırmadı. Öylesi daha kötüydü."},
+			{"t": "Biri kalsın", "fx": {"meds": 1, "mod": {"acc": 1.06}}, "say": "{a} kutuyu cebine koydu. Bu akşam nöbete en önce o çıktı."}]},
+	{"id": "onyas", "tag": "GARDA", "title": "On yaş", "min": 3, "once": true,
+		"text": "Garda büyüyen çocuklardan biri bugün on yaşına basıyor. Kimseye söylememiş; duvara çizdiği çentiklerden anladık.",
+		"opts": [
+			{"t": "Pasta yap", "need": {"scrap": 25}, "fx": {"scrap": -25, "mod": {"acc": 1.15}}, "say": "Bisküvi, reçel, bir de mum. Üfledi ama ne dilediğini söylemedi."},
+			{"t": "Gar çanını çaldır", "fx": {"mod": {"acc": 1.1, "count": 1.1}}, "say": "Çanı kendi eliyle çaldı. Bütün Kadıköy duydu; iyiler de, ötekiler de."}]},
+	{"id": "tavla", "tag": "GARDA", "title": "Tavla davası", "min": 2, "city": ["haydarpasa", "eskisehir"], "need": {"crew": 2},
+		"text": "{a} zarı attı, {b} tahtayı devirdi. Üç gündür konuşmuyorlar; birbirlerine bizim üstümüzden haber yolluyorlar.",
+		"opts": [
+			{"t": "Rövanş yapılsın", "p": 0.65, "fx": {"mod": {"acc": 1.12}}, "say": "Beş el sürdü. Kimin kazandığını ikisi de söylemiyor, ikisi de gülüyor.", "fx2": {"mod": {"acc": 0.95}}, "say2": "İkinci elde tahta yine havadaydı. Pulları hâlâ arıyoruz."},
+			{"t": "Tahtayı sipere çak", "fx": {"bar": 0.2}, "say": "Ceviz tahta, sapasağlam. İkisi de önünden geçerken iç çekiyor."}]},
+	{"id": "cati", "tag": "GARDA", "title": "Akan çatı", "min": 2, "city": ["haydarpasa", "eskisehir"],
+		"text": "Gece boyunca koğuşun tavanından su damladı. Islak yatakta kimse uyumamış. Neyse ki damlayan su duru.",
+		"opts": [
+			{"t": "Çatıyı kapat", "need": {"scrap": 30}, "fx": {"scrap": -30, "mod": {"acc": 1.1}}, "say": "İki levha sac, bir kova zift. Öğlen herkes kuru yatakta iki saat kestirdi."},
+			{"t": "Suyu biriktir", "fx": {"meds": 1, "mod": {"acc": 0.96}}, "say": "Altına kap dizdik, kaynattık, süzdük. Revirin temiz suyu oldu."}]},
+	{"id": "foto", "tag": "KAPIDA", "title": "Duvardaki fotoğraf", "min": 4, "city": ["haydarpasa", "eskisehir"], "once": true, "need": {"room": true},
+		"text": "Bekleme salonunun duvarı kayıpların fotoğraflarıyla dolu. {a} bu sabah birini indirdi: resimdeki adam kapıda duruyordu.",
+		"opts": [
+			{"t": "Kapıyı aç", "fx": {"member": 4, "mod": {"acc": 1.05}}, "say": "Sarıldılar, saatlerce konuşmadılar. {n} artık bizimle."},
+			{"t": "Önce revire", "need": {"meds": 1}, "fx": {"meds": -1, "member": 16}, "say": "Ayağını sardık, ateşini düşürdük. {n} akşama tüfek istedi: “Yolda epey öğrendim.”"}]},
 	# --- Eskişehir
 	{"id": "tornaci", "tag": "KAPIDA", "title": "Emekli tornacı", "min": 2, "city": ["eskisehir"], "need": {"scrap": 30},
 		"text": "Bastonlu, yetmişlik bir usta kapıya dayandı. “O tezgâhları ben kurdum,” diyor. “Bana biraz demir verin, bakın neler çıkarıyorum.”",
@@ -244,7 +304,7 @@ static func pick(g, i: int) -> Array:
 		s["mod"] = fx["mod"]
 	var seen: Array = s.get("ev_seen", [])
 	seen.append(ev["id"])
-	while seen.size() > 7:      # eskiler yeniden çıkabilir; bir kez olanlar hep listede kalır
+	while seen.size() > 13:      # eskiler yeniden çıkabilir; bir kez olanlar hep listede kalır
 		var k := 0
 		while k < seen.size() and by_id(seen[k]).get("once", false):
 			k += 1

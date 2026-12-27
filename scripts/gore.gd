@@ -58,6 +58,9 @@ class Gib:
 	var flat := false
 
 
+var dry := OS.get_environment("ST_KAN") == "0"      # mağaza çekimi: herkese gösterilebilir, kansız görüntü
+
+
 func setup(p_iso, p_height: Callable, ground: Node2D, actors: Node2D) -> void:
 	iso = p_iso
 	height_at = p_height
@@ -181,6 +184,8 @@ func stain(kind: String, p: Vector2, z: float, size: float, ang := INF, grow := 
 
 
 func stain_scr(kind: String, s: Vector2, size: float, ang := INF, grow := 0.0, a := 1.0, delay := 0.0, aspect := 1.0, tint := Color(1, 1, 1), life := 150.0) -> void:
+	if dry:
+		return
 	var rn := 1 if kind in ["cast", "crawl"] else (0 if kind in ["pool", "drag"] or size >= 26.0 else 2)
 	var i: int = dec_i[rn] + (0 if rn == 0 else (RING[0] if rn == 1 else RING[0] + RING[1]))
 	dec_i[rn] = (dec_i[rn] + 1) % RING[rn]
@@ -203,7 +208,7 @@ const KIND := {"drop": 0.0, "mist": 1.0, "chunk": 2.0, "strand": 3.0, "chip": 4.
 
 ## Tek damla/topak: p yer noktası, h yerden yükseklik, v yer hızı (px/s), vh düşey hız.
 func drop(kind: String, p: Vector2, z: float, h: float, v: Vector2, vh: float, size: float, a := 1.0, spot := 0.0) -> void:
-	if spray_b < 1.0:
+	if dry or spray_b < 1.0:
 		return
 	spray_b -= 0.35
 	var i := fly_i

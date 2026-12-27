@@ -1896,6 +1896,8 @@ var toast_q: Array = []             # gece sırasını bekleyen bildirimler
 
 ## Gece ekranda tek bildirim durur: yenisi, öncekinin okunması kadar bekler (üst üste yazı yığılmaz).
 func toast(text: String, col := PAPER, dur := 2.2) -> void:
+	if OS.get_environment("ST_TOAST") == "0":      # mağaza çekimi
+		return
 	if game.mode == "night" and toast_busy():
 		if toasts.get_child(0).get_meta("text", "") == text or toast_q.any(func(q): return q[0] == text):
 			return

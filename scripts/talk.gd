@@ -77,6 +77,29 @@ const L := {
 	"buruk": [3, 0.8, 1.0, ["Kazandık... ama eksiğiz.", "{a} da görseydi bu sabahı.", "Silahını trene koyalım {a} için."]],
 }
 
+## Yol savaşında (tren giderken) garın sözlerinin yerine geçenler: sokak, dükkân, siper yoktur.
+const ROAD := {
+	"ust": ["Tarla tarafından geliyorlar!", "Tarla tarafı kalabalık!"],
+	"orta": ["Raydan geliyorlar, tam arkamızdan!", "Traverslerin üstünden koşuyorlar!", "Arkamız doldu! Raya ateş!"],
+	"alt": ["Toprak yoldan geliyorlar!", "Yol tarafı kalabalık!"],
+	"suru": ["Arkamızda sürü var! Yerlerinize!", "Hepsi birden koşuyor!", "s:Gelsinler! Ateş serbest!"],
+	"climber": ["Tırmanıcı var, vagona atlar!", "Şu zıplayanı indirin, vagona çıkacak!"],
+	"iceri": ["Vagona çıktılar!", "Kasadalar! Arkana bak!", "Atın şunları aşağı!"],
+	"sagol": ["Sağ ol... Ayaktayım.", "Tamam, iyiyim. Dönün yerinize.", "s:Yeter bu kadar. Silahımı ver.", "b:Eksik olma."],
+	"bos": ["Sessizlik. Hiç sevmem.", "Gözünüz rayda olsun.", "b:Nefesinizi toplayın. Daha yol var.", "k:Bir ses duydum. Siz duydunuz mu?", "m:Cam kenarı benim, baştan söyleyeyim.", "s:Cephaneyi sayın."],
+	"zafer": ["Atlattık! Geride kaldılar!", "Vagon dayandı!", "s:Hepsi bu kadar mıydı?", "m:Bilet soran olmadı, iyi yine!", "k:Yaşıyoruz... Yaşıyoruz!", "b:Güzel iş çıkardınız."],
+	"buruk": ["Kurtulduk... ama eksiğiz.", "{a} da görseydi varacağımız yeri."],
+}
+
+const ROAD_CHAT := [
+	["Nereye varır bu hat?", "Önce varsın da..."],
+	["Lokomotif zorlanıyor.", "Yokuş bu. Düze çıkınca açılır."],
+	["Haydarpaşa'nın ışığı görünüyor mu hâlâ?", "Göremezsin artık."],
+	["Uyusam uyandırır mısın?", "Sen uyu. Ben sayarım."],
+	["Kaç şarjörün kaldı?", "Sana verecek kadar yok."],
+	["Korkuyor musun?", "Her gece. Sen de kork."],
+]
+
 ## Sakin anda iki kişilik konuşmalar
 const CHAT := [
 	["Tren kalkınca ilk ne yapacaksın?", "Uyuyacağım. Üç gün."], ["Kaçıncı gece bu?", "Saymayı bıraktım."],
@@ -302,7 +325,7 @@ func _chat() -> bool:
 			b = d
 	if b == null:
 		return false
-	var cs: Array = hud.game.data.C.get("chat", CHAT)
+	var cs: Array = ROAD_CHAT if f.ride.on else hud.game.data.C.get("chat", CHAT)
 	var c: Array = cs[rng.randi() % cs.size()]
 	if used.has(c[0]):
 		return false
@@ -360,7 +383,8 @@ func say(d, key: String, force := false, ad := "") -> bool:
 			return false
 	var md := mood(d)
 	var pool := []
-	for s: String in hud.game.data.C.get("shout", {}).get(key, e[3]):
+	var mine: Dictionary = ROAD if f.ride.on else hud.game.data.C.get("shout", {})
+	for s: String in mine.get(key, e[3]):
 		var txt := s
 		if s.length() > 2 and s[1] == ":":
 			if s[0] != md:

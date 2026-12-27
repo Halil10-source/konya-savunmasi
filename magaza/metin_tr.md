@@ -43,6 +43,7 @@ Bu bir kurgu oyunudur. Kan, şiddet ve korku ögeleri içerir; çocuklar için u
 İlk kapalı test sürümü.
 • Haydarpaşa savunması, tren yolculuğu ve Eskişehir
 • Silah, patlama ve lokomotif sesleri baştan yenilendi
+• 12 yeni sabah olayı
 • Savaş ekranındaki düğmeler küçüldü
 • Türkçe ve İngilizce
 Takılma, donma ya da garip bir şey görürseniz telefon modelinizle birlikte yazın.

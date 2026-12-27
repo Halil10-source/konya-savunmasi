@@ -43,6 +43,7 @@ This is a work of fiction. It contains blood, violence and frightening scenes, a
 First closed test version.
 • Haydarpaşa defence, the train journey and Eskişehir
 • Weapon, explosion and locomotive sounds redone from scratch
+• 12 new morning events
 • Smaller buttons on the battle screen
 • Turkish and English
 If you see stutter, freezes or anything odd, please tell us along with your phone model.

@@ -493,6 +493,8 @@ func _feat(f: Dictionary, done: bool, fresh: bool) -> Control:
 
 # ------------------------------------------------------------------ kazanınca inen bildirim
 func popup(list: Array) -> void:
+	if OS.get_environment("ST_TOAST") == "0":      # mağaza çekimi
+		return
 	queue.append_array(list)
 	if not showing:
 		_next()

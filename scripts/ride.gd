@@ -209,6 +209,7 @@ func _biome(b: String) -> void:
 	var mo: Vector3 = g["moon"]
 	var n := Vector2i(li.get_width() / 2, li.get_height() / 2)
 	var foot: Image = li.duplicate()
+	var lamp := Image.create(li.get_width(), li.get_height(), false, Image.FORMAT_RGBF)      # zeminin okuduğu: kesirli
 	var day := Image.create(n.x, n.y, false, Image.FORMAT_RGB8)
 	var night := Image.create(n.x, n.y, false, Image.FORMAT_RGB8)
 	var rows: Array = q["rows"]
@@ -218,6 +219,7 @@ func _biome(b: String) -> void:
 			var c := li.get_pixel(x, y)
 			var r := Vector3(c.r * c.r, c.g * c.g, c.b * c.b) * 1.6
 			r = r / (1.0 + maxf(0.0, maxf(r.x, r.y) - 0.45) * 0.75) + mo      # ışıldağın dibinde zombi kireç gibi patlamasın
+			lamp.set_pixel(x, y, Color(r.x, r.y, r.z))
 			foot.set_pixel(x, y, Color(sqrt(minf(1.0, r.x / 1.6)), sqrt(minf(1.0, r.y / 1.6)), sqrt(minf(1.0, r.z / 1.6))))
 			if x % 2 == 0 and y % 2 == 0 and x / 2 < n.x and y / 2 < n.y:
 				var v: float = (float(iso["sy0"]) + (y + 0.5) / li.get_height() * float(iso["height"]) + 318.0) / float(q["h"])
@@ -227,6 +229,10 @@ func _biome(b: String) -> void:
 				var nc := dc * r
 				night.set_pixel(x / 2, y / 2, Color(nc.x, nc.y, nc.z))
 	f.game.tex["ride_light"] = ImageTexture.create_from_image(foot)
+	lamp.resize(n.x, n.y, Image.INTERPOLATE_BILINEAR)      # yarıya indirip büyütmek 8 bitin basamaklarını siler
+	lamp.resize(n.x * 2, n.y * 2, Image.INTERPOLATE_CUBIC)
+	lamp.convert(Image.FORMAT_RGBAH)
+	gm.set_shader_parameter("lamp", ImageTexture.create_from_image(lamp))
 	day.generate_mipmaps()
 	night.generate_mipmaps()
 	f.game.tex["ride_day"] = ImageTexture.create_from_image(day)
