@@ -1,4 +1,4 @@
-"""Tren: TCDD tarzı 2-8-0 (1D) buharlı lokomotif + üç dingilli tender + iki vagon; TRAIN_STEPS'in 25 görünümü (0..24).
+"""Tren: Anadolu demiryollarındaki gibi 2-8-0 (1D) buharlı lokomotif + üç dingilli tender + iki vagon; TRAIN_STEPS'in 25 görünümü (0..24).
 
 Yerel eksen: X öne (+x, ekranda sağa), orta y=0, z=0 ray üstü. Lokomotif X 0..10.35, tender -6..-0.35, vagonlar daha geride.
 build(step, camp) o adıma kadar biten işleri ve o günün iş ortamını (kriko, iskele, sökük parça, takım) kurar."""
@@ -740,7 +740,7 @@ def cab(B):
             for (cx, cz, sx, sz) in ((1.15, 2.135, 0.97, 0.022), (1.15, 1.865, 0.97, 0.022), (0.665, 2.0, 0.022, 0.29), (1.635, 2.0, 0.022, 0.29)):
                 g.box(cx, w + 0.055, cz, sx, 0.02, sz)
             g.flush(); text("45171", (1.15, w + 0.062, 2.0), (1, 0, 0), (0, 0, 1), 0.25, T["white"], "Oswald-Bold.ttf", 0.0, 1, parent=B)
-            text("TCDD", (0.36, w + 0.045, 2.78), (1, 0, 0), (0, 0, 1), 0.15, camp.MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 1, parent=B)
+            text("D.Y.", (0.36, w + 0.045, 2.78), (1, 0, 0), (0, 0, 1), 0.15, camp.MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 1, parent=B)
         g = Geo("cab_rails", T["steel"] if S >= 14 else m_, parent=B)
         for x in (-0.02, 0.6):
             if x > 0:
@@ -1008,7 +1008,7 @@ def tender(TN):
                     g.rivet((px + q * (pw / 2 - 0.035), w + 0.029, pz - ph / 2 + 0.035 + i * (ph - 0.07) / int(ph / 0.09)), (0, 1, 0), 0.016)
         g.flush()
         if S < 24:
-            text("TCDD", (-2.55, w + 0.03, 1.86), (1, 0, 0), (0, 0, 1), 0.42, T["white"], "Oswald-Bold.ttf", 0.0, 3, parent=TN)
+            text("D.Y.", (-2.55, w + 0.03, 1.86), (1, 0, 0), (0, 0, 1), 0.42, T["white"], "Oswald-Bold.ttf", 0.0, 3, parent=TN)
         else:
             text("SON TREN", (-3.0, w + 0.035, 1.86), (1, 0, 0), (0, 0, 1), 0.62, T["white"], "BlackOpsOne.ttf", 0.12, 3, parent=TN)
     if S >= 16:       # kömür
@@ -1069,11 +1069,11 @@ def wagons(root):
     a = anchor("coach1", -9.7, 0, 0.0, parent=root)
     inf = stock.coach(M2, 6.1, parent=a, seed=12, win="plate" if S >= 22 else "glass", armor=T["armor"])
     stock.roof(M2, 6.1, inf["W"], inf["zt"], inf["rise"], camp.MAT["felt"], parent=a, seed=5)
-    text("TCDD", (0.9, inf["f"] + 0.022, 1.48), (1, 0, 0), (0, 0, 1), 0.3, camp.MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 4, parent=a)
+    text("D.Y.", (0.9, inf["f"] + 0.022, 1.48), (1, 0, 0), (0, 0, 1), 0.3, camp.MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 4, parent=a)
     b = anchor("wag2", -16.25, 0, 0.0, parent=root)
     i2 = stock.freight(M2, 6.0, parent=b, seed=15, opening=1.7, door_shift=-0.1 if S < 23 else 1.5)
     stock.roof(M2, 6.0, i2["W"], i2["zt"], i2["rise"], camp.MAT["corr_b"], parent=b, seed=6, vents=0)
-    text("TCDD", (-1.9, i2["f"] + 0.0, 2.2), (1, 0, 0), (0, 0, 1), 0.34, camp.MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 4, parent=b)
+    text("D.Y.", (-1.9, i2["f"] + 0.0, 2.2), (1, 0, 0), (0, 0, 1), 0.34, camp.MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 4, parent=b)
     if S >= 22:
         g = Geo("w_arm", T["armor"], parent=a, bevel=0.006, seg=1)
         for s in (1, -1):

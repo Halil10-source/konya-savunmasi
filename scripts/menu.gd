@@ -155,8 +155,32 @@ func settings_page() -> void:
 		if i == 1:
 			game.prefs.d["learn"] = {}
 		game.prefs.put("tips", i == 1))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	var g: Button = hud._button("GİZLİLİK", 17, "normal")
+	g.custom_minimum_size = Vector2(190, 56)
+	g.pressed.connect(func(): push(privacy_page))
+	var b: Button = hud._button("TAMAM", 21, "primary", "check")
+	b.custom_minimum_size = Vector2(300, 56)
+	b.pressed.connect(back)
+	h.add_child(g)
+	h.add_child(b)
+	body.add_child(h)
+
+
+## Gizlilik metni oyunun içinde de okunur (Google Play kuralı); tam metin magaza/gizlilik.html. Reklam gelince ikisi birlikte güncellenir.
+func privacy_page() -> void:
+	_title("GİZLİLİK")
+	for t in ["Bu oyun kişisel veri toplamaz, kimseyle paylaşmaz ve internete bağlanmaz.",
+			"Kaydın, ayarların ve rekorların yalnız bu telefonda durur. Oyunu kaldırırsan onlar da silinir.",
+			"Telefondan istediği tek izin titreşimdir; ayarlardan kapatabilirsin.",
+			"Bu sürümde reklam ve satın alma yoktur. Eklenirse bu metin ve mağazadaki gizlilik politikası güncellenir."]:
+		var l: Label = hud._center(hud._label(t, 19, hud.PAPER))
+		l.custom_minimum_size = Vector2(700, 0)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		body.add_child(l)
 	var b := _wide("TAMAM", "primary", "check", back)
-	b.custom_minimum_size.y = 56
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 

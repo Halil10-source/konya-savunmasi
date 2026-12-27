@@ -290,7 +290,7 @@ def coach(MAT, L=6.1, parent=None, coll=None, seed=3, win="mixed", mat_lo=None, 
     return {"z0": z0, "zt": zt, "rise": 0.42, "W": W, "L": L, "xd": xd, "f": f}
 
 
-def freight(MAT, L=6.0, parent=None, coll=None, seed=5, mat=None, W=2.55, H=2.05, opening=1.7, door_shift=1.0, mark="TCDD", shelves=False, armor=False, wheels=True):
+def freight(MAT, L=6.0, parent=None, coll=None, seed=5, mat=None, W=2.55, H=2.05, opening=1.7, door_shift=1.0, mark="D.Y.", shelves=False, armor=False, wheels=True):
     """İki dingilli kapalı yük vagonu: yatay tahtalar, çelik dikme ve çaprazlar, sürgülü kapı (ön yüzde açık)."""
     rs = random.Random(seed)
     wd = mat or MAT["wood_red"]

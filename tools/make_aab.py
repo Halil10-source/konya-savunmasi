@@ -16,6 +16,10 @@ a = argparse.ArgumentParser()
 a.add_argument("src"); a.add_argument("dst"); a.add_argument("--bundletool", required=True); a.add_argument("--key"); a.add_argument("--pass-file"); a.add_argument("--alias", default="yukleme")
 a = a.parse_args()
 T = tempfile.mkdtemp(prefix="aab")
+try:
+    import deflate
+except ImportError:
+    deflate = None; print("deflate yok: dosya yüzde birkaç büyük çıkar (pip install deflate)")
 
 
 def run(*c, **k):
@@ -27,7 +31,7 @@ def run(*c, **k):
 
 def copy(zi, zo, names):      # (ad, yeni ad): AAB'nin içi hep deflate; Play indirme boyutunu buradan hesaplar
     for n, m in names:
-        zo.writestr(zipfile.ZipInfo(m, (2020, 1, 1, 0, 0, 0)), zi.read(n), zipfile.ZIP_DEFLATED, 9 if not n.endswith(".ctex") else 6)
+        zo.writestr(zipfile.ZipInfo(m, (2020, 1, 1, 0, 0, 0)), zi.read(n), zipfile.ZIP_DEFLATED, 1)      # son sıkıştırma en sonda
 
 
 with zipfile.ZipFile(a.bundletool) as z:
@@ -74,9 +78,27 @@ for n in names:
     if n.startswith("assets/dexopt/"):
         f = os.path.join(T, os.path.basename(n)); open(f, "wb").write(src.read(n))
         meta.append("--metadata-file=com.android.tools.build.profiles/%s:%s" % (os.path.basename(n), f))
-run(*java, "build-bundle", "--modules=%s,%s" % (base, pack), "--config=" + cfg, "--output=" + a.dst, *meta)
+tmp = os.path.join(T, "ham.aab")
+run(*java, "build-bundle", "--modules=%s,%s" % (base, pack), "--config=" + cfg, "--output=" + tmp, *meta)
 if a.key:
-    run("jarsigner", "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256", "-storetype", "PKCS12", "-keystore", a.key, "-storepass:file", a.pass_file, a.dst, a.alias)
+    run("jarsigner", "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256", "-storetype", "PKCS12", "-keystore", a.key, "-storepass:file", a.pass_file, tmp, a.alias)
+
+
+class Best:      # zipfile'ın beklediği arayüz: veriyi topla, sonunda libdeflate 12. düzeyle sıkıştır
+    def __init__(self): self.b = []
+    def compress(self, d): self.b.append(bytes(d)); return b""
+    def flush(self): return bytes(deflate.deflate_compress(b"".join(self.b), 12))
+
+
+# bundletool ve jarsigner kendi hızlı sıkıştırmalarını kullanır; imza içeriğin özetine atılır, bu yüzden dosyalar sonradan daha sıkı paketlenebilir
+if deflate:
+    old = zipfile._get_compressor
+    zipfile._get_compressor = lambda t, level=None: Best() if t == zipfile.ZIP_DEFLATED else old(t, level)
+with zipfile.ZipFile(tmp) as zi, zipfile.ZipFile(a.dst, "w", allowZip64=False) as zo:
+    for i in zi.infolist():
+        if not i.filename.endswith("/"):
+            zo.writestr(zipfile.ZipInfo(i.filename, (2020, 1, 1, 0, 0, 0)), zi.read(i), zipfile.ZIP_DEFLATED, 9)
+if a.key:
     assert "jar verified" in run("jarsigner", "-verify", a.dst)
 run(*java, "validate", "--bundle=" + a.dst)
 with zipfile.ZipFile(a.dst) as z:      # denetim: bütün dosyalar aynen içeride

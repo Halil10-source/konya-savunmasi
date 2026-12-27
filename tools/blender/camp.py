@@ -124,6 +124,7 @@ def materials():
     M["soil"] = mat_pbr("c_soil", "brown_mud_leaves_01", 1.6, (0.5, 0.44, 0.38), 0.4)
     M["paint_w"] = mat_paint("c_paint_w", (0.62, 0.6, 0.54))
     M["paint_r"] = mat_paint("c_paint_r", (0.42, 0.03, 0.02), 0.75)
+    M["paint_g"] = mat_paint("c_paint_g", (0.02, 0.21, 0.07), 0.75)
     M["paint_b"] = mat_paint("c_paint_b", (0.03, 0.03, 0.03), 0.75)
     M["section"] = M["soil"]
     M["grave"] = mat_layered("c_grave", ("brown_mud", 1.1, (0.46, 0.38, 0.31)), [
@@ -922,7 +923,7 @@ def revir(H):
     for (u, v, su, sv) in ((0.13, 0.35, 0.09, 0.22), (0.86, 0.62, 0.08, 0.2)):
         g.grid(lambda a, b_, u=u, v=v, su=su, sv=sv: fr(u + su * a, v + sv * b_) + Vector((0, 0.01, 0.015)), 6, 6)
     g.flush(solid=0.008)
-    # kızılhaç: beyaz daire + haç (ön çatı yüzünde)
+    # ilk yardım işareti: beyaz daire + yeşil haç (kızılhaç korunan bir amblemdir, kullanılmaz)
     g = Geo("tent_mark", MAT["paint_w"], sharp=80)
     uc, vc = 0.5, 0.52
     Lu, Lv = (x1 - x0), math.hypot(1.55, zr - ze)
@@ -945,7 +946,7 @@ def revir(H):
                 vid[(i, j)] = len(vs); vs.append(on(-Rk + i * st, -Rk + j * st, 0.0))
             return vid[(i, j)]
         fs = [(vv(i, j), vv(i, j + 1), vv(i + 1, j + 1), vv(i + 1, j)) for (i, j) in cells]
-        g.use(MAT["paint_r" if red else "paint_w"]); g.add(vs, fs)
+        g.use(MAT["paint_g" if red else "paint_w"]); g.add(vs, fs)
     g.flush()
     # direkler, gergi ipleri, kazıklar
     g = Geo("tent_poles", MAT["wood_dk"], bevel=0.006)
@@ -1256,7 +1257,7 @@ def depo(H):
     e = anchor("depo", xc, c["y"], 0.21)
     inf = stock.freight(MAT, L, parent=e, seed=5, opening=1.8, door_shift=1.55)
     stock.roof(MAT, L, inf["W"], inf["zt"], inf["rise"], MAT["corr_b"], parent=e, seed=7, seams=0.75, vents=0, holes=[(-1.4, 0.2, 0.7, 0.08)])
-    text("TCDD", (-1.85, inf["f"] + 0.075, 2.3), (1, 0, 0), (0, 0, 1), 0.34, MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 1, parent=e); text("DEPO", (1.62, inf["f"] + 0.135, 2.0), (1, 0, 0), (0, 0, 1), 0.36, MAT["paint_w"], "Oswald-Bold.ttf", 0.3, 2, parent=e)
+    text("D.Y.", (-1.85, inf["f"] + 0.075, 2.3), (1, 0, 0), (0, 0, 1), 0.34, MAT["paint_w"], "Oswald-Bold.ttf", 0.0, 1, parent=e); text("DEPO", (1.62, inf["f"] + 0.135, 2.0), (1, 0, 0), (0, 0, 1), 0.36, MAT["paint_w"], "Oswald-Bold.ttf", 0.3, 2, parent=e)
     text("G 1174  12,5 t", (-1.8, inf["f"] + 0.075, 1.62), (1, 0, 0), (0, 0, 1), 0.13, MAT["paint_w"], "Oswald-Medium.ttf", 0.0, 1, parent=e)
     g = Geo("d_dark", MAT["dark"], parent=e); g.box(0, -0.9, 2.05, L - 0.2, 0.05, 1.9); g.flush()
     rs = random.Random(17)

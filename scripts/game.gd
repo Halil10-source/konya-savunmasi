@@ -1499,6 +1499,13 @@ func _process(delta: float) -> void:
 	if OS.get_environment("ST_BOARDS") != "":      # sonsuz savunma, rekorlar, başarımlar
 		plan = [[0.5, "b_sicil"], [1.0, "s_b_baslik"], [1.2, "b_sayfa"], [1.7, "s_b_sayfa"], [1.9, "b_rekor"], [2.4, "s_b_rekor"], [2.6, "b_basarim"], [3.1, "s_b_basarim"], [3.3, "b_basla"], [10.0, "s_b_gece"], [10.2, "b_kart"],
 			[11.2, "s_b_kart"], [11.4, "b_al"], [11.9, "s_b_kart2"], [12.1, "b_kart2"], [12.6, "s_b_kart3"], [12.8, "b_mola"], [13.2, "s_b_mola"], [13.4, "b_son"], [14.4, "s_b_son"], [14.6, "quit"]]
+	if OS.get_environment("ST_AT") != "" and OS.get_environment("ST_HIZ") != "":      # istenen ana kadar çizmeden ilerler
+		var near := false
+		if test_step < plan.size() and String(plan[test_step][1]).begins_with("at_") and not front.running:      # süre savaş başlayınca işler
+			test_t -= delta
+		for q in plan:
+			near = near or (String(q[1]).begins_with("at_") and test_t > float(q[0]) - 1.8 and test_t < float(q[0]) + 0.35)
+		RenderingServer.render_loop_enabled = near
 	if test_step < plan.size() and test_t >= plan[test_step][0]:
 		var what: String = plan[test_step][1]
 		test_step += 1
