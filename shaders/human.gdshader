@@ -41,6 +41,7 @@ uniform vec4 dye_ku = vec4(0.577, 0.577, 0.577, 0.99);
 uniform vec4 dye_kl = vec4(0.577, 0.577, 0.577, 0.99);
 uniform vec4 dye_u = vec4(0.0);
 uniform vec4 dye_l = vec4(0.0);
+uniform vec4 shoe = vec4(0.0);           // ayakkabının tonu, bacakta başladığı konum (0: olduğu gibi)
 uniform vec2 dye_z = vec2(0.62, 0.75);   // kolun, bacağın giysili kısmı
 uniform vec4 cut = vec4(2.0);         // sol kol, sağ kol, sol bacak, sağ bacak: bu konumdan sonrası kopuk
 uniform vec2 cut2 = vec2(2.0, -1.0);  // baş; gövdenin altı (ikiye bölünme)
@@ -238,6 +239,9 @@ void fragment() {
 		m *= smoothstep(dy.w, dy.w * 1.7, lm) * (body ? 1.0 : 1.0 - smoothstep(zl - 0.05, zl + 0.05, at));
 		if (dy.w > 0.0) { col.rgb = mix(col.rgb, dy.rgb * lm, m); }
 	}
+	if (shoe.w > 0.0 && limb > 2.5 && limb < 4.5) {
+		col.rgb = mix(col.rgb, shoe.rgb * dot(col.rgb, vec3(0.3, 0.59, 0.11)), smoothstep(shoe.w, shoe.w + 0.05, at));
+	}
 	float gore = 0.0;
 	float wn = wx_hash(floor(qx * 0.5));
 	if (v_cut > 0.5) {
@@ -375,12 +379,15 @@ void fragment() {
 			// alçak ışık (ateş varili, projektör) dik duran gövdeye yerden daha dik vurur: ışığa bakan yüz zeminden parlaktır
 			float key = mix(0.55, 1.50, v_dk);
 			float sp = pow(max(dot(n, normalize(v_dir + vec3(0.0, 0.0, 1.0))), 0.0), 18.0) * 0.25 * v_dk;
+			// kömür ve kapkara kumaş mattır: ışıldağın ortasında parlayıp krem rengine dönmez
+			float gl = mix(0.15, 1.0, smoothstep(0.04, 0.22, dot(alb, vec3(0.3, 0.59, 0.11))));
 			// ay: yukarı bakan yüzeylerde soğuk, çok hafif
 			vec3 moon = vec3(0.10, 0.135, 0.20) * max(n.y * 0.7 + n.z * 0.15, 0.0) * (1.0 + 2.6 * weather.z);
-			vec3 nl = alb * (t * (amb + key * df) + moon) + t * sp;
+			vec3 nl = alb * (t * (amb + key * df) + moon) + t * sp * gl;
+			nl *= mix(1.0, mix(0.45, 1.0, gl), v_dk);
 			// ışığa sırtını dönen adamda ışık kenardan taşar: omuz, kol ve saç çizgisi ateşin rengiyle parlar
 			float kn = 1.0 - n.z;
-			nl += (alb * 0.9 + 0.07) * t * v_dk * 1.7 * kn * kn * max(dot(n.xy, normalize(v_dir.xy + vec2(0.0001))), 0.0);
+			nl += (alb * 0.9 + 0.07 * gl) * t * v_dk * 1.7 * kn * kn * max(dot(n.xy, normalize(v_dir.xy + vec2(0.0001))), 0.0);
 			// elektrik kesintisi: baş ve omuzda ay ışığı çizgisi, karanlıkta biçim seçilsin
 			nl += (0.35 + alb) * vec3(0.10, 0.135, 0.19) * weather.z * smoothstep(0.35, 0.95, n.y);
 			nl += alb * v_fx * (0.35 + 1.6 * max(dot(n, v_fxd), 0.0));

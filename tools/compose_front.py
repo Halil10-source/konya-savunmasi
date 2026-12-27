@@ -88,6 +88,36 @@ def tone(im, m, v, sat):
     return np.clip(np.round(f * (1 - m) + g * m), 0, 255).astype(np.uint8)
 
 
+def pits(day, night):
+    """Asfaltın çamur ve yağ dolmuş çukurları: çizimde düz tek renk çıkar, gece ışıldağın altında zeytin yeşili bir boya lekesi
+    gibi durur. Gece koyulur, içine çakıl ve ıslaklık dokusu, çevresine nem halkası gelir."""
+    d = day.astype(np.float32); lum = d @ np.array([.3, .59, .11], np.float32)
+    ok = (lum < 50) & (d[..., 0] >= d[..., 2]) & (d[..., 0] < d[..., 1] * 1.3)
+    ok[:470] = False; ok[1060:] = False; ok[:, :990] = False
+    # yalnız geniş lekeler: çatlaklar açma işlemiyle elenir; eşyanın gölgesi mavidir, seçilmez
+    st = ndi.generate_binary_structure(2, 1)
+    core = ndi.binary_opening(ok, st, iterations=3)
+    lab, n = ndi.label(ndi.binary_dilation(core, st, iterations=2))
+    size = ndi.sum(core, lab, np.arange(1, n + 1)); sd = ndi.standard_deviation(lum, lab, np.arange(1, n + 1))
+    keep = np.isin(lab, 1 + np.where((size > 90) & (sd < 14))[0]) & ok
+    m = ndi.gaussian_filter(keep.astype(np.float32), 1.1)[..., None]
+    halo = np.clip(ndi.gaussian_filter(keep.astype(np.float32), 9.0) * 1.7, 0, 1)[..., None] * (1 - m)
+    rs = np.random.default_rng(5); sh = day.shape[:2]
+    nz = lambda q: (lambda a: (a - a.mean()) / a.std())(ndi.gaussian_filter(rs.standard_normal(sh), q))
+    grain, mott = nz(0.75), nz(4.5)
+    tex = np.clip(0.62 + 0.13 * mott + 0.10 * grain, 0.30, 1.1)
+    peb = np.clip((grain - 1.75) * 1.1, 0, 1) * np.clip(0.6 + 0.5 * mott, 0, 1)            # çamurun içinden çıkan çakıl
+    out = []
+    for a, k, tint in ((d, 0.35, (1.0, 1.0, 1.0)), (night.astype(np.float32), 1.0, (0.80, 0.82, 0.90))):
+        t = 1 + (tex - 1) * k
+        near = ndi.gaussian_filter(a, (14, 14, 0))
+        q = a * t[..., None] * (1 + (np.array(tint, np.float32) - 1) * k) + near * 0.42 * peb[..., None]
+        r = a * (1 - m) + q * m
+        out.append(np.round(np.clip(r * (1 - 0.20 * halo), 0, 255)).astype(np.uint8))
+    print("çukur", int(keep.sum()), "piksel", flush=True)
+    return out
+
+
 def lantern(night, day, u, v, r, k):
     """Gece görüntüsüne küçük, sıcak bir fener ışığı ekler (u, v, r oyun pikseli): gündüz rengi x düşüm."""
     H, W = night.shape[:2]
@@ -110,6 +140,8 @@ def main():
     m = setts(base["day"])                # parke caddeden sarı bir şerit gibi ayrılmasın
     for k, v in (("day", .70), ("night", .66)):
         if k in base: base[k] = tone(base[k], m, v, .50)
+    if "day" in base and "night" in base:
+        base["day"], base["night"] = pits(base["day"], base["night"])
     for st in range(4):
         o = os.path.join(out, "s%d" % st)
         os.makedirs(o, exist_ok=True)

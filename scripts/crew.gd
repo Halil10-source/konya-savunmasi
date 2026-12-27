@@ -24,6 +24,7 @@ const PANTS := [Vector3(0.36, 0.38, 0.25), Vector3(0.31, 0.31, 0.33), Vector3(0.
 
 
 func dress(d) -> void:
+	Wardrobe.boots(d.view, f.defenders.size() if not d.is_hero else 1)
 	if d.is_hero:
 		return
 	var body := String(d.member.get("body", "survivor1"))

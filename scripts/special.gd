@@ -1098,6 +1098,7 @@ func _add_guest(i: int) -> void:
 	g.view = f._new_view(nm)
 	g.view.set_fade(0.0)
 	g.view.param("tone", GUEST_TONE[i])
+	Wardrobe.boots(g.view, i + 1)
 	g.view.param("min_light", 0.56)
 	g.view.param("rim", 0.4)
 	guests.append(g)

@@ -49,12 +49,30 @@ const SET := {
 	"climber2": {"u": Vector4(0.5191, 0.5562, 0.6489, 0.986), "u0": 0.110, "l": Vector4(0.5191, 0.5562, 0.6489, 0.986), "l0": 0.110, "z": Vector2(0.62, 0.75), "v": [["kahve", "kahve"], ["zeytin", "zeytin"], ["gri", "gri"]]},
 }
 
+## Ayakkabılar: kara, kahve, füme, toprağa batmış; koşanlarda ara sıra kirli spor ayakkabı.
+const SHOES := [Vector3(0.46, 0.44, 0.43), Vector3(0.68, 0.52, 0.41), Vector3(0.51, 0.51, 0.55), Vector3(0.40, 0.36, 0.33), Vector3(0.58, 0.49, 0.42)]
+const SNEAKER := Vector3(0.86, 0.86, 0.87)
+const BARE := ["walker6", "bride", "bloater2", "boss", "climber", "charred", "charred2"]     # yalınayak ya da kendi yanık botuyla
+const TALL := ["walker4", "soldier", "soldier2", "fireman", "coat", "walker7", "climber2"]    # botun boğazı görünür
+
 static var _last := {}
+
+
+## Bizimkilerin botu (sıra ile, yan yana iki kişi aynı giymez).
+static func boots(view, i: int) -> void:
+	var c: Vector3 = SHOES[i % SHOES.size()]
+	view.param("shoe", Vector4(c.x, c.y, c.z, 0.80))
 
 
 ## Yeni zombinin giysisi. Kılığın kendi rengi de seçeneklerden biridir; peş peşe gelen iki kişi aynı rengi giymez.
 static func dress(z, rng: RandomNumberGenerator) -> void:
 	z.dye = []
+	if not z.sheet in BARE:
+		var sh: Vector3 = SHOES[rng.randi() % SHOES.size()]
+		if z.sheet.begins_with("runner") and rng.randf() < 0.3:
+			sh = SNEAKER
+		sh *= rng.randf_range(0.9, 1.1)
+		z.view.param("shoe", Vector4(sh.x, sh.y, sh.z, 0.79 if z.sheet in TALL else 0.82))
 	var q: Dictionary = SET.get(z.sheet, {})
 	if q.is_empty():
 		return

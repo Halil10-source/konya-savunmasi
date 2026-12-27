@@ -17,8 +17,8 @@ const GRIME := {"runner3": Vector3(1.4, 1.36, 1.3), "runner5": Vector3(1.22, 1.2
 	"fireman": Vector3(0.84, 0.75, 0.66), "bride": Vector3(0.86, 0.8, 0.74)}
 ## Kopan parçanın giysisi: sayfa -> gibs.json ön eki
 const GIB_OF := {"walker": "walker", "walker2": "office", "walker3": "walker3", "walker4": "soldier", "walker5": "walker5", "walker6": "bride", "walker7": "walker7",
-	"runner": "runner", "runner2": "runner2", "runner3": "runner3", "runner4": "runner4", "runner5": "runner5", "brute": "brute", "boss": "brute", "boss_rail": "walker7", "boss_sea": "office", "boss_stoker": "walker5", "boss_hook": "brute", "boss_horn": "bride", "bloater": "office", "climber": "walker5", "charred": "walker5",
-	"brute2": "brute2", "soldier2": "soldier2", "bloater2": "bloater2", "climber2": "climber2", "charred2": "walker5",
+	"runner": "runner", "runner2": "runner2", "runner3": "runner3", "runner4": "runner4", "runner5": "runner5", "brute": "brute", "boss": "brute", "boss_rail": "walker7", "boss_sea": "office", "boss_stoker": "walker5", "boss_hook": "brute", "boss_horn": "bride", "bloater": "office", "climber": "walker5", "charred": "charred",
+	"brute2": "brute2", "soldier2": "soldier2", "bloater2": "bloater2", "climber2": "climber2", "charred2": "charred",
 	"soldier": "soldier", "fireman": "fireman", "office": "office", "bride": "bride", "coat": "coat"}
 ## Koşucuların temposu bedenine göre: formalı sporcu uzun adımla açılır, sırtı yüklü kurye biraz geride kalır (ortalama aynı).
 const PACE := {"runner4": 0.92, "runner5": 1.08}
