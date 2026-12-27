@@ -1,32 +1,26 @@
-"""Telsiz konuşmalarının sesi. scripts/radio.gd içindeki CONV satırlarını okur, her satırı çevrimdışı seslendirir
-(Supertonic 3, sherpa-onnx; yerelde çalışır, ücretsizdir) ve telsiz süzgecinden geçirir: dar bant, hafif bozulma, cızırtı,
-sinyal dalgalanması, mandal sesi. Uzak şehirler daha zayıf gelir. Sesler yapaydır; hiçbir gerçek kişiyi taklit etmez.
+"""Konuşmaların sesi. scripts/radio.gd ve scripts/story_text.gd içindeki satırları okur; kişilerin sesi ve oyunculuğu
+tools/voice_cast.py'dedir. İki adım:
 
-  python tools/gen_voice.py MODEL_KLASÖRÜ [--lang tr,en] [--only n1,w_van] [--part 0/2] [--raw KLASÖR]
+  python tools/gen_voice.py --fetch [--lang tr,en] [--only n1_0,st_op1_0] [--seed 1000]
+      satırları ElevenLabs'ten (eleven_v4) alır, temiz okumayı tools/voice_raw/<dil>/<konuşma>_<sıra>.ogg olarak saklar (kredi harcar).
+      Anahtar kodda yoktur: ortam ELEVENLABS_API_KEY verirse o kullanılır, yoksa isteğe bulut ortamının ağ sırrı eklenir.
+  python tools/gen_voice.py [--lang tr,en] [--only ...]
+      saklanan okumalara telsiz, peron ya da yakın anlatı süzgecini uygular (kredi harcamaz): assets/voice/<dil>/<konuşma>_<sıra>.ogg
 
-Çıktı: assets/voice/<dil>/<konuşma>_<sıra>.ogg
+Var olan okumanın üstüne yalnız --only ile yazılır. Bir satırın yazısı değişirse sesi yeniden alınmalıdır.
 """
-import argparse, os, re, sys, zlib
+import argparse, io, json, os, re, sys, zlib
 import numpy as np
 import soundfile as sf
 from scipy import signal
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-# konuşan: (ses, hız, perde oranı, sinyal kalitesi 0..1). Modelde 0-4 kadın, 5-9 erkek sesi.
-CAST = {
-    "kiz": (1, 1.02, 0.97, 0.85), "gebze": (9, 0.98, 1.0, 0.75), "eskisehir": (6, 1.0, 1.03, 0.6), "gar": (5, 1.04, 0.94, 1.0), "tren": (7, 1.06, 1.0, 0.65),
-    "trabzon": (8, 1.14, 1.02, 0.45), "bodrum": (0, 0.94, 0.95, 0.35), "izmir": (3, 1.02, 1.0, 0.5), "ankara": (8, 1.0, 0.9, 0.5), "konya": (6, 0.95, 0.94, 0.5),
-    "canakkale": (5, 0.95, 1.06, 0.35), "erzurum": (9, 1.0, 1.08, 0.4), "antalya": (2, 1.0, 1.0, 0.5), "van": (4, 1.0, 1.04, 0.35), "mersin": (7, 0.96, 0.92, 0.4),
-    # sabah olayları: telsizdeki kadın ve gözcü süzgeçten geçer; kapıya, rıhtıma gelenler (kalite < 0) yalnız peronun yankısını alır
-    "kadin": (4, 0.98, 0.98, 0.45), "gozcu": (7, 1.16, 1.02, 0.8), "sukru": (8, 0.96, 0.88, -1), "yolcu": (5, 0.9, 0.95, -1), "hekim": (2, 0.95, 0.96, -1),
-    # hikâye (story_text.gd): kahraman kulağımızın dibinden anlatır (-2); yanındakiler peronda (-1); Makasçı ve uzaktakiler telsizde
-    "ben": (5, 0.93, 0.92, -2), "nazli": (1, 0.98, 0.97, -1), "rifat": (9, 0.96, 1.0, -1), "reis": (8, 0.94, 0.88, -1), "leyla": (2, 0.95, 0.96, -1),
-    "makasci": (7, 0.88, 0.83, 0.7), "sef": (6, 1.0, 1.03, 0.6), "kule": (8, 0.92, 0.88, 0.6),
-    # Eskişehir: Nazlı su kulesinde, Rıfat usta fabrikanın telsizinde; tornacı ile lületaşı ustası kapıda, hangardaki telsizde
-    "su": (1, 1.0, 0.97, 0.88), "usta": (9, 0.96, 1.0, 0.8), "tornaci": (8, 0.98, 0.93, -1), "luleci": (7, 0.9, 0.92, -1), "hangar": (0, 1.04, 1.0, 0.45),
-    "zonguldak": (9, 0.96, 0.94, 0.3), "sinop": (6, 1.02, 1.1, 0.4), "kars": (8, 0.92, 0.96, 0.3), "edirne": (3, 1.0, 0.93, 0.4),
-}
-SR = 24000
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..")
+sys.path.insert(0, HERE)
+from voice_cast import ACT, CAST, IPA, PEOPLE  # noqa: E402
+
+RAW = os.path.join(HERE, "voice_raw")
+SR = 24000      # telsiz; yanımızdaki ve anlatan ses 44,1 kHz kalır (main ayarlar)
 
 
 def lines():
@@ -45,21 +39,18 @@ def parse(f, tables):
     return out
 
 
-def model(d, threads=2):
-    import sherpa_onnx as so
-    j = lambda n: os.path.join(d, n)
-    c = so.OfflineTtsModelConfig()
-    c.supertonic = so.OfflineTtsSupertonicModelConfig(duration_predictor=j("duration_predictor.int8.onnx"), text_encoder=j("text_encoder.int8.onnx"),
-        vector_estimator=j("vector_estimator.int8.onnx"), vocoder=j("vocoder.int8.onnx"), tts_json=j("tts.json"), unicode_indexer=j("unicode_indexer.bin"), voice_style=j("voice.bin"))
-    c.num_threads = threads
-    t = so.OfflineTts(so.OfflineTtsConfig(model=c))
-
-    def say(text, lang, sid, speed):
-        g = so.GenerationConfig()
-        g.sid, g.num_steps, g.speed, g.extra = sid, 16, speed, {"lang": lang}
-        a = t.generate(text, g)
-        return np.array(a.samples, np.float32), a.sample_rate
-    return say
+def fetch(text, lang, who, key, seed):
+    import urllib.request
+    vid, stab, act = PEOPLE[CAST[who][0]]
+    if lang == "en":
+        text = re.sub("|".join(sorted(IPA, key=len, reverse=True)), lambda m: "/%s/" % IPA[m.group(0)], text)
+    body = {"text": "[%s] %s" % (ACT.get(key, act), text), "model_id": "eleven_v4", "language_code": lang, "seed": seed, "voice_settings": {"stability": stab, "similarity_boost": 0.8}}
+    h = {"Content-Type": "application/json", "User-Agent": "asset-fetch/1.0"}
+    if os.environ.get("ELEVENLABS_API_KEY"):
+        h["xi-api-key"] = os.environ["ELEVENLABS_API_KEY"]
+    r = urllib.request.Request("https://api.elevenlabs.io/v1/text-to-speech/%s?output_format=mp3_44100_192" % vid, json.dumps(body).encode(), h)
+    x, sr = sf.read(io.BytesIO(urllib.request.urlopen(r, timeout=90).read()), dtype="float32")
+    return trim(x if x.ndim == 1 else x[:, 0], sr), sr
 
 
 def trim(x, sr):
@@ -73,13 +64,13 @@ def radio(x, sr, q, rng):
     x = signal.resample_poly(x, SR, sr).astype(np.float64)
     x /= np.abs(x).max() + 1e-9
     # sıkıştırma: telsizde fısıltı da bağırış da aynı yükseklikte
-    env = np.sqrt(signal.lfilter([0.004], [1, -0.996], x ** 2) + 1e-6)
+    env = np.sqrt(np.maximum(signal.filtfilt([0.006], [1, -0.994], x ** 2), 0) + 1e-6)      # ileriye de bakar: ilk hece patlamaz
     x = x * (0.2 / np.maximum(env, 0.03)) ** 0.6
     x /= np.abs(x).max() + 1e-9
-    sos = signal.butter(4, [330 + 60 * (1 - q), 2500 + 900 * q], "band", fs=SR, output="sos")
+    sos = signal.butter(4, [300 + 60 * (1 - q), 2900 + 800 * q], "band", fs=SR, output="sos")
     x = signal.sosfilt(sos, x)
     x += 0.55 * signal.sosfilt(signal.butter(2, [1200, 2100], "band", fs=SR, output="sos"), x)      # hoparlörün burnu
-    dr = 2.2 + 2.4 * (1 - q)
+    dr = 1.3 + 2.0 * (1 - q)      # sözün anlaşılması bozulmadan önce gelir
     x = np.tanh(x * dr * 1.3) / np.tanh(dr)
     a, b = int(0.10 * SR), int((0.16 + 0.08 * (1 - q)) * SR)
     n = len(x) + a + b
@@ -88,9 +79,9 @@ def radio(x, sr, q, rng):
     # sinyal dalgalanması: uzaktakinde söz arada bir geri çekilir
     kn = max(4, int(n / SR * 2.2) + 2)
     fade = np.interp(np.linspace(0, kn - 1, n), np.arange(kn), rng.uniform(0, 1, kn))
-    y *= 1 - (1 - q) * 0.62 * fade ** 2
+    y *= 1 - (1 - q) * 0.5 * fade ** 2
     hiss = signal.sosfilt(signal.butter(2, [500, 5200], "band", fs=SR, output="sos"), rng.normal(0, 1, n))
-    hiss *= (0.018 + 0.075 * (1 - q)) * (0.6 + 0.9 * fade)
+    hiss *= (0.016 + 0.06 * (1 - q)) * (0.6 + 0.9 * fade)
     pops = np.zeros(n)
     for k in rng.integers(0, n - 200, rng.poisson(n / SR * (0.8 + 5.0 * (1 - q)))):
         m = int(rng.integers(12, 90)); pops[k:k + m] += rng.normal(0, 1, m) * np.exp(-np.arange(m) / (m * 0.3)) * rng.uniform(0.08, 0.35)
@@ -121,7 +112,7 @@ def room(x, sr, rng):
     for d, g in ((0.021, 0.22), (0.037, 0.15), (0.058, 0.1)):
         k = int(d * SR); wet[k:] += x[:-k] * g / 0.3
     wind = signal.sosfilt(signal.butter(2, [120, 700], "band", fs=SR, output="sos"), rng.normal(0, 1, len(x)))
-    y = x + wet * 0.3 + wind * 0.02
+    y = x + wet * 0.22 + wind * 0.018
     y *= 0.15 / np.sqrt((x[x != 0] ** 2).mean())
     return np.tanh(y * 1.05).astype(np.float32) * 0.95
 
@@ -132,7 +123,7 @@ def close(x, sr, rng):
     x = signal.sosfilt(signal.butter(2, 70, "high", fs=SR, output="sos"), x)
     x += 0.35 * signal.sosfilt(signal.butter(2, [110, 320], "band", fs=SR, output="sos"), x)
     x /= np.abs(x).max() + 1e-9
-    env = np.sqrt(signal.lfilter([0.003], [1, -0.997], x ** 2) + 1e-6)
+    env = np.sqrt(np.maximum(signal.filtfilt([0.005], [1, -0.995], x ** 2), 0) + 1e-6)
     x = x * (0.2 / np.maximum(env, 0.04)) ** 0.4
     x = np.concatenate([np.zeros(int(0.05 * SR)), x / (np.abs(x).max() + 1e-9), np.zeros(int(0.45 * SR))])
     t = np.arange(int(0.3 * SR)) / SR
@@ -143,28 +134,35 @@ def close(x, sr, rng):
 
 
 def main():
+    global SR
     ap = argparse.ArgumentParser()
-    ap.add_argument("model"); ap.add_argument("--lang", default="tr,en"); ap.add_argument("--only", default=""); ap.add_argument("--part", default="0/1"); ap.add_argument("--raw", default="")
+    ap.add_argument("--fetch", action="store_true"); ap.add_argument("--lang", default="tr,en"); ap.add_argument("--only", default=""); ap.add_argument("--seed", type=int, default=1000)
     a = ap.parse_args()
-    say = model(a.model)
-    p, n = map(int, a.part.split("/"))
-    work = [(l, *q) for q in lines() for l in a.lang.split(",") if not a.only or q[0] in a.only.split(",")]
-    print(len(work), "satır", flush=True)
-    for l, key, i, who, tr, en in work[p::n]:
-        sid, speed, pitch, q = CAST[who]
-        text = tr if l == "tr" else en
-        x, sr = say(text, l, sid, speed / pitch)
-        x = trim(x, sr)
-        if pitch != 1.0:      # hız perdeyle birlikte değişir; konuşma hızı yukarıda telafi edildi
-            x = signal.resample_poly(x, 1000, int(round(1000 * pitch)))
-        o = os.path.join(ROOT, "assets", "voice", l); os.makedirs(o, exist_ok=True)
-        if a.raw:
-            os.makedirs(a.raw, exist_ok=True); sf.write(os.path.join(a.raw, "%s_%s_%d.wav" % (l, key, i)), x, sr)
-        rng = np.random.default_rng(zlib.crc32(("%s%d" % (key, i)).encode()))
-        y = radio(x, sr, q, rng) if q >= 0 else (room if q > -2 else close)(x, sr, rng)
-        sf.write(os.path.join(o, "%s_%d.ogg" % (key, i)), y, SR, format="OGG", subtype="VORBIS")
-        print(l, key, i, who, "%.1f sn" % (len(y) / SR), flush=True)
-    print("SES TAMAM", flush=True)
+    only = set(filter(None, a.only.split(",")))
+    n = miss = 0
+    for conv, i, who, tr, en in lines():
+        key = "%s_%d" % (conv, i)
+        if only and key not in only and conv not in only:
+            continue
+        for l in a.lang.split(","):
+            raw = os.path.join(RAW, l, key + ".ogg")
+            if a.fetch and (only or not os.path.exists(raw)):
+                os.makedirs(os.path.dirname(raw), exist_ok=True)
+                x, sr = fetch(tr if l == "tr" else en, l, who, key, a.seed)
+                sf.write(raw, x / (np.abs(x).max() + 1e-9) * 0.9, sr, format="OGG", subtype="VORBIS", compression_level=0.5)
+            if not os.path.exists(raw):
+                print("OKUMA YOK", l, key); miss += 1
+                continue
+            x, sr = sf.read(raw, dtype="float32")
+            q = CAST[who][1]
+            SR = 24000 if q >= 0 else 44100
+            rng = np.random.default_rng(zlib.crc32(key.encode()))
+            y = radio(x, sr, q, rng) if q >= 0 else (room if q > -2 else close)(x, sr, rng)
+            o = os.path.join(ROOT, "assets", "voice", l); os.makedirs(o, exist_ok=True)
+            sf.write(os.path.join(o, key + ".ogg"), y, SR, format="OGG", subtype="VORBIS", compression_level=0.72 if q >= 0 else 0.62)
+            n += 1
+    print("SES TAMAM", n, "eksik", miss, flush=True)
+    sys.exit(1 if miss else 0)
 
 
 if __name__ == "__main__":
