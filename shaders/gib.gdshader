@@ -12,6 +12,8 @@ global uniform float night_amount;
 
 uniform sampler2D nrm_tex : filter_linear, repeat_disable;
 instance uniform vec4 inst = vec4(0.0);       // yerden yükseklik (px), zemin z, tazelik, -
+instance uniform vec4 dk = vec4(0.577, 0.577, 0.577, 0.99);   // sahibinin giysisi: kumaş rengi ve eşiği
+instance uniform vec4 dy = vec4(0.0);         // boyası, en koyu parlaklık (0: boya yok)
 
 varying vec2 cpos;
 varying flat vec2 fp;
@@ -36,6 +38,10 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 	if (c.a < 0.03) { discard; }
+	if (dy.w > 0.0) {
+		float lm = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+		c.rgb = mix(c.rgb, dy.rgb * lm, smoothstep(dk.w, dk.w + (1.0 - dk.w) * 0.75, dot(c.rgb, dk.rgb) / max(length(c.rgb), 0.001)) * smoothstep(dy.w, dy.w * 1.7, lm));
+	}
 	float ce = iso_params.x; float se = iso_params.y;
 	ivec2 sz = textureSize(map_depth, 0);
 	vec4 d = texelFetch(map_depth, clamp(ivec2((cpos - map_rect.xy) / map_rect.zw * vec2(sz)), ivec2(0), sz - ivec2(1)), 0);

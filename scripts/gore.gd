@@ -258,7 +258,7 @@ func headshot(p: Vector2, z: float, h: float, dirw: Vector2) -> void:
 
 
 # ------------------------------------------------------------------ kopan parçalar
-func gib(name: String, p: Vector2, z: float, h: float, v: Vector2, vz: float, bleed := 1.0, size := 1.0) -> bool:
+func gib(name: String, p: Vector2, z: float, h: float, v: Vector2, vz: float, bleed := 1.0, size := 1.0, dye := []) -> bool:
 	if budget < 1.0 or not gib_meta.has(name):
 		return false
 	budget -= 1.0
@@ -295,6 +295,9 @@ func gib(name: String, p: Vector2, z: float, h: float, v: Vector2, vz: float, bl
 	g.spr.modulate.a = 1.0
 	g.spr.scale = Vector2.ONE * size / gib_ss
 	g.spr.flip_h = randf() < 0.5
+	g.spr.set_instance_shader_parameter("dy", dye[1] if dye.size() > 1 else Vector4.ZERO)
+	if dye.size() > 1:
+		g.spr.set_instance_shader_parameter("dk", dye[0])
 	_put(g)
 	return true
 

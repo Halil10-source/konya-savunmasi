@@ -70,6 +70,7 @@ var yaw_off := 0.0
 var surge := 0.0         # adım içi hızlanma payı
 var hammer := false      # siperi iki yumrukla döver
 var strikes := 0
+var dye := []             # giysisinin boyası (Wardrobe): [üst, alt]
 var gib := "walker"      # kopan parçaların giysi türü
 var cut := Vector4(2, 2, 2, 2)   # sol kol, sağ kol, sol bacak, sağ bacak: bu konumdan sonrası yok
 var cut2 := Vector2(2, -1)       # baş, gövdenin altı

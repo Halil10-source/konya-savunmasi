@@ -36,6 +36,12 @@ uniform float sat = 1.22;             // renk doygunluğu: ölülerin giysisi so
 uniform vec3 tone = vec3(1.0);        // bireysel renk farkı
 uniform vec4 cloth = vec4(1.0, 1.0, 1.0, 0.0);   // kıyafet farkı: boya rengi (parlaklığı 1), boya payı; yüz, eller ve silah değişmez
 uniform vec4 pants = vec4(1.0, 1.0, 1.0, 0.0);   // pantolon boyası (ekip): renk = kumaş parlaklığının çarpanı, pay; bot ve dizlik kendi renginde
+// zombilerin giysisi: kumaş renginden tanınır (rgb birim yön, w tutma eşiği) ve boyanır (rgb çarpan, w en koyu parlaklık; 0: boya yok)
+uniform vec4 dye_ku = vec4(0.577, 0.577, 0.577, 0.99);
+uniform vec4 dye_kl = vec4(0.577, 0.577, 0.577, 0.99);
+uniform vec4 dye_u = vec4(0.0);
+uniform vec4 dye_l = vec4(0.0);
+uniform vec2 dye_z = vec2(0.62, 0.75);   // kolun, bacağın giysili kısmı
 uniform vec4 cut = vec4(2.0);         // sol kol, sağ kol, sol bacak, sağ bacak: bu konumdan sonrası kopuk
 uniform vec2 cut2 = vec2(2.0, -1.0);  // baş; gövdenin altı (ikiye bölünme)
 uniform vec4 wnd = vec4(-1.0);        // iki yara: uzuv, konum
@@ -155,6 +161,11 @@ vec4 dye_at(ivec2 q) {
 	return vec4(limb > 0.5 ? 1.0 - smoothstep(0.58, 0.66, at) : 0.45 * smoothstep(0.56, 0.64, at), 0.0, 0.0, 1.0);
 }
 
+float leg_at(ivec2 q) {
+	float code = texelFetch(code_tex, q, 0).r * 255.0;
+	return step(108.7, code) * step(code, 180.3);
+}
+
 // Denizliğin üstüne uzanan kolun payı (px), tek yardımcı pikseli için
 float sill_at(ivec2 q, bool dis) {
 	float code = floor(texelFetch(code_tex, q, 0).r * 255.0 + 0.5) - 1.0;
@@ -211,6 +222,22 @@ void fragment() {
 	float code = floor(texelFetch(code_tex, ivec2(qx * 0.5), 0).r * 255.0 + 0.5) - 1.0;
 	float limb = code < 0.0 ? 9.0 : floor(code / 36.0);
 	float at = code < 0.0 ? 0.0 : (code - limb * 36.0) / 35.0;
+	if (dye_u.w + dye_l.w > 0.0 && limb > 0.5 && limb < 5.5) {
+		bool leg = limb > 2.5 && limb < 4.5;
+		bool body = limb > 4.5;
+		if (leg) {
+			// kolla gövdenin ince sınırı bacak koduna denk düşebilir: komşuların çoğu bacak değilse gövdedir
+			ivec2 q = ivec2(qx * 0.5);
+			if (leg_at(q + ivec2(2, 1)) + leg_at(q + ivec2(-1, 2)) + leg_at(q + ivec2(-2, -1)) + leg_at(q + ivec2(1, -2)) < 1.5) { leg = false; body = true; }
+		}
+		vec4 dy = leg ? dye_l : dye_u;
+		vec4 dk = leg ? dye_kl : dye_ku;
+		float zl = leg ? dye_z.y : dye_z.x;
+		float lm = dot(col.rgb, vec3(0.3, 0.59, 0.11));
+		float m = smoothstep(dk.w, dk.w + (1.0 - dk.w) * 0.75, dot(col.rgb, dk.rgb) / max(length(col.rgb), 0.001));
+		m *= smoothstep(dy.w, dy.w * 1.7, lm) * (body ? 1.0 : 1.0 - smoothstep(zl - 0.05, zl + 0.05, at));
+		if (dy.w > 0.0) { col.rgb = mix(col.rgb, dy.rgb * lm, m); }
+	}
 	float gore = 0.0;
 	float wn = wx_hash(floor(qx * 0.5));
 	if (v_cut > 0.5) {

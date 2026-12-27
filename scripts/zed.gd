@@ -62,6 +62,7 @@ func begin(z) -> void:
 	z.surge = float(SURGE.get(z.sheet, 0.1)) * rng.randf_range(0.7, 1.25)
 	z.hammer = z.kind in HAMMER or rng.randf() < 0.3
 	z.gib = String(GIB_OF.get(z.sheet, "walker"))
+	Wardrobe.dress(z, rng)
 	z.speed *= float(PACE.get(z.sheet, 1.0))
 	if z.kind == "crawler":
 		z.legless = true
@@ -370,7 +371,7 @@ func _stump_at(z, nm: String) -> Callable:
 
 ## Kopan parçayı fırlatır; parts: gibs.json son ekleri.
 func fling(z, part: String, h: float, dirw: Vector2, sp: float, up: float, bleed := 1.0) -> bool:
-	return g.gib(z.gib + "_" + part, z.pos, z.z, h, dirw.rotated(rng.randf_range(-0.45, 0.45)) * sp * rng.randf_range(0.6, 1.2), up * rng.randf_range(0.7, 1.25), bleed, z.view.size_k * float(z.spec.get("big", 1.0)))
+	return g.gib(z.gib + "_" + part, z.pos, z.z, h, dirw.rotated(rng.randf_range(-0.45, 0.45)) * sp * rng.randf_range(0.6, 1.2), up * rng.randf_range(0.7, 1.25), bleed, z.view.size_k * float(z.spec.get("big", 1.0)), Wardrobe.scrap(z, part))
 
 
 ## Kol (dirsek altından ya da omuza yakın). Kopacak kol kalmadıysa false.
