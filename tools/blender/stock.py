@@ -101,7 +101,7 @@ def coupling(g, x, z, d, mat, hang=True):
         g.cyl((x + d * 0.24, -0.1, z - 0.32), (x + d * 0.24, 0.1, z - 0.32), 0.03, n=8)
 
 
-def underframe(MAT, L, parent=None, coll=None, wheel_mats=None, base=1.7, rnd=None):
+def underframe(MAT, L, parent=None, coll=None, wheel_mats=None, base=1.7, rnd=None, wheels=True):
     """Şasi: puntellerin L (m) boyu, iki dingil, yaylar, tamponlar, fren kolu. Ray üstü z=0; taban üstü z=1.02."""
     rnd = rnd or random.Random(1)
     wm = wheel_mats or (MAT["rust"], MAT["rust_dk"])
@@ -128,7 +128,7 @@ def underframe(MAT, L, parent=None, coll=None, wheel_mats=None, base=1.7, rnd=No
                 g.box(xw + q * (R_W + 0.05), s * 0.75, R_W, 0.05, 0.1, 0.24)
     g.flush()
     w = Geo("uwheels", wm[0], bevel=0.0, parent=parent, coll=coll)
-    for xw in (-base, base):
+    for xw in (-base, base) if wheels else ():
         wheelset(w, xw, R_W, R_W, spokes=10, mats=wm, ang=rnd.uniform(0, 1), hub=0.09)
     for d in (-1, 1):
         buffers(w, d * (L / 2 + 0.04), 0.94, d, MAT.get("buffer", MAT["rust"]), MAT["rust_dk"])
@@ -290,12 +290,12 @@ def coach(MAT, L=6.1, parent=None, coll=None, seed=3, win="mixed", mat_lo=None, 
     return {"z0": z0, "zt": zt, "rise": 0.42, "W": W, "L": L, "xd": xd, "f": f}
 
 
-def freight(MAT, L=6.0, parent=None, coll=None, seed=5, mat=None, W=2.55, H=2.05, opening=1.7, door_shift=1.0, mark="TCDD", shelves=False, armor=False):
+def freight(MAT, L=6.0, parent=None, coll=None, seed=5, mat=None, W=2.55, H=2.05, opening=1.7, door_shift=1.0, mark="TCDD", shelves=False, armor=False, wheels=True):
     """İki dingilli kapalı yük vagonu: yatay tahtalar, çelik dikme ve çaprazlar, sürgülü kapı (ön yüzde açık)."""
     rs = random.Random(seed)
     wd = mat or MAT["wood_red"]
     z0, zt = 1.04, 1.04 + H
-    underframe(MAT, L, parent, coll, rnd=rs)
+    underframe(MAT, L, parent, coll, rnd=rs, wheels=wheels)
     g = Geo("freight", wd, bevel=0.006, seg=1, parent=parent, coll=coll)
     nb = int(H / 0.155)
     f = W / 2
