@@ -520,21 +520,22 @@ def rot_xy(x, y):
     return x * c - y * s_, x * s_ + y * c
 
 
-def apply_rotation():
-    """Yerel koordinatta kurulmuş her şeyi dünya dönüşüyle döndür (Blender'da z ekseni etrafında -ROT)."""
+def apply_rotation(lib=True):
+    """Yerel koordinatta kurulmuş her şeyi dünya dönüşüyle döndür (Blender'da z ekseni etrafında -ROT).
+    lib=False: model kitaplığı kendi içinde bir kez daha dönmez; modelin açısı ve eğimi yazıldığı gibi kalır."""
     pivot = bpy.data.objects.new("scene_root", None)
     link(pivot)
-    for ob in list(bpy.data.objects):
+    for ob in list(bpy.data.objects if lib else sc.collection.all_objects):
         if ob is pivot or ob.type == "CAMERA" or ob.parent is not None or ob.data is not None and ob.type == "LIGHT" and ob.data.type == "SUN":
             continue
         ob.parent = pivot
     pivot.rotation_euler = (0, 0, -ROT)
     # kitaplıktaki modeller de döndü: parça dayanağı onlarla dönmezse model yerinden kayar
-    for lib, _ in _LIB.values():
-        old = Vector(lib.instance_offset)
-        lib.instance_offset = Matrix.Rotation(-ROT, 3, "Z") @ old
-        if os.environ.get("LIB_DEBUG") and (Vector(lib.instance_offset) - old).length > 0.04:
-            print("KITAPLIK", lib.name, "%.2f m" % (Vector(lib.instance_offset) - old).length)
+    for lb, _ in _LIB.values() if lib else ():
+        old = Vector(lb.instance_offset)
+        lb.instance_offset = Matrix.Rotation(-ROT, 3, "Z") @ old
+        if os.environ.get("LIB_DEBUG") and (Vector(lb.instance_offset) - old).length > 0.04:
+            print("KITAPLIK", lb.name, "%.2f m" % (Vector(lb.instance_offset) - old).length)
     bpy.context.view_layer.update()
 
 

@@ -918,10 +918,10 @@ def station(G, K, MAT, BAGS, R, fire, obst, tuft):
     # işaret fişeğini oyunda kahraman atar (scripts/flares.gd): haritada sabit kırmızı ışık yok
 
 
-def blood_stain(x, y, z, r, a, sd):
+def blood_stain(x, y, z, r, a, sd, soak=(0.42, 0.20, 0.17)):
     """Asfalta işlemiş eski kan: zemini boyayan ıslak iz (çatlak ve çakıl altından görünür), kuruyup kararmış göl,
     koyu kuruma halkası, sıçrama ve sürüklenme. Saydamlıkla çizilir; kenarı kâğıt gibi kesilmez."""
-    N, M = 640, 480
+    N, M = 640, 480; soak_ = soak
     U, V = np.meshgrid(np.linspace(-2.6 * r, 2.8 * r, N), np.linspace(-2.0 * r, 2.0 * r, M))
     n1, n2 = fbm(U, V, 2.2 / r, 5, sd), fbm(U, V, 7.0 / r, 4, sd + 9)
     d = np.hypot(U / 1.25, V) / r - 0.75 * (n1 - 0.5) - 0.22 * (n2 - 0.5)
@@ -958,7 +958,7 @@ def blood_stain(x, y, z, r, a, sd):
     b.set("Roughness", b.math("SUBTRACT", 0.82, b.math("MULTIPLY", sp.outputs[2], 0.42)))
     out = next(n for n in b.mat.node_tree.nodes if n.type == "OUTPUT_MATERIAL")
     bsdf = next(n for n in b.mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    tr = b.node("ShaderNodeBsdfTransparent"); b.link(b.mix(sp.outputs[1], (1.0, 1.0, 1.0), (0.42, 0.20, 0.17)), tr.inputs[0])
+    tr = b.node("ShaderNodeBsdfTransparent"); b.link(b.mix(sp.outputs[1], (1.0, 1.0, 1.0), soak_), tr.inputs[0])
     mx = b.node("ShaderNodeMixShader")
     b.link(sp.outputs[0], mx.inputs[0]); b.link(tr.outputs[0], mx.inputs[1]); b.link(bsdf.outputs[0], mx.inputs[2])
     b.link(mx.outputs[0], out.inputs[0])

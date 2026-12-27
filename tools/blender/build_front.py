@@ -21,6 +21,7 @@ ap.add_argument("--samples", type=int, default=64)
 ap.add_argument("--only", default="day,dusk,night,depth")
 ap.add_argument("--stage", type=int, default=0, help="garın onarım kademesi 0..3")
 ap.add_argument("--crop", default="", help="deneme: u0,v0,u1,v1 oyun pikseli")
+ap.add_argument("--city", default="", help="başka durak: eskisehir (boş: Haydarpaşa)")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 os.makedirs(args.out, exist_ok=True)
 
@@ -66,6 +67,11 @@ SPAWNS = [
 DOOR = [XF + m(0.6), m(0.5)]
 OBST, LIGHTS, FXP = [], [], []
 STAGE, FLOODS = args.stage, []
+CITY, EXTRA = None, {}
+if args.city:           # başka durağın yerleşimi: aynı kadraj ve ışık, bambaşka yer
+    import importlib
+    CITY = importlib.import_module(args.city)
+    CITY.layout(globals())
 
 def facade_coords(b):
     """Düz cephelerde (cephe boyu, yükseklik) koordinatı: x'e bakan yüzde Y, diğerlerinde X."""
@@ -222,8 +228,11 @@ if os.environ.get("PBR", "1") == "1":
 parts.bind(MAT, LIGHTS, OBST, FXP)
 
 
-import street
-street.build(globals())
+if CITY:
+    CITY.build(globals())
+else:
+    import street
+    street.build(globals())
 
 # ------------------------------------------------------------------ ışıklar
 sun_data = bpy.data.lights.new("sun", "SUN")
@@ -248,14 +257,17 @@ def spot(p, at, energy, size, colr, blend=0.6, soft=0.12):
 
 
 TW = [q / m(1.0) for q in NESTS[0]["p"]]
-spot((TW[0] + 1.1, TW[1] + 0.9, TW[2] + 2.2), (9.5, -1.0, 0.0), 52000, 46, (1.0, 0.9, 0.74))       # kule projektörü: caddenin ortası
-spot((-6.9, 5.6, 5.0), (7.5, 3.6, 0.0), 30000, 44, (0.86, 0.93, 1.0))                              # teras ışıldağı: güney şeridi
-spot((-6.9, -6.4, 4.4), (4.0, -4.6, 0.0), 11000, 52, (1.0, 0.86, 0.66))
-for k, f in enumerate(FLOODS):          # kalenin projektörleri: hattın önü
-    spot(f, (4.5, -4.0 if k == 0 else 4.4, 0.0), 15000, 62, (0.9, 0.95, 1.0), 0.8)
-spot((27.5, -5.0, 6.0), (20.0, 1.0, 0.0), 9000, 80, (0.55, 0.66, 1.0), 1.0, 1.5)                   # uzak uçta soğuk pus ışığı
+for sp_ in CITY.SPOTS if CITY else ():
+    spot(*sp_)
+if not CITY:
+    spot((TW[0] + 1.1, TW[1] + 0.9, TW[2] + 2.2), (9.5, -1.0, 0.0), 52000, 46, (1.0, 0.9, 0.74))       # kule projektörü: caddenin ortası
+    spot((-6.9, 5.6, 5.0), (7.5, 3.6, 0.0), 30000, 44, (0.86, 0.93, 1.0))                              # teras ışıldağı: güney şeridi
+    spot((-6.9, -6.4, 4.4), (4.0, -4.6, 0.0), 11000, 52, (1.0, 0.86, 0.66))
+    for k, f in enumerate(FLOODS):          # kalenin projektörleri: hattın önü
+        spot(f, (4.5, -4.0 if k == 0 else 4.4, 0.0), 15000, 62, (0.9, 0.95, 1.0), 0.8)
+    spot((27.5, -5.0, 6.0), (20.0, 1.0, 0.0), 9000, 80, (0.55, 0.66, 1.0), 1.0, 1.5)                   # uzak uçta soğuk pus ışığı
 
-apply_rotation()
+apply_rotation(CITY is None)
 
 
 def sun_from(az_screen_u, az_screen_v, elev):
@@ -299,11 +311,14 @@ def set_day():
         ob.hide_render = True
 
 
+NLIT = CITY.NIGHT if CITY else {}          # şehrin gece ayarı: koyu tuğla ve pas biraz daha ay ister
+
+
 def set_night():
     sc.render.film_transparent = False
     sun_from(-0.4, 0.6, math.radians(38))
     sc.view_settings.exposure = float(os.environ.get("NIGHT_EXP", "-0.95"))
-    sun.data.energy = float(os.environ.get("NIGHT_MOON", "1.6")); sun.data.color = (0.5, 0.62, 1.0); sun.data.angle = math.radians(0.8)
+    sun.data.energy = float(os.environ.get("NIGHT_MOON", NLIT.get("moon", 1.6))); sun.data.color = (0.5, 0.62, 1.0); sun.data.angle = math.radians(0.8)
     for l in list(bg.inputs["Color"].links):
         world.node_tree.links.remove(l)
     bg.inputs["Color"].default_value = (0.008, 0.012, 0.026, 1)
@@ -319,7 +334,7 @@ def set_night():
         tint.inputs[0].default_value = 1.0; tint.inputs[7].default_value = (0.75, 0.85, 1.25, 1)
         world.node_tree.links.new(env.outputs[0], tint.inputs[6])
         world.node_tree.links.new(tint.outputs[2], bg.inputs["Color"])
-        bg.inputs["Strength"].default_value = float(os.environ.get("NIGHT_SKY", "0.034")) / max(lum, 1e-5)
+        bg.inputs["Strength"].default_value = float(os.environ.get("NIGHT_SKY", NLIT.get("sky", 0.034))) / max(lum, 1e-5)
     for inp, dv, nv in NIGHT_EMIT:
         inp.default_value = nv
     k = float(os.environ.get("NIGHT_LAMP", "0.5"))
@@ -337,6 +352,7 @@ layout = {
     "block": [X0, X1, Y0, Y1], "quay_x": X1, "road_x": ROAD_X0, "road_y": list(ROAD_Y), "barricade_x": BARR_X, "perch": PERCH,
     "hero": list(HERO), "posts": POSTS, "nests": NESTS, "traps": TRAPS, "door": DOOR, "spawns": SPAWNS, "obstacles": OBST, "fx": FXP,
 }
+layout.update(EXTRA)
 json.dump(layout, open(os.path.join(args.out, "front.json"), "w"), indent=1)
 only = args.only.split(",")
 sc.render.image_settings.file_format = "PNG"
