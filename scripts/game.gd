@@ -14,6 +14,7 @@ const Maps = preload("res://scripts/front_maps.gd")
 const Store = preload("res://scripts/store.gd")
 const Career = preload("res://scripts/career.gd")
 const Endless = preload("res://scripts/endless.gd")
+const Story = preload("res://scripts/story.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
 
@@ -40,6 +41,7 @@ var sfx
 var prefs
 var career           # silinmeyen sicil: toplamlar, rekorlar, başarımlar
 var endless          # sonsuz savunma
+var story            # hikâye: açılış, bölümler, yolculuk
 var auto := false
 var shots_dir := ""
 var test_t := 0.0
@@ -104,9 +106,12 @@ func _ready() -> void:
 	career = Career.new()
 	career.setup(self)
 	Prefs.early_lang()
+	story = Story.new()
+	story.setup(self)
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
+	story.cin = hud.cin
 	front.setup(self)
 	hud.add_talk(front)
 	back.setup(self)
@@ -726,8 +731,9 @@ func new_game(diff := 1) -> void:
 	state["perch"] = false      # kahraman yalnız başlar; ekip sokaktan geldikçe büyür (special.gd)
 	set_difficulty(diff, false)
 	hud.fade_through(Color(0, 0, 0), func():
-		_enter_day()
-		hud.toast("Haydarpaşa Garı. Gece gelmeden siperi güçlendir.", Color(1, 0.85, 0.6), 4.0))
+		story.play_opening(func():
+			_enter_day()
+			hud.toast("Haydarpaşa Garı. Gece gelmeden siperi güçlendir.", Color(1, 0.85, 0.6), 4.0)))
 
 
 func continue_game() -> void:
@@ -739,7 +745,11 @@ func continue_game() -> void:
 	state.merge(d, true)
 	_migrate()
 	set_difficulty(difficulty(), false)
-	hud.fade_through(Color(0, 0, 0), _enter_day)
+	hud.fade_through(Color(0, 0, 0), func():
+		if state.get("fork", false):      # son gece atlatılmış, kapıdaki seçim bekliyor
+			story.fork()
+		else:
+			_enter_day())
 
 
 # ------------------------------------------------------------------ zorluk, duraklatma, geri tuşu
@@ -784,6 +794,7 @@ func to_title() -> void:
 	sfx.weather("")
 	hud.fade_through(Color(0, 0, 0), func():
 		mode = "title"
+		hud.cin.shut()
 		back.active = false
 		back.visible = false
 		back.drop_tex()
@@ -866,6 +877,10 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 func _go_back() -> void:
 	if hud.menu.is_open():
 		hud.menu.back()
+	elif hud.cin.on():
+		hud.cin.skip()
+	elif is_instance_valid(hud.map_page) and not hud.map_page.is_queued_for_deletion():
+		hud.map_page.queue_free()
 	elif hud.panel.visible:
 		hud.close_panel()
 	elif mode == "title":
@@ -966,11 +981,11 @@ func _on_night_end(won: bool) -> void:
 	var fresh := _crew_after(extra)
 	if state.get("final", false):
 		mode = "ending"
-		career.departed(difficulty() >= 2)
-		career.check()
-		career.save()
-		Store.erase(SAVE)
-		_departure(n)
+		state["fork"] = true      # kayıt kapıdaki seçimde bekler
+		save()
+		hud.fade_through(Color(0, 0, 0), func():
+			_leave_front()
+			story.fork(), 2.0)
 		return
 	state["night"] = n + 1
 	_expedition_morning(extra)
@@ -1052,29 +1067,45 @@ func _crew_after(extra: Array) -> Array:
 	return fresh
 
 
-## Final: son gece kazanıldı. Şafakta üsse dönülür; ekip trene biner, tren raylardan kayıp gider.
+## Cephe sahnesi kapanır (gündüze, kalkışa ya da hikâyeye geçerken).
+func _leave_front() -> void:
+	front.running = false
+	front.visible = false
+	front.set_process(false)
+	front.rest()
+	front.clear_weather()
+
+
+## Trene binildi: şafakta ekip vagonlara geçer, tren raylardan kayıp gider. Perde kapalıyken çağrılır.
+func depart() -> void:
+	var n: int = state["night"]
+	mode = "ending"
+	state.erase("fork")
+	career.departed(difficulty() >= 2)
+	career.check()
+	career.save()
+	Store.erase(SAVE)
+	_departure(n)
+
+
 func _departure(n: int) -> void:
 	var kills: int = int(state.get("kills", 0))
 	var men: int = crew().size()
-	hud.fade_through(Color(0, 0, 0), func():
-		front.running = false
-		front.visible = false
-		front.set_process(false)
-		front.rest()
-		back.visible = true
-		back.load_tex()
-		back.set_step(data.TRAIN_STEPS.size())
-		back.apply_globals()
-		set_night_look(0.0)
-		_fit()
-		hud.show_ending()
-		sfx.ambience(false)
-		hud.ending_caption("ŞAFAK", "Son gece bitti. %d kişi trene biniyor." % (men + 1))
-		back.play_departure(func():
-			hud.fade_through(Color(0, 0, 0), func():
-				mode = "win"
-				sfx.ambience(false)
-				hud.show_win(n, kills), 1.6)), 2.0)
+	_leave_front()
+	back.visible = true
+	back.load_tex()
+	back.set_step(data.TRAIN_STEPS.size())
+	back.apply_globals()
+	set_night_look(0.0)
+	_fit()
+	hud.show_ending()
+	sfx.ambience(false)
+	hud.ending_caption("ŞAFAK", "Son gece bitti. %d kişi trene biniyor." % (men + 1))
+	back.play_departure(func():
+		hud.fade_through(Color(0, 0, 0), func():
+			mode = "win"
+			sfx.ambience(false)
+			hud.show_win(n, kills), 1.6))
 
 
 func buy(uid: String) -> void:
@@ -1220,6 +1251,20 @@ func _process(delta: float) -> void:
 		plan.append([plan[-1][0] + 0.3, "quit"])
 	if OS.get_environment("ST_END") != "":
 		plan = [[2.0, "title"], [2.5, "new"], [5.0, "end"], [9.0, "e1"], [14.0, "e2"], [19.5, "e3"], [23.5, "e4"], [34.0, "e5"], [35.0, "quit"]]
+	if OS.get_environment("ST_STORY") != "":      # hikâye ekranları: "ac:3,ac:9,ac:20,kapi:8,bolum1:5,harita:4"
+		plan = [[0.4, "new"]]
+		var tt := 1.6
+		var prev := ""
+		var mk := 0.0
+		for q in OS.get_environment("ST_STORY").split(","):
+			var w := q.split(":")
+			if w[0] != prev:
+				plan.append([tt, "st_" + w[0]])
+				prev = w[0]
+				mk = tt
+			plan.append([mk + float(w[1]), "sh_" + w[0] + "_" + w[1]])
+			tt = mk + float(w[1]) + 0.5
+		plan.append([tt, "quit"])
 	if OS.get_environment("ST_MENU") != "":      # başlık, zorluk, ayarlar, öğretici ve duraklatma
 		plan = [[2.0, "title"], [2.3, "m_diff"], [2.8, "s_diff"], [3.0, "m_set"], [3.5, "s_set"], [3.7, "m_fresh"], [6.6, "c_day"], [6.8, "panel"], [8.4, "c_al"], [8.6, "m_close"],
 			[10.2, "c_gece"], [10.4, "night"], [16.0, "c_n1"], [24.0, "c_n2"], [24.2, "m_pause"], [24.6, "s_pause"], [24.8, "m_title"], [27.0, "s_title"], [27.2, "quit"]]
@@ -1261,6 +1306,20 @@ func _process(delta: float) -> void:
 				hud.open_building(q[0], false)
 		if what.begins_with("ps_"):
 			_shot("p_" + what.substr(3).replace(":", "_").to_ascii_buffer().get_string_from_ascii().validate_filename())
+		if what.begins_with("st_"):
+			if is_instance_valid(hud.map_page):
+				hud.map_page.queue_free()
+			match what.substr(3):
+				"ac": story.play_opening(_enter_day)
+				"kapi": story.fork()
+				"harita": story.peek()
+				"kal": hud.show_stay()
+				_:
+					var bi := int(what.substr(4))      # "b2": iki numaralı bölümün haritası ve kapağı
+					var ra: Dictionary = story.ROUTE[bi]
+					story.chapter(bi, story.Journey.km_of(story.ROUTE[maxi(0, bi - 1)].get("from", "haydarpasa")), story.Journey.km_of(ra["id"] if ra["kind"] == "stand" else ra["from"]), func(): hud.show_win(3, 3))
+		if what.begins_with("sh_"):
+			_shot(what.substr(3).replace(".", "_"))
 		if what.begins_with("s_b_"):
 			_shot(what.substr(2))
 		if what.begins_with("b_"):

@@ -8,6 +8,8 @@ const Menu = preload("res://scripts/menu.gd")
 const Coach = preload("res://scripts/coach.gd")
 const Pages = preload("res://scripts/pages.gd")
 const Boards = preload("res://scripts/boards.gd")
+const Cinema = preload("res://scripts/cinema.gd")
+const Journey = preload("res://scripts/journey.gd")
 const TouchScroll = preload("res://scripts/touch_scroll.gd")
 
 const Events = preload("res://scripts/events.gd")
@@ -73,6 +75,7 @@ var hurt_ms := 0
 var btn_sound: Button        # sağ üstteki duraklat düğmesi
 var menu
 var coach
+var cin: Cinema                    # hikâye ekranı
 var hurt_a := 0.0
 var tex_cache := {}
 var f_head: Font
@@ -137,6 +140,8 @@ func setup(p_game) -> void:
 	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	screen.visible = false
 	root.add_child(screen)
+	cin = Cinema.new()
+	root.add_child(cin)
 	coach = Coach.new()
 	root.add_child(coach)
 	menu = Menu.new()
@@ -154,6 +159,7 @@ func setup(p_game) -> void:
 	fade_rect.add_child(wait_lbl)
 	menu.setup(self)
 	coach.setup(self)
+	cin.setup(self)
 	pages = Pages.new(self)
 	boards = Boards.new(self)
 
@@ -1389,7 +1395,16 @@ func _fill_train() -> void:
 	panel_body.add_child(strip)
 	var tot := _label("Toplam ilerleme: %d / %d iş   ·   Elde %d tren parçası   ·   Parça: her sabah 1, iri zombilerden ve dev zombiden düşer." % [step, D.TRAIN_STEPS.size(), int(game.state.get("parts", 0))], 17, DIM, "bold")
 	tot.autowrap_mode = TextServer.AUTOWRAP_WORD
-	panel_body.add_child(tot)
+	tot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 12)
+	th.add_child(tot)
+	var mb := _button("YOLCULUK HARİTASI", 17, "normal", "target")
+	mb.custom_minimum_size = Vector2(220, 50)
+	mb.pressed.connect(func(): game.story.peek())
+	th.add_child(mb)
+	panel_body.add_child(th)
 	if game.train_done():
 		var p := _plate("card_hi", 16)
 		var v := VBoxContainer.new()
@@ -1771,11 +1786,22 @@ func ending_caption(title: String, sub: String) -> void:
 
 
 func show_win(n: int, kills: int) -> void:
+	_end_page("SON TREN KALKTI", "Lokomotif düdük çaldı; zırhlı vagonlar sarsılarak Haydarpaşa'dan ayrıldı.\nArkada sessiz bir gar, önde günün yeni ağardığı Anadolu ovası. Raylar hâlâ sağlam.\n\n%d gece · %d leş · trende %d kişi" % [n, kills, game.crew().size() + 1], [
+		["GARDA KAL: SONSUZ SAVUNMA", "inf", "primary", func(): menu.open(menu.endless_page)], ["YENİ OYUN", "sun", "normal", func(): menu.open(menu.difficulty_page)], ["ANA MENÜ", "train", "normal", func(): game.to_title()]])
+
+
+## Kapıyı tutmayı seçen: tren onsuz gider. Kayıt seçimde durur, dilerse döner ve trene biner.
+func show_stay() -> void:
+	_end_page("KAPIYI TUTTUN", "Düdük Pendik'e doğru uzaklaştı. Trendekiler arkalarına bakınca bir ışık gördü.\nSabaha kadar yandı. Ertesi gece de.", [
+		["SONSUZ SAVUNMA", "inf", "primary", func(): menu.open(menu.endless_page)], ["SEÇİME DÖN", "train", "normal", func(): game.continue_game()], ["ANA MENÜ", "sun", "normal", func(): game.to_title()]])
+
+
+func _end_page(title: String, text: String, btns: Array) -> void:
 	_hide_all()
 	var v := _screen_box(0.82)
-	v.add_child(_center(_label("SON TREN KALKTI", 56, AMBER, "logo")))
+	v.add_child(_center(_label(title, 56, AMBER, "logo")))
 	v.add_child(_hazard(8))
-	var ep := _label("Lokomotif düdük çaldı; zırhlı vagonlar sarsılarak Haydarpaşa'dan ayrıldı.\nArkada sessiz bir gar, önde günün yeni ağardığı Anadolu ovası. Raylar hâlâ sağlam.\n\n%d gece · %d leş · trende %d kişi" % [n, kills, game.crew().size() + 1], 20, PAPER)
+	var ep := _label(text, 20, PAPER)
 	ep.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ep.custom_minimum_size = Vector2(820, 0)
 	ep.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -1783,12 +1809,47 @@ func show_win(n: int, kills: int) -> void:
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 14)
-	for q in [["GARDA KAL: SONSUZ SAVUNMA", "inf", "primary", func(): menu.open(menu.endless_page)], ["YENİ OYUN", "sun", "normal", func(): menu.open(menu.difficulty_page)], ["ANA MENÜ", "train", "normal", func(): game.to_title()]]:
+	for q in btns:
 		var b := _button(q[0], 21, q[2], q[1])
 		b.custom_minimum_size = Vector2(210, 66)
 		b.pressed.connect(q[3])
 		h.add_child(b)
 	v.add_child(h)
+
+
+## Yolculuk haritası: trenin nerede olduğu, önünde kalan yol. Dokununca kapanır.
+func journey_page(km: float) -> void:
+	var o := Control.new()
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(o)
+	root.move_child(o, coach.get_index())
+	var j := Journey.new()
+	o.add_child(j)
+	j.setup(self)
+	j.km = km
+	o.add_child(j.title(Journey.km_of("kars") - km))
+	var b := _button("KAPAT", 19, "normal", "check")
+	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_left = -190
+	b.offset_right = -34
+	b.offset_top = 24
+	b.offset_bottom = 80
+	o.add_child(b)
+	var shut := func():
+		if not o.is_queued_for_deletion():
+			o.queue_free()
+	b.pressed.connect(shut)
+	o.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			game.sfx.play("click", -10.0)
+			shut.call())
+	map_page = o
+	o.modulate.a = 0.0
+	o.create_tween().tween_property(o, "modulate:a", 1.0, 0.25)
+
+
+var map_page: Control
 
 
 # ------------------------------------------------------------------ bildirimler

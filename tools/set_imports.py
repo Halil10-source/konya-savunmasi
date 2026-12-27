@@ -81,6 +81,10 @@ for f in glob.glob("assets/fx/*.png.import"):
     mip = "true" if re.search(r"/(crater|scorch\d)\.png", f) else "false"      # yerde küçülerek çizilen izler
     setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.92, "mipmaps/generate": mip, "process/fix_alpha_border": "true" if "crater" in f else "false"})
 
+# hikâye resimleri ve yolculuk haritası: tam ekran, birer birer açılır
+for f in glob.glob("assets/ui/story/*.webp.import"):
+    setp(f, **{"compress/mode": 1, "compress/lossy_quality": 0.9, "mipmaps/generate": "false"})
+
 # sesler: kısa sesler QOA sıkıştırmalı WAV, döngüler/müzik döngülü OGG
 for f in glob.glob("assets/sfx/*.wav.import"):
     setp(f, **{"compress/mode": 2})

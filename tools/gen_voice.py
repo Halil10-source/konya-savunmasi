@@ -19,16 +19,23 @@ CAST = {
     "canakkale": (5, 0.95, 1.06, 0.35), "erzurum": (9, 1.0, 1.08, 0.4), "antalya": (2, 1.0, 1.0, 0.5), "van": (4, 1.0, 1.04, 0.35), "mersin": (7, 0.96, 0.92, 0.4),
     # sabah olayları: telsizdeki kadın ve gözcü süzgeçten geçer; kapıya, rıhtıma gelenler (kalite < 0) yalnız peronun yankısını alır
     "kadin": (4, 0.98, 0.98, 0.45), "gozcu": (7, 1.16, 1.02, 0.8), "sukru": (8, 0.96, 0.88, -1), "yolcu": (5, 0.9, 0.95, -1), "hekim": (2, 0.95, 0.96, -1),
+    # hikâye (story_text.gd): kahraman kulağımızın dibinden anlatır (-2); yanındakiler peronda (-1); Makasçı ve uzaktakiler telsizde
+    "ben": (5, 0.93, 0.92, -2), "nazli": (1, 0.98, 0.97, -1), "rifat": (9, 0.96, 1.0, -1), "reis": (8, 0.94, 0.88, -1), "leyla": (2, 0.95, 0.96, -1),
+    "makasci": (7, 0.88, 0.83, 0.7), "sef": (6, 1.0, 1.03, 0.6), "kule": (8, 0.92, 0.88, 0.6),
     "zonguldak": (9, 0.96, 0.94, 0.3), "sinop": (6, 1.02, 1.1, 0.4), "kars": (8, 0.92, 0.96, 0.3), "edirne": (3, 1.0, 0.93, 0.4),
 }
 SR = 24000
 
 
 def lines():
-    s = open(os.path.join(ROOT, "scripts", "radio.gd"), encoding="utf-8").read()
+    return parse("radio.gd", ["CONV", "EVENT"]) + parse("story_text.gd", ["LINES"])
+
+
+def parse(f, tables):
+    s = open(os.path.join(ROOT, "scripts", f), encoding="utf-8").read()
     who = dict(re.findall(r'^const (\w) := "(\w+)"', s, re.M))
     cut = lambda n: s[s.index("const %s := {" % n):s.index("\n}\n", s.index("const %s := {" % n))]
-    body = cut("CONV") + "\n\t#\n" + cut("EVENT").split("\n", 1)[1]
+    body = "\n\t#\n".join(cut(n).split("\n", 1)[1] for n in tables)
     out = []
     for m in re.finditer(r'^\t"(\w+)": \[(.*?)\](?:,|)$(?=\n\t"|\n\t#|\Z)', body, re.M | re.S):
         for i, q in enumerate(re.finditer(r'\[(?:"(\w+)"|(\w)), "((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\]', m.group(2))):
@@ -117,6 +124,22 @@ def room(x, sr, rng):
     return np.tanh(y * 1.05).astype(np.float32) * 0.95
 
 
+def close(x, sr, rng):
+    """Anlatan kahraman: mikrofona yakın, alçak ses; dar bir vagonun belli belirsiz yankısı."""
+    x = signal.resample_poly(x, SR, sr).astype(np.float64)
+    x = signal.sosfilt(signal.butter(2, 70, "high", fs=SR, output="sos"), x)
+    x += 0.35 * signal.sosfilt(signal.butter(2, [110, 320], "band", fs=SR, output="sos"), x)
+    x /= np.abs(x).max() + 1e-9
+    env = np.sqrt(signal.lfilter([0.003], [1, -0.997], x ** 2) + 1e-6)
+    x = x * (0.2 / np.maximum(env, 0.04)) ** 0.4
+    x = np.concatenate([np.zeros(int(0.05 * SR)), x / (np.abs(x).max() + 1e-9), np.zeros(int(0.45 * SR))])
+    t = np.arange(int(0.3 * SR)) / SR
+    ir = signal.sosfilt(signal.butter(1, [300, 2600], "band", fs=SR, output="sos"), rng.normal(0, 1, len(t)) * np.exp(-t / 0.06) * (t > 0.006))
+    y = x + 0.09 * signal.fftconvolve(x, ir / np.sqrt((ir ** 2).sum()))[:len(x)]
+    y *= 0.17 / np.sqrt((x[x != 0] ** 2).mean())
+    return np.tanh(y * 1.02).astype(np.float32) * 0.95
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("model"); ap.add_argument("--lang", default="tr,en"); ap.add_argument("--only", default=""); ap.add_argument("--part", default="0/1"); ap.add_argument("--raw", default="")
@@ -136,7 +159,7 @@ def main():
         if a.raw:
             os.makedirs(a.raw, exist_ok=True); sf.write(os.path.join(a.raw, "%s_%s_%d.wav" % (l, key, i)), x, sr)
         rng = np.random.default_rng(zlib.crc32(("%s%d" % (key, i)).encode()))
-        y = radio(x, sr, q, rng) if q >= 0 else room(x, sr, rng)
+        y = radio(x, sr, q, rng) if q >= 0 else (room if q > -2 else close)(x, sr, rng)
         sf.write(os.path.join(o, "%s_%d.ogg" % (key, i)), y, SR, format="OGG", subtype="VORBIS")
         print(l, key, i, who, "%.1f sn" % (len(y) / SR), flush=True)
     print("SES TAMAM", flush=True)

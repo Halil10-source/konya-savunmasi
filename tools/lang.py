@@ -9,7 +9,7 @@ import glob, json, os, re, sys
 P = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 F = os.path.join(P, "assets/lang/en.json")
 TR = set("çğıöşüÇĞİÖŞÜâ")
-SKIP = {"radio.gd", "lang.gd", "lang_table.gd", "game_debug.gd"}       # telsiz metni iki dilli yazılır
+SKIP = {"radio.gd", "story_text.gd", "lang.gd", "lang_table.gd", "game_debug.gd"}       # telsiz metni iki dilli yazılır
 SPEC = re.compile(r"%%|%[-+0]*\d*(?:\.\d+)?[sdf]|\{[a-z]\}")
 OK = re.compile(r"^(shader_type|NAV |USTE|DEFENDERS|MORNING |SHOT|DEV %|cephe harit|harita aç|%d kare|dil kal|TÜRKÇE|ENGLISH)|^(Efekt|Muzik|Master|İ|ı|DILYOK.*)$")
 
