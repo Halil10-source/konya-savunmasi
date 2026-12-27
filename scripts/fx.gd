@@ -22,6 +22,8 @@ var hole_tex: Texture2D
 var casings: Array = []
 var MAX_CASINGS := 60
 var decal_layer: Node2D
+var roll := Vector2.ZERO      # yol savaşı: kayan yer katmanının konumu (ride.gd)
+var wind := Vector2.ZERO      # giden trende duman ve toz geriye savrulur
 var top_layer: Node2D
 var add_mat: CanvasItemMaterial
 var decal_mat: ShaderMaterial
@@ -318,7 +320,7 @@ func _particles(pos: Vector2, z: int, amount: int, life: float, tex: Texture2D, 
 	p.spread = spread
 	p.initial_velocity_min = vel.x
 	p.initial_velocity_max = vel.y
-	p.gravity = grav
+	p.gravity = grav + wind
 	p.scale_amount_min = scl.x
 	p.scale_amount_max = scl.y
 	p.color_ramp = col
@@ -598,14 +600,14 @@ func ricochet(pos: Vector2, dir: Vector2, z: int, wpos := Vector2.INF, gz := 0.0
 			_sound("ricochet", pos, -15.0, 0.12, 90)
 	var fl := _sprite(glow_tex, pos, z + 2, true, Color(1.0, 0.75, 0.45, 0.5), Vector2(0.18, 0.18))
 	_fade_free(fl, 0.06)
-	if wpos != Vector2.INF:
+	if wpos != Vector2.INF and gz <= gore.flat_max:
 		var s := Sprite2D.new()
 		s.texture = hole_tex
 		s.region_enabled = true
 		s.region_rect = Rect2(72 * (randi() % 8), 0, 72, 72)
 		s.flip_h = randf() < 0.5
 		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		s.position = iso.screen(wpos, gz)
+		s.position = iso.screen(wpos, gz) - roll
 		s.scale = Vector2(1.0, iso.se) * float(iso.px_per_m) / 200.0 * randf_range(0.8, 1.25)
 		s.material = decal_mat
 		decal_layer.add_child(s)
@@ -663,7 +665,7 @@ func decal(wpos: Vector2, z: float, size: float, grow := 0.0, col := Color(1, 1,
 		return null
 	var s := Sprite2D.new()
 	s.texture = soft_tex
-	s.position = iso.screen(wpos, z)
+	s.position = iso.screen(wpos, z) - roll
 	s.scale = Vector2(size, size * 0.62)
 	s.modulate = col
 	s.material = decal_mat

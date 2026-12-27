@@ -152,6 +152,31 @@ func travel(i: int, cb: Callable) -> void:
 		cin.open_out())
 
 
+## Yola çıkış: yolun kapağı, haritada yarı yola dek ilerleyen tren; sonra yol savaşı açılır. Yarıda kalmış yolda (leg > 0) yalnız kapak.
+func hit_road(i: int, leg: int, cb: Callable, hold: Callable) -> void:
+	_begin()
+	var a := km()
+	var list: Array = [cover(i - 1)]
+	if leg == 0:
+		list.append({"map": [a, lerpf(a, Journey.km_of(ROUTE[i]["id"]), 0.25)], "sfx": ["whistle", -12.0]})
+	else:
+		list[0].erase("lines")
+	cin.play(list, func():
+		cb.call()
+		cin.open_out(0.9, hold))
+
+
+## Yol savaşı kazanıldı: haritada kalan yol, varılan şehrin kapağı.
+func reach(i: int, cb: Callable) -> void:
+	_begin()
+	var a := km()
+	var b := Journey.km_of(ROUTE[i]["id"])
+	cin.play([{"map": [lerpf(a, b, 0.7), b], "sfx": ["whistle", -12.0]}, cover(i)], func():
+		game.sfx.music_stop()
+		cb.call()
+		cin.open_out())
+
+
 ## Tren sayfasındaki düğme: haritaya bakıp dönmek.
 func peek() -> void:
 	game.hud.journey_page(km())

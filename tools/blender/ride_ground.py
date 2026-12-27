@@ -183,13 +183,18 @@ def mat_bozkir():
     L = Land("g_bozkir"); b = L.b
     bal, road, grass, rock = L.attr("mA"); gravel, wet, oil, foam = L.attr("mB")
     n1 = L.noise(0.55, 6.0); n2 = L.noise(2.6, 6.0, 0.65, 4.0)
-    L.lay(L.tex("dirt", 30, (0.98, 0.92, 0.84), sat=0.8))
-    L.lay(L.tex("bicolour_gravel", 32, (0.92, 0.84, 0.72)), L.rng(n1, 0.45, 0.72), 0.5, 0.9)
+    n3 = L.noise(0.13, 4.0, 0.55, 23.0)
+    L.lay(L.tex("dirt", 30, (0.80, 0.73, 0.64), sat=0.85))
+    L.lay(L.tex("brown_mud_rocks_01", 26, (1.02, 0.90, 0.76), sat=0.8), L.rng(n3, 0.40, 0.62), 0.5, 0.8)
+    L.lay(L.tex("bicolour_gravel", 32, (0.74, 0.66, 0.56)), L.rng(n1, 0.45, 0.72), 0.5, 0.9)
     L.lay(L.tex("withered_grass", 34, (0.58, 0.54, 0.46), sat=0.85), L.mul(grass, 0.95), 0.6, 1.5)
     L.lay(L.tex("burned_ground_01", 40, (0.98, 0.90, 0.74), sat=0.9), L.mul(grass, L.rng(n1, 0.5, 0.65)), 0.6, 1.4)
-    L.lay(L.tex("brown_mud_03", 28, (0.86, 0.76, 0.64)), rock, 0.35, 1.2)        # sürülmüş tarla
-    L.lay(L.tex("muddy_tracks", 16, (1.05, 1.02, 0.98), sat=0.42, val=1.25), L.mul(road, 0.9), 0.3, 0.9)
-    L.lay(L.tex("gravel_road", 22, (0.82, 0.80, 0.76), sat=0.6), L.mul(road, L.rng(n1, 0.40, 0.60)), 0.35, 0.8)
+    # sürülmüş tarla: iki ayrı toprak iri lekelerle karışır (tek doku karo gibi tekrar ediyordu), karığın dibi koyu, sırtı kuru
+    mt_ = L.lay(L.tex("brown_mud_02", 13, (0.74, 0.60, 0.46), sat=0.9), rock, 0.35, 1.6)
+    F = L.tex("dirt", 19, (0.62, 0.50, 0.38), (0.37, 0.61)); q = L.mul(mt_, L.rng(b.math("ADD", n3, b.math("MULTIPLY", b.math("SUBTRACT", n2, 0.5), 0.35)), 0.44, 0.58)); L.c = b.mix(q, L.c, F["col"]); L.h = L.fmix(q, L.h, b.math("MULTIPLY", F["h"], 1.4))
+    L.tone(L.mul(mt_, oil, 0.62), (0.030, 0.021, 0.014))
+    L.lay(L.tex("muddy_tracks", 16, (1.02, 0.86, 0.68), sat=0.8, val=1.15), L.mul(road, 0.9), 0.3, 0.9)
+    L.lay(L.tex("gravel_road", 22, (0.92, 0.80, 0.64), sat=0.5), L.mul(road, L.rng(n1, 0.40, 0.60)), 0.35, 0.8)
     ballast_mat(L, bal, n1, (1.02, 0.96, 0.90))
     wetness(L, wet, n1, 0.35)
     return L.done()
@@ -271,7 +276,9 @@ def land(biome):
         g = g * (1 - m["rock"] * 0.8)
     elif biome == "bozkir":
         far = _smooth(-y + wide * 1.5, 7.6, 8.4)
-        z += far * (0.06 * np.sin((y + wide * 0.3) * 2 * PI / 0.62) + (pn(x, y, 200, 3, 15) - 0.5) * 0.06); m["rock"] = far * 0.95
+        fu = np.sin((y + wide * 0.5 + warp * 0.10) * 2 * PI / 0.74); lump = pn(x, y, 170, 4, 15) - 0.5
+        z += far * (0.085 * fu * (0.7 + 0.6 * pn(x, y, 30, 3, 19)) + lump * 0.16); m["rock"] = far * 0.95
+        m["oil"] = far * np.clip(0.5 - 0.6 * fu + lump * 0.9, 0, 1)
         z += np.exp(-((y + 7.4 + wide) / 0.9) ** 2) * 0.22
         g = np.clip(g + 0.35, 0, 1) * (1 - far * 0.9)
     else:
@@ -485,6 +492,7 @@ def build(biome):
         scatter(H, "grass_medium_01", 9000, lambda x, y: gr(x, y) * 0.7, (1.2, 2.4), 41, (-9.0, 13.6), 0.1, 0.0, True)
         scatter(H, "grass_medium_02", 5200, lambda x, y: gr(x, y) * 0.7, (1.0, 2.1), 42, (-9.0, 13.6), 0.1, 0.0, True)
         scatter(H, "shrub_02", 80, lambda x, y: gr(x, y) * 0.5, (0.3, 0.6), 43, (-9.0, 13.4), 0.1, 0.02)
+        scatter(H, "grass_medium_01", 2600, lambda x, y: H.m("rock", x, y) * (1 - H.m("oil", x, y)) * 0.5, (0.7, 1.4), 47, (-16.0, -7.6), 0.1, 0.0, True)      # anız
         scatter(H, "namaqualand_stones_01", 60, lambda x, y: free(x, y) * 0.6, (0.5, 1.0), 35, (-8.0, 13.4), 0.1, 0.02, True)
         scatter(H, "rock_07", 160, lambda x, y: free(x, y) * 0.5, (0.4, 1.4), 32, (-9.0, 13.4), 0.5, 0.03)
         litter(M, H, 52, ("old_tyre", "rusted_wheel_rim_02", "wooden_crate_02", "metal_jerrycan"), 7)

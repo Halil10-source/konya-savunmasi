@@ -517,13 +517,17 @@ func _build_night() -> void:
 func _update_boss(f) -> void:
 	var b = null
 	for z in f.zombies:
-		if z.kind == "boss" and z.alive() and (b == null or z.pos.x < b.pos.x):
+		if (z.kind == "boss" or z.kind == "dresin") and z.alive() and (b == null or z.pos.x < b.pos.x):
 			b = z
 	boss_box.visible = b != null
 	if b == null:
 		return
-	lbl_boss.text = game.data.BOSSES.get(b.boss, game.data.BOSSES["boss"])["name"]
 	boss_bar.value = clampf(b.hp / b.max_hp, 0.0, 1.0)
+	if b.veh:
+		lbl_boss.text = "ZIRHLI DRESİN"
+		boss_arm.visible = false
+		return
+	lbl_boss.text = game.data.BOSSES.get(b.boss, game.data.BOSSES["boss"])["name"]
 	if b.boss in game.data.NEW_BOSS:
 		var g: float = f.giants.gauge(b)
 		boss_arm.visible = g >= 0.0
@@ -625,6 +629,21 @@ func show_night(sum: int) -> void:
 	if not game.front.goal.is_empty():
 		sub += "\nGÖREV: %s  (+%d hurda)" % [game.front.goal["text"], game.front.goal["scrap"]]
 	_banner(title, sub, 4.5 if news.size() > 0 or wtxt != "" or not sp.is_empty() else 2.2)
+
+
+## Yol savaşının bir ayağı başlıyor.
+func show_leg() -> void:
+	var r = game.front.ride
+	_hide_all()
+	top.visible = true
+	chip_parts.visible = false
+	chip_crew.visible = false
+	btn_sound.visible = true
+	night_box.visible = true
+	set_top("YOL %d/%d" % [r.k + 1, r.legs().size()])
+	set_skill_mode("")
+	var g: Dictionary = game.front.goal
+	_banner(String(r.leg()["name"]), String(r.leg()["sub"]) + "\nGÖREV: %s  (+%d hurda)" % [g["text"], g["scrap"]], 3.4)
 
 
 func data_types_from() -> Dictionary:
@@ -1737,13 +1756,17 @@ func show_gameover(n: int, kept := 0) -> void:
 	var v := _screen_box(0.78)
 	v.add_child(_center(_label(game.data.C["fall"], 50, RED, "head")))
 	v.add_child(_hazard(8))
-	v.add_child(_center(_label("Kahraman %d. gecede hattı tutamadı." % n, 20, PAPER)))
+	var road: bool = game.front.ride.on
+	if road:
+		v.add_child(_center(_label("Tren yolda durduruldu." if game.front.bar.total_frac() <= 0.0 else "Kahraman yolda düştü.", 20, PAPER)))
+	else:
+		v.add_child(_center(_label("Kahraman %d. gecede hattı tutamadı." % n, 20, PAPER)))
 	if kept > 0:
-		v.add_child(_center(_label("Toplanan hurdanın yarısı kurtarıldı: +%d. Siperi güçlendirip yeniden dene." % kept, 18, AMBER, "bold")))
+		v.add_child(_center(_label(("Toplanan hurdanın yarısı kurtarıldı: +%d. Vagonu onarıp yeniden dene." if road else "Toplanan hurdanın yarısı kurtarıldı: +%d. Siperi güçlendirip yeniden dene.") % kept, 18, AMBER, "bold")))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 16)
-	var r := _button("GÜNDÜZE DÖN, TEKRAR DENE", 20, "primary", "sun")
+	var r := _button("YOLA DEVAM ET" if road else "GÜNDÜZE DÖN, TEKRAR DENE", 20, "primary", "train" if road else "sun")
 	r.custom_minimum_size = Vector2(340, 66)
 	r.pressed.connect(func(): game.continue_game())
 	h.add_child(r)

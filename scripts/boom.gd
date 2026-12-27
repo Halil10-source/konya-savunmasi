@@ -159,6 +159,8 @@ func blast(wpos: Vector2, z: float, size: float, heavy: bool, fuel := false) -> 
 
 
 func burn_mark(wpos: Vector2, z: float, size: float, ember := true) -> void:
+	if z > fx.gore.flat_max:
+		return
 	if scorch.is_empty():
 		fx.decal(wpos, z, 1.0 * size, 0.0, Color(0, 0, 0, 0.8))
 		return
@@ -169,7 +171,7 @@ func burn_mark(wpos: Vector2, z: float, size: float, ember := true) -> void:
 	s.scale = Vector2(k * (1.0 if randf() < 0.5 else -1.0), k * 0.6)
 	if not ember:
 		return
-	var e: Sprite2D = fx._sprite(fx.glow_tex, s.position, -4086, true, Color(1.0, 0.33, 0.08, 0.55), Vector2(1.1, 0.6) * size)
+	var e: Sprite2D = fx._sprite(fx.glow_tex, s.position + fx.roll, -4086, true, Color(1.0, 0.33, 0.08, 0.55), Vector2(1.1, 0.6) * size)
 	fx._fade_free(e, 2.4)
 
 

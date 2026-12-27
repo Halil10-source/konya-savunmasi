@@ -169,8 +169,14 @@ func _cell(n: String) -> int:
 
 
 # ------------------------------------------------------------------ yerdeki lekeler
+var roll := Vector2.ZERO      # yol savaşında yer kayar: izler kayan katmanın kendi yerine konur (ride.gd)
+var flat_max := INF           # bundan yüksek döşemede leke kalmaz (giden vagon)
+
+
 ## size: px (40 = 1 m); grow: yayılma süresi (0: anında); delay: şu kadar sonra belirir
 func stain(kind: String, p: Vector2, z: float, size: float, ang := INF, grow := 0.0, a := 1.0, delay := 0.0, aspect := 1.0, tint := Color(1, 1, 1), life := 150.0) -> void:
+	if z > flat_max:
+		return
 	stain_scr(kind, iso.screen(p, z), size, ang, grow, a, delay, aspect, tint, life)
 
 
@@ -180,7 +186,7 @@ func stain_scr(kind: String, s: Vector2, size: float, ang := INF, grow := 0.0, a
 	dec_i[rn] = (dec_i[rn] + 1) % RING[rn]
 	if ang == INF:
 		ang = randf() * TAU
-	dec_mm.set_instance_transform_2d(i, Transform2D(Vector2(size, ang), Vector2(now + delay, maxf(grow, 0.12)), s))
+	dec_mm.set_instance_transform_2d(i, Transform2D(Vector2(size, ang), Vector2(now + delay, maxf(grow, 0.12)), s - roll))
 	dec_mm.set_instance_color(i, Color(tint.r, tint.g, tint.b, a))
 	var rub := kind == "drag" or kind == "crawl"
 	dec_mm.set_instance_custom_data(i, Color(_cell(kind), aspect * (-1.0 if rub and randf() < 0.5 else 1.0), 1.0 if rub else (2.0 if kind == "pool" else (0.25 if kind != "cast" else 0.0)), life))

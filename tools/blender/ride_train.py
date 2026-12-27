@@ -231,14 +231,15 @@ def masts(M):
     for s in (-1, 1):
         g.beam((xm, ym + s * 0.2, DECK + 2.15), (xm + 0.06, ym + s * 0.22, DECK + 2.34), 0.02, 0.03, up=(1, 0, 0))
     g.use(M["lens_on"]).lathe(c + d * 0.14, d, [(0, 0.2), (0.015, 0.12), (0.022, 0.001)], 24, close=False)
-    LAMPS.append((c.x + d.x * 0.2, c.y + d.y * 0.2, c.z + d.z * 0.2, (1.0, 0.92, 0.78), 26000, "spot", (12.0, 1.4, 0.0), 40))
+    LAMPS.append((c.x + d.x * 0.2, c.y + d.y * 0.2, c.z + d.z * 0.2, (1.0, 0.92, 0.78), 24000, "spot", (12.0, 0.7, 0.0), 50))
     # ikinci ışıldak: yakın yan, yola doğru geniş
     xm2, ym2 = X1 - 0.10, W2 - 0.02
     g.use(M["rust_dk"]).cyl((xm2, ym2, DECK + 0.9), (xm2, ym2, DECK + 1.5), 0.024, n=10)
     d2 = Vector((0.92, 0.5, -0.34)).normalized(); c2 = Vector((xm2 + 0.08, ym2 + 0.06, DECK + 1.58))
     g.use(M["armor3"]).lathe(c2 - d2 * 0.12, d2, [(0, 0.001), (0.01, 0.06), (0.05, 0.11), (0.19, 0.14), (0.20, 0.15), (0.22, 0.15), (0.22, 0.135)], 26, close=False)
     g.use(M["lens_on"]).lathe(c2 + d2 * 0.09, d2, [(0, 0.13), (0.012, 0.07), (0.016, 0.001)], 20, close=False)
-    LAMPS.append((c2.x + d2.x * 0.16, c2.y + d2.y * 0.16, c2.z + d2.z * 0.16, (1.0, 0.86, 0.66), 7000, "spot", (7.0, 6.2, 0.0), 62))
+    LAMPS.append((c2.x + d2.x * 0.16, c2.y + d2.y * 0.16, c2.z + d2.z * 0.16, (1.0, 0.86, 0.66), 5200, "spot", (7.0, 5.0, 0.0), 78))
+    LAMPS.append((X1 + 1.6, -0.6, DECK + 2.6, (1.0, 0.80, 0.56), 420, "fill"))      # ışıldakların saca vurup dağılan payı: kuyruğa asılanlar seçilsin
     for s in (-1, 1):       # kuyruk feneri
         p = Vector((X1 + 0.10, s * 1.18, DECK + 0.98))
         g.use(M["rust_dk"]).box(p.x - 0.03, p.y, p.z, 0.10, 0.13, 0.17); g.cyl((p.x, p.y, p.z + 0.09), (p.x, p.y, p.z + 0.14), 0.03, n=10)
@@ -253,8 +254,8 @@ def masts(M):
     g = Geo("bulbs", M["bulb"])
     for i in (4, 10, 16, 21):
         p = pts[i]; g.use(M["rust_dk"]).cyl((p.x, p.y, p.z), (p.x, p.y, p.z - 0.06), 0.018, n=8); g.use(M["lens_on"]).ball((p.x, p.y, p.z - 0.09), 0.032, 10, 7)
-        if i in (4, 16):
-            LAMPS.append((p.x, p.y + 0.10, p.z - 0.14, (1.0, 0.62, 0.30), 60, "point"))
+        if i in (4, 10, 16):
+            LAMPS.append((p.x, p.y + 0.22, p.z - 0.14, (1.0, 0.66, 0.36), 105, "point"))
     g.flush()
 
 
@@ -305,5 +306,5 @@ def layout():
         "posts": [[-1.02, 0.62, DECK], [-1.02, -0.62, DECK], [-2.95, 0.72, DECK], [-2.95, -0.72, DECK], [-4.25, 0.72, DECK], [-4.25, -0.74, DECK], [-5.45, 0.38, DECK], [-5.6, -0.2, DECK]],
         "perch": [BX + BL / 2 - 0.62, 0.55, zr],
         "nests": [{"kind": "mg", "p": [BX + BL / 2 - 0.75, -0.42, zr]}, {"kind": "mg", "p": [-7.25, 0.55, PZ]}, {"kind": "agl", "p": [-7.25, -0.6, PZ]}],
-        "lamps": [[l[0], l[1], l[2], l[5], list(l[3])] for l in LAMPS],
+        "lamps": [[l[0], l[1], l[2], l[5], list(l[3])] for l in LAMPS if l[5] != "fill"],
     }

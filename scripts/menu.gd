@@ -98,10 +98,14 @@ func pause_page() -> void:
 		_endless_pause()
 		return
 	var night: bool = game.mode == "night"
-	body.add_child(hud._center(hud._label("Gece %d · %s" % [game.day_n(), game.data.DIFFS[game.difficulty()]["name"]] if night else "Gün %d · %s" % [game.day_n(), game.data.DIFFS[game.difficulty()]["name"]], 17, hud.DIM, "bold")))
+	body.add_child(hud._center(hud._label("Yol %d/%d · %s" % [game.front.ride.k + 1, game.front.ride.legs(), game.data.DIFFS[game.difficulty()]["name"]] if night and game.front.ride.on else "Gece %d · %s" % [game.day_n(), game.data.DIFFS[game.difficulty()]["name"]] if night else "Gün %d · %s" % [game.day_n(), game.data.DIFFS[game.difficulty()]["name"]], 17, hud.DIM, "bold")))
 	_wide("DEVAM ET", "primary", "check", close)
 	_wide("AYARLAR", "normal", "gear", func(): push(settings_page))
-	if night:
+	if night and game.front.ride.on:
+		_wide("BAŞTAN DENE", "normal", "train", func(): push(confirm_page.bind("BAŞTAN DENE", "Yolun bu bölümü baştan başlar.", "BAŞTAN BAŞLA", func():
+			close()
+			game.leave_night())))
+	elif night:
 		_wide("GECEYİ BIRAK", "normal", "sun", func(): push(confirm_page.bind("GECEYİ BIRAK", "Bu gecenin ilerlemesi silinir, akşamüstüne dönersin.", "GÜNDÜZE DÖN", func():
 			close()
 			game.leave_night())))

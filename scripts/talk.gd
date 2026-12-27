@@ -27,6 +27,8 @@ const L := {
 	"alt": [2, 14.0, 0.8, ["Sağdan geliyorlar, rıhtım tarafı!", "Rıhtımdan kopup geliyorlar!", "Sağ kanat, sağ kanat!"]],
 	"orta": [2, 14.0, 0.8, ["Raydan geliyorlar, tam karşıdan!", "Ortadan yükleniyorlar!", "Cadde doldu! Ortaya ateş!"]],
 	"suru": [3, 10.0, 1.0, ["Sürü geliyor! Yerlerinize!", "Hepsi birden geliyor!", "k:Bu kadarını hiç görmedim!", "s:Gelsinler! Ateş serbest!"]],
+	"yagmaci": [3, 30.0, 1.0, ["Yağmacılar! Motosikletliler geliyor!", "Bunlar ölü değil, ateş ediyorlar!", "k:İnsan bunlar! Bize ateş ediyorlar!"]],
+	"dresin": [3, 30.0, 1.0, ["Raydan bir şey geliyor! Zırhlı!", "Dresinle geliyorlar, kafanızı eğin!"]],
 	"runner": [2, 40.0, 0.9, ["Koşanlar var!", "Koşuyorlar! Hızlı olanlara dikkat!"]],
 	"crawler": [2, 40.0, 0.8, ["Yerde sürünen var, alçağa ateş!", "Aşağıya bakın, sürünüyorlar!"]],
 	"soldier": [2, 40.0, 0.9, ["Zırhlı var! Kafasına sık!", "Yelekli geliyor, gövdeye boşuna atma!"]],
@@ -155,6 +157,8 @@ func begin() -> void:
 
 ## Gecenin açılış konuşması; her şehrin kendi konuşmaları vardır (city.gd "radio").
 func _opening(g) -> String:
+	if f.ride.on:
+		return ""
 	var last: bool = g.state.get("final", false)
 	var r: Dictionary = g.data.C.get("radio", {})
 	if r.is_empty():
@@ -242,6 +246,8 @@ func _look() -> void:
 					later(rng.randf_range(0.3, 1.0), func(): shout(k))
 		n["ust" if z.pos.y < -90.0 else ("alt" if z.pos.y > 90.0 else "orta")] += 1
 	var w: float = f.bar.total_frac()
+	if f.ride.on:      # vagonun hali: siperin sözleri burada geçmez
+		w = 1.0
 	if wall >= 0.5 and w < 0.5:
 		shout("yari")
 	if wall >= 0.22 and w < 0.22:

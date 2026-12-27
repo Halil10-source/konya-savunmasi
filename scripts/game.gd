@@ -16,6 +16,7 @@ const Store = preload("res://scripts/store.gd")
 const Career = preload("res://scripts/career.gd")
 const Endless = preload("res://scripts/endless.gd")
 const Story = preload("res://scripts/story.gd")
+const Ride = preload("res://scripts/ride.gd")
 const SAVE := "user://sontren.json"
 const MEN := ["survivor1", "survivor2", "survivor3", "civilian"]
 
@@ -257,6 +258,10 @@ func sheet_name(body: String, weapon: String) -> String:
 func use_city(st: Dictionary) -> void:
 	Data.set_city(city_of(st), int(st.get("base_night", 1)))
 	_use_back()
+	if front and front.ride.on:      # yoldan dönüldü: şehrin haritası baştan yüklenir
+		front.ride.leave()
+		front.ride.drop_tex()
+		Maps.dir = ""
 	if Maps.dir == Data.C["front"] and not front_layout.is_empty():
 		return
 	_drop_maps()
@@ -268,6 +273,23 @@ func use_city(st: Dictionary) -> void:
 	front_stage_loaded = -1
 	if front:
 		front.relayout()
+
+
+## Yol savaşının sahnesi: şehrin haritası bellekten çıkar, giden tren gelir. leg: kaçıncı ayak.
+func use_ride(id: String, leg: int) -> void:
+	if not front.ride.on:
+		_drop_maps()
+		front_layout = front.ride.layout(id)
+		iso_front.load_dict(front_layout["iso"])
+		front_stage_loaded = -1
+		front.map_spr.texture = null
+		for k in ["day", "night", "depth", "ground", "light"]:
+			tex.erase("front_" + k)
+	front.ride.enter(leg)
+	front.relayout()
+	front_fx = front.ride.lamp_fx()
+	front.rebuild_fx()
+	front.apply_globals()
 
 
 ## Gündüz üssü: şehrinki hazırsa onun yerleşimi, yoksa Haydarpaşa'nınki. Üs sahnesi yeni yerleşimle baştan kurulur.
@@ -402,9 +424,12 @@ func _frame() -> void:
 	var z := maxf(vs.x / (r.size.x * 0.97), vs.y / (r.size.y * 0.97))
 	if front.visible and mode != "title":
 		# oyun alanına bir tık yakın, sabit kamera (kaymaz, dönmez): boş blok kenarı kırpılır
-		z = minf(vs.x / FRONT_VIEW.size.x, vs.y / FRONT_VIEW.size.y)
+		var v: Rect2 = front.ride.VIEW if front.ride.on else FRONT_VIEW
+		z = minf(vs.x / v.size.x, vs.y / v.size.y)
+		if front.ride.on:      # akan arazi ekranı boşluksuz doldurur; vagonun kuyruğu ve yol hep görünür
+			z = maxf(vs.x / v.size.x, vs.y / v.size.y)
 		cam.zoom = Vector2(z, z)
-		cam.position = FRONT_VIEW.get_center()
+		cam.position = v.get_center()
 		return
 	cam.zoom = Vector2(z, z)
 	cam.position = r.get_center()
@@ -1056,6 +1081,9 @@ func _on_night_end(won: bool) -> void:
 	if endless.on():
 		endless.wave_end(won)
 		return
+	if front.ride.on:
+		_leg_end(won)
+		return
 	if not won:
 		career.check()
 		career.save()
@@ -1194,10 +1222,68 @@ func travel() -> void:
 		mode = "win"
 		hud.show_road()
 		return
-	story.travel(to, func():
-		arrive(to)
-		_enter_day()
-		hud.toast(data.C["hello"], Color(1, 0.85, 0.6), 5.0))
+	var rd: String = Story.ROUTE[to - 1]["id"]
+	if not Ride.ready(rd):      # bu yolun savaşı henüz yok: yalnız haritada gidilir
+		story.travel(to, _arrived.bind(to))
+		return
+	var leg := int(state.get("leg", 0))
+	story.hit_road(to, leg, func(): _begin_leg(rd, leg), front.settle)
+
+
+func _arrived(to: int) -> void:
+	arrive(to)
+	_enter_day()
+	hud.toast(data.C["hello"], Color(1, 0.85, 0.6), 5.0)
+
+
+## Yolun bir ayağı başlar (perde kapalıyken).
+func _begin_leg(rd: String, leg: int) -> void:
+	mode = "night"
+	back.active = false
+	back.visible = false
+	front.visible = true
+	front.set_process(true)
+	use_ride(rd, leg)
+	back.drop_tex()
+	_fit()
+	front.start_night(int(state["night"]))
+	hud.show_leg()
+	sfx.ambience(true, -12.0, "night")
+	sfx.music_start()
+
+
+## Ayak bitti: tünelde yaralar sarılır, vagon onarılır, sıradaki ayağa geçilir. Son ayaktan sonra şehre varılır.
+func _leg_end(won: bool) -> void:
+	var rd: String = front.ride.id
+	if not won:
+		mode = "over"
+		var kept: int = int(front.stats["scrap"]) / 2
+		var d := _read_save()
+		if not d.is_empty():
+			d["scrap"] = int(d.get("scrap", 0)) + kept
+			d["mercy"] = int(d.get("mercy", 0)) + 1
+			d["wagon"] = maxf(0.75, float(d.get("wagon", 1.0)))
+			_write_save(d)
+		hud.show_gameover(0, kept)
+		return
+	state.erase("mercy")
+	state["scrap"] += int(front.stats["scrap"])
+	state["kills"] = int(state.get("kills", 0)) + int(front.stats["kills"])
+	var leg: int = front.ride.k + 1
+	if leg < front.ride.legs().size():
+		state["leg"] = leg
+		state["wagon"] = front.ride.rest_frac()
+		save()
+		sfx.play("whistle", -10.0)
+		hud.wait_lbl.text = "TÜNEL"
+		hud.fade_through(Color(0, 0, 0), func(): _begin_leg(rd, leg), 1.8, front.settle)
+		return
+	state.erase("leg")
+	state.erase("wagon")
+	var to: int = story.next_stand()
+	hud.fade_through(Color(0, 0, 0), func():
+		_leave_front()
+		story.reach(to, _arrived.bind(to)), 1.8)
 
 
 ## Yeni şehre varış: kaleye ait ne varsa geride kaldı, siper sıfırdan kurulur. Ekip, silahlar ve beceriler trenle geldi;
@@ -1343,6 +1429,13 @@ func _process(delta: float) -> void:
 	if not auto:
 		return
 	test_t += delta
+	if mode == "night" and front.running and OS.get_environment("ST_PEACE") != "":      # denemede kimse ateş etmez
+		for w in front.defenders:
+			w.cd = 5.0
+			w.reload_t = 5.0
+			w.hp = w.max_hp
+		for tu in front.turrets:
+			tu["cd"] = 5.0
 	if mode == "night" and front.running and front.hero and OS.get_environment("ST_NOAIM") == "":
 		var best = null
 		var bd := INF
@@ -1555,7 +1648,13 @@ func _process(delta: float) -> void:
 			"fs2": _shot("13_fx_b")
 			"fs3": _shot("14_fx_c")
 			"fs4": _shot("15_fx_d")
-			"night": start_night()
+			"night":
+				if OS.get_environment("ST_RIDE") != "":      # yol savaşı: ST_RIDE=ayak (0..2)
+					state["road"] = true
+					var lg := int(OS.get_environment("ST_RIDE"))
+					hud.fade_through(Color(0, 0, 0), func(): _begin_leg("yol1", lg), 1.0, front.settle)
+				else:
+					start_night()
 			"n1": _shot("04_night_a")
 			"n2": _shot("05_night_b")
 			"n3": _shot("06_night_c")

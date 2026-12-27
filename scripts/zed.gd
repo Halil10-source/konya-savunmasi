@@ -245,7 +245,7 @@ func act_tick(z, dt: float) -> bool:
 			var pr: float = clampf(z.act_t / z.air_n, 0.0, 1.0)
 			v.pose(z.air_clip, pr * 5.0, z.air_deg, 0.07)
 			v.param("air", maxf(0.0, z.z - gz))
-			if z.act_t > 0.08 and z.act_t - dt <= 0.08 or rng.randf() < dt * 14.0:
+			if not z.leap and (z.act_t > 0.08 and z.act_t - dt <= 0.08 or rng.randf() < dt * 14.0):
 				for j in 2:
 					g.drop("drop", z.pos, gz, z.z - gz + 24.0, z.vel * rng.randf_range(0.25, 0.5), z.vz * 0.3, rng.randf_range(1.8, 4.6), 1.0, rng.randf_range(7, 14) if j == 0 else 0.0)
 			if z.z <= gz and z.vz < 0.0:
@@ -256,6 +256,9 @@ func act_tick(z, dt: float) -> bool:
 				v.param("air", 0.0)
 				thud(v, 0.9)
 				f._snd("thump", z.pos, z.z, -14.0, 0.2, 60)
+				if z.leap:      # kendi atladı: yarası yok, kan bırakmaz
+					z.leap = false
+					return true
 				g.stain("splat", z.pos, z.z, rng.randf_range(26, 40), INF, 0.12, 0.95)
 				if z.vel.length() > 60.0:
 					g.stain("drag", z.pos + z.vel.normalized() * 16.0, z.z, clampf(z.vel.length() * 0.55, 44.0, 96.0), g.ang_of(z.vel) + rng.randf_range(-0.07, 0.07), 0.3, 1.0, 0.05, rng.randf_range(0.42, 0.56))
@@ -305,6 +308,9 @@ func _tab(ts: Array, t: float) -> float:
 
 
 func _slide(z, d: Vector2) -> void:
+	if f.ride.on:
+		f.ride.slide(z, d)
+		return
 	var from: Vector2 = z.pos
 	var x0: float = from.x
 	z.pos += d
@@ -343,6 +349,7 @@ func throw_z(z, dirw: Vector2, sp: float, up: float) -> void:
 	z.vz = up
 	z.z += 1.0
 	z.air_n = 2.0 * up / G
+	z.leap = false
 	z.lie_t = rng.randf_range(0.9, 1.7)
 	z.dusted = false
 	# yalnız sola bakan kareler var: sağa savrulan sırtüstü, sola savrulan yüzükoyun uçar
@@ -410,7 +417,7 @@ func cut_leg(z, dirw: Vector2, sp := 130.0, up := 130.0) -> bool:
 
 
 func cut_head(z, dirw: Vector2, whole: bool) -> void:
-	if z.cut2.x < 1.5:
+	if z.veh or z.cut2.x < 1.5:
 		return
 	z.cut2.x = 0.06 if whole else rng.randf_range(0.42, 0.62)
 	_push_cut(z)
@@ -535,6 +542,8 @@ func dead_tick(z, dt: float) -> void:
 
 ## Yere yatan cesedin altına göl.
 func _corpse(z) -> void:
+	if z.z > g.flat_max:
+		return
 	var p = z.view.point("chest")
 	if p == null:
 		p = z.view.position

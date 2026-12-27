@@ -88,6 +88,15 @@ func setup(front) -> void:
 
 # ------------------------------------------------------------------ gece kurulurken
 ## Gecenin olayını seçer ve zombi planını ona göre değiştirir (sayfalar yüklenmeden önce çağrılır).
+## Yol savaşı: şehrin özel gecesi ve sokaktan koşanı yoktur.
+func off() -> void:
+	kind = ""
+	kinds.clear()
+	runners.clear()
+	inside = 0
+	perch_in = false
+
+
 func plan(n: int, p: Array) -> Array:
 	kind = f.data.special_of(n) if not f.game.state.get("final", false) else ""
 	if OS.get_environment("ST_SPECIAL") != "":

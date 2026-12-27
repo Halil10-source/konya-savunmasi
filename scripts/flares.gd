@@ -28,7 +28,7 @@ func clear() -> void:
 
 func begin() -> void:
 	clear()
-	left = 2 if f.night_n < 4 else 3
+	left = 0 if f.ride.on else (2 if f.night_n < 4 else 3)
 	next = rng.randf_range(6.0, 9.0)
 	wait = 0.0
 

@@ -62,6 +62,7 @@ var act := ""            # "", stumble, air, land, die, still
 var act_t := 0.0
 var vz := 0.0            # havadayken düşey hız
 var air_n := 1.0         # uçuş süresi
+var leap := false        # kendi atladı (yol savaşı): havada kan saçmaz
 var air_clip := "blast_b"
 var air_deg := 180.0
 var lie_t := 1.0
@@ -85,6 +86,7 @@ var die_ts: Array = []
 var die_deg := 180.0
 var shredded := false    # patlamada parçalandı: gövdesi yok
 var gone := false
+var veh := false         # yağmacı aracı (raiders.gd): hareketi, hasarı, ölümü ayrı işler
 var hid := false         # sisin içinde: görünmez, vurulmaz, yürümez (special.gd)
 
 

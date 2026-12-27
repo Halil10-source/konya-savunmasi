@@ -21,6 +21,7 @@ const Flares = preload("res://scripts/flares.gd")
 const Zed = preload("res://scripts/zed.gd")
 const Special = preload("res://scripts/special.gd")
 const Giants = preload("res://scripts/giants.gd")
+const Ride = preload("res://scripts/ride.gd")
 const ACTOR_SHADER = preload("res://shaders/actor.gdshader")
 const MAP_SHADER = preload("res://shaders/map_bg.gdshader")
 
@@ -35,6 +36,7 @@ var crew                 # savunmacıların siper davranışı
 var zed                  # zombi gövdesi: yürüyüş, sarsılma, kopma, ölüm
 var special                  # özel geceler (special.gd)
 var giants                   # kazancı, çengelci, anonsçu (giants.gd)
+var ride = Ride.new()        # yol savaşı: giden trenin arkası (ride.gd)
 var hum                  # insan/zombi sayfaları deposu
 var night_sheets := {}   # tür -> bu gece görünen sayfalar
 var boss_i := 0          # bu gece kaçıncı dev
@@ -183,7 +185,7 @@ func setup(p_game) -> void:
 	zed = Zed.new()
 	zed.setup(self)
 	fx.scar_ok = func(p: Vector2) -> bool:
-		if holding or p.x < g_bx + m(1.6) or p.x > g_quay - m(1.0) or p.y < g_by0 + m(1.0) or p.y > g_by1 - m(1.0):
+		if holding or ride.on or p.x < g_bx + m(1.6) or p.x > g_quay - m(1.0) or p.y < g_by0 + m(1.0) or p.y > g_by1 - m(1.0):
 			return false
 		for o in g_obs:
 			if Vector2(o.x, o.y).distance_to(p) < o.z + m(0.4):
@@ -193,6 +195,7 @@ func setup(p_game) -> void:
 	special.setup(self)
 	giants = Giants.new()
 	giants.setup(self)
+	ride.setup(self)
 	bar = Barricade.new()
 	actor_layer.add_child(bar)
 	var blk: Array = L["block"]
@@ -228,7 +231,7 @@ func relayout() -> void:
 	L = game.front_layout
 	_cache_layout()
 	map_spr.scale = Vector2.ONE / iso.img_scale
-	beams.setup(iso, data.C["beams"])
+	beams.setup(iso, [] if ride.on else data.C["beams"])
 
 
 ## Haritadaki sürekli ışıklar ve ateşler (gar onarıldıkça sayısı ve yeri değişir).
@@ -247,6 +250,8 @@ func rebuild_fx() -> void:
 			amb_fires.append(fx.fire(sp, iso.sort_z(p, 0) + 20, s, null, {"as": f.get("as", "drum"), "at": Vector3(p.x, p.y, f["p"][2]), "cut": f.get("cut", 0.0)}))
 		else:
 			var g: Sprite2D = fx.lamp_glow(sp, f.get("cold", false))
+			if f.get("red", false):
+				g.modulate = Color(1.0, 0.16, 0.08, 0.5)
 			match kind:
 				"bulb":
 					g.scale = Vector2(0.2, 0.2) * s
@@ -257,11 +262,9 @@ func rebuild_fx() -> void:
 
 
 func apply_globals() -> void:
-	RenderingServer.global_shader_parameter_set("map_depth", game.tex["front_depth"])
-	RenderingServer.global_shader_parameter_set("map_ground", game.tex["front_ground"])
-	RenderingServer.global_shader_parameter_set("map_day", game.tex["front_day"])
-	RenderingServer.global_shader_parameter_set("map_night", game.tex["front_night"])
-	RenderingServer.global_shader_parameter_set("map_lit", game.tex["front_light"])
+	for k in ["depth", "ground", "day", "night"]:
+		RenderingServer.global_shader_parameter_set("map_" + k, game.tex[("ride_" if ride.on else "front_") + k])
+	RenderingServer.global_shader_parameter_set("map_lit", game.tex["ride_light" if ride.on else "front_light"])
 	RenderingServer.global_shader_parameter_set("map_rect", Vector4(iso.sx0, iso.sy0, iso.width, iso.height))
 	RenderingServer.global_shader_parameter_set("iso_params", Vector4(iso.ce, iso.se, iso.dmin, iso.dmax - iso.dmin))
 
@@ -341,6 +344,8 @@ func _cache_layout() -> void:
 
 ## Kapıdan siperlere giden yolun dönemeci: teras boyunca iç yol.
 func aisle(y: float) -> Vector2:
+	if ride.on:
+		return Vector2(hero.post.x - m(0.9), 0.0)
 	var a: Array = data.C.get("aisle", [])
 	return Vector2(hero.post.x - m(0.9), signf(y) * m(0.9)) if a.is_empty() else Vector2(a[0], a[1])
 
@@ -351,6 +356,8 @@ func on_wagon(p: Vector2) -> bool:
 
 
 func height_at(p: Vector2) -> float:
+	if ride.on:
+		return ride.height(p)
 	for i in g_decks.size():
 		if g_decks[i].has_point(p):
 			return g_dz[i]
@@ -485,7 +492,8 @@ func _crew_sheets() -> Array:
 func _prepare_sheets(crew_names: Array) -> void:
 	var kinds := {}
 	for e in plan:
-		kinds[e[0]] = true
+		if not Ride.Raiders.KINDS.has(e[0]):
+			kinds[e[0]] = true
 	for k in special.kinds:
 		kinds[k] = true
 	var names: Array = crew_names.duplicate()
@@ -586,9 +594,12 @@ func sweep() -> void:
 		if z.burn_fx and is_instance_valid(z.burn_fx):
 			z.burn_fx.queue_free()
 			z.burn_fx = null
+		if z.veh:
+			ride.raid.wipe(z)
 		if z.view:
 			z.view.queue_free()
 	zombies.clear()
+	ride.raid.clear()
 	for d in defenders:
 		if d.view:
 			d.view.queue_free()
@@ -631,7 +642,7 @@ func sweep() -> void:
 func start_night(n: int) -> void:
 	night_n = n
 	var last: bool = game.state.get("final", false)
-	hard_n = game.endless.hard(n) if game.endless.on() else data.hard(n, last)
+	hard_n = int(ride.leg()["hard"]) if ride.on else (game.endless.hard(n) if game.endless.on() else data.hard(n, last))
 	_cache_layout()
 	apply_globals()
 	t = 0.0
@@ -639,7 +650,7 @@ func start_night(n: int) -> void:
 	ending = false
 	gameover_t = -1.0
 	stats = {"kills": 0, "scrap": 0, "shots": 0, "hits": 0, "lost": 0, "parts": 0, "head": 0, "boom": 0, "burn": 0, "hero": 0, "wall": 100, "combo": 0, "points": 0, "multi": 0, "giants": []}
-	goal = data.goal_of(event_n(), game.lv)
+	goal = {"key": "wall", "n": 45, "text": "Vagonu %%%d üstünde tut" % 45, "scrap": 60, "parts": 0} if ride.on else data.goal_of(event_n(), game.lv)
 	goal_done = false
 	combo = 0
 	best_combo = 0
@@ -656,8 +667,12 @@ func start_night(n: int) -> void:
 		var tl: float = plan[-1][1]
 		for i in data.final_boss().size():
 			plan.append(["boss", tl + 2.0 + 9.0 * i])
-	plan = special.plan(n, plan)
-	set_weather(wk if wk != "" else special.weather(data.weather_of(n + int(game.state.get("sky", 0)) if n > 1 else 1, last)))
+	if ride.on:
+		special.off()
+		plan = ride.plan()
+	else:
+		plan = special.plan(n, plan)
+	set_weather(ride.leg()["wx"] if ride.on else wk if wk != "" else special.weather(data.weather_of(n + int(game.state.get("sky", 0)) if n > 1 else 1, last)))
 	plan_i = 0
 	total_enemies = plan.size() + special.pending()
 	if OS.get_environment("ST_KIND") != "":      # deneme: gecenin tümü tek türden, bütün görünüşleriyle ("runner:20" = 20 kat can, "brute,soldier" = sırayla)
@@ -666,11 +681,11 @@ func start_night(n: int) -> void:
 			plan[i][0] = ks[i % ks.size()]
 	_prepare_sheets(_crew_sheets() + special.sheets())
 	sweep()
-	fx.scars_in(game.state.get("scars", []), n)
+	fx.scars_in([] if ride.on else game.state.get("scars", []), n)
 	dmg_k = data.night_dmg(hard_n)
 	mercy_k = 1.0 - 0.08 * mini(4, int(game.state.get("mercy", 0)))      # aynı gecede yenildikçe sürü biraz hafifler
 	bar.set_state(lvl("siper"), lvl("tel"), game.state.get("bar_hp", []), game.state.get("wire_hp", []))
-	if goal["key"] == "wall":      # yıpranmış siperle başlanan gecede hedef de düşer
+	if goal["key"] == "wall" and not ride.on:      # yıpranmış siperle başlanan gecede hedef de düşer
 		goal["n"] = clampi(int(bar.total_frac() * 75.0), 15, 60)
 		goal["text"] = "Siperi %%%d üstünde tut" % goal["n"]
 	# kahraman
@@ -709,7 +724,7 @@ func start_night(n: int) -> void:
 		_seat_perch(sn)
 		defenders.append(sn)
 	# otomatik silah yuvaları (yuvalar haritada hazır; satın alınan silah yerine konur)
-	var nmg := lvl("mg")
+	var nmg := maxi(1, lvl("mg")) if ride.on else lvl("mg")      # vagonun çatısında her zaman bir makineli vardır
 	for ns in L.get("nests", []):
 		var kind: String = ns["kind"]
 		if (kind == "mg" and nmg <= 0) or (kind == "agl" and lvl("bombaatar") <= 0) or (kind == "mortar" and lvl("havan") <= 0):
@@ -745,11 +760,14 @@ func start_night(n: int) -> void:
 			barrels.append({"p": p, "spr": _prop("barrel%d" % ((bk + barrels.size()) % 5), p, height_at(p)), "hp": 2})
 	grenades = lvl("el_bombasi") + int(game.state.get("bonus_gren", 0))
 	molotovs = lvl("molotof")
-	special.begin()
+	if not ride.on:
+		special.begin()
 	aid.clear()
 	flares.begin()
 	talk.begin()
 	aim = Vector2(m(6.0), 0)
+	if ride.on:
+		ride.begin()
 	aim_active = true
 	skill_mode = ""
 
@@ -782,7 +800,7 @@ func _set_post(d, i: int) -> void:
 ## Nişancı pencerede: haritadaki açıklığın çizgileri (sol pervaz, eğimli denizlik); tüfek torbanın üstünden uzanır.
 func _seat_perch(d) -> void:
 	var pc: Array = L["perch"]["p"]
-	var out: bool = data.C.has("foot")      # açık havada, torbaların ardında (kömür kulesi): pencere çizgisi yok
+	var out: bool = ride.on or data.C.has("foot")      # açık havada, torbaların ardında (kömür kulesi): pencere çizgisi yok
 	d.post_z = pc[2]
 	d.post = Vector2(pc[0], pc[1]) if out else iso.ground(Vector2(-288.0, -162.0), d.post_z)      # haritadaki pencere açıklığının ortası (ekran)
 	d.max_hp = 999.0
@@ -863,9 +881,14 @@ func join(d, from: Vector2) -> void:
 func _spawn_defender(d, delay: float) -> void:
 	var door: Array = L["door"]
 	d.pos = Vector2(door[0], door[1] + rng.randf_range(-m(0.6), m(0.6)))
+	if ride.on:      # herkes vagonda, mevzisinde
+		d.pos = d.post - Vector2(0.5, 0.0)
+		delay = 0.0
 	d.z = height_at(d.pos)
 	d.path = []
-	if d.post_z >= 1.0 and not d.is_hero:
+	if ride.on:
+		pass
+	elif d.post_z >= 1.0 and not d.is_hero:
 		d.path.append(aisle(d.post.y))
 		if on_wagon(d.post):
 			d.path += g_via
@@ -949,6 +972,9 @@ func _process(delta: float) -> void:
 	t += delta
 	# alacakaranlıktan geceye
 	night_amt = minf(1.0, night_amt + delta / 7.0) if not ending else maxf(0.58, night_amt - delta / 11.0)      # zaferle şafak söker
+	if ride.on:
+		night_amt = ride.night()
+		ride.tick(delta)
 	RenderingServer.global_shader_parameter_set("night_amount", night_amt)
 	fx.night = night_amt
 	fx.dark = wx.z
@@ -990,7 +1016,10 @@ func _process(delta: float) -> void:
 		var z = zombies[i]
 		if z.state == "dead":
 			z.dead_t += delta
-			zed.dead_tick(z, delta)
+			if z.veh:
+				ride.raid.dead(z, delta)
+			else:
+				zed.dead_tick(z, delta)
 			if z.shredded:
 				z.view.queue_free()
 				zombies.remove_at(i)
@@ -999,7 +1028,7 @@ func _process(delta: float) -> void:
 			if (z.act == "still" or z.dead_t > 60.0) and (z.dead_t > 45.0 or (lying > 26 and z.dead_t > 6.0 and i < zombies.size() / 2)):
 				z.gone = true
 				lying -= 1
-				bodies.append({"v": z.view, "x": z.pos.x, "out": -1.0})
+				bodies.append({"v": z.view, "x": z.pos.x, "y": z.pos.y, "out": -1.0})
 				zombies.remove_at(i)
 	_update_bodies(delta)
 	frame_n += 1
@@ -1198,6 +1227,8 @@ func _dark_fires(on: bool) -> void:
 
 ## Karın tutunma ve yağmurun birikme haritaları yalnız o havada bellektedir.
 func _ground_tex(map: String, fmt: Image.Format) -> void:
+	if ride.on:
+		return
 	var im: Image = game.Maps.image(game.front_stage_loaded, map, fmt)
 	if im:
 		(map_spr.material as ShaderMaterial).set_shader_parameter(map + "_map", ImageTexture.create_from_image(im))
@@ -1226,6 +1257,10 @@ func _fog_lamps() -> void:
 
 ## Hava çarpanı: ekibin isabeti (yağmurda, karda, karanlıkta düşer).
 func wx_acc() -> float:
+	return _wx_acc() * (0.86 if ride.on else 1.0)      # sallanan vagonda nişan zor tutulur
+
+
+func _wx_acc() -> float:
 	match weather:
 		"rain":
 			return 0.92
@@ -1306,24 +1341,30 @@ func remaining() -> int:
 func _spawn(_delta: float) -> void:
 	# sürü uyarısı: ilk zombisinden bir buçuk saniye önce
 	for i in range(plan_i, mini(plan_i + 6, plan.size())):
-		if (plan[i] as Array).size() > 2 and t > 4.5 + plan[i][1]:
+		if (plan[i] as Array).size() > 2 and str(plan[i][2]) != "ledge" and t > 4.5 + plan[i][1]:
 			(plan[i] as Array).resize(2)
 			if not talk.shout("suru"):      # haberi ekipten biri bağırır; kimse yoksa yazı çıkar
 				game.hud.toast("SÜRÜ GELİYOR", Color(1.0, 0.45, 0.32), 2.4)
 			game.sfx.play("roar_boss", -13.0, 0.12)
 			game.sfx.play("growl", -8.0, 0.1)
 	while plan_i < plan.size() and t > 6.0 + plan[plan_i][1]:
+		if Ride.Raiders.KINDS.has(plan[plan_i][0]):
+			ride.raid.spawn(plan[plan_i][0])
+			plan_i += 1
+			continue
 		var ns: Array = night_sheets.get(plan[plan_i][0], ["walker"])
 		if hum.only_ready(ns).is_empty() and hum.waiting(ns):
 			break      # sayfası arka planda yükleniyor: gelişi biraz gecikir, oyun takılmaz
 		_spawn_one(plan[plan_i][0])
+		if (plan[plan_i] as Array).size() > 2 and str(plan[plan_i][2]) == "ledge":
+			ride.ledge(zombies[-1])
 		plan_i += 1
 
 
 func _spawn_one(kind: String) -> void:
 	var sp: Array = L["spawns"]
 	# hepsi caddenin uzak ucundan gelir; boss tam ortadan
-	var w := [5.0, 2.0, 2.0]
+	var w: Array = ride.LANES if ride.on else [5.0, 2.0, 2.0]
 	if kind == "boss":
 		w = [1.0, 0.0, 0.0]
 	var tot := 0.0
@@ -1405,6 +1446,9 @@ func _build_grid() -> void:
 func _update_zombie(z, delta: float) -> void:
 	if z.state == "dead":
 		return
+	if z.veh:
+		ride.raid.tick(z, delta)
+		return
 	z.view.tick(delta)
 	if z.hid:
 		return
@@ -1454,6 +1498,9 @@ func _update_zombie(z, delta: float) -> void:
 	if z.flail and z.burn > 0.0:
 		spd = maxf(spd, m(1.5))
 	spd *= zed.pace(z)
+	if ride.on:
+		ride.zombie(z, spd, delta)
+		return
 	var target: Vector2 = z.pos
 	var bx: float = L["barricade_x"]
 	var blk: Array = L["block"]
@@ -1850,6 +1897,8 @@ func _place(z) -> void:
 func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) -> bool:
 	if not z.alive() or z.hid:
 		return false
+	if z.veh:
+		return ride.raid.hurt(z, amount, dir, show_flash)
 	if z.boss != "":
 		amount = giants.scale(z, amount)
 	z.hp -= amount
@@ -1879,7 +1928,9 @@ func _hurt(z, amount: float, dir: Vector2, show_flash := true, silent := false) 
 func _kill(z, dir: Vector2, _silent: bool) -> void:
 	if z.burn > 0.0:
 		stats["burn"] += 1
-	if z.state == "climb" and z.top:      # siperin üstünde vurulan havada asılı kalmaz, düşer
+	if ride.on:
+		ride.fell(z, dir)
+	elif z.state == "climb" and z.top:      # siperin üstünde vurulan havada asılı kalmaz, düşer
 		zed.fall_off(z)
 	z.state = "dead"
 	z.dead_t = 0.0
@@ -1920,7 +1971,7 @@ func _kill(z, dir: Vector2, _silent: bool) -> void:
 
 ## Uzuv kopması: parça gövdeden ayrılıp uçar, kopuktan kan fışkırır; kol/bacak sprite'tan da eksilir.
 func _dismember(z, dirw: Vector2, kind: String) -> void:
-	if z.shredded:
+	if z.shredded or z.veh:
 		return
 	var ok: bool = zed.cut_arm(z, dirw) if kind == "arm" else zed.cut_leg(z, dirw)
 	if ok:
@@ -1933,6 +1984,8 @@ func _dismember(z, dirw: Vector2, kind: String) -> void:
 ## Patlama kurbanı: güce ve uzaklığa göre parçalanma, uzuv kaybı ve savrulma ya da yere serilme (zed.gd).
 ## Patlama kodu, hasar verdikten sonra yarıçaptaki her zombi için çağırır. power: 40 mm ~1, el bombası/mayın ~2.
 func _blast_victim(z, center: Vector2, radius: float, power: float) -> void:
+	if z.veh:
+		return
 	zed.blast(z, center, radius, power)
 
 
@@ -2058,6 +2111,9 @@ func _armor_of(z) -> float:
 
 ## Zırhlı gövdeye isabet: kıvılcım, metalik çınlama, kan yok. Gerçekleşirse true (hasar azaltılır).
 func _armored(z, sp: Vector2, sdir: Vector2, ch := 0.85) -> bool:
+	if z.veh:
+		ride.raid.spark(z, sp, sdir)
+		return true
 	if _armor_of(z) <= 0.0 or rng.randf() > ch:
 		return false
 	fx.sparks(sp, z.view.z_index + 3, 0.6)
@@ -2070,7 +2126,7 @@ func _armored(z, sp: Vector2, sdir: Vector2, ch := 0.85) -> bool:
 
 ## Yakın saçma ya da patlama bacağı koparır: yürüyen zombi yere kapaklanır, sürünerek gelir.
 func _legs_off(z, dirw: Vector2) -> void:
-	if z.legless or not z.alive() or z.kind == "boss" or z.kind == "brute":
+	if z.legless or z.veh or not z.alive() or z.kind == "boss" or z.kind == "brute":
 		return
 	if zed.cut_leg(z, dirw):
 		if rng.randf() < 0.5:
@@ -2611,7 +2667,7 @@ func _pick_target(d):
 	var bs := INF
 	var far: bool = d.perch or d.ws.get("weapon", "") == "sniper"
 	for z in zombies:
-		if not z.alive() or z.state == "enter" and z.z < -m(0.5):
+		if not z.alive() or z.state == "enter" and z.z < -m(0.5) or z.gd.has("ledge"):      # kayalıktakini atlayana dek kimse fark etmez
 			continue
 		var dd: float = d.pos.distance_to(z.pos)
 		if dd > d.rng_px or dd < m(float(d.ws.get("min", 0.0))) or not _in_fire_zone(z, far):
@@ -2625,7 +2681,9 @@ func _pick_target(d):
 			score -= m(12)
 		elif z.state == "siege":
 			score -= m(4)
-		if d.perch and (z.kind == "brute" or z.kind == "boss" or z.kind == "soldier" or z.kind == "bloater"):
+		if z.veh:      # mermi yağdıran araç yakındaki koşandan önce gelir
+			score -= m(5)
+		if d.perch and (z.veh or z.kind == "brute" or z.kind == "boss" or z.kind == "soldier" or z.kind == "bloater"):
 			score -= m(10)
 		if score < bs:
 			bs = score
@@ -2836,6 +2894,8 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	if z.kind == "brute" or z.kind == "boss":
 		hs_ch *= 0.5
 	var headshot := rng.randf() < hs_ch
+	var rider: bool = z.veh and headshot      # açıkta oturan sürücü ya da nişancı vuruldu
+	headshot = headshot and not z.veh
 	if headshot:
 		body = iso.screen(z.pos, z.z) + Vector2(rng.randf_range(-2, 2), -m(1.6) * iso.ce * k)
 		var hp_ = z.view.point("head")
@@ -2851,6 +2911,11 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 	var crit := false
 	var hh: float = clampf((iso.screen(z.pos, z.z).y - body.y) / iso.ce, 5.0, 170.0)
 	hit_how = "head" if headshot else ("leg" if rng.randf() < 0.14 else "shot")
+	if rider:
+		amount *= 2.4 if z.kind == "moto" else 1.5
+		gore.hit(z.pos, z.z, hh, dirw, 1.2)
+		if is_hero:
+			fx.tick(body, Color(1.0, 0.3, 0.22), 1.0)
 	if is_hero:
 		if rng.randf() < 0.07 * lvl("kritik"):
 			amount *= 2.5
@@ -2906,7 +2971,7 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			var rel2: Vector2 = o.pos - z.pos
 			var along2 := rel2.dot(dirw)
 			if along2 > 0.0 and along2 < m(10) and absf(rel2.cross(dirw)) < o.r + m(0.2):
-				gore.hit(o.pos, o.z, 14.0 if o.low() else 44.0, dirw, 1.1)
+				_bleed(o, 14.0 if o.low() else 44.0, dirw, 1.1)
 				if _hurt(o, amount * 0.8, dirw):
 					d.kills += 1
 				left2 -= 1
@@ -2922,8 +2987,15 @@ func _fire(d, z, dmg: float, acc: float, is_hero: bool) -> void:
 			if along > 0.0 and along < m(6) and absf(rel.cross(dirw)) < o.r + m(0.25):
 				if _hurt(o, amount * 0.7, dirw):
 					d.kills += 1
-				gore.hit(o.pos, o.z, 14.0 if o.low() else 42.0, dirw, 0.8)
+				_bleed(o, 14.0 if o.low() else 42.0, dirw, 0.8)
 				left -= 1
+
+
+func _bleed(o, h: float, dirw: Vector2, amount: float) -> void:
+	if o.veh:
+		ride.raid.spark(o, iso.screen(o.pos, o.z + h), dirw)
+	else:
+		gore.hit(o.pos, o.z, h, dirw, amount)
 
 
 func _hero_shot_at_point(d, p: Vector2, rad: float) -> void:
@@ -2995,7 +3067,7 @@ func _burn_follow(z) -> void:
 
 
 func _ignite(z, dur: float) -> void:
-	if z.spec.get("fireproof", false) or z.boss == "boss_stoker":      # kazancı ateşten anlamaz
+	if z.veh or z.spec.get("fireproof", false) or z.boss == "boss_stoker":      # kazancı ateşten anlamaz
 		return
 	z.burn = dur
 	if not z.legless and z.spec["mass"] < 2.5 and rng.randf() < 0.75:

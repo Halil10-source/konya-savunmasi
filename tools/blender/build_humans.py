@@ -34,6 +34,7 @@ ap.add_argument("--gibs", action="store_true", help="kopan uzuv atlası (gibs.py
 ap.add_argument("--events", action="store_true", help="sabah olayı kartlarının resimleri (build_events.py)")
 ap.add_argument("--props", action="store_true", help="--sheets ile: devlerin kanca, zincir ve hoparlör parçaları (giant_props.py)")
 ap.add_argument("--clips", default="", help="--sheets ile yalnız bu klipler")
+ap.add_argument("--raiders", action="store_true", help="yol savaşının yağmacıları: motosiklet, zırhlı araba, dresin (raiders.py)")
 ap.add_argument("--dirs", default="", help="--sheets önizleme: yalnız bu yerel yönler (derece)")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
@@ -1578,7 +1579,7 @@ if args.turrets:
     print("DONE")
     sys.exit(0)
 
-if args.sheets or args.gibs or args.portraits or args.events:
+if args.sheets or args.gibs or args.portraits or args.events or args.raiders:
     _here = os.path.dirname(os.path.abspath(__file__))
     exec(compile(open(os.path.join(_here, "wear.py")).read(), "wear.py", "exec"))
     exec(compile(open(os.path.join(_here, "sheets.py")).read(), "sheets.py", "exec"))
@@ -1587,7 +1588,10 @@ if args.sheets or args.gibs or args.portraits or args.events:
     if args.props:
         exec(compile(open(os.path.join(_here, "giant_props.py")).read(), "giant_props.py", "exec"))
         sys.exit(0)
-    if args.events:
+    if args.raiders:
+        exec(compile(open(os.path.join(_here, "raiders.py")).read(), "raiders.py", "exec"))
+        run_raiders(only)
+    elif args.events:
         exec(compile(open(os.path.join(_here, "portraits.py")).read(), "portraits.py", "exec"))
         exec(compile(open(os.path.join(_here, "build_events.py")).read(), "build_events.py", "exec"))
     elif args.portraits:

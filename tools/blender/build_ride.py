@@ -22,7 +22,7 @@ if a.only == "train":
         if kind == "spot":
             d = bpy.data.lights.new("lp", "SPOT"); d.spot_size = math.radians(l[7]); d.spot_blend = 0.75; d.shadow_soft_size = 0.12
         else:
-            d = bpy.data.lights.new("lp", "POINT"); d.shadow_soft_size = 0.05
+            d = bpy.data.lights.new("lp", "POINT"); d.shadow_soft_size = 0.6 if kind == "fill" else 0.05
         d.color = col_; d.energy = e * 0.5
         o = bpy.data.objects.new("lp", d); link(o, night_coll); o.location = Vector((x, -y, z))
         if kind == "spot":
@@ -44,8 +44,12 @@ if a.only == "train":
             bpy.context.view_layer.update()
             shoot("wheel%d" % k, a.out, max(24, a.samples // 2), normal=False)
         camera(B, a.scale)
-    if want("shadow"):
-        shadow("train", a.out, list(props_coll.all_objects) + [o for o in ground_coll.all_objects if o is not GP], GP, 32)
+    if want("shadow"):      # gölge kameraya doğru, trenin kutusundan taşar: kendi kutusu var
+        SB = [-600, -60, 280, 294]
+        camera(SB, 0.9)
+        shadow("train", a.out, list(props_coll.all_objects) + [o for o in ground_coll.all_objects if o is not GP], GP, 48, soft=9.0)
+        json.dump(SB, open(os.path.join(a.out, "shadow.json"), "w"))
+        camera(B, a.scale)
     if want("lamp"):       # yalnız lambaların ışığı: trenin üstünde ve (gri kartta) yerde
         blk = bpy.data.worlds.new("blk"); blk.use_nodes = True; blk.node_tree.nodes["Background"].inputs["Color"].default_value = (0, 0, 0, 1)
         old = sc.world; sc.world = blk
@@ -62,9 +66,10 @@ if a.only == "train":
         sc.render.film_transparent = False; sc.cycles.samples = 96
         st = sc.render.image_settings; st.file_format = "PNG"; st.color_mode = "RGB"; st.color_depth = "16"
         bpy.ops.render.render(write_still=False); bpy.data.images["Render Result"].save_render(os.path.join(a.out, "light.png"))
-        st.color_depth = "8"; sc.view_layers[0].material_override = None; GP.hide_render = True
-        for o in props_coll.all_objects:
+        for o in props_coll.all_objects:      # güvertedekilerin ışığı: döşemenin, çatının, platformun üstüne düşen
             o.visible_camera = True
+        bpy.ops.render.render(write_still=False); bpy.data.images["Render Result"].save_render(os.path.join(a.out, "light_t.png"))
+        st.color_depth = "8"; sc.view_layers[0].material_override = None; GP.hide_render = True
         for o in lights:
             o.hide_render = True
         sc.world = old

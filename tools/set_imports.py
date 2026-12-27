@@ -30,6 +30,9 @@ for f in glob.glob("assets/scenes/**/depth.png.import", recursive=True) + glob.g
     setp(f, **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
 if os.path.exists("assets/scenes/back/loco_d.png.import"):
     setp("assets/scenes/back/loco_d.png.import", **{"compress/mode": 0, "mipmaps/generate": "false", "process/fix_alpha_border": "false"})
+# yol savaşı (tools/pack_ride.py): akan arazi ve tren ekran kartında sıkışık
+for f in glob.glob("assets/scenes/ride/*.webp.import"):
+    setp(f, **{"compress/mode": 2, "compress/high_quality": "true", "mipmaps/generate": "true", "process/fix_alpha_border": "false" if f.endswith("_n.webp.import") else "true"})
 # üs derinlikleri oyunda işlemcide birleştirilir (Image.blit_rect): doku değil Image olarak içe aktarılır
 for f in glob.glob("assets/scenes/back*/base_d.webp") + glob.glob("assets/scenes/back*/t[0-9][0-9]_d.webp"):
     im = f + ".import"
