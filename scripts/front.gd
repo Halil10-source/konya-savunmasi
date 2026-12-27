@@ -291,6 +291,7 @@ var g_decks: Array[Rect2] = []      # yüksek döşemeler (0 vagon, 1 köprü, 2
 var g_dz: Array[float] = []
 var g_via: Array[Vector2] = []      # rampadan vagona geçiş
 var g_ty := -INF                    # rampanın kuzey kenarı
+var g_dx := -INF                    # yüksek döşemelerin en doğu ucu: ötesinde döşeme çarpışması aranmaz
 
 
 ## Açılış ekranında arkada boş bir gar önü değil, oyuncunun kaydındaki siper durur (kayıt yoksa ilk günkü hurda siper).
@@ -328,6 +329,9 @@ func _cache_layout() -> void:
 		g_decks.append(Rect2(k[0], k[2], k[1] - k[0], k[3] - k[2]))
 		g_dz.append(float(k[4]))
 	g_dz.resize(g_decks.size())
+	g_dx = -INF
+	for q in g_decks:
+		g_dx = maxf(g_dx, q.end.x + m(1.0))
 	if g_decks.size() > 2:
 		g_ty = g_decks[1].end.y      # rampanın kuzey kenarı: ötesi ray
 		for ps in L["posts"]:
@@ -1727,7 +1731,9 @@ func _shove(z, d: Vector2) -> void:
 	var to: Vector2 = z.pos + d
 	if (z.pos.x - bar.x) * (to.x - bar.x) < 0.0 and not bar.passable(to.y):
 		to.x = z.pos.x
+	var from: Vector2 = z.pos
 	z.pos = to
+	keep_off(z, from)
 
 
 func _constrain(z) -> void:
@@ -1735,7 +1741,7 @@ func _constrain(z) -> void:
 	var r: float = z.r
 	p.y = clampf(p.y, g_by0 + r * 0.6, g_by1 - r * 0.6)
 	p.x = minf(p.x, g_quay)
-	if not g_decks.is_empty() and p.x < g_xs:
+	if p.x < g_dx:
 		p = _decks(p, r, z.z > g_zt * 0.8)
 		if on_wagon(p) and z.z > g_zt * 0.8:
 			z.pos = p
@@ -1758,6 +1764,12 @@ func _constrain(z) -> void:
 		if p.x < g_facade:
 			p.x = g_facade
 	z.pos = p
+
+
+## İtilen, savrulan, siperden atlayan zombi yüksek döşemenin (vagon, kule) içine düşmez, kenarında kalır. from: önceki yeri.
+func keep_off(z, from: Vector2) -> void:
+	if z.pos.x < g_dx and not (z.z > g_zt * 0.8 and (on_wagon(from) or g_decks[2].has_point(from) or g_decks[1].has_point(from) or from.x < g_xt)):
+		z.pos = _decks(z.pos, z.r * 0.6, false)
 
 
 ## Yüksek döşemeler: yerdeki zombi vagonun ve kulenin içine giremez; rampadaki, vagona yalnız köprüden geçer ve kenardan düşmez.
@@ -1792,7 +1804,7 @@ const OVER_T := 2.3
 func _climb(z, delta: float, spd: float) -> void:
 	z.face = Vector2(-1, 0)
 	var bx: float = L["barricade_x"]
-	z.z = height_at(z.pos)
+	z.z = minf(0.0, height_at(z.pos))
 	if z.t < 0.0:
 		var x1: float = bx + m(OVER_X.x)
 		var st: float = minf(absf(z.pos.x - x1), maxf(spd, m(0.5)) * delta)
@@ -1808,6 +1820,7 @@ func _climb(z, delta: float, spd: float) -> void:
 	var u := clampf(z.t, 0.0, 1.0)
 	var e: float = u + 0.075 * sin(TAU * u)      # atılış hızlı, duvarın üstünde debelenirken yavaş, düşüş hızlı
 	z.pos.x = bx + m(lerpf(OVER_X.x, OVER_X.y, e))
+	keep_off(z, Vector2(bx, z.pos.y))
 	zed.vault(z, e)
 	if e > 0.22 and e < 0.68 and bar.breached(bar.seg_at(z.pos.y)):      # altındaki parça çöktü: molozla birlikte iner
 		zed.fall_off(z, 20.0, 5.0)

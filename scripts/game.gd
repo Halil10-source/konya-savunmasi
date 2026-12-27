@@ -1481,6 +1481,9 @@ func _process(delta: float) -> void:
 				state["parts"] = 6
 				state["train"] = {"step": int(OS.get_environment("ST_TRAIN")) if OS.get_environment("ST_TRAIN") != "" else 5, "work": -1, "days": 0}
 				state["night"] = int(OS.get_environment("ST_NIGHT") if OS.get_environment("ST_NIGHT") != "" else "3")
+				if OS.get_environment("ST_CITY") != "":      # ST_NIGHT bu şehirdeki gece sayısıdır
+					state["base_night"] = 25
+					state["night"] += 24
 				_enter_day()
 			"day": _shot("02_day")
 			"m_diff": hud.menu.open(hud.menu.difficulty_page)

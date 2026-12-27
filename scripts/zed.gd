@@ -305,7 +305,8 @@ func _tab(ts: Array, t: float) -> float:
 
 
 func _slide(z, d: Vector2) -> void:
-	var x0: float = z.pos.x
+	var from: Vector2 = z.pos
+	var x0: float = from.x
 	z.pos += d
 	var blk: Array = f.L["block"]
 	z.pos.y = clampf(z.pos.y, blk[2] + z.r, blk[3] - z.r)
@@ -325,6 +326,7 @@ func _slide(z, d: Vector2) -> void:
 	if z.pos.x < f.L["terrace_x"] + z.r and z.z < f.L["terrace_z"] * 0.5:
 		z.pos.x = f.L["terrace_x"] + z.r
 		z.vel.x = absf(z.vel.x) * 0.2
+	f.keep_off(z, from)
 
 
 ## Havaya savur: dirw yer yönü, sp hız (px/s), up düşey hız.
